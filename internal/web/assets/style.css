@@ -338,3 +338,80 @@ body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 .vault-card .title svg, .continue .kind svg { width: 20px; height: 20px; stroke: var(--navy); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .continue .meta { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lock-card .check { text-align: left; margin: 4px 0 14px; font-size: 13.5px; }
+
+/* ---------- file manager ---------- */
+.file-tools { flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.file-tools .ghost { padding: 6px 12px; font-size: 13.5px; }
+.file-tools .ghost.active, .ghost.active { border-color: var(--navy); background: var(--navy-soft); }
+.ghost.danger, .menu button.danger { color: var(--danger); }
+.ghost.danger:hover:not(:disabled) { border-color: var(--danger); }
+
+/* A row: box or icon, name, size, more. The box stands where the icon is,
+   while selecting and when the pointer is on the row. */
+.entry { grid-template-columns: 28px minmax(0, 1fr) auto auto; }
+.entry > .icon, .entry > .pick-box { grid-column: 1; grid-row: 1; justify-self: center; }
+.entry > .name { grid-column: 2; grid-row: 1; }
+.entry > .meta { grid-column: 3; grid-row: 1; }
+.entry > .more { grid-column: 4; grid-row: 1; }
+.entry > .in { grid-column: 2 / 5; }
+.entry .pick-box { visibility: hidden; width: 18px; height: 18px; margin: 0; accent-color: var(--navy); }
+.entries.selecting .entry .pick-box { visibility: visible; }
+.entries.selecting .entry > .icon { visibility: hidden; }
+@media (hover: hover) and (pointer: fine) {
+  .entry:hover .pick-box { visibility: visible; }
+  .entry:hover > .icon { visibility: hidden; }
+}
+.entry .more { border: 0; background: transparent; padding: 2px 8px; border-radius: 7px; color: var(--muted); font-size: 18px; line-height: 1; }
+.entry .more:hover, .entry .more:focus-visible { background: var(--card-hover); color: var(--fg); }
+.entry.picked { background: var(--navy-soft); }
+.entry.drop-on, .crumbs button.drop-on { outline: 2px dashed var(--navy); outline-offset: -2px; background: var(--navy-soft); }
+@media (max-width: 560px) {
+  .entry { grid-template-columns: 24px minmax(0, 1fr) auto; }
+  .entry > .meta { grid-column: 2; grid-row: 2; text-align: left; }
+  .entry > .more { grid-column: 3; grid-row: 1 / 3; }
+  .entry > .in { grid-column: 2 / 4; }
+}
+.entries.tiles .entry { position: relative; }
+.entries.tiles .entry > .icon, .entries.tiles .entry > .name, .entries.tiles .entry > .meta, .entries.tiles .entry > .in { grid-column: 1; grid-row: auto; }
+.entries.tiles .entry > .pick-box { position: absolute; top: 8px; left: 8px; }
+.entries.tiles .entry > .more { position: absolute; top: 4px; right: 4px; }
+.entries.tiles.selecting .entry > .icon { visibility: visible; }
+@media (hover: hover) and (pointer: fine) { .entries.tiles .entry:hover > .icon { visibility: visible; } }
+
+/* Files of the computer over the folder */
+.drop-hint { position: fixed; inset: 12px; z-index: 14; pointer-events: none; display: grid; place-items: center;
+  border: 3px dashed var(--navy); border-radius: var(--radius); background: var(--navy-soft); opacity: .92; }
+.drop-hint span { font-weight: 650; font-size: 18px; color: var(--fg); }
+
+/* The bar of a selection, at the bottom */
+.select-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 12;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; width: max-content; max-width: calc(100vw - 24px);
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 8px 12px; }
+.select-bar #select-count { font-weight: 650; }
+.select-bar .row { flex-wrap: wrap; gap: 6px; }
+.select-bar .ghost { padding: 6px 10px; font-size: 13.5px; }
+.content { padding-bottom: 90px; }
+
+/* Transfers: uploads and jobs */
+.transfers { position: fixed; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 13; width: min(420px, calc(100vw - 24px));
+  max-height: 50vh; overflow: auto; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 10px 12px; }
+.select-bar:not([hidden]) ~ .transfers { bottom: 84px; }
+.transfers-head { margin-bottom: 6px; }
+.transfers-head .ghost { padding: 4px 10px; font-size: 13px; }
+.transfers-list { list-style: none; margin: 0; padding: 0; }
+.transfer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.transfer:first-child { border-top: 0; }
+.transfer .name { overflow-wrap: anywhere; font-size: 13.5px; }
+.transfer progress { grid-column: 1; width: 100%; height: 8px; accent-color: var(--navy); }
+.transfer small { grid-column: 1; font-size: 12px; }
+.transfer small.ok { color: var(--ok); }
+.transfer .ghost { grid-column: 2; grid-row: 1 / 4; padding: 4px 10px; font-size: 13px; }
+.transfer .error-box { grid-column: 1 / 3; margin: 0; }
+
+/* Trash */
+.trash-list .trash-entry { flex-wrap: wrap; }
+.trash-entry > span { display: flex; flex-direction: column; gap: 2px; }
+.trash-entry small { font-size: 12px; }
+.trash-entry .ghost { padding: 5px 10px; font-size: 13px; }
+/* The bar of a selection is taller on a phone: the list leaves room for it. */
+body:has(#select-bar:not([hidden])) .content { padding-bottom: 170px; }

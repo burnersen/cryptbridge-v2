@@ -12,6 +12,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
+	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
 
@@ -54,6 +56,8 @@ type Server struct {
 	sessions *sessions
 	brake    *brake
 	streams  *streams
+	jobs     *jobs.Runner
+	stopJobs context.CancelFunc
 	mu       sync.Mutex
 	prefs    prefs
 }
@@ -77,7 +81,8 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{opt: opt, app: a, log: log, guard: g, brake: newBrake(), streams: newStreams()}
+	ctx, stop := context.WithCancel(context.Background())
+	s := &Server{opt: opt, app: a, log: log, guard: g, brake: newBrake(), streams: newStreams(), jobs: jobs.New(ctx), stopJobs: stop}
 	s.prefs = s.loadPrefs()
 	s.sessions = newSessions(func() time.Duration {
 		s.mu.Lock()
@@ -95,6 +100,19 @@ func (s *Server) URL() string { return s.guard.URL() }
 func (s *Server) LockAll() {
 	s.sessions.endAll()
 	s.log.Info("locked from the tray")
+}
+
+// Close stops the running jobs (what they did stays done) and waits for
+// them a moment.
+func (s *Server) Close() {
+	s.stopJobs()
+	done := make(chan struct{})
+	go func() { s.jobs.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		s.log.Warn("jobs did not end in time")
+	}
 }
 
 func (s *Server) prefsPath() string { return filepath.Join(s.opt.DataDir, "settings.json") }
@@ -172,6 +190,20 @@ func (s *Server) Handler() http.Handler {
 		"POST /api/master/change":  requireJSON(s.apiChangeMaster),
 		"GET /api/autostart":       s.apiAutostart,
 		"POST /api/autostart":      requireJSON(s.apiSetAutostart),
+		"POST /api/files/mkdir":    requireJSON(s.apiMkdir),
+		"POST /api/files/rename":   requireJSON(s.apiRename),
+		"POST /api/files/transfer": requireJSON(s.apiTransfer),
+		"POST /api/files/trash":    requireJSON(s.apiTrash),
+		"POST /api/files/delete":   requireJSON(s.apiDelete),
+		"POST /api/files/zip":      requireJSON(s.apiZip),
+		"PUT /api/upload":          s.apiUpload,
+		"GET /api/trash":           s.apiTrashList,
+		"POST /api/trash/restore":  requireJSON(s.apiRestore),
+		"POST /api/trash/delete":   requireJSON(s.apiPurge),
+		"POST /api/trash/empty":    requireJSON(s.apiEmptyTrash),
+		"GET /api/jobs":            s.apiJobs,
+		"POST /api/jobs/cancel":    requireJSON(s.apiCancelJob),
+		"POST /api/jobs/clear":     requireJSON(s.apiClearJobs),
 	} {
 		mux.HandleFunc(pattern, s.needSession(h))
 	}

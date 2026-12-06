@@ -8,8 +8,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +22,10 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/vault"
 )
 
+// testVaults gives every test vault a name of its own: rclone keeps
+// opened remotes by name.
+var testVaults atomic.Int64
+
 func testDrive(t *testing.T, files map[string][]byte) *Drive {
 	t.Helper()
 	ctx := context.Background()
@@ -28,7 +34,7 @@ func testDrive(t *testing.T, files map[string][]byte) *Drive {
 	if err := vault.Create(ctx, loc, vault.DefaultCrypt(), keys); err != nil {
 		t.Fatal(err)
 	}
-	f, err := vault.Open(ctx, "t", loc, vault.DefaultCrypt(), keys)
+	f, err := vault.Open(ctx, fmt.Sprintf("t%d", testVaults.Add(1)), loc, vault.DefaultCrypt(), keys)
 	if err != nil {
 		t.Fatal(err)
 	}

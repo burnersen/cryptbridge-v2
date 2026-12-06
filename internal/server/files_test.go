@@ -1,0 +1,222 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package server
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/burnersen/cryptbridge-v2/internal/vault"
+)
+
+// vaultPage is a server with a master password and one empty vault.
+func vaultPage(t *testing.T) (*page, string) {
+	t.Helper()
+	p := start(t)
+	p.enter()
+	p.mustPost("/api/setup", map[string]string{"password": master})
+	out := p.mustPost("/api/vaults/create", map[string]any{
+		"name": "Films", "location": vault.Location{Path: filepath.Join(t.TempDir(), "V")}, "crypt": vault.DefaultCrypt(),
+		"keys": vault.Keys{Password: "vault password", Salt: "vault salt"}, "profile": "films",
+	})
+	return p, out["vault"].(map[string]any)["id"].(string)
+}
+
+func (p *page) upload(id, path, body, mode string) (int, map[string]any) {
+	p.t.Helper()
+	q := url.Values{"vault": {id}, "path": {path}, "mode": {mode}, "modified": {"1700000000000"}}
+	req, _ := http.NewRequest(http.MethodPut, p.base+"/api/upload?"+q.Encode(), strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/octet-stream")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+func (p *page) list(id, dir string) string {
+	p.t.Helper()
+	code, body := p.get("/api/list?vault=" + id + "&path=" + url.QueryEscape(dir))
+	var res struct{ Entries []struct{ Name string } }
+	if code != http.StatusOK || json.Unmarshal(body, &res) != nil {
+		p.t.Fatalf("list %q: %d %s", dir, code, body)
+	}
+	var names []string
+	for _, e := range res.Entries {
+		names = append(names, e.Name)
+	}
+	return strings.Join(names, " ")
+}
+
+// waitJob waits for a job and returns it.
+func (p *page) waitJob(id string) map[string]any {
+	p.t.Helper()
+	for i := 0; i < 200; i++ {
+		code, body := p.get("/api/jobs")
+		var res struct{ Jobs []map[string]any }
+		if code != http.StatusOK || json.Unmarshal(body, &res) != nil {
+			p.t.Fatalf("jobs: %d %s", code, body)
+		}
+		for _, j := range res.Jobs {
+			if j["id"] == id && j["state"] != "running" {
+				return j
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	p.t.Fatalf("job %s did not end", id)
+	return nil
+}
+
+func (p *page) job(path string, v any) map[string]any {
+	p.t.Helper()
+	j := p.waitJob(p.mustPost(path, v)["job"].(string))
+	if j["state"] != "done" {
+		p.t.Fatalf("%s: %v", path, j)
+	}
+	return j
+}
+
+func TestFileManager(t *testing.T) {
+	p, id := vaultPage(t)
+
+	// Upload: folders are made, a taken name is refused or kept twice.
+	if code, out := p.upload(id, "Films/a.mp4", "AAAA", ""); code != http.StatusOK || out["path"] != "Films/a.mp4" {
+		t.Fatalf("upload: %d %v", code, out)
+	}
+	if code, _ := p.upload(id, "Films/a.mp4", "BB", ""); code != http.StatusConflict {
+		t.Fatalf("taken name: %d", code)
+	}
+	if _, out := p.upload(id, "Films/a.mp4", "BB", "keep"); out["path"] != "Films/a (2).mp4" {
+		t.Fatalf("keep both: %v", out)
+	}
+	if code, _ := p.upload(id, "../x", "x", ""); code != http.StatusBadRequest {
+		t.Fatalf("bad path: %d", code)
+	}
+	if code, _ := p.upload(id, ".cryptbridge-vault", "x", "replace"); code != http.StatusForbidden {
+		t.Fatalf("check file: %d", code)
+	}
+	// Uploads need the right type: a form from another page can not send one.
+	req, _ := http.NewRequest(http.MethodPut, p.base+"/api/upload?vault="+id+"&path=f.txt", strings.NewReader("x"))
+	req.Header.Set("Content-Type", "text/plain")
+	if resp, err := p.client.Do(req); err != nil || resp.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("text/plain upload: %v %v", resp, err)
+	}
+
+	// New folder, rename (the position follows), move, copy.
+	p.mustPost("/api/files/mkdir", map[string]string{"vault": id, "dir": "", "name": "Old"})
+	if code, out := p.post("/api/files/mkdir", map[string]string{"vault": id, "dir": "", "name": "a:b"}); code != http.StatusBadRequest || out["error"] == nil {
+		t.Fatalf("bad name: %d %v", code, out)
+	}
+	p.mustPost("/api/position", map[string]any{"vault": id, "path": "Films/a.mp4", "position": 100, "duration": 1000})
+	if out := p.mustPost("/api/files/rename", map[string]string{"vault": id, "path": "Films/a.mp4", "name": "Holiday.mp4"}); out["path"] != "Films/Holiday.mp4" {
+		t.Fatalf("rename: %v", out)
+	}
+	p.job("/api/files/transfer", map[string]any{"vault": id, "paths": []string{"Films"}, "toDir": "Old", "move": true})
+	if got := p.list(id, ""); got != "Old" {
+		t.Fatalf("after move: %s", got)
+	}
+	if out := p.mustPost("/api/open", map[string]string{"vault": id, "path": "Old/Films/Holiday.mp4"}); out["position"] != 100.0 {
+		t.Fatalf("the position did not follow: %v", out)
+	}
+	j := p.job("/api/files/transfer", map[string]any{"vault": id, "paths": []string{"Old/Films/Holiday.mp4"}, "toDir": "", "move": false})
+	if j["files"] != 1.0 || j["done"] != 1.0 || j["bytes"] != 4.0 {
+		t.Fatalf("progress: %v", j)
+	}
+	if got := p.list(id, ""); got != "Old Holiday.mp4" {
+		t.Fatalf("after copy: %s", got)
+	}
+	code, out := p.post("/api/files/transfer", map[string]any{"vault": id, "paths": []string{"Old"}, "toDir": "Old/Films", "move": true})
+	if code != http.StatusOK {
+		t.Fatalf("start: %d %v", code, out)
+	}
+	if j := p.waitJob(out["job"].(string)); j["state"] != "failed" || j["error"].(map[string]any)["msg"] != "A folder can not go into itself." {
+		t.Fatalf("into itself: %v", j)
+	}
+
+	// Trash: out of the folder, into the list, back again.
+	p.job("/api/files/trash", map[string]any{"vault": id, "paths": []string{"Holiday.mp4"}})
+	if got := p.list(id, ""); got != "Old" {
+		t.Fatalf("after trash: %s", got)
+	}
+	code, body := p.get("/api/trash?vault=" + id)
+	var trash struct {
+		Entries []struct{ Slot, Name, From string }
+		Days    int
+	}
+	if code != http.StatusOK || json.Unmarshal(body, &trash) != nil || len(trash.Entries) != 1 || trash.Entries[0].Name != "Holiday.mp4" || trash.Days != 30 {
+		t.Fatalf("trash: %d %s", code, body)
+	}
+	p.job("/api/trash/restore", map[string]any{"vault": id, "slots": []string{trash.Entries[0].Slot}})
+	if got := p.list(id, ""); got != "Old Holiday.mp4" {
+		t.Fatalf("after restore: %s", got)
+	}
+	p.job("/api/files/trash", map[string]any{"vault": id, "paths": []string{"Holiday.mp4"}})
+	p.job("/api/trash/empty", map[string]string{"id": id})
+	if _, body := p.get("/api/trash?vault=" + id); !strings.Contains(string(body), `"entries":[]`) {
+		t.Fatalf("emptied: %s", body)
+	}
+	if code, _ := p.post("/api/files/trash", map[string]any{"vault": id, "paths": []string{}}); code != http.StatusBadRequest {
+		t.Fatalf("no paths: %d", code)
+	}
+
+	// Download a folder as ZIP.
+	zipURL := p.mustPost("/api/files/zip", map[string]any{"vault": id, "paths": []string{"Old"}})["url"].(string)
+	if !strings.HasSuffix(zipURL, "/Old.zip") {
+		t.Fatalf("zip address: %s", zipURL)
+	}
+	code, raw := p.get(zipURL)
+	if code != http.StatusOK {
+		t.Fatalf("zip: %d", code)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+		if f.Name == "Old/Films/a (2).mp4" {
+			r, _ := f.Open()
+			b, _ := io.ReadAll(r)
+			if string(b) != "BB" {
+				t.Fatalf("zip content %q", b)
+			}
+		}
+	}
+	if got := strings.Join(names, " "); !strings.Contains(got, "Old/Films/Holiday.mp4") || !strings.Contains(got, "Old/Films/a (2).mp4") {
+		t.Fatalf("zip has %s", got)
+	}
+
+	// Delete for good.
+	p.job("/api/files/delete", map[string]any{"vault": id, "paths": []string{"Old"}})
+	if got := p.list(id, ""); got != "" {
+		t.Fatalf("after delete: %s", got)
+	}
+	p.mustPost("/api/jobs/clear", map[string]any{})
+	if _, body := p.get("/api/jobs"); !strings.Contains(string(body), `"jobs":[]`) {
+		t.Fatalf("cleared: %s", body)
+	}
+
+	// Locked: nothing changes.
+	p.mustPost("/api/lock", map[string]any{})
+	if code, _ := p.post("/api/files/mkdir", map[string]string{"vault": id, "dir": "", "name": "X"}); code != http.StatusUnauthorized {
+		t.Fatalf("locked mkdir: %d", code)
+	}
+	if code, _ := p.upload(id, "x.txt", "x", ""); code != http.StatusUnauthorized {
+		t.Fatalf("locked upload: %d", code)
+	}
+}

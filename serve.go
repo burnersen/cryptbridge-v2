@@ -113,6 +113,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	if err := hs.Shutdown(shutdown); err != nil {
 		logger.Warn("shutdown", "err", err)
 	}
+	srv.Close()
 	return nil
 }
 

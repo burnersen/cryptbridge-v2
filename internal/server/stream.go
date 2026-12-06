@@ -31,6 +31,7 @@ const (
 
 type streamTarget struct {
 	vault, path string
+	zip         []string // a ZIP file of these paths instead of one file
 	expires     time.Time
 }
 
@@ -47,6 +48,15 @@ func newStreams() *streams {
 // url makes the address for a file. The file name at the end is only for
 // the browser (download name, type guess).
 func (s *streams) url(vault, p string) (string, error) {
+	return s.add(streamTarget{vault: vault, path: p}, path.Base(p))
+}
+
+// zipURL makes the address for a ZIP file of paths.
+func (s *streams) zipURL(vault string, paths []string, name string) (string, error) {
+	return s.add(streamTarget{vault: vault, zip: append([]string(nil), paths...)}, name)
+}
+
+func (s *streams) add(st streamTarget, name string) (string, error) {
 	b := make([]byte, 24)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -62,8 +72,9 @@ func (s *streams) url(vault, p string) (string, error) {
 			}
 		}
 	}
-	s.tokens[token] = streamTarget{vault: vault, path: p, expires: now.Add(streamTokenLife)}
-	return "/stream/" + token + "/" + escapeName(path.Base(p)), nil
+	st.expires = now.Add(streamTokenLife)
+	s.tokens[token] = st
+	return "/stream/" + token + "/" + escapeName(name), nil
 }
 
 func (s *streams) lookup(token string) (streamTarget, bool) {
@@ -104,6 +115,10 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if st.zip != nil {
+		s.serveZip(w, r, d, st, rest)
+		return
+	}
 	f, info, err := d.OpenFile(st.path)
 	if err != nil {
 		s.log.Warn("stream open", "err", err)
@@ -133,4 +148,27 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 	}
 	http.ServeContent(w, r, "", info.ModTime(), f)
+}
+
+// serveZip sends a ZIP file of folders and files as it is made. Its size
+// is not known before, so the browser shows no time left, and a broken
+// download has to start again.
+func (s *Server) serveZip(w http.ResponseWriter, r *http.Request, d *drive.Drive, st streamTarget, rest string) {
+	_, name, _ := strings.Cut(rest, "/")
+	if name == "" {
+		name = "CryptBridge.zip"
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cache-Control", "no-store")
+	// A big folder takes long: no deadline for writing it.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{}) // ignore: the server sets none anyway
+	if r.Method == http.MethodHead {
+		return
+	}
+	if err := d.WriteZip(r.Context(), w, st.zip); err != nil {
+		// The answer has begun: the browser sees a broken download.
+		s.log.Warn("zip download broke off", "err", err)
+	}
 }

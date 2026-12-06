@@ -21,7 +21,7 @@
 
 </div>
 
-> 🚧 **Early version.** CryptBridge-v2 is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) in the making. Version 0.1 plays and shows the files of your vaults; mounting vaults as a drive, uploads and the other features of CryptBridge follow step by step. Until then, keep using CryptBridge for everything else: both work with the same vaults.
+> 🚧 **Early version.** CryptBridge-v2 is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) in the making. It plays and shows the files of your vaults and manages them like a file manager; mounting vaults as a drive and the other features of CryptBridge follow step by step. Until then, keep using CryptBridge for everything else: both work with the same vaults.
 
 > ⚠️ **Keep your keys.** Without the password and the salt of a vault, nobody can open it again, not even you. Print the emergency sheet of every vault (vault menu ⋯ > *Emergency sheet*).
 
@@ -37,6 +37,8 @@
 
 - **Opens vaults everywhere:** a folder on your PC or an external disk, the folder of a cloud app (pCloud Drive, MEGA, a network drive), or a cloud directly through rclone (pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 and more). An existing `rclone.conf` can be imported.
 - **Plays and shows:** films and music with the browser's player (with subtitles next to the film), pictures, text files and PDFs. Files the browser cannot play can be downloaded.
+- **A file manager:** new folder, rename, move and copy (also into another vault), upload files and whole folders, download folders and several files as one ZIP. Select with a click on the box, Ctrl or Shift; drag files onto a folder or the path to move them (with Ctrl or Alt: copy), drop files from your computer into the window to upload them.
+- **A trash in every vault:** deleting moves into a hidden trash inside the vault (encrypted like everything else), from where you restore it for 30 days. The same trash as CryptBridge's web player. *Delete for good* skips it.
 - **Continue watching:** films go on where you stopped, also after a restart.
 - **Search:** in the folder you are in, or in the whole vault.
 - **Checks before it trusts:** password and salt are tested against the vault before it is added. A wrong key never shows an empty vault as if it were right.

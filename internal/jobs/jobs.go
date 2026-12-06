@@ -1,0 +1,198 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Package jobs runs long changes of a vault in the background: moving,
+// copying, the trash. The page asks for their state, shows the progress
+// and can stop them. A job keeps running while the page is locked.
+package jobs
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/rclone/rclone/fs/accounting"
+	"github.com/rclone/rclone/fs/rc"
+
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
+)
+
+// keepDone is how many finished jobs stay in the list.
+const keepDone = 20
+
+// State of a job.
+const (
+	Running   = "running"
+	Done      = "done"
+	Failed    = "failed"
+	Cancelled = "cancelled"
+)
+
+// Job is what the page sees of a job.
+type Job struct {
+	ID      string    `json:"id"`
+	Kind    string    `json:"kind"` // move, copy, trash, delete, restore, purge, empty
+	Vault   string    `json:"vault"`
+	Target  string    `json:"target,omitempty"` // vault the files go to
+	Dir     string    `json:"dir,omitempty"`    // folder they go to
+	Title   string    `json:"title"`            // name of the first item
+	Count   int       `json:"count"`            // items asked for
+	State   string    `json:"state"`
+	Files   int64     `json:"files"`
+	Done    int64     `json:"done"`
+	Bytes   int64     `json:"bytes"`
+	Moved   int64     `json:"moved"` // bytes transferred so far
+	Error   error     `json:"-"`
+	Started time.Time `json:"started"`
+	Ended   time.Time `json:"ended"`
+}
+
+type job struct {
+	Job
+	prog   drive.Progress
+	cancel context.CancelFunc
+}
+
+// Runner holds the jobs.
+type Runner struct {
+	ctx  context.Context
+	mu   sync.Mutex
+	jobs map[string]*job
+	wg   sync.WaitGroup
+}
+
+// New makes a runner; ctx ends every job.
+func New(ctx context.Context) *Runner {
+	return &Runner{ctx: ctx, jobs: map[string]*job{}}
+}
+
+// Start runs fn as a new job and returns its id. fn gets the progress to
+// count on; its context ends when the job is stopped.
+func (r *Runner) Start(info Job, fn func(ctx context.Context, prog *drive.Progress) error) string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b) // never fails (Go 1.24 and newer)
+	id := hex.EncodeToString(b)
+	ctx, cancel := context.WithCancel(accounting.WithStatsGroup(r.ctx, "job-"+id))
+	j := &job{Job: info, cancel: cancel}
+	j.ID, j.State, j.Started = id, Running, time.Now()
+	r.mu.Lock()
+	r.jobs[id] = j
+	r.trim()
+	r.mu.Unlock()
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		err := fn(ctx, &j.prog)
+		moved := accounting.StatsGroup(ctx, "job-"+id).GetBytes()
+		cancel()
+		r.mu.Lock()
+		j.Moved = moved
+		j.Ended = time.Now()
+		switch {
+		case err == nil:
+			j.State = Done
+		case j.State == Cancelled:
+			// stopped by the user: what was done stays done
+		default:
+			j.State, j.Error = Failed, err
+		}
+		r.mu.Unlock()
+		// Only now: a running job's progress reads its group.
+		if call := rc.Calls.Get("core/stats-delete"); call != nil {
+			_, _ = call.Fn(context.Background(), rc.Params{"group": "job-" + id}) // ignore: only frees memory
+		}
+	}()
+	return id
+}
+
+// trim forgets the oldest finished jobs. Call with r.mu held.
+func (r *Runner) trim() {
+	var done []*job
+	for _, j := range r.jobs {
+		if j.State != Running {
+			done = append(done, j)
+		}
+	}
+	if len(done) <= keepDone {
+		return
+	}
+	sort.Slice(done, func(a, b int) bool { return done[a].Ended.Before(done[b].Ended) })
+	for _, j := range done[:len(done)-keepDone] {
+		delete(r.jobs, j.ID)
+	}
+}
+
+// List returns all jobs, newest first, with their progress now.
+func (r *Runner) List() []Job {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Job, 0, len(r.jobs))
+	for _, j := range r.jobs {
+		out = append(out, r.snapshot(j))
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a].Started.After(out[b].Started) })
+	return out
+}
+
+// Get returns one job.
+func (r *Runner) Get(id string) (Job, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	j, ok := r.jobs[id]
+	if !ok {
+		return Job{}, false
+	}
+	return r.snapshot(j), true
+}
+
+func (r *Runner) snapshot(j *job) Job {
+	out := j.Job
+	out.Done, out.Files, out.Bytes = j.prog.Counts()
+	if j.State == Running {
+		out.Moved = accounting.StatsGroup(r.ctx, "job-"+j.ID).GetBytes()
+	}
+	return out
+}
+
+// Cancel stops a running job. What it did until then stays done.
+func (r *Runner) Cancel(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	j, ok := r.jobs[id]
+	if !ok || j.State != Running {
+		return false
+	}
+	j.State = Cancelled
+	j.cancel()
+	return true
+}
+
+// Clear forgets the finished jobs.
+func (r *Runner) Clear() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, j := range r.jobs {
+		if j.State != Running {
+			delete(r.jobs, id)
+		}
+	}
+}
+
+// Busy says whether a job is running.
+func (r *Runner) Busy() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, j := range r.jobs {
+		if j.State == Running {
+			return true
+		}
+	}
+	return false
+}
+
+// Wait waits until every job has ended (after ctx of New ended).
+func (r *Runner) Wait() { r.wg.Wait() }

@@ -14,7 +14,7 @@
 
 </div>
 
-> 🚧 **Frühe Version.** CryptBridge-v2 wird der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge). Version 0.1 spielt und zeigt die Dateien deiner Tresore; Einbinden als Laufwerk, Hochladen und die anderen Funktionen von CryptBridge kommen nach und nach dazu. Bis dahin nimm für alles andere weiter CryptBridge: beide arbeiten mit denselben Tresoren.
+> 🚧 **Frühe Version.** CryptBridge-v2 wird der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge). Es spielt und zeigt die Dateien deiner Tresore und verwaltet sie wie ein Dateimanager; Einbinden als Laufwerk und die anderen Funktionen von CryptBridge kommen nach und nach dazu. Bis dahin nimm für alles andere weiter CryptBridge: beide arbeiten mit denselben Tresoren.
 
 > ⚠️ **Heb deine Schlüssel auf.** Ohne Passwort und Salt eines Tresors kann ihn niemand mehr öffnen, auch du nicht. Druck für jeden Tresor das Notfallblatt aus (Tresor-Menü ⋯ > *Notfallblatt*).
 
@@ -30,6 +30,8 @@
 
 - **Öffnet Tresore überall:** einen Ordner auf deinem PC oder einer externen Platte, den Ordner einer Cloud-App (pCloud Drive, MEGA, Netzlaufwerk) oder direkt eine Cloud über rclone (pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 und mehr). Eine vorhandene `rclone.conf` lässt sich importieren.
 - **Spielt ab und zeigt an:** Filme und Musik mit dem Player des Browsers (mit Untertiteln neben dem Film), Bilder, Textdateien und PDFs. Was der Browser nicht abspielen kann, lässt sich herunterladen.
+- **Ein Dateimanager:** neuer Ordner, umbenennen, verschieben und kopieren (auch in einen anderen Tresor), Dateien und ganze Ordner hochladen, Ordner und mehrere Dateien als eine ZIP herunterladen. Auswählen per Klick aufs Kästchen, mit Strg oder Umschalt; Dateien auf einen Ordner oder den Pfad ziehen verschiebt sie (mit Strg oder Alt: kopieren), Dateien vom Computer ins Fenster ziehen lädt sie hoch.
+- **Ein Papierkorb in jedem Tresor:** Löschen verschiebt in einen versteckten Papierkorb im Tresor (verschlüsselt wie alles andere), aus dem du es 30 Tage lang wiederherstellst. Derselbe Papierkorb wie beim Web-Player von CryptBridge. *Endgültig löschen* geht an ihm vorbei.
 - **Weiterschauen:** Filme gehen da weiter, wo du aufgehört hast, auch nach einem Neustart.
 - **Suche:** im aktuellen Ordner oder im ganzen Tresor.
 - **Prüft, bevor es vertraut:** Passwort und Salt werden am Tresor getestet, bevor er hinzukommt. Ein falscher Schlüssel zeigt nie einen leeren Tresor, als wäre alles richtig.

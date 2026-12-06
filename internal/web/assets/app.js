@@ -110,6 +110,7 @@
     el("brand-tag").textContent = T("Your vaults, everywhere");
     route = readRoute();
     render();
+    Files.watchJobs(); // jobs that run on from before the lock or a reload
   }
 
   // Called by UI when the program answers 401: the page was locked.
@@ -163,6 +164,7 @@
     el("home-view").hidden = false;
     el("folder-view").hidden = true;
     el("search").hidden = true;
+    Files.clear();
     document.title = "CryptBridge-v2";
     await loadVaults();
     const list = el("vault-list");
@@ -243,11 +245,15 @@
 
   function crumbs(name) {
     const parts = route.path ? route.path.split("/") : [];
-    const nodes = [h("button", { type: "button", text: name, onclick: () => go(route.vault, "") })];
+    const crumb = (text, p) => {
+      const b = h("button", { type: "button", text, onclick: () => go(route.vault, p) });
+      Files.dropTarget(b, () => p); // drop entries here to move them up
+      return b;
+    };
+    const nodes = [crumb(name, "")];
     parts.forEach((part, i) => {
       nodes.push(h("span", { class: "sep", text: "›" }));
-      const p = parts.slice(0, i + 1).join("/");
-      nodes.push(h("button", { type: "button", text: part, onclick: () => go(route.vault, p) }));
+      nodes.push(crumb(part, parts.slice(0, i + 1).join("/")));
     });
     el("crumbs").replaceChildren(...nodes);
   }
@@ -283,20 +289,28 @@
     const ul = el("entries");
     ul.className = "entries" + (view === "tiles" ? " tiles" : "");
     ul.replaceChildren(...list.map((e) => entryRow(e, list, found)));
+    Files.setShown(list);
     const empty = el("folder-empty");
     empty.hidden = list.length > 0;
     empty.textContent = found ? T("Nothing found.") : T("This folder is empty.");
   }
 
+  function openEntry(e, list) {
+    if (e.dir) go(route.vault, e.path); else Player.open(route.vault, e, list);
+  }
+
   function entryRow(e, list, found) {
-    const open = () => { if (e.dir) go(route.vault, e.path); else Player.open(route.vault, e, list); };
     const meta = e.dir ? "" : size(e.size) + (e.modified ? " · " + date(e.modified) : "");
     const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
-    return h("li", { class: "entry", tabindex: "0", title: e.name, onclick: open, onkeydown: (k) => { if (k.key === "Enter") open(); } },
+    const li = h("li", { class: "entry", tabindex: "0", title: e.name,
+      onclick: (ev) => { if (!Files.rowClick(ev, e)) openEntry(e, list); },
+      onkeydown: (k) => { if (k.key === "Enter") openEntry(e, list); else if (k.key === " ") { k.preventDefault(); Files.rowClick({ ctrlKey: true }, e); } } },
       icon(e.dir ? "dir" : e.kind),
       h("span", { class: "name", text: e.name }),
       h("span", { class: "meta", text: meta }),
       found && parent !== route.path ? h("span", { class: "in", text: T("in {folder}", { folder: parent || vaultName(route.vault) }) }) : null);
+    Files.decorate(li, e);
+    return li;
   }
 
   // Search: in this folder by default, the whole vault on request. Waits
@@ -359,6 +373,7 @@
     const typing = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT");
     if (e.key === "Escape" && typing && e.target.id === "search") { e.target.value = ""; search(); return; }
     if (typing) return;
+    if (route.vault && !el("folder-view").hidden && Files.key(e)) { e.preventDefault(); return; }
     if (e.key === "/" && !el("search").hidden) { e.preventDefault(); el("search").focus(); }
     if (e.key === "Backspace" && route.vault) {
       e.preventDefault();
@@ -372,6 +387,7 @@
     I18N.set(lang);
     UI.setCollatorLang(lang);
     UI.showTheme();
+    Files.relabel();
     if (!el("lock-view").hidden) showLock();
     else { el("brand-tag").textContent = T("Your vaults, everywhere"); render(); }
   }
@@ -382,6 +398,13 @@
     UI.showTheme();
     UI.onLocked = locked;
     Player.init();
+    Files.init({
+      route: () => route,
+      reload: () => { if (route.vault) { if (el("search").value.trim()) search(); else loadFolder(); } },
+      vaults: () => vaults,
+      vaultName,
+      open: openEntry,
+    });
     el("view-select").value = view;
 
     el("lock-form").addEventListener("submit", submitLock);

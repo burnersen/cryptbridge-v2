@@ -61,3 +61,31 @@ func TestNamesAreEncryptedOnDisk(t *testing.T) {
 		t.Fatal("file name readable on disk")
 	}
 }
+
+func TestPositionsFollowAMove(t *testing.T) {
+	dir := t.TempDir()
+	k, err := keyring.Create(filepath.Join(dir, "k.json"), "master password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, _ := Load(filepath.Join(dir, "library.bin"), k)
+	now := time.Now()
+	l.Set("v", "Films/a.mp4", 100, 1000, now)
+	l.Set("v", "Films/Sub/b.mp4", 200, 1000, now)
+	l.Set("v", "Films2/c.mp4", 300, 1000, now)
+	if err := l.Moved("v", "Films", "w", "Old/Films"); err != nil {
+		t.Fatal(err)
+	}
+	if it, ok := l.Get("w", "Old/Films/Sub/b.mp4"); !ok || it.Position != 200 {
+		t.Fatalf("b: %+v %v", it, ok)
+	}
+	if _, ok := l.Get("w", "Old/Films/a.mp4"); !ok {
+		t.Fatal("a did not follow")
+	}
+	if _, ok := l.Get("v", "Films2/c.mp4"); !ok {
+		t.Fatal("a folder with the same start moved too")
+	}
+	if _, ok := l.Get("v", "Films/a.mp4"); ok {
+		t.Fatal("the old place is still there")
+	}
+}

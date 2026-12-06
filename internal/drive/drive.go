@@ -64,6 +64,15 @@ func Clean(p string) (string, error) {
 	return p, nil
 }
 
+// MustClean is Clean for a path checked before: a bad one becomes "".
+func MustClean(p string) string {
+	c, err := Clean(p)
+	if err != nil {
+		return ""
+	}
+	return c
+}
+
 // Entry is a file or folder of a vault, as the page sees it.
 type Entry struct {
 	Name     string    `json:"name"`
@@ -86,7 +95,8 @@ func entryOf(dir string, fi os.FileInfo) Entry {
 }
 
 // List returns the entries of a folder, folders first, then by name. The
-// check file of the vault is left out: it is no file of the user.
+// check file and the trash of the vault are left out: they are no files
+// of the user (the trash has its own list).
 func (d *Drive) List(dir string) ([]Entry, error) {
 	dir, err := Clean(dir)
 	if err != nil {
@@ -98,7 +108,7 @@ func (d *Drive) List(dir string) ([]Entry, error) {
 	}
 	out := make([]Entry, 0, len(infos))
 	for _, fi := range infos {
-		if dir == "" && fi.Name() == ".cryptbridge-vault" {
+		if dir == "" && (fi.Name() == checkFile || fi.Name() == TrashDir) {
 			continue
 		}
 		out = append(out, entryOf(dir, fi))

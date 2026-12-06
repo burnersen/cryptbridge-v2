@@ -236,6 +236,14 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 	a.open[id] = d
 	a.mu.Unlock()
 	a.log.Info("vault opened", "vault", id, "where", v.Location.String())
+	go func() {
+		// The trash keeps entries for drive.TrashDays days.
+		if n, err := d.PurgeTrash(a.ctx, time.Now()); err != nil {
+			a.log.Warn("trash: old entries could not be deleted", "vault", id, "err", err)
+		} else if n > 0 {
+			a.log.Info("trash: old entries deleted", "vault", id, "count", n)
+		}
+	}()
 	return d, nil
 }
 

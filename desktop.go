@@ -49,7 +49,7 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 		autostartCtl = &autostartControl{entry: entry}
 		// A moved program file gets its entry back; failing here only means
 		// the old entry stays, which the settings then show.
-		_ = entry.Refresh()
+		_ = entry.Refresh() // ignore: see above, the settings show the old entry
 	}
 	if !wantsTray(args) || !tray.Available() {
 		return run(args, stdout, stderr)

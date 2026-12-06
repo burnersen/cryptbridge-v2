@@ -1,0 +1,726 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// The file manager of a folder: select (click, Ctrl, Shift, the Select
+// button), new folder, rename, move and copy (also into another vault,
+// also by dragging onto a folder or the path), delete into the trash of the
+// vault, the trash itself, upload (files and folders, also by dropping
+// them from the computer) and download (folders and several files as ZIP).
+// Long changes run as jobs in the program; the panel "Transfers" shows
+// them and the uploads with their progress.
+"use strict";
+
+const Files = (() => {
+  const { el, h, get, post, call, showError, toast, openDialog, closeDialog, confirmDialog, busy, size, date } = UI;
+  const JOBS_EVERY = 800;   // ms between looks at running jobs
+  const DRAG_TYPE = "application/x-cryptbridge-v2";
+  const PANEL_STAYS = 6000; // ms the panel stays after everything went well
+
+  let app = null;           // { route, reload, vaults, vaultName, open }
+  let shown = [];           // entries on the screen, in their order
+  let selected = new Set(); // paths
+  let anchor = -1;          // index for Shift+click
+  let selecting = false;    // the Select button is on
+  let menuEntry = null;     // entry of the open row menu
+  let jobsTimer = 0;
+  let knownJobs = new Map(); // id -> state, to see a job end
+  let uploads = [];         // upload batches, shown in the panel
+  let uploadRunning = false;
+
+  const route = () => app.route();
+  const base = (p) => p.slice(p.lastIndexOf("/") + 1);
+  const parent = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+  const join = (dir, name) => (dir ? dir + "/" + name : name);
+  const err2text = (err) => T(err.msg || "Something went wrong.", err.args);
+
+  // ---------- selection ----------
+
+  function setShown(list) {
+    shown = list;
+    const still = new Set(list.map((e) => e.path));
+    selected = new Set([...selected].filter((p) => still.has(p)));
+    anchor = -1;
+    showSelection();
+  }
+
+  function clear() {
+    selected.clear();
+    selecting = false;
+    anchor = -1;
+    showSelection();
+  }
+
+  function toggle(e, on) {
+    if (on === undefined) on = !selected.has(e.path);
+    if (on) selected.add(e.path); else selected.delete(e.path);
+  }
+
+  function showSelection() {
+    const n = selected.size;
+    const active = selecting || n > 0;
+    el("entries").classList.toggle("selecting", active);
+    el("select-button").classList.toggle("active", active);
+    el("entries").querySelectorAll(".entry").forEach((li) => {
+      const on = selected.has(li.dataset.path);
+      li.classList.toggle("picked", on);
+      const box = li.querySelector(".pick-box");
+      if (box) box.checked = on;
+    });
+    el("select-bar").hidden = !active;
+    el("select-count").textContent = n === 1 ? T("1 selected") : T("{n} selected", { n });
+    for (const id of ["select-download", "select-move", "select-copy", "select-delete"]) el(id).disabled = n === 0;
+    el("select-rename").disabled = n !== 1;
+  }
+
+  const picked = () => shown.filter((e) => selected.has(e.path));
+
+  // Click on a row: with Ctrl or Cmd, Shift or while selecting it selects;
+  // else it opens. Returns true when it selected.
+  function rowClick(ev, e) {
+    const i = shown.indexOf(e);
+    if (ev.shiftKey && anchor >= 0) {
+      const [a, b] = anchor < i ? [anchor, i] : [i, anchor];
+      for (let k = a; k <= b; k++) selected.add(shown[k].path);
+    } else if (ev.ctrlKey || ev.metaKey || selecting || selected.size > 0) {
+      toggle(e);
+      anchor = i;
+    } else {
+      return false;
+    }
+    showSelection();
+    return true;
+  }
+
+  // ---------- rows: box, menu, dragging, dropping ----------
+
+  function decorate(li, e) {
+    li.dataset.path = e.path;
+    const box = h("input", { type: "checkbox", class: "pick-box", "aria-label": T("Select"), tabindex: "-1" });
+    box.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      toggle(e, box.checked);
+      anchor = shown.indexOf(e);
+      showSelection();
+    });
+    const more = h("button", { type: "button", class: "more", "aria-label": T("More"), text: "⋯" });
+    more.addEventListener("click", (ev) => { ev.stopPropagation(); rowMenu(e, more); });
+    li.prepend(box);
+    li.append(more);
+    li.addEventListener("contextmenu", (ev) => { ev.preventDefault(); rowMenu(e, null, ev.clientX, ev.clientY); });
+    li.draggable = true;
+    li.addEventListener("dragstart", (ev) => {
+      const paths = selected.has(e.path) ? [...selected] : [e.path];
+      ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ vault: route().vault, paths }));
+      ev.dataTransfer.effectAllowed = "copyMove";
+    });
+    if (e.dir) dropTarget(li, () => e.path);
+  }
+
+  // A folder row or a part of the path takes dropped entries (move, with
+  // Ctrl or Alt copy) and dropped files of the computer (upload).
+  function dropTarget(node, dir) {
+    node.addEventListener("dragover", (ev) => {
+      const types = [...ev.dataTransfer.types];
+      if (!types.includes(DRAG_TYPE) && !types.includes("Files")) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.dataTransfer.dropEffect = types.includes(DRAG_TYPE) && !(ev.ctrlKey || ev.altKey) ? "move" : "copy";
+      node.classList.add("drop-on");
+    });
+    node.addEventListener("dragleave", () => node.classList.remove("drop-on"));
+    node.addEventListener("drop", (ev) => {
+      node.classList.remove("drop-on");
+      el("drop-hint").hidden = true;
+      ev.preventDefault();
+      ev.stopPropagation();
+      dropped(ev, dir());
+    });
+  }
+
+  async function dropped(ev, dir) {
+    const raw = ev.dataTransfer.getData(DRAG_TYPE);
+    if (raw) {
+      let what;
+      try { what = JSON.parse(raw); } catch (err) { return; }
+      const moving = !(ev.ctrlKey || ev.altKey);
+      const paths = what.paths.filter((p) => p !== dir && !(moving && what.vault === route().vault && parent(p) === dir));
+      if (!paths.length) return;
+      transfer(what.vault, paths, route().vault, dir, moving);
+      return;
+    }
+    const items = await filesOf(ev.dataTransfer);
+    if (items.files.length || items.dirs.length) upload(items, dir);
+  }
+
+  // filesOf reads what was dropped, folders with all they hold.
+  async function filesOf(dt) {
+    const out = { files: [], dirs: [] };
+    const entries = [...(dt.items || [])].map((it) => (it.webkitGetAsEntry ? it.webkitGetAsEntry() : null)).filter(Boolean);
+    if (!entries.length) {
+      for (const f of dt.files || []) out.files.push({ file: f, path: f.name });
+      return out;
+    }
+    const readAll = (reader) => new Promise((resolve, reject) => {
+      const all = [];
+      const more = () => reader.readEntries((batch) => { if (!batch.length) resolve(all); else { all.push(...batch); more(); } }, reject);
+      more();
+    });
+    async function walk(entry, prefix) {
+      const p = join(prefix, entry.name);
+      if (entry.isFile) {
+        const file = await new Promise((resolve, reject) => entry.file(resolve, reject));
+        out.files.push({ file, path: p });
+      } else if (entry.isDirectory) {
+        out.dirs.push(p);
+        for (const child of await readAll(entry.createReader())) await walk(child, p);
+      }
+    }
+    for (const entry of entries) await walk(entry, "");
+    return out;
+  }
+
+  // ---------- row menu ----------
+
+  function rowMenu(e, button, x, y) {
+    menuEntry = e;
+    if (!selected.has(e.path)) { selected.clear(); showSelection(); }
+    const m = el("row-menu");
+    m.hidden = false;
+    const r = button ? button.getBoundingClientRect() : { bottom: y, right: x, left: x };
+    const w = m.offsetWidth, hgt = m.offsetHeight;
+    m.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - hgt - 8)) + "px";
+    m.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
+    m.style.right = "auto";
+    el("row-open").focus();
+  }
+
+  function hideRowMenu() { el("row-menu").hidden = true; }
+
+  // The entries an action works on: the selection, or the row of the menu.
+  function targets() {
+    if (!el("row-menu").hidden || menuEntry) {
+      const e = menuEntry;
+      hideRowMenu();
+      menuEntry = null;
+      if (e && !selected.has(e.path)) return [e];
+    }
+    return picked();
+  }
+
+  // ---------- actions ----------
+
+  function nameDialog(title, value, okText, done) {
+    const input = h("input", { type: "text", value, spellcheck: "false", maxlength: "150" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const ok = h("button", { type: "submit", class: "primary", text: okText });
+    const form = h("form", { onsubmit: async (ev) => {
+      ev.preventDefault();
+      const name = input.value.trim();
+      if (!name) return;
+      await busy(ok, null, async () => {
+        showError(errBox, null);
+        try { await done(name); closeDialog(); } catch (err) { showError(errBox, err); }
+      });
+    } }, h("h2", { text: title }), h("label", { class: "field" }, h("span", { text: T("Name") }), input), errBox,
+    h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Cancel") }), ok));
+    openDialog(form);
+    input.focus();
+    // Select the name without its ending, as file managers do.
+    const dot = value.lastIndexOf(".");
+    input.setSelectionRange(0, dot > 0 ? dot : value.length);
+  }
+
+  function newFolder() {
+    const r = route();
+    nameDialog(T("New folder"), "", T("Make"), async (name) => {
+      await post("/api/files/mkdir", { vault: r.vault, dir: r.path, name });
+      app.reload();
+    });
+  }
+
+  function rename() {
+    const list = targets();
+    if (list.length !== 1) return;
+    const e = list[0];
+    const r = route();
+    nameDialog(T("Rename"), e.name, T("Rename"), async (name) => {
+      if (name === e.name) return;
+      await post("/api/files/rename", { vault: r.vault, path: e.path, name });
+      selected.delete(e.path);
+      app.reload();
+    });
+  }
+
+  async function remove(forGood) {
+    const list = targets();
+    if (!list.length) return;
+    const r = route();
+    const what = list.length === 1 ? list[0].name : T("{n} items", { n: list.length });
+    let choice;
+    if (forGood) {
+      choice = (await confirmDialog(T("Delete {name} for good?", { name: what }), T("This can not be undone. A cloud may still keep it in its own trash for a while."), T("Delete for good"), true)) ? "delete" : "";
+    } else {
+      choice = await new Promise((resolve) => {
+        let answer = "";
+        const done = (v) => { answer = v; closeDialog(); };
+        openDialog([
+          h("h2", { text: T("Delete {name}?", { name: what }) }),
+          h("p", { text: T("It goes into the trash of this vault. From there you can restore it for 30 days.") }),
+          h("div", { class: "dialog-buttons" },
+            h("button", { type: "button", class: "ghost", onclick: () => done(""), text: T("Cancel") }),
+            h("button", { type: "button", class: "ghost danger", onclick: () => done("delete"), text: T("Delete for good") }),
+            h("button", { type: "button", class: "primary", onclick: () => done("trash"), text: T("Into the trash") })),
+        ], () => resolve(answer));
+      });
+    }
+    if (!choice) return;
+    const paths = list.map((e) => e.path);
+    try {
+      await startJob(choice === "trash" ? "/api/files/trash" : "/api/files/delete", { vault: r.vault, paths });
+      clear();
+    } catch (err) { toast(err2text(err), true); }
+  }
+
+  function moveOrCopy(moving) {
+    const list = targets();
+    if (!list.length) return;
+    const r = route();
+    pickTarget(moving, list, r.vault, r.path, (vault, dir) => transfer(r.vault, list.map((e) => e.path), vault, dir, moving));
+  }
+
+  async function transfer(fromVault, paths, toVault, toDir, moving) {
+    try {
+      await startJob("/api/files/transfer", { vault: fromVault, paths, toVault, toDir, move: moving });
+      clear();
+    } catch (err) { toast(err2text(err), true); }
+  }
+
+  // pickTarget lets the user choose a folder, in this or another vault.
+  function pickTarget(moving, list, vault, dir, done) {
+    let curVault = vault, cur = dir;
+    const vaultSel = h("select", { "aria-label": T("Vault") }, app.vaults().map((v) => h("option", { value: v.id, selected: v.id === vault || undefined, text: v.name })));
+    const crumbs = h("nav", { class: "crumbs" });
+    const folders = h("ul", { class: "list" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const what = list.length === 1 ? list[0].name : T("{n} items", { n: list.length });
+    const ok = h("button", { type: "button", class: "primary", text: moving ? T("Move here") : T("Copy here") });
+    const mk = h("button", { type: "button", class: "ghost", text: T("New folder") });
+    const moved = new Set(list.map((e) => e.path));
+
+    async function load(v, p) {
+      curVault = v; cur = p;
+      const parts = p ? p.split("/") : [];
+      const name = (app.vaults().find((x) => x.id === v) || {}).name || "";
+      crumbs.replaceChildren(h("button", { type: "button", text: name, onclick: () => load(v, "") }),
+        ...parts.flatMap((part, i) => [h("span", { class: "sep", text: "›" }),
+          h("button", { type: "button", text: part, onclick: () => load(v, parts.slice(0, i + 1).join("/")) })]));
+      showError(errBox, null);
+      folders.replaceChildren(h("li", {}, h("span", { class: "busy", text: T("Reading …") })));
+      try {
+        const res = await get("/api/list", { vault: v, path: p });
+        const dirs = res.entries.filter((e) => e.dir && !(v === vault && moved.has(e.path)));
+        folders.replaceChildren(...dirs.map((e) => h("li", { class: "pick", tabindex: "0", onclick: () => load(v, e.path), onkeydown: (k) => { if (k.key === "Enter") load(v, e.path); } },
+          h("span", { text: e.name }))));
+        if (!dirs.length) folders.replaceChildren(h("li", {}, h("span", { class: "muted", text: T("No folders in here.") })));
+      } catch (err) {
+        folders.replaceChildren();
+        showError(errBox, err);
+      }
+      const inside = v === vault && [...moved].some((m) => p === m || p.startsWith(m + "/"));
+      ok.disabled = inside;
+      if (inside) showError(errBox, { msg: "A folder can not go into itself.", hint: "Choose another target folder." });
+    }
+    vaultSel.addEventListener("change", () => load(vaultSel.value, ""));
+    mk.addEventListener("click", () => {
+      const back = { v: curVault, p: cur };
+      nameDialog(T("New folder"), "", T("Make"), async (name) => {
+        const res = await post("/api/files/mkdir", { vault: back.v, dir: back.p, name });
+        setTimeout(() => pickTarget(moving, list, back.v, res.path, done), 0);
+      });
+    });
+    ok.addEventListener("click", () => { closeDialog(); done(curVault, cur); });
+    openDialog([
+      h("h2", { text: moving ? T("Move {name}", { name: what }) : T("Copy {name}", { name: what }) }),
+      app.vaults().length > 1 ? h("label", { class: "field" }, h("span", { text: T("Vault") }), vaultSel) : null,
+      crumbs, errBox, folders,
+      h("div", { class: "dialog-buttons" }, mk, h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Cancel") }), ok),
+    ].filter(Boolean));
+    load(vault, dir);
+  }
+
+  // download: one file as it is, folders and several files as one ZIP.
+  async function download() {
+    const list = targets();
+    if (!list.length) return;
+    const r = route();
+    try {
+      let url;
+      if (list.length === 1 && !list[0].dir) {
+        url = (await post("/api/open", { vault: r.vault, path: list[0].path })).url + "?dl=1";
+      } else {
+        url = (await post("/api/files/zip", { vault: r.vault, paths: list.map((e) => e.path) })).url;
+        toast(T("The ZIP file is made while it downloads."));
+      }
+      const a = h("a", { href: url, download: "" });
+      document.body.append(a);
+      a.click();
+      a.remove();
+    } catch (err) { toast(err2text(err), true); }
+  }
+
+  // ---------- trash ----------
+
+  async function trash() {
+    const r = route();
+    const vault = r.vault;
+    const list = h("ul", { class: "list trash-list" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const empty = h("button", { type: "button", class: "ghost danger", text: T("Empty the trash") });
+    const lead = h("p", { class: "muted" });
+
+    async function load() {
+      showError(errBox, null);
+      list.replaceChildren(h("li", {}, h("span", { class: "busy", text: T("Reading …") })));
+      try {
+        const res = await get("/api/trash", { vault });
+        lead.textContent = T("Deleted files and folders stay here for {days} days, then they go for good.", { days: res.days });
+        empty.disabled = res.entries.length === 0;
+        if (!res.entries.length) { list.replaceChildren(h("li", {}, h("span", { class: "muted", text: T("The trash is empty.") }))); return; }
+        list.replaceChildren(...res.entries.map((e) => {
+          const restore = h("button", { type: "button", class: "ghost", text: T("Restore") });
+          const drop = h("button", { type: "button", class: "ghost danger", text: T("Delete") });
+          restore.addEventListener("click", () => busy(restore, null, async () => {
+            try { await runNow("/api/trash/restore", { vault, slots: [e.slot] }); toast(T("Restored: {name}", { name: e.name })); app.reload(); load(); } catch (err) { showError(errBox, err); }
+          }));
+          drop.addEventListener("click", () => busy(drop, null, async () => {
+            try { await runNow("/api/trash/delete", { vault, slots: [e.slot] }); load(); } catch (err) { showError(errBox, err); }
+          }));
+          return h("li", { class: "trash-entry" },
+            h("span", {},
+              h("strong", { text: e.name + (e.dir ? "/" : "") }),
+              h("small", { class: "muted", text: T("from {folder}", { folder: e.from || app.vaultName(vault) }) + " · " + T("deleted {date}", { date: date(e.deleted) }) + (e.dir ? "" : " · " + size(e.size)) })),
+            restore, drop);
+        }));
+      } catch (err) {
+        list.replaceChildren();
+        showError(errBox, err);
+      }
+    }
+    empty.addEventListener("click", async () => {
+      const ok = await confirmDialog(T("Empty the trash?"), T("Everything in the trash of this vault goes for good."), T("Empty the trash"), true);
+      if (!ok) { trash(); return; }
+      try { await runNow("/api/trash/empty", { id: vault }); toast(T("The trash is empty.")); } catch (err) { toast(err2text(err), true); }
+      trash();
+    });
+    openDialog([
+      h("h2", { text: T("Trash of {name}", { name: app.vaultName(vault) }) }),
+      lead, errBox, list,
+      h("div", { class: "dialog-buttons" }, empty, h("button", { type: "button", class: "primary", onclick: closeDialog, text: T("Close") })),
+    ]);
+    load();
+  }
+
+  // runNow starts a job and waits for its end; a failed job throws.
+  async function runNow(path, body) {
+    const id = await startJob(path, body);
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const j = ((await get("/api/jobs")).jobs || []).find((x) => x.id === id);
+      if (!j || j.state === "done") return;
+      if (j.state !== "running") throw new UI.ApiError(409, { error: j.error || { msg: "Stopped." } });
+    }
+  }
+
+  // ---------- jobs and the panel ----------
+
+  async function startJob(path, body) {
+    const res = await post(path, body);
+    knownJobs.set(res.job, "running");
+    el("transfers").hidden = false;
+    watchJobs();
+    return res.job;
+  }
+
+  function jobTitle(j) {
+    const name = j.title;
+    switch (j.kind) {
+      case "move": return T("Moving {name}", { name });
+      case "copy": return T("Copying {name}", { name });
+      case "trash": return T("Into the trash: {name}", { name });
+      case "delete": return T("Deleting {name}", { name });
+      case "restore": return T("Restoring from the trash");
+      case "purge": return T("Deleting from the trash");
+      case "empty": return T("Emptying the trash");
+      default: return T("Working");
+    }
+  }
+
+  function jobRow(j) {
+    let title = jobTitle(j);
+    if (j.count > 1) title += " " + T("and {n} more", { n: j.count - 1 });
+    const li = h("li", { class: "transfer " + j.state }, h("span", { class: "name", text: title }));
+    if (j.state === "running") {
+      const bar = h("progress", { max: String(Math.max(j.bytes, 1)), value: String(Math.min(j.moved, j.bytes)) });
+      if (!j.bytes) bar.removeAttribute("value");
+      const stop = h("button", { type: "button", class: "ghost", text: T("Stop") });
+      stop.addEventListener("click", async () => { try { await post("/api/jobs/cancel", { id: j.id }); } catch (err) { toast(err2text(err), true); } });
+      li.append(bar, h("small", { class: "muted", text: j.files ? T("{done} of {files} files", { done: j.done, files: j.files }) + (j.bytes ? " · " + size(j.moved) + " / " + size(j.bytes) : "") : "" }), stop);
+    } else if (j.state === "done") {
+      li.append(h("small", { class: "ok", text: T("Done") }));
+    } else if (j.state === "cancelled") {
+      li.append(h("small", { class: "muted", text: T("Stopped. What was done until then stays done.") }));
+    } else {
+      const box = h("div", { class: "error-box" });
+      showError(box, j.error || { msg: "Something went wrong." });
+      li.append(box);
+    }
+    return li;
+  }
+
+  function uploadRow(u) {
+    let title = u.files.length === 1 ? T("Uploading {name}", { name: u.files[0].path }) : T("Uploading {n} files", { n: u.files.length });
+    const li = h("li", { class: "transfer " + u.state }, h("span", { class: "name", text: title }));
+    if (u.state === "running") {
+      const stop = h("button", { type: "button", class: "ghost", text: T("Stop") });
+      stop.addEventListener("click", () => { u.stopped = true; if (u.xhr) u.xhr.abort(); });
+      li.append(h("progress", { max: String(Math.max(u.total, 1)), value: String(u.sent) }),
+        h("small", { class: "muted", text: T("{done} of {files} files", { done: u.done, files: u.files.length }) + " · " + size(u.sent) + " / " + size(u.total) }), stop);
+    } else if (u.state === "done") {
+      li.append(h("small", { class: "ok", text: u.skipped ? T("Done, {n} skipped", { n: u.skipped }) : T("Done") }));
+    } else if (u.state === "cancelled") {
+      li.append(h("small", { class: "muted", text: T("Stopped. What was done until then stays done.") }));
+    } else {
+      const box = h("div", { class: "error-box" });
+      showError(box, u.error);
+      li.append(box);
+    }
+    return li;
+  }
+
+  let lastJobs = [];
+  let hideTimer = 0;
+  function renderPanel() {
+    const rows = [...uploads.slice().reverse().map(uploadRow), ...lastJobs.map(jobRow)];
+    el("transfers-list").replaceChildren(...rows);
+    if (!rows.length) el("transfers").hidden = true;
+    // When all went well the panel goes away by itself; a failure stays.
+    const all = [...uploads, ...lastJobs];
+    clearTimeout(hideTimer);
+    if (all.length && all.every((x) => x.state === "done" || x.state === "cancelled")) {
+      hideTimer = setTimeout(() => { el("transfers").hidden = true; }, PANEL_STAYS);
+    }
+  }
+
+  async function watchJobs() {
+    clearTimeout(jobsTimer);
+    let list;
+    try { list = (await get("/api/jobs")).jobs || []; } catch (err) { jobsTimer = setTimeout(watchJobs, JOBS_EVERY * 4); return; }
+    lastJobs = list;
+    const r = route();
+    let changed = false;
+    for (const j of list) {
+      const before = knownJobs.get(j.id);
+      if (before === "running" && j.state !== "running") {
+        if (j.vault === r.vault || j.target === r.vault) changed = true;
+        if (j.state === "done" && j.kind === "trash") toast(T("Into the trash. Restore it there if you need it again."));
+      }
+      knownJobs.set(j.id, j.state);
+    }
+    if (list.some((j) => j.state === "running")) el("transfers").hidden = false;
+    renderPanel();
+    if (changed) app.reload();
+    if (list.some((j) => j.state === "running")) jobsTimer = setTimeout(watchJobs, JOBS_EVERY);
+  }
+
+  // ---------- upload ----------
+
+  function upload(items, dir) {
+    const r = route();
+    if (!items.files.length && !items.dirs.length) return;
+    const u = { vault: r.vault, dir, files: items.files, dirs: items.dirs, total: items.files.reduce((n, f) => n + f.file.size, 0),
+      sent: 0, done: 0, skipped: 0, state: "running", error: null, xhr: null, stopped: false, mode: null };
+    uploads.push(u);
+    while (uploads.length > 10 && uploads[0].state !== "running") uploads.shift();
+    el("transfers").hidden = false;
+    renderPanel();
+    if (!uploadRunning) runUploads();
+  }
+
+  async function runUploads() {
+    uploadRunning = true;
+    try {
+      for (;;) {
+        const u = uploads.find((x) => x.state === "running" && !x.started);
+        if (!u) break;
+        u.started = true;
+        try {
+          await runUpload(u);
+          u.state = u.stopped ? "cancelled" : "done";
+        } catch (err) {
+          u.state = u.stopped ? "cancelled" : "failed";
+          u.error = err;
+        }
+        renderPanel();
+        if (u.vault === route().vault) app.reload();
+      }
+    } finally { uploadRunning = false; }
+  }
+
+  async function runUpload(u) {
+    // Folders first, so empty ones arrive too.
+    for (const d of u.dirs) {
+      if (u.stopped) return;
+      try { await post("/api/files/mkdir", { vault: u.vault, dir: parent(join(u.dir, d)), name: base(d) }); } catch (err) { if (err.status !== 409) throw err; }
+    }
+    let before = 0;
+    for (const f of u.files) {
+      if (u.stopped) return;
+      const target = join(u.dir, f.path);
+      let mode = u.mode || "";
+      for (;;) {
+        try {
+          await put(u, f.file, target, mode, before);
+          break;
+        } catch (err) {
+          if (err.status !== 409 || mode) throw err;
+          const answer = await askConflict(f.path);
+          if (answer.all) u.mode = answer.mode;
+          if (answer.mode === "skip") { mode = "skip"; break; }
+          mode = answer.mode;
+        }
+      }
+      if (mode === "skip") u.skipped++;
+      before += f.file.size;
+      u.sent = before;
+      u.done++;
+      renderPanel();
+    }
+  }
+
+  // put sends one file with XHR: fetch does not tell the upload progress.
+  function put(u, file, target, mode, before) {
+    if (mode === "skip") return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const q = new URLSearchParams({ vault: u.vault, path: target, mode, modified: String(file.lastModified || 0) });
+      const xhr = new XMLHttpRequest();
+      u.xhr = xhr;
+      xhr.open("PUT", "/api/upload?" + q);
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      let last = 0;
+      xhr.upload.addEventListener("progress", (ev) => {
+        u.sent = before + ev.loaded;
+        const now = Date.now();
+        if (now - last > 250) { last = now; renderPanel(); }
+      });
+      xhr.addEventListener("load", () => {
+        u.xhr = null;
+        let data = null;
+        try { data = JSON.parse(xhr.responseText); } catch (err) { data = null; }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        else reject(new UI.ApiError(xhr.status, data));
+      });
+      xhr.addEventListener("error", () => { u.xhr = null; reject(new UI.ApiError(0, { error: { msg: "The program does not answer.", hint: "Check that CryptBridge-v2 is still running, or start it again." } })); });
+      xhr.addEventListener("abort", () => { u.xhr = null; reject(new UI.ApiError(0, { error: { msg: "Stopped.", hint: "What was done until then stays done." } })); });
+      xhr.send(file);
+    });
+  }
+
+  function askConflict(name) {
+    return new Promise((resolve) => {
+      let answer = { mode: "skip", all: false };
+      const all = h("input", { type: "checkbox" });
+      const pick = (mode) => { answer = { mode, all: all.checked }; closeDialog(); };
+      openDialog([
+        h("h2", { text: T("{name} is there already", { name }) }),
+        h("p", { text: T("A file of this name is in the folder already. What should happen?") }),
+        h("label", { class: "check" }, all, h("span", { text: T("Do the same for all the rest") })),
+        h("div", { class: "dialog-buttons" },
+          h("button", { type: "button", class: "ghost", onclick: () => pick("skip"), text: T("Skip") }),
+          h("button", { type: "button", class: "ghost", onclick: () => pick("keep"), text: T("Keep both") }),
+          h("button", { type: "button", class: "primary", onclick: () => pick("replace"), text: T("Replace") })),
+      ], () => resolve(answer));
+    });
+  }
+
+  function chosen(input, folder) {
+    const files = [...input.files].map((f) => ({ file: f, path: folder && f.webkitRelativePath ? f.webkitRelativePath : f.name }));
+    input.value = "";
+    if (files.length) upload({ files, dirs: [] }, route().path);
+  }
+
+  // ---------- keys ----------
+
+  function key(ev) {
+    if (!el("row-menu").hidden && ev.key === "Escape") { hideRowMenu(); menuEntry = null; return true; }
+    if (ev.key === "Escape" && (selected.size || selecting)) { clear(); return true; }
+    if (ev.key === "Delete" && selected.size) { remove(ev.shiftKey); return true; }
+    if (ev.key === "F2" && selected.size === 1) { rename(); return true; }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a" && shown.length) {
+      shown.forEach((e) => selected.add(e.path));
+      showSelection();
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- start ----------
+
+  function init(opts) {
+    app = opts;
+    el("new-folder-button").addEventListener("click", newFolder);
+    el("upload-button").addEventListener("click", () => el("upload-files").click());
+    el("upload-folder-button").addEventListener("click", () => el("upload-folder").click());
+    el("upload-files").addEventListener("change", () => chosen(el("upload-files"), false));
+    el("upload-folder").addEventListener("change", () => chosen(el("upload-folder"), true));
+    el("select-button").addEventListener("click", () => {
+      if (selecting || selected.size) clear(); else { selecting = true; showSelection(); }
+    });
+    el("trash-button").addEventListener("click", trash);
+    el("select-all").addEventListener("click", () => { shown.forEach((e) => selected.add(e.path)); showSelection(); });
+    el("select-clear").addEventListener("click", clear);
+    el("select-download").addEventListener("click", download);
+    el("select-rename").addEventListener("click", rename);
+    el("select-move").addEventListener("click", () => moveOrCopy(true));
+    el("select-copy").addEventListener("click", () => moveOrCopy(false));
+    el("select-delete").addEventListener("click", () => remove(false));
+    const menu = (id, fn) => el(id).addEventListener("click", fn);
+    menu("row-open", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) app.open(e, shown); });
+    menu("row-download", download);
+    menu("row-rename", rename);
+    menu("row-move", () => moveOrCopy(true));
+    menu("row-copy", () => moveOrCopy(false));
+    menu("row-delete", () => remove(false));
+    document.addEventListener("click", (ev) => {
+      if (!el("row-menu").hidden && !el("row-menu").contains(ev.target)) { hideRowMenu(); menuEntry = null; }
+    });
+    el("transfers-hide").addEventListener("click", () => { el("transfers").hidden = true; });
+    el("transfers-clear").addEventListener("click", async () => {
+      uploads = uploads.filter((u) => u.state === "running");
+      try { await post("/api/jobs/clear", {}); } catch (err) { /* shown on the next look */ }
+      watchJobs();
+    });
+
+    // Files of the computer dropped anywhere on the folder go into it.
+    const view = el("folder-view");
+    let depth = 0;
+    view.addEventListener("dragenter", (ev) => {
+      if (![...ev.dataTransfer.types].includes("Files")) return;
+      depth++;
+      el("drop-hint").hidden = false;
+    });
+    view.addEventListener("dragleave", () => { depth = Math.max(0, depth - 1); if (!depth) el("drop-hint").hidden = true; });
+    view.addEventListener("dragover", (ev) => {
+      if ([...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); ev.dataTransfer.dropEffect = "copy"; }
+    });
+    view.addEventListener("drop", (ev) => {
+      depth = 0;
+      el("drop-hint").hidden = true;
+      if (![...ev.dataTransfer.types].includes("Files")) return;
+      ev.preventDefault();
+      dropped(ev, route().path);
+    });
+  }
+
+  return { init, setShown, decorate, rowClick, dropTarget, key, clear, watchJobs, relabel: renderPanel };
+})();

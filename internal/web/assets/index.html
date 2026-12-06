@@ -19,6 +19,7 @@
   <script src="/assets/ui.js" defer></script>
   <script src="/assets/player.js" defer></script>
   <script src="/assets/dialogs.js" defer></script>
+  <script src="/assets/files.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -78,9 +79,19 @@
             <button type="button" class="ghost" id="refresh-button" data-t>Read afresh</button>
           </div>
         </div>
+        <div class="row file-tools" id="file-tools">
+          <button type="button" class="ghost" id="new-folder-button" data-t>New folder</button>
+          <button type="button" class="ghost" id="upload-button" data-t>Upload files</button>
+          <button type="button" class="ghost" id="upload-folder-button" data-t>Upload a folder</button>
+          <button type="button" class="ghost" id="select-button" data-t>Select</button>
+          <button type="button" class="ghost" id="trash-button" data-t>Trash</button>
+          <input type="file" id="upload-files" multiple hidden>
+          <input type="file" id="upload-folder" webkitdirectory hidden>
+        </div>
         <div id="folder-error" class="error-box" hidden></div>
         <ul id="entries" class="entries"></ul>
         <p id="folder-empty" class="note empty-note" hidden></p>
+        <div id="drop-hint" class="drop-hint" hidden><span data-t>Drop here to upload into this folder</span></div>
       </section>
     </main>
   </div>
@@ -105,6 +116,36 @@
     <button type="button" role="menuitem" id="menu-lock" data-t>Lock now</button>
     <button type="button" role="menuitem" id="menu-quit" data-t>End the program</button>
   </div>
+  <div id="row-menu" class="menu" role="menu" hidden>
+    <button type="button" role="menuitem" id="row-open" data-t>Open</button>
+    <button type="button" role="menuitem" id="row-download" data-t>Download</button>
+    <button type="button" role="menuitem" id="row-rename" data-t>Rename</button>
+    <button type="button" role="menuitem" id="row-move" data-t>Move</button>
+    <button type="button" role="menuitem" id="row-copy" data-t>Copy</button>
+    <button type="button" role="menuitem" id="row-delete" class="danger" data-t>Delete</button>
+  </div>
+  <div id="select-bar" class="select-bar" hidden>
+    <span id="select-count"></span>
+    <div class="row">
+      <button type="button" class="ghost" id="select-all" data-t>All</button>
+      <button type="button" class="ghost" id="select-download" data-t>Download</button>
+      <button type="button" class="ghost" id="select-rename" data-t>Rename</button>
+      <button type="button" class="ghost" id="select-move" data-t>Move</button>
+      <button type="button" class="ghost" id="select-copy" data-t>Copy</button>
+      <button type="button" class="ghost danger" id="select-delete" data-t>Delete</button>
+      <button type="button" class="ghost" id="select-clear" data-t>Done</button>
+    </div>
+  </div>
+  <section id="transfers" class="transfers" hidden aria-live="polite">
+    <div class="row between transfers-head">
+      <strong data-t>Transfers</strong>
+      <div class="row">
+        <button type="button" class="ghost" id="transfers-clear" data-t>Clear finished</button>
+        <button type="button" class="ghost" id="transfers-hide" aria-label="Hide">×</button>
+      </div>
+    </div>
+    <ul id="transfers-list" class="transfers-list"></ul>
+  </section>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>

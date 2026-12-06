@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -116,6 +117,35 @@ func (l *Library) Hide(vault, path string) error {
 	}
 	it.Hidden = true
 	l.items[key(vault, path)] = it
+	return l.save()
+}
+
+// Moved carries the positions of a file, or of all files in a folder, to
+// their new place (after a rename or a move).
+func (l *Library) Moved(fromVault, from, toVault, to string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	changed := false
+	for k, it := range l.items {
+		if it.Vault != fromVault {
+			continue
+		}
+		var rest string
+		switch {
+		case it.Path == from:
+		case strings.HasPrefix(it.Path, from+"/"):
+			rest = it.Path[len(from):]
+		default:
+			continue
+		}
+		delete(l.items, k)
+		it.Vault, it.Path = toVault, to+rest
+		l.items[key(it.Vault, it.Path)] = it
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
 	return l.save()
 }
 
