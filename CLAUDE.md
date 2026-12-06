@@ -48,7 +48,32 @@ See the head comment in `main.go`. `os.Exit` is only in `main()`, errors are sho
 
 ## Plan
 
-CryptBridge-v2 grows into the successor of CryptBridge; the two are brought together only when it surely works. Done: player (0.1), tray and autostart, file manager with trash (0.2), own OAuth apps per connection and "Sign in again" (0.3). Next steps: mounting vaults as drives (WinFsp on Windows, FUSE on Linux), rescue file, update button, LAN access (then mind the iOS download rules of kit 12), import of CryptBridge settings.
+CryptBridge-v2 grows into the successor of CryptBridge **and** of vault-player (the web player, with everything it has); the three are brought together only when it surely works. Every feature of the old programs is on this list; tick it off here when done.
+
+Done: player (0.1), tray and autostart, file manager with trash (0.2), own OAuth apps per connection and "Sign in again" (0.3).
+
+Next steps, in this order:
+
+1. **Vaults as drives** (WinFsp on Windows, FUSE on Linux), as CryptBridge's Windows program:
+   - a drive letter per vault (Linux: a folder), several at once, *connect on start*; the drive and the page share one VFS
+   - WinFsp missing: download the pinned installer (checksum) and start it on a click; Linux: needs `fusermount3`
+   - uploads go on in the background, a warning before ending while they run; upload speed limit and uploads at once
+   - reconnect by itself after a crash or a cloud hiccup; a USB vault connects when the stick comes and closes when it goes; a copy of a vault is told apart from the original
+   - status: free space, vault size, uploads; the tray icon shows the state in colour
+   - with it: MEGA signs in with e-mail, password and two-factor code and keeps only the session (never the password); OneDrive with several drives asks which; free space and a name of one's own per cloud connection
+2. **Access from outside and the Linux server**:
+   - accounts: users only watch, administrators also change files; per account the folders and films it sees (ticks, as vault-player)
+   - LAN access: a read-only streaming access for TVs and a full access, passwords easy to type with a remote, a firewall rule for the private network only, pauses in public networks; mind the iOS download rules of kit 12
+   - Linux server (Ubuntu, Debian): CryptBridge-v2 as a service, Caddy with automatic HTTPS, firewall, fail2ban, several vaults from all clouds, ports 80 and 443 shared with nginx or Apache, WebDAV for video players such as Infuse
+   - traffic view: `cryptbridge-v2 traffic` in the terminal and a tray icon on the server's desktop (arrow up and down, details on a click)
+3. **The player of vault-player, with everything**:
+   - the bar: 10 s back and ahead, previous and next file, speed, picture in picture, the keys (Space, arrows, M, F, C, < >, N, P, 1 to 9), time left on a tap; volume, speed and subtitle language kept per device
+   - options: next file by itself (8 s to cancel), double tap skips 10 s, after a pause of over a minute 3 s back, sleep timer; lock screen and media keys (Media Session); swipe between pictures
+   - delete in the player (twice) and the next one starts; a clear note when a file cannot play on the iPhone (MKV, AC-3) with MP4 in one click
+   - cut films without loss with ffmpeg (keep or remove parts on a bar), MKV to MP4; ffmpeg pinned as the kit says (`FFMPEG_VERSION`)
+   - load videos from the internet with yt-dlp (only real videos of 5 MB and more, nothing left on failure, goes on with the page closed), portal logins from cookies.txt and the browser extension for it
+   - uploads of large files in parts that go on after an interruption; a compact table view, sorting by name, date, size, type; the row "Up to …", keys in the list; several servers in one page
+4. **Rescue file** (the vaults without the program), **update button** (only on a click, kit S13), **import of the settings of CryptBridge**.
 
 ## Before every commit
 
