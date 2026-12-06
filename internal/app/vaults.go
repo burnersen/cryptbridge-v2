@@ -17,6 +17,7 @@ import (
 	"github.com/rclone/rclone/fs"
 
 	"github.com/burnersen/cryptbridge-v2/internal/keyring"
+	"github.com/burnersen/cryptbridge-v2/internal/mount"
 	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 	"github.com/burnersen/cryptbridge-v2/internal/vault"
@@ -32,11 +33,30 @@ type VaultInfo struct {
 	Profile  string         `json:"profile"`
 	Custom   *tuning.Values `json:"custom,omitempty"`
 	HasSalt  bool           `json:"hasSalt"`
+	// Drive is where the vault is connected as a drive now ("" if not);
+	// Mount is where it was last, or where it would go.
+	Drive        string   `json:"drive"`
+	Mount        string   `json:"mount"`
+	AutoConnect  bool     `json:"autoConnect"`
+	DriveProblem *Problem `json:"driveProblem,omitempty"` // why it did not connect by itself
 }
 
 func infoOf(v keyring.Vault) VaultInfo {
 	return VaultInfo{ID: v.ID, Name: v.Name, Where: v.Location.String(), Location: v.Location,
-		Crypt: v.Crypt, Profile: v.Profile, Custom: v.Custom, HasSalt: v.Keys.Salt != ""}
+		Crypt: v.Crypt, Profile: v.Profile, Custom: v.Custom, HasSalt: v.Keys.Salt != "",
+		Mount: v.Mount, AutoConnect: v.AutoConnect}
+}
+
+// withDrive adds what the app knows about the vault's drive.
+func (a *App) withDrive(info VaultInfo, v keyring.Vault, letters bool) VaultInfo {
+	info.Drive = a.driveOf(v.ID)
+	if info.Drive != "" {
+		info.Mount = info.Drive
+	} else {
+		info.Mount = a.suggestedPoint(v, letters)
+	}
+	info.DriveProblem = a.driveProblem(v.ID)
+	return info
 }
 
 // Vaults lists the known vaults, sorted by name.
@@ -46,8 +66,9 @@ func (a *App) Vaults() ([]VaultInfo, error) {
 		return nil, err
 	}
 	out := []VaultInfo{}
+	letters := mount.Check().Letters
 	for _, v := range k.Data().Vaults {
-		out = append(out, infoOf(v))
+		out = append(out, a.withDrive(infoOf(v), v, letters))
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out, nil
@@ -265,7 +286,7 @@ func (a *App) UpdateVault(c VaultChange) error {
 		return err
 	}
 	if changedProfile {
-		a.closeDrive(c.ID)
+		a.reconnect(c.ID, a.closeDrive(c.ID))
 	}
 	return nil
 }
@@ -289,6 +310,9 @@ func (a *App) RemoveVault(id string) error {
 		return err
 	}
 	a.closeDrive(id)
+	a.mu.Lock()
+	delete(a.driveErrs, id)
+	a.mu.Unlock()
 	if lib, err := a.Library(); err == nil {
 		if err := lib.ForgetVault(id); err != nil {
 			a.log.Warn("forget positions", "err", err)

@@ -4,10 +4,13 @@ CryptBridge-v2 is licensed under GPL-3.0-only (see [LICENSE](LICENSE)). The prog
 
 The icons are by the author of CryptBridge-v2 (from the project vault-player) and are part of this project.
 
+[WinFsp](https://winfsp.dev) (GPL-3.0 with a FLOSS exception, Copyright (C) Bill Zissimopoulos), which shows a vault as a drive on Windows, is not part of the program file: on a click, the program downloads its unchanged installer (version 2.2, checked by its SHA-256) and starts it. On Linux, drives use FUSE of the system (the package fuse3).
+
 This list is made from the program files for Windows and Linux with `go version -m`; it changes when the dependencies change.
 
 | Module | Version | License |
 |---|---|---|
+| bazil.org/fuse | v0.0.0-20230120002735-62a210ff1fd5 | BSD-3-Clause |
 | cloud.google.com/go/auth | v0.23.1 | Apache-2.0 |
 | cloud.google.com/go/auth/oauth2adapt | v0.2.8 | Apache-2.0 |
 | cloud.google.com/go/compute/metadata | v0.9.0 | Apache-2.0 |
@@ -16,6 +19,7 @@ This list is made from the program files for Windows and Linux with `go version 
 | github.com/IBM/go-sdk-core/v5 | v5.23.1 | Apache-2.0 |
 | github.com/Max-Sum/base32768 | v0.0.0-20230304063302-18e6ce5945fd | MIT |
 | github.com/Microsoft/go-winio | v0.6.2 | MIT |
+| github.com/aalpar/deheap | v1.1.2 | MIT |
 | github.com/abbot/go-http-auth | v0.4.0 | Apache-2.0 |
 | github.com/adrg/xdg | v0.5.3 | MIT |
 | github.com/aws/aws-sdk-go-v2 | v1.43.7 | Apache-2.0 |
@@ -72,6 +76,7 @@ This list is made from the program files for Windows and Linux with `go version 
 | github.com/hashicorp/go-multierror | v1.1.1 | MPL-2.0 |
 | github.com/hashicorp/go-retryablehttp | v0.7.8 | MPL-2.0 |
 | github.com/hashicorp/go-uuid | v1.0.3 | MPL-2.0 |
+| github.com/inconshreveable/mousetrap | v1.1.0 | Apache-2.0 |
 | github.com/jcmturner/aescts/v2 | v2.0.0 | Apache-2.0 |
 | github.com/jcmturner/dnsutils/v2 | v2.0.0 | Apache-2.0 |
 | github.com/jcmturner/gofork | v1.7.6 | BSD-3-Clause |
@@ -91,6 +96,7 @@ This list is made from the program files for Windows and Linux with `go version 
 | github.com/mattn/go-isatty | v0.0.23 | MIT |
 | github.com/mattn/go-runewidth | v0.0.24 | MIT |
 | github.com/mitchellh/go-homedir | v1.1.0 | MIT |
+| github.com/moby/sys/mountinfo | v0.7.2 | Apache-2.0 |
 | github.com/munnerz/goautoneg | v0.0.0-20191010083416-a7dc8b61c822 | BSD-3-Clause |
 | github.com/ncw/swift/v2 | v2.0.5 | MIT |
 | github.com/oklog/ulid/v2 | v2.1.1 | Apache-2.0 |
@@ -105,8 +111,11 @@ This list is made from the program files for Windows and Linux with `go version 
 | github.com/rfjakob/eme | v1.2.0 | MIT |
 | github.com/shirou/gopsutil/v4 | v4.26.6 | BSD-3-Clause |
 | github.com/skratchdot/open-golang | v0.0.0-20200116055534-eef842397966 | MIT |
+| github.com/spf13/cobra | v1.10.2 | Apache-2.0 |
 | github.com/spf13/pflag | v1.0.10 | BSD-3-Clause |
 | github.com/t3rm1n4l/go-mega | v0.0.0-20260717075258-c6acd6a5bd04 | MIT |
+| github.com/unknwon/goconfig | v1.0.0 | Apache-2.0 |
+| github.com/winfsp/cgofuse | v1.6.1-0.20260126094232-f2c4fccdb286 | MIT |
 | github.com/wk8/go-ordered-map/v2 | v2.1.8 | Apache-2.0 |
 | github.com/xanzy/ssh-agent | v0.3.3 | Apache-2.0 |
 | github.com/youmark/pkcs8 | v0.0.0-20240726163527-a2c0da244d78 | MIT |

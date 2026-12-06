@@ -10,17 +10,34 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	_ "github.com/rclone/rclone/backend/local"
+	"github.com/rclone/rclone/fs/config"
 	"github.com/rclone/rclone/fs/operations"
 
 	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 	"github.com/burnersen/cryptbridge-v2/internal/vault"
 )
+
+// TestMain gives rclone's cache (files being written) a folder of its own.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "drive-cache-")
+	if err == nil {
+		err = config.SetCacheDir(dir)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	code := m.Run()
+	_ = os.RemoveAll(dir) // ignore: a temporary folder
+	os.Exit(code)
+}
 
 // testVaults gives every test vault a name of its own: rclone keeps
 // opened remotes by name.
@@ -43,7 +60,10 @@ func testDrive(t *testing.T, files map[string][]byte) *Drive {
 			t.Fatal(err)
 		}
 	}
-	d := Open(ctx, f, tuning.Of(tuning.Films, nil).VFS(false, 0))
+	d, err := Open(ctx, f, tuning.Of(tuning.Films, nil).VFS(false, false, 1<<30))
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(d.Close)
 	return d
 }

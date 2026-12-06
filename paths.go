@@ -18,6 +18,9 @@ type appPaths struct {
 	ConfigFile string // settings the user may edit (INI)
 	LogFile    string
 	DataDir    string // anything else the program keeps for itself
+	// MountDir: on Linux, a vault shown as a drive gets a folder below it
+	// unless the user chooses another (Windows uses drive letters).
+	MountDir string
 }
 
 // homeEnv moves everything below one folder. Tests set it; users may set it
@@ -59,19 +62,28 @@ func defaultPaths() (appPaths, error) {
 	if err != nil {
 		return appPaths{}, err
 	}
-	return appPaths{
+	p := appPaths{
 		ConfigFile: filepath.Join(config, appID, appID+".ini"),
 		LogFile:    filepath.Join(state, appID, appID+".log"),
 		DataDir:    filepath.Join(state, appID),
-	}, nil
+	}
+	// Drives go where people look for them: ~/CryptBridge-v2/NAME.
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		p.MountDir = filepath.Join(home, appName)
+	}
+	return p, nil
 }
 
 func pathsBelow(dir string) appPaths {
-	return appPaths{
+	p := appPaths{
 		ConfigFile: filepath.Join(dir, appName+".ini"),
 		LogFile:    filepath.Join(dir, "logs", appID+".log"),
 		DataDir:    filepath.Join(dir, "data"),
 	}
+	if runtime.GOOS != "windows" {
+		p.MountDir = filepath.Join(dir, "drives")
+	}
+	return p
 }
 
 // xdgStateHome is where Linux programs keep logs and state

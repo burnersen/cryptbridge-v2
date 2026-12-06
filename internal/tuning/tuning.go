@@ -189,12 +189,30 @@ func (v Values) Check() error {
 	return nil
 }
 
+// Values of the old CryptBridge's drives (windows/internal/drive), which
+// the page and the drive of a vault share: one VFS serves both.
+const (
+	// A vault in a folder of this computer: reading from the disk is fast,
+	// so only files being written pass through the cache (a drive needs
+	// that: programs write at any place of a file), and they leave it a
+	// minute after their last use, as the cache holds them decrypted.
+	// Local disks report no changes: look again after 10 seconds.
+	localCacheMaxAge  = time.Minute
+	localDirCacheTime = 10 * time.Second
+	// A vault in a remote whose cloud reports changes (pCloud, Drive,
+	// Dropbox, OneDrive): rclone asks every minute and keeps listings for
+	// a day. A cloud that reports nothing (MEGA, WebDAV, SFTP …) shows
+	// changes made elsewhere after a minute.
+	notifiedDirCacheTime = 24 * time.Hour
+	quietDirCacheTime    = time.Minute
+	pollInterval         = time.Minute
+)
+
 // VFS turns the values into rclone's options for one vault. A vault in a
-// folder of this computer reads straight from the disk (also from the
-// folder of a cloud app, which caches on its own), so it gets no cache of
-// its own. A vault in a remote gets the full cache in cacheDir, limited to
-// cacheMax bytes: there the cache is what makes streaming smooth.
-func (v Values) VFS(remote bool, cacheMax int64) vfscommon.Options {
+// remote gets the full cache, limited to cacheMax bytes: there the cache is
+// what makes streaming smooth. notifies tells whether the cloud reports
+// changes made elsewhere.
+func (v Values) VFS(remote, notifies bool, cacheMax int64) vfscommon.Options {
 	opt := vfscommon.Opt // rclone's defaults
 	chunk, _ := parseSize(v.ChunkSize, false)
 	limit, _ := parseSize(v.ChunkSizeLimit, false)
@@ -205,14 +223,20 @@ func (v Values) VFS(remote bool, cacheMax int64) vfscommon.Options {
 	opt.ChunkSizeLimit = fs.SizeSuffix(limit)
 	opt.ChunkStreams = v.ChunkStreams
 	opt.WriteBack = fs.Duration(wait)
-	opt.CacheMaxAge = fs.Duration(age)
-	opt.CacheMode = vfscommon.CacheModeOff
-	if remote {
-		opt.CacheMode = vfscommon.CacheModeFull
-		opt.ReadAhead = fs.SizeSuffix(ahead)
-		opt.CacheMaxSize = fs.SizeSuffix(cacheMax)
+	opt.CacheMaxSize = fs.SizeSuffix(cacheMax)
+	if !remote {
+		opt.CacheMode = vfscommon.CacheModeWrites
+		opt.CacheMaxAge = fs.Duration(localCacheMaxAge)
+		opt.DirCacheTime = fs.Duration(localDirCacheTime)
+		return opt
 	}
-	// Listings stay valid for a while; "Read afresh" on the page drops them.
-	opt.DirCacheTime = fs.Duration(5 * time.Minute)
+	opt.CacheMode = vfscommon.CacheModeFull
+	opt.CacheMaxAge = fs.Duration(age)
+	opt.ReadAhead = fs.SizeSuffix(ahead)
+	opt.DirCacheTime = fs.Duration(quietDirCacheTime)
+	if notifies {
+		opt.DirCacheTime = fs.Duration(notifiedDirCacheTime)
+		opt.PollInterval = fs.Duration(pollInterval)
+	}
 	return opt
 }

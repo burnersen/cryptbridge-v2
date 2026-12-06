@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rclone/rclone/fs"
@@ -27,6 +28,7 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/keyring"
 	"github.com/burnersen/cryptbridge-v2/internal/library"
+	"github.com/burnersen/cryptbridge-v2/internal/mount"
 	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
 	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
@@ -35,7 +37,8 @@ import (
 // Options are the parts of the settings the app needs.
 type Options struct {
 	DataDir  string // keyring, list of positions, cache
-	CacheMax int64  // bytes the cache of vaults in remotes may use
+	CacheMax int64  // bytes the cache may use
+	MountDir string // Linux: drives go into folders below it
 }
 
 // App is the program's state.
@@ -49,11 +52,19 @@ type App struct {
 	conf *rcloneconf.Store
 	lib  *library.Library
 	open map[string]*drive.Drive
+
+	// Drives (drives.go). mountMu keeps connecting and disconnecting one
+	// at a time; the maps are under mu.
+	mountMu    sync.Mutex
+	mounts     map[string]*mount.Mounted
+	driveErrs  map[string]*Problem
+	installing atomic.Bool
 }
 
 // New makes the app. ctx lives as long as the program.
 func New(ctx context.Context, opt Options, log *slog.Logger) *App {
-	return &App{ctx: ctx, opt: opt, log: log, now: time.Now, open: map[string]*drive.Drive{}}
+	return &App{ctx: ctx, opt: opt, log: log, now: time.Now, open: map[string]*drive.Drive{},
+		mounts: map[string]*mount.Mounted{}, driveErrs: map[string]*Problem{}}
 }
 
 func (a *App) keyringPath() string { return filepath.Join(a.opt.DataDir, "keyring.json") }
@@ -134,6 +145,7 @@ func (a *App) opened(k *keyring.Keyring) error {
 	a.ring, a.conf, a.lib = k, conf, lib
 	a.mu.Unlock()
 	a.log.Info("keyring opened", "vaults", len(k.Data().Vaults), "remotes", len(k.Data().Remotes))
+	go a.autoConnect(k.Data())
 	return nil
 }
 
@@ -184,8 +196,22 @@ func (a *App) ResetMaster() error {
 	return nil
 }
 
-// Close ends all opened vaults (waits briefly for running writes).
+// Close removes the drives and ends all opened vaults (waits briefly for
+// running writes).
 func (a *App) Close() {
+	a.mountMu.Lock()
+	a.mu.Lock()
+	ids := make([]string, 0, len(a.mounts))
+	for id := range a.mounts {
+		ids = append(ids, id)
+	}
+	a.mu.Unlock()
+	for _, id := range ids {
+		if err := a.disconnectLocked(id); err != nil {
+			a.log.Warn("drive left behind at the end", "vault", id, "err", err)
+		}
+	}
+	a.mountMu.Unlock()
 	a.mu.Lock()
 	drives := a.open
 	a.open = map[string]*drive.Drive{}
@@ -225,8 +251,12 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 	if err != nil {
 		return nil, err
 	}
-	opt := tuning.Of(v.Profile, v.Custom).VFS(!v.Location.IsLocal(), a.opt.CacheMax)
-	d = drive.Open(a.ctx, f, opt)
+	notifies := f.Features().ChangeNotify != nil
+	opt := tuning.Of(v.Profile, v.Custom).VFS(!v.Location.IsLocal(), notifies, a.opt.CacheMax)
+	d, err = drive.Open(a.ctx, f, opt)
+	if err != nil {
+		return nil, userr.Wrap(err, http.StatusInternalServerError, "The vault could not be opened.", "The log has the details.")
+	}
 	a.mu.Lock()
 	if existing, ok := a.open[id]; ok {
 		a.mu.Unlock()
@@ -248,15 +278,25 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 }
 
 // closeDrive ends an opened vault, after its settings changed or it was
-// removed.
-func (a *App) closeDrive(id string) {
+// removed. Its drive goes first; the place it had is returned, so the
+// caller can connect it again (reconnect).
+func (a *App) closeDrive(id string) (drivePoint string) {
+	a.mountMu.Lock()
+	drivePoint = a.driveOf(id)
+	if drivePoint != "" {
+		if err := a.disconnectLocked(id); err != nil {
+			a.log.Warn("drive: disconnect before closing the vault", "vault", id, "err", err)
+		}
+	}
 	a.mu.Lock()
 	d, ok := a.open[id]
 	delete(a.open, id)
 	a.mu.Unlock()
+	a.mountMu.Unlock()
 	if ok {
 		d.Close()
 	}
+	return drivePoint
 }
 
 func errNoVault() error {

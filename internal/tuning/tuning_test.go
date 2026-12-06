@@ -6,7 +6,9 @@ package tuning
 
 import (
 	"testing"
+	"time"
 
+	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/vfs/vfscommon"
 )
 
@@ -51,12 +53,19 @@ func TestCheckRefusesBadValues(t *testing.T) {
 }
 
 func TestVFSOptions(t *testing.T) {
-	local := Of(Films, nil).VFS(false, 0)
-	if local.CacheMode != vfscommon.CacheModeOff || local.ChunkSize != 64<<20 {
+	// The values of the old CryptBridge's drives.
+	local := Of(Films, nil).VFS(false, false, 10<<30)
+	if local.CacheMode != vfscommon.CacheModeWrites || local.ChunkSize != 64<<20 ||
+		local.CacheMaxAge != fs.Duration(time.Minute) || local.DirCacheTime != fs.Duration(10*time.Second) {
 		t.Fatalf("local: %+v", local)
 	}
-	remote := Of(Films, nil).VFS(true, 10<<30)
-	if remote.CacheMode != vfscommon.CacheModeFull || remote.ReadAhead != 128<<20 || remote.CacheMaxSize != 10<<30 {
+	remote := Of(Films, nil).VFS(true, true, 10<<30)
+	if remote.CacheMode != vfscommon.CacheModeFull || remote.ReadAhead != 128<<20 || remote.CacheMaxSize != 10<<30 ||
+		remote.CacheMaxAge != fs.Duration(time.Hour) || remote.DirCacheTime != fs.Duration(24*time.Hour) {
 		t.Fatalf("remote: %+v", remote)
+	}
+	quiet := Of(Films, nil).VFS(true, false, 10<<30)
+	if quiet.DirCacheTime != fs.Duration(time.Minute) {
+		t.Fatalf("remote without change reports: %+v", quiet)
 	}
 }

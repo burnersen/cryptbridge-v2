@@ -73,6 +73,11 @@ type Vault struct {
 	Profile  string         `json:"profile"`          // tuning profile
 	Custom   *tuning.Values `json:"custom,omitempty"` // own values for the profile "custom"
 	Added    time.Time      `json:"added"`
+	// Mount is where the vault was last connected as a drive: a drive
+	// letter ("Z:") on Windows, a folder on Linux. Empty: never.
+	Mount string `json:"mount,omitempty"`
+	// AutoConnect connects the drive when the keyring is opened.
+	AutoConnect bool `json:"autoConnect,omitempty"`
 }
 
 // Data is everything the keyring protects.

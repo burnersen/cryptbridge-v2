@@ -237,8 +237,11 @@ func TestDeleteAndEmptyTrash(t *testing.T) {
 	if err := d.Delete(ctx, []string{checkFile}, nil); !errors.Is(err, ErrProtected) {
 		t.Fatalf("check file: %v", err)
 	}
-	if _, err := d.Stat(checkFile); err != nil {
+	if _, err := d.Fs().NewObject(ctx, checkFile); err != nil {
 		t.Fatalf("the check file must stay: %v", err)
+	}
+	if _, err := d.Stat(checkFile); err == nil {
+		t.Fatal("the VFS must not show the check file")
 	}
 }
 

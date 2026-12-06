@@ -37,6 +37,8 @@ const master = "a long master password"
 type page struct {
 	t      *testing.T
 	srv    *Server
+	app    *app.App
+	dir    string
 	base   string
 	client *http.Client
 }
@@ -59,7 +61,7 @@ func startWith(t *testing.T, auto Autostart) *page {
 	dir := t.TempDir()
 	log := slog.New(slog.DiscardHandler)
 	ctx, cancel := context.WithCancel(context.Background())
-	a := app.New(ctx, app.Options{DataDir: dir, CacheMax: 1 << 30}, log)
+	a := app.New(ctx, app.Options{DataDir: dir, CacheMax: 1 << 30, MountDir: filepath.Join(dir, "drives")}, log)
 	s, err := New(Options{Port: port, DataDir: dir, Version: "test", Autostart: auto}, a, log)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +74,7 @@ func startWith(t *testing.T, auto Autostart) *page {
 		cancel()
 	})
 	jar, _ := cookiejar.New(nil)
-	return &page{t: t, srv: s, base: "http://127.0.0.1:" + strconv.Itoa(port), client: &http.Client{Jar: jar, Timeout: 30 * time.Second}}
+	return &page{t: t, srv: s, app: a, dir: dir, base: "http://127.0.0.1:" + strconv.Itoa(port), client: &http.Client{Jar: jar, Timeout: 30 * time.Second}}
 }
 
 // enter opens the address with the key, as the browser does on start.

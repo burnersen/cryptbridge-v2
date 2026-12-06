@@ -241,6 +241,16 @@ body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 .vault-card .where { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
 .vault-card .more { border: 0; background: transparent; padding: 4px 8px; border-radius: 7px; color: var(--muted); font-size: 18px; line-height: 1; }
 .vault-card .more:hover { background: var(--navy-soft); color: var(--fg); }
+.vault-card .drive-row { display: flex; gap: 6px; min-width: 0; }
+.drive-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; border: 1px solid var(--border); background: transparent;
+  color: var(--muted); font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; cursor: pointer; }
+.drive-chip:hover { background: var(--navy-soft); color: var(--fg); }
+.drive-chip .point { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+.drive-chip .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--muted); }
+.drive-chip.on { border-color: transparent; background: var(--ok-soft); color: var(--ok); }
+.drive-chip.on .dot { background: var(--ok); }
+.drive-chip.bad { border-color: transparent; background: var(--danger-soft); color: var(--danger); }
+.drive-chip.bad .dot { background: var(--danger); }
 
 /* Continue watching: one row that scrolls sideways */
 .continue { display: flex; gap: 12px; overflow-x: auto; list-style: none; padding: 4px 2px 10px; margin: 10px 0 0; scroll-snap-type: x proximity; }

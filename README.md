@@ -21,7 +21,7 @@
 
 </div>
 
-> 🚧 **Early version.** CryptBridge-v2 is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) in the making. It plays and shows the files of your vaults and manages them like a file manager; mounting vaults as a drive and the other features of CryptBridge follow step by step. Until then, keep using CryptBridge for everything else: both work with the same vaults.
+> 🚧 **Early version.** CryptBridge-v2 is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) in the making. It plays and shows the files of your vaults, manages them like a file manager and shows them as a drive; the other features of CryptBridge follow step by step. Until then, keep using CryptBridge for everything else: both work with the same vaults.
 
 > ⚠️ **Keep your keys.** Without the password and the salt of a vault, nobody can open it again, not even you. Print the emergency sheet of every vault (vault menu ⋯ > *Emergency sheet*).
 
@@ -37,6 +37,7 @@
 
 - **Opens vaults everywhere:** a folder on your PC or an external disk, the folder of a cloud app (pCloud Drive, MEGA, a network drive), or a cloud directly through rclone (pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 and more). An existing `rclone.conf` can be imported.
 - **Your own app at Google Drive, pCloud and Dropbox:** sign in through an app of your own instead of rclone's shared one, which the services block from time to time (Google Drive needs it). The program shows how, step by step with Copy buttons: [own apps](docs/own-apps.md). Your vaults stay the same, you only sign in once more.
+- **Vaults as drives:** *Connect as drive* on a vault shows it as a drive letter in Explorer (Windows) or as a folder (Linux, by default `~/CryptBridge-v2/NAME`), so every program opens its files, decrypted on the fly. Several vaults at once; *Connect when the program is unlocked* brings them back after every start. The drive and the page share the same files and one cache. Windows needs [WinFsp](https://winfsp.dev): the program downloads the tested version and starts its installer on a click.
 - **Plays and shows:** films and music with the browser's player (with subtitles next to the film), pictures, text files and PDFs. Files the browser cannot play can be downloaded.
 - **A file manager:** new folder, rename, move and copy (also into another vault), upload files and whole folders, download folders and several files as one ZIP. Select with a click on the box, Ctrl or Shift; drag files onto a folder or the path to move them (with Ctrl or Alt: copy), drop files from your computer into the window to upload them.
 - **A trash in every vault:** deleting moves into a hidden trash inside the vault (encrypted like everything else), from where you restore it for 30 days. The same trash as CryptBridge's web player. *Delete for good* skips it.
@@ -97,6 +98,7 @@ Most settings are on the page (*Menu > Settings*, and ⋯ on every vault). A few
 | Settings | `%APPDATA%\CryptBridge-v2\CryptBridge-v2.ini` | `~/.config/cryptbridge-v2/cryptbridge-v2.ini` |
 | Keyring, positions, cache | `%LOCALAPPDATA%\CryptBridge-v2\` | `~/.local/state/cryptbridge-v2/` |
 | Log | `%LOCALAPPDATA%\CryptBridge-v2\logs\cryptbridge-v2.log` | `~/.local/state/cryptbridge-v2/cryptbridge-v2.log` |
+| Drives | a drive letter of your choice | `~/CryptBridge-v2/NAME` (or a folder of your choice) |
 
 **Portable:** put an empty file `portable.txt` next to the program, and everything stays in that folder. The log never grows past 2 MB; three older parts are kept.
 
@@ -113,6 +115,8 @@ Most settings are on the page (*Menu > Settings*, and ⋯ on every vault). A few
 
 Windows 10 or 11 (x64 or ARM64), or Linux (x86_64 or ARM64), and a current browser (Chrome, Edge, Firefox, Safari). Nothing else.
 
+**For drives:** on Windows [WinFsp](https://winfsp.dev) (the drive dialog installs it on a click; Windows asks for permission once), on Linux FUSE 3 (`sudo apt install fuse3`, most desktops have it already).
+
 <a id="smartscreen"></a>
 **Windows SmartScreen** may warn because the files are not digitally signed yet. Choose "More info", then "Run anyway". Every release is built by GitHub Actions from this repository, never on a private PC, and `SHA256SUMS.txt` in the release lists the checksum of every file.
 
@@ -124,8 +128,10 @@ You need Go (the version in [`go.mod`](go.mod)).
 
 ```
 go test ./...
-go build -o cryptbridge-v2.exe .
+go build -tags cmount -o cryptbridge-v2.exe .
 ```
+
+On Windows the tag `cmount` brings rclone's WinFsp mount for drive letters (no C compiler needed); Linux builds need no tag.
 
 A local build calls itself version `dev`; releases get their version from the tag. The programs of other projects it contains are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

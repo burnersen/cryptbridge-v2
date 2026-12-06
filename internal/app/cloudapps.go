@@ -187,14 +187,19 @@ func (a *App) SignInAgain(ctx context.Context, name string) error {
 	}
 	// The opened vaults still hold the old sign-in, and rclone would save
 	// its refreshed tokens over the new one: close them first.
+	drives := map[string]string{}
 	for _, id := range a.VaultsOn(name) {
-		a.closeDrive(id)
+		drives[id] = a.closeDrive(id)
 	}
 	conf.MoveSection(spare, name)
 	cache.ClearConfig(spare)
 	cache.ClearConfig(name)
-	if err := conf.Save(); err != nil {
-		return userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be saved.", "The log has the details.")
+	saveErr := conf.Save()
+	for id, point := range drives {
+		a.reconnect(id, point)
+	}
+	if saveErr != nil {
+		return userr.Wrap(saveErr, http.StatusInternalServerError, "The keyring could not be saved.", "The log has the details.")
 	}
 	a.log.Info("signed in again", "name", name, "type", typ, "ownApp", app.IsSet())
 	return nil

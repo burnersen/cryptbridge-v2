@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/lib/atexit"
 
 	// The kinds of storage a vault can be in. local is a folder on this
 	// computer (also of a cloud app); the others are clouds rclone talks to
@@ -57,7 +58,15 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	}
 	fs.SetLogger(minLevel{min: min, h: logger.With("from", "rclone").Handler()})
 
-	a := app.New(ctx, app.Options{DataDir: paths.DataDir, CacheMax: int64(cfg.CacheMaxGB) << 30}, logger)
+	// rclone's lib/atexit catches Ctrl+C and SIGTERM itself as soon as
+	// anything registers a clean-up (the first copy does) and then ends the
+	// program with os.Exit, past a.Close: drives would stay behind as dead
+	// FUSE folders, uploads would be cut. The program ends through ctx
+	// instead, and runs rclone's clean-ups itself, after a.Close.
+	atexit.IgnoreSignals()
+	defer atexit.Run()
+
+	a := app.New(ctx, app.Options{DataDir: paths.DataDir, CacheMax: int64(cfg.CacheMaxGB) << 30, MountDir: paths.MountDir}, logger)
 	defer a.Close()
 	opt := server.Options{Port: cfg.Port, DataDir: paths.DataDir, Version: version, Quit: quit}
 	if autostartCtl != nil {

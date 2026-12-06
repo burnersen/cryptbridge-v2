@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/fs/filter"
 	"github.com/rclone/rclone/vfs"
 	"github.com/rclone/rclone/vfs/vfscommon"
 )
@@ -34,10 +35,25 @@ type Drive struct {
 }
 
 // Open puts a VFS on the vault f. ctx must live as long as the drive.
-func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) *Drive {
+func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
+	// The check file stays in the vault but is not shown: people took it
+	// for clutter in the old CryptBridge's drives. The filter is the VFS's
+	// own (vfs.New copies it from ctx), so page and drive both skip it.
+	fi, err := filter.NewFilter(nil)
+	if err == nil {
+		err = fi.AddRule("- /" + checkFile)
+	}
+	if err != nil {
+		return nil, err
+	}
 	o := opt
-	return &Drive{vfs: vfs.New(ctx, f, &o), opened: time.Now()}
+	v := vfs.New(filter.ReplaceConfig(ctx, fi), f, &o)
+	return &Drive{vfs: v, opened: time.Now()}, nil
 }
+
+// VFS is the file system of the drive, which a mounted drive letter or
+// folder shares with the page.
+func (d *Drive) VFS() *vfs.VFS { return d.vfs }
 
 // Close stops the VFS: waits briefly for writes, then ends its work.
 func (d *Drive) Close() {

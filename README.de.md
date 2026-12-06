@@ -14,7 +14,7 @@
 
 </div>
 
-> 🚧 **Frühe Version.** CryptBridge-v2 wird der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge). Es spielt und zeigt die Dateien deiner Tresore und verwaltet sie wie ein Dateimanager; Einbinden als Laufwerk und die anderen Funktionen von CryptBridge kommen nach und nach dazu. Bis dahin nimm für alles andere weiter CryptBridge: beide arbeiten mit denselben Tresoren.
+> 🚧 **Frühe Version.** CryptBridge-v2 wird der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge). Es spielt und zeigt die Dateien deiner Tresore, verwaltet sie wie ein Dateimanager und bindet sie als Laufwerk ein; die anderen Funktionen von CryptBridge kommen nach und nach dazu. Bis dahin nimm für alles andere weiter CryptBridge: beide arbeiten mit denselben Tresoren.
 
 > ⚠️ **Heb deine Schlüssel auf.** Ohne Passwort und Salt eines Tresors kann ihn niemand mehr öffnen, auch du nicht. Druck für jeden Tresor das Notfallblatt aus (Tresor-Menü ⋯ > *Notfallblatt*).
 
@@ -30,6 +30,7 @@
 
 - **Öffnet Tresore überall:** einen Ordner auf deinem PC oder einer externen Platte, den Ordner einer Cloud-App (pCloud Drive, MEGA, Netzlaufwerk) oder direkt eine Cloud über rclone (pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 und mehr). Eine vorhandene `rclone.conf` lässt sich importieren.
 - **Eigene App bei Google Drive, pCloud und Dropbox:** anmelden über eine eigene App statt über die gemeinsame von rclone, die die Dienste immer wieder sperren (Google Drive braucht sie). Das Programm zeigt Schritt für Schritt mit Kopieren-Knöpfen, wie es geht: [eigene Apps](docs/own-apps.md) (englisch). Deine Tresore bleiben gleich, du meldest dich nur einmal neu an.
+- **Tresore als Laufwerk:** *Als Laufwerk verbinden* an einem Tresor zeigt ihn als Laufwerksbuchstaben im Explorer (Windows) oder als Ordner (Linux, normal `~/CryptBridge-v2/NAME`), so öffnet jedes Programm seine Dateien, entschlüsselt im Moment des Lesens. Mehrere Tresore gleichzeitig; *Verbinden, sobald das Programm entsperrt ist* holt sie nach jedem Start zurück. Laufwerk und Seite teilen sich dieselben Dateien und einen Cache. Windows braucht [WinFsp](https://winfsp.dev): das Programm lädt die geprüfte Version und startet die Installation auf einen Klick.
 - **Spielt ab und zeigt an:** Filme und Musik mit dem Player des Browsers (mit Untertiteln neben dem Film), Bilder, Textdateien und PDFs. Was der Browser nicht abspielen kann, lässt sich herunterladen.
 - **Ein Dateimanager:** neuer Ordner, umbenennen, verschieben und kopieren (auch in einen anderen Tresor), Dateien und ganze Ordner hochladen, Ordner und mehrere Dateien als eine ZIP herunterladen. Auswählen per Klick aufs Kästchen, mit Strg oder Umschalt; Dateien auf einen Ordner oder den Pfad ziehen verschiebt sie (mit Strg oder Alt: kopieren), Dateien vom Computer ins Fenster ziehen lädt sie hoch.
 - **Ein Papierkorb in jedem Tresor:** Löschen verschiebt in einen versteckten Papierkorb im Tresor (verschlüsselt wie alles andere), aus dem du es 30 Tage lang wiederherstellst. Derselbe Papierkorb wie beim Web-Player von CryptBridge. *Endgültig löschen* geht an ihm vorbei.
@@ -82,6 +83,7 @@ Die meisten Einstellungen sind auf der Seite (*Menü > Einstellungen* und ⋯ an
 | Einstellungen | `%APPDATA%\CryptBridge-v2\CryptBridge-v2.ini` | `~/.config/cryptbridge-v2/cryptbridge-v2.ini` |
 | Schlüsselbund, Positionen, Cache | `%LOCALAPPDATA%\CryptBridge-v2\` | `~/.local/state/cryptbridge-v2/` |
 | Log | `%LOCALAPPDATA%\CryptBridge-v2\logs\cryptbridge-v2.log` | `~/.local/state/cryptbridge-v2/cryptbridge-v2.log` |
+| Laufwerke | ein Laufwerksbuchstabe nach Wahl | `~/CryptBridge-v2/NAME` (oder ein Ordner nach Wahl) |
 
 **Portabel:** leg eine leere Datei `portable.txt` neben das Programm, dann bleibt alles in diesem Ordner.
 
@@ -98,13 +100,15 @@ Die meisten Einstellungen sind auf der Seite (*Menü > Einstellungen* und ⋯ an
 
 Windows 10 oder 11 (x64 oder ARM64) oder Linux (x86_64 oder ARM64) und ein aktueller Browser.
 
+**Für Laufwerke:** unter Windows [WinFsp](https://winfsp.dev) (der Laufwerk-Dialog installiert es auf einen Klick, Windows fragt einmal um Erlaubnis), unter Linux FUSE 3 (`sudo apt install fuse3`, die meisten Desktops haben es schon).
+
 **Windows SmartScreen** kann warnen, weil die Dateien noch nicht digital signiert sind. Wähl „Weitere Informationen", dann „Trotzdem ausführen". Jede Version wird von GitHub Actions aus diesem Repository gebaut, nie auf einem privaten PC, und `SHA256SUMS.txt` in der Version listet die Prüfsumme jeder Datei.
 
 **Filme:** der Browser spielt MP4 (H.264, H.265 in Safari und Edge), WebM sowie MP3, AAC, FLAC. MKV mit AC-3- oder DTS-Ton läuft oft ohne Ton oder gar nicht; solche Dateien herunterladen und mit VLC abspielen.
 
 ## 🔧 Selbst bauen
 
-Du brauchst Go (die Version aus [`go.mod`](go.mod)): `go test ./...`, dann `go build -o cryptbridge-v2.exe .`
+Du brauchst Go (die Version aus [`go.mod`](go.mod)): `go test ./...`, dann `go build -tags cmount -o cryptbridge-v2.exe .` (das Tag `cmount` bringt unter Windows die Laufwerksbuchstaben über WinFsp mit, ohne C-Compiler; Linux braucht kein Tag).
 
 ## 📜 Lizenz
 

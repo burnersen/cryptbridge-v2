@@ -171,6 +171,7 @@
     list.replaceChildren(...vaults.map(vaultCard));
     el("no-vaults").hidden = vaults.length > 0;
     loadContinue();
+    if (!driveChecks) watchDrives();
   }
 
   async function loadVaults() {
@@ -187,10 +188,25 @@
       e.stopPropagation();
       Dialogs.vaultSettings(v, render);
     } });
-    const card = h("li", { class: "card vault-card", tabindex: "0", onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.key === "Enter") go(v.id, ""); } },
+    const card = h("li", { class: "card vault-card", tabindex: "0", onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.target === card && e.key === "Enter") go(v.id, ""); } },
       h("div", { class: "title" }, icon("vault"), h("span", { text: v.name }), more),
-      h("div", { class: "where", text: v.where }));
+      h("div", { class: "where", text: v.where }),
+      h("div", { class: "drive-row" }, Drives.chip(v, render)));
     return card;
+  }
+
+  // Drives that connect by themselves after unlocking take a moment: look
+  // again a few times while one is still on its way.
+  let driveChecks = 0;
+  function watchDrives() {
+    if (!Drives.waiting(vaults) || driveChecks >= 15) { driveChecks = 0; return; }
+    driveChecks++;
+    setTimeout(async () => {
+      if (el("home-view").hidden) { driveChecks = 0; return; }
+      await loadVaults();
+      el("vault-list").replaceChildren(...vaults.map(vaultCard));
+      watchDrives();
+    }, 2000);
   }
 
   async function loadContinue() {

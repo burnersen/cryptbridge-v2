@@ -26,8 +26,9 @@ Applies to every AI working here (`AGENTS.md` points here). This file is public:
 gofmt -l .                      # must stay empty
 go vet ./...
 GOOS=windows go vet ./...
-go test -race -count=1 ./...
-go build -o cryptbridge-v2.exe .
+GOOS=windows go vet -tags cmount ./...   # Windows builds carry the tag cmount (WinFsp drives)
+go test -race -count=1 ./...             # with fusermount3, the drive tests mount real FUSE drives
+GOOS=windows go build -tags cmount -o cryptbridge-v2.exe .
 for f in internal/web/assets/*.js; do node --check "$f"; done
 ```
 
@@ -41,6 +42,7 @@ See the head comment in `main.go`. `os.Exit` is only in `main()`, errors are sho
 - `internal/keyring`: the encrypted keyring (master password); `internal/rcloneconf`: rclone's configuration in memory, saved only in the keyring.
 - Own apps (client ID and secret) as in CryptBridge: the table in `internal/rcloneconf/services.go` (Google Drive required, pCloud recommended, Dropbox optional, OneDrive and MEGA none, follow-up answers, fixed settings). The app of a connection is in `keyring.Data.Apps`; the rclone section holds the app of its current sign-in. "Sign in again" signs in under a spare name and moves it in place only once it works (`internal/app/cloudapps.go`). Guides on the page: `cloudapps.js`, in the repo: `docs/own-apps.md`.
 - `internal/app`: what the page can do; `internal/server`: the local web page, guard, sessions, streams; `internal/web/assets`: the page itself.
+- `internal/mount`: a vault as a drive (rclone's cmount with WinFsp on Windows, its FUSE mount on Linux) on the VFS the page uses; the drive holds its own reference of the VFS (`VFS.Hold`), because rclone's unmount shuts it down. WinFsp is downloaded pinned (SHA-256, two sources) and started on a click. `internal/app/drives.go`: connect, disconnect, connect on unlock, connect again after the vault was opened anew. Tests never read their own FUSE drive from the test process (Go's poller can wait on itself): they use `cat` and `sh`.
 - `internal/drive`: an opened vault. Reading goes through rclone's VFS; changes (`files.go`, `trash.go`, `zip.go`) go through the `fs.Fs` and then tell the VFS. Nothing is written over, the top, the check file and `.trash` stay untouched. `internal/jobs`: long changes in the background.
 - The trash keeps CryptBridge's form: `.trash/STAMP-ID/NAME` plus `.trash/STAMP-ID.json` with `{"from": "/VAULT/path", "at": unix}`, 30 days.
 - Texts the user sees: English source texts; `userr.New/Wrap` with literal texts, `T()` in the page. Every text needs its German line in `i18n.js` (`TestEveryTextIsTranslated`).
@@ -55,8 +57,8 @@ Done: player (0.1), tray and autostart, file manager with trash (0.2), own OAuth
 Next steps, in this order:
 
 1. **Vaults as drives** (WinFsp on Windows, FUSE on Linux), as CryptBridge's Windows program:
-   - a drive letter per vault (Linux: a folder), several at once, *connect on start*; the drive and the page share one VFS
-   - WinFsp missing: download the pinned installer (checksum) and start it on a click; Linux: needs `fusermount3`
+   - done (0.4): a drive letter per vault (Linux: a folder), several at once, *connect on start*; the drive and the page share one VFS
+   - done (0.4): WinFsp missing: download the pinned installer (checksum) and start it on a click; Linux: needs `fusermount3`
    - uploads go on in the background, a warning before ending while they run; upload speed limit and uploads at once
    - reconnect by itself after a crash or a cloud hiccup; a USB vault connects when the stick comes and closes when it goes; a copy of a vault is told apart from the original
    - status: free space, vault size, uploads; the tray icon shows the state in colour

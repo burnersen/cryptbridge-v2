@@ -8,6 +8,10 @@
 # anywhere, and Linux runners are fast. The Windows code is vetted from
 # Linux for x64 and ARM64, then built and smoke-tested once on a real
 # Windows runner.
+#
+# Windows builds carry the build tag cmount: rclone keeps its WinFsp mount
+# behind it. It needs no cgo on Windows (cgofuse loads WinFsp's DLL at run
+# time), so the builds stay cross-compiled.
 name: CI
 
 on:
@@ -40,7 +44,12 @@ jobs:
           go vet ./...
           GOOS=linux GOARCH=arm64 go vet ./...
           GOOS=windows GOARCH=amd64 go vet ./...
-          GOOS=windows GOARCH=arm64 go vet ./...
+          GOOS=windows GOARCH=amd64 go vet -tags cmount ./...
+          GOOS=windows GOARCH=arm64 go vet -tags cmount ./...
+
+      # With fusermount3 the drive tests mount real FUSE drives.
+      - name: FUSE for the drive tests
+        run: sudo apt-get install -y fuse3
 
       - name: go test
         run: go test -race -count=1 ./...
@@ -58,8 +67,8 @@ jobs:
 
       - name: builds for every release target
         run: |
-          GOOS=windows GOARCH=amd64 go build -o /dev/null .
-          GOOS=windows GOARCH=arm64 go build -o /dev/null .
+          GOOS=windows GOARCH=amd64 go build -tags cmount -o /dev/null .
+          GOOS=windows GOARCH=arm64 go build -tags cmount -o /dev/null .
           GOOS=linux GOARCH=amd64 go build -o /dev/null .
           GOOS=linux GOARCH=arm64 go build -o /dev/null .
 
@@ -73,9 +82,9 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: go test (native Windows)
-        run: go test -count=1 ./...
+        run: go test -tags cmount -count=1 ./...
       - name: build
-        run: go build -trimpath -ldflags "-H windowsgui" -o cryptbridge-v2.exe .
+        run: go build -tags cmount -trimpath -ldflags "-H windowsgui" -o cryptbridge-v2.exe .
       # The exe must start, answer and end with the documented exit codes.
       # It is a program without a console (like the release), so the shell
       # does not wait for it by itself.
