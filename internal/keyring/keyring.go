@@ -79,12 +79,23 @@ type Vault struct {
 type Data struct {
 	Vaults  []Vault             `json:"vaults"`
 	Remotes rcloneconf.Sections `json:"remotes"`
+	// Apps are the own apps (client ID and secret) of cloud connections,
+	// by the name of the connection. The connection itself holds the app
+	// its current sign-in was made with; a saved app takes effect with the
+	// next sign-in.
+	Apps map[string]rcloneconf.App `json:"apps,omitempty"`
 }
 
 // Clone returns a deep copy, so callers never change the keyring by
 // accident.
 func (d Data) Clone() Data {
 	out := Data{Remotes: d.Remotes.Clone()}
+	if d.Apps != nil {
+		out.Apps = make(map[string]rcloneconf.App, len(d.Apps))
+		for k, v := range d.Apps {
+			out.Apps[k] = v
+		}
+	}
 	for _, v := range d.Vaults {
 		if v.Custom != nil {
 			c := *v.Custom

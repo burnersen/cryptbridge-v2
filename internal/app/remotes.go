@@ -25,15 +25,13 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/vault"
 )
 
-// Remotes lists the cloud connections (never their tokens).
-func (a *App) Remotes() ([]rcloneconf.Remote, error) {
-	if _, err := a.keyringOrErr(); err != nil {
+// Remotes lists the cloud connections (never their tokens or secrets).
+func (a *App) Remotes() ([]RemoteInfo, error) {
+	k, err := a.keyringOrErr()
+	if err != nil {
 		return nil, err
 	}
-	a.mu.Lock()
-	conf := a.conf
-	a.mu.Unlock()
-	return conf.List(), nil
+	return remoteInfos(a.confNow(), k.Data()), nil
 }
 
 // remoteKnown checks that a location in a remote names a known one.
@@ -89,6 +87,8 @@ func (a *App) ImportRclone(ctx context.Context, text string) (ImportResult, erro
 	conf := a.conf
 	a.mu.Unlock()
 	renamed := map[string]string{}
+	imported := map[string]rcloneconf.App{}
+	rcloneconf.ApplyFixed(clouds)
 	for _, name := range sortedNames(clouds) {
 		target := name
 		if existing, ok := conf.Snapshot()[name]; ok {
@@ -102,6 +102,26 @@ func (a *App) ImportRclone(ctx context.Context, text string) (ImportResult, erro
 			conf.SetValue(target, key, value)
 		}
 		res.Clouds = append(res.Clouds, target)
+		// An own app the connection signs in with is kept as its app, so
+		// the next sign-in goes through it again.
+		kv := clouds[name]
+		if app, err := rcloneconf.NewApp(rcloneconf.ServiceOf(kv["type"]), kv["client_id"], kv["client_secret"]); err == nil && app.IsSet() {
+			imported[target] = app
+		}
+	}
+	if len(imported) > 0 {
+		err := k.Update(func(d *keyring.Data) error {
+			if d.Apps == nil {
+				d.Apps = map[string]rcloneconf.App{}
+			}
+			for name, app := range imported {
+				d.Apps[name] = app
+			}
+			return nil
+		})
+		if err != nil {
+			return res, userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be saved.", "The log has the details.")
+		}
 	}
 	if len(res.Clouds) > 0 {
 		if err := conf.Save(); err != nil {
@@ -186,9 +206,12 @@ func freeName(conf *rcloneconf.Store, name string) string {
 
 // CreateRemote adds a cloud connection with rclone's own procedure. For a
 // cloud with a login in the browser, rclone opens the browser; the call
-// waits until the login is done or 5 minutes passed.
-func (a *App) CreateRemote(ctx context.Context, name, typ string, params map[string]string) error {
-	if _, err := a.keyringOrErr(); err != nil {
+// waits until the login is done or 5 minutes passed. app is the user's own
+// app for the services that offer one (both codes empty: rclone's shared
+// app, where the service allows it).
+func (a *App) CreateRemote(ctx context.Context, name, typ string, params map[string]string, app rcloneconf.App) error {
+	k, err := a.keyringOrErr()
+	if err != nil {
 		return err
 	}
 	name = strings.TrimSpace(name)
@@ -203,6 +226,22 @@ func (a *App) CreateRemote(ctx context.Context, name, typ string, params map[str
 	}
 	if _, err := fs.Find(typ); err != nil || typ == "crypt" || typ == "local" {
 		return userr.New(http.StatusBadRequest, "Unknown kind of cloud.", "Choose one of the list.")
+	}
+	svc := rcloneconf.ServiceOf(typ)
+	if svc.App != rcloneconf.AppGeneric {
+		if app, err = checkApp(svc, app.ClientID, app.ClientSecret); err != nil {
+			return err
+		}
+		clean := map[string]string{}
+		for key, v := range params {
+			if key != "client_id" && key != "client_secret" {
+				clean[key] = v
+			}
+		}
+		if app.IsSet() {
+			clean["client_id"], clean["client_secret"] = app.ClientID, app.ClientSecret
+		}
+		params = clean
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
@@ -220,7 +259,19 @@ func (a *App) CreateRemote(ctx context.Context, name, typ string, params map[str
 		a.log.Warn("test remote", "type", typ, "err", err)
 		return userr.Wrap(err, http.StatusBadGateway, "The connection was made but does not answer.", "Check the values. The log has the details.")
 	}
-	a.log.Info("remote created", "name", name, "type", typ)
+	if svc.App != rcloneconf.AppGeneric && app.IsSet() {
+		err := k.Update(func(d *keyring.Data) error {
+			if d.Apps == nil {
+				d.Apps = map[string]rcloneconf.App{}
+			}
+			d.Apps[name] = app
+			return nil
+		})
+		if err != nil {
+			return userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be saved.", "The log has the details.")
+		}
+	}
+	a.log.Info("remote created", "name", name, "type", typ, "ownApp", app.IsSet())
 	return nil
 }
 
@@ -236,7 +287,7 @@ func (a *App) RemoveRemote(name string) error {
 		}
 	}
 	config.DeleteRemote(name)
-	return k.Update(func(d *keyring.Data) error { delete(d.Remotes, name); return nil })
+	return k.Update(func(d *keyring.Data) error { delete(d.Remotes, name); delete(d.Apps, name); return nil })
 }
 
 // Folder is a folder offered in the folder picker of the page.

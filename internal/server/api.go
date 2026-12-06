@@ -16,6 +16,7 @@ import (
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
 	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
@@ -503,15 +504,64 @@ func (s *Server) apiImport(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiCreateRemote(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name   string            `json:"name"`
-		Type   string            `json:"type"`
-		Params map[string]string `json:"params"`
+		Name         string            `json:"name"`
+		Type         string            `json:"type"`
+		Params       map[string]string `json:"params"`
+		ClientID     string            `json:"clientId"`
+		ClientSecret string            `json:"clientSecret"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.app.CreateRemote(r.Context(), req.Name, req.Type, req.Params); err != nil {
+	own := rcloneconf.App{ClientID: req.ClientID, ClientSecret: req.ClientSecret}
+	if err := s.app.CreateRemote(r.Context(), req.Name, req.Type, req.Params, own); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// apiRemoteApp saves the own app of a connection (empty codes: rclone's
+// shared app again).
+func (s *Server) apiRemoteApp(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name         string `json:"name"`
+		ClientID     string `json:"clientId"`
+		ClientSecret string `json:"clientSecret"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.app.SetRemoteApp(req.Name, req.ClientID, req.ClientSecret); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// apiSignIn signs in to a connection anew. A running copy or move in one
+// of its vaults would lose its connection: it has to end first.
+func (s *Server) apiSignIn(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	on := map[string]bool{}
+	for _, id := range s.app.VaultsOn(req.Name) {
+		on[id] = true
+	}
+	for _, j := range s.jobs.List() {
+		if j.State == jobs.Running && (on[j.Vault] || on[j.Target]) {
+			s.fail(w, r, userr.New(http.StatusConflict, "A task in a vault of this connection is still running.", "Wait until it is done, or cancel it, then sign in again."))
+			return
+		}
+	}
+	if err := s.app.SignInAgain(r.Context(), req.Name); err != nil {
 		s.fail(w, r, err)
 		return
 	}

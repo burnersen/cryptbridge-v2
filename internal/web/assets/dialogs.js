@@ -333,7 +333,10 @@ const Dialogs = (() => {
       try {
         const res = await get("/api/remotes");
         listBox.replaceChildren(...res.remotes.map((r) => h("li", {},
-          h("span", { text: r.name + " (" + r.type + ")" }),
+          h("span", { class: "grow" }, h("span", { text: r.name + " (" + r.title + ")" }),
+            r.app === "required" && !r.ownApp ? h("span", { class: "hint warn-text", text: T("Needs your own app.") }) : null,
+            r.ownApp && !r.signedInWithOwnApp ? h("span", { class: "hint", text: T("Sign in again to use your own app.") }) : null),
+          h("button", { type: "button", class: "link", text: T("Open"), onclick: () => remotePage(r.name) }),
           h("button", { type: "button", class: "link danger-text", text: T("Remove"), onclick: async () => {
             if (!await confirmDialog(T("Remove the connection {name}?", { name: r.name }), T("Its login is deleted from the keyring. Files in the cloud are not touched."), T("Remove"), true)) { clouds(); return; }
             try { await post("/api/remotes/remove", { name: r.name }); toast(T("Removed.")); } catch (err) { toast(T(err.msg, err.args), true); }
@@ -351,6 +354,68 @@ const Dialogs = (() => {
         h("button", { type: "button", class: "primary", text: T("New connection"), onclick: newRemote })),
     ]);
     load();
+  }
+
+  // One connection: its own app and a new sign-in. The vaults in it stay
+  // as they are.
+  async function remotePage(name, notice) {
+    let r;
+    try { r = (await get("/api/remotes")).remotes.find((x) => x.name === name); } catch (err) { toast(T(err.msg, err.args), true); return; }
+    if (!r) { clouds(); return; }
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const result = notice ? h("p", { class: notice[0], text: notice[1] }) : null;
+    const app = CloudApps.offersApp(r) ? CloudApps.card(r, "remote", r) : null;
+    const signIn = h("button", { type: "button", class: "primary", text: T("Sign in again") });
+
+    async function signInAgain() {
+      const ok = await confirmDialog(T("Sign in to {name} again now?", { name: r.name }),
+        T("The browser opens the sign-in page. Vaults in this connection are closed for a moment and open again by themselves; a film playing from one of them stops."), T("Sign in again"));
+      if (!ok) { remotePage(name); return; }
+      openDialog([h("h2", { text: T("Sign in again") }), ...CloudApps.signInHints(r, r.ownApp), h("p", { class: "muted", text: T("Waiting for the sign-in … (up to 5 minutes)") })]);
+      try {
+        await post("/api/remotes/signin", { name: r.name });
+        document.dispatchEvent(new Event("vaults-changed"));
+        remotePage(name, ["ok-box", T("Signed in to {name} again. The vaults in it are unchanged.", { name: r.name })]);
+      } catch (err) {
+        remotePage(name, ["warn-box", T(err.msg, err.args) + (err.hint ? " " + T(err.hint, err.args) : "")]);
+      }
+    }
+    signIn.addEventListener("click", signInAgain);
+
+    const save = app ? h("button", { type: "button", class: "primary", text: T("Save app") }) : null;
+    if (save) save.addEventListener("click", () => busy(save, T("Saving …"), async () => {
+      showError(errBox, null);
+      try {
+        await post("/api/remotes/app", { name: r.name, ...app.values() });
+      } catch (err) { showError(errBox, err); return; }
+      if (!r.oauth) { remotePage(name, ["ok-box", T("Saved.")]); return; }
+      if (await confirmDialog(T("Your app is saved."), T("Sign in to {name} again now, so that the program uses it? Until then the current sign-in keeps working.", { name: r.name }), T("Sign in again"))) {
+        r.ownApp = true;
+        signInAgain();
+        return;
+      }
+      remotePage(name, ["ok-box", T("Saved. Your app is used from the next sign-in (Sign in again).")]);
+    }));
+    const shared = app && r.ownApp && r.app === "optional" ? h("button", { type: "button", class: "ghost", text: T("Use rclone's shared access again") }) : null;
+    if (shared) shared.addEventListener("click", async () => {
+      if (!await confirmDialog(T("Use rclone's shared access again?"), T("Your current sign-in keeps working; the shared access is used from the next sign-in."), T("Use shared access"))) { remotePage(name); return; }
+      try {
+        await post("/api/remotes/app", { name: r.name, clientId: "", clientSecret: "" });
+        remotePage(name, ["note", T("Removed. The next sign-in uses rclone's shared access.")]);
+      } catch (err) { remotePage(name, ["warn-box", T(err.msg, err.args)]); }
+    });
+
+    openDialog([
+      h("h2", { text: r.name }),
+      h("p", { class: "muted", text: r.title }),
+      result,
+      r.oauth ? h("p", { class: "hint", text: T("A new sign-in is needed after the cloud ended the old one, or to use a new own app. Your vaults stay exactly as they are.") }) : null,
+      r.oauth ? h("div", { class: "row" }, signIn) : null,
+      app ? app.node : null,
+      app ? h("div", { class: "row" }, save, shared) : null,
+      errBox,
+      buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: clouds })),
+    ].filter(Boolean));
   }
 
   function importConf() {
@@ -379,16 +444,25 @@ const Dialogs = (() => {
   async function newRemote() {
     let backends = [];
     try { backends = (await get("/api/backends")).backends; } catch (err) { toast(T(err.msg, err.args), true); return; }
-    const type = h("select", {}, backends.map((b) => option(b.type, b.type + ": " + b.description, b.type === "pcloud")));
+    // The services the program knows first, the rest of rclone's list after.
+    const known = ["pcloud", "drive", "onedrive", "dropbox", "mega"];
+    const sorted = backends.filter((b) => known.includes(b.type)).sort((a, b) => known.indexOf(a.type) - known.indexOf(b.type))
+      .concat(backends.filter((b) => !known.includes(b.type)));
+    const type = h("select", {}, sorted.map((b) => option(b.type, known.includes(b.type) ? b.title : b.type + ": " + b.description, b.type === "pcloud")));
     const name = h("input", { type: "text", value: "pcloud", spellcheck: "false" });
     const opts = h("div");
-    const note = h("p", { class: "note", hidden: true, text: T("After \"Connect\" the browser opens the login page of the cloud. Log in there and allow access; then come back here.") });
+    const appBox = h("div");
+    const hints = h("div");
     const inputs = {};
+    let app = null;
     function render() {
       const b = backends.find((x) => x.type === type.value);
       opts.replaceChildren();
       for (const k of Object.keys(inputs)) delete inputs[k];
-      note.hidden = !b || !b.oauth;
+      app = CloudApps.offersApp(b) ? CloudApps.card(b, "add") : null;
+      appBox.replaceChildren(...(app ? [app.node] : []));
+      hints.replaceChildren(...(b && b.oauth ? CloudApps.signInHints(b, false).slice(0, 1) : []));
+      if (b && b.type === "onedrive") hints.append(h("p", { class: "hint", text: T("The program uses rclone's access to OneDrive: personal Microsoft accounts cannot have an app of their own.") }));
       if (!b) return;
       for (const o of b.options) {
         let input;
@@ -408,15 +482,18 @@ const Dialogs = (() => {
       showError(errBox, null);
       const params = {};
       for (const [k, input] of Object.entries(inputs)) if (input.value !== "") params[k] = input.value;
+      const codes = app ? app.values() : { clientId: "", clientSecret: "" };
+      const b = backends.find((x) => x.type === type.value);
+      if (b && b.oauth) hints.replaceChildren(...CloudApps.signInHints(b, codes.clientId !== ""));
       try {
-        await post("/api/remotes/create", { name: name.value.trim(), type: type.value, params });
+        await post("/api/remotes/create", { name: name.value.trim(), type: type.value, params, ...codes });
         toast(T("Connection added."));
         clouds();
       } catch (err) { showError(errBox, err); }
     }); } },
       h("h2", { text: T("New connection") }),
       field(T("Kind of cloud"), type), field(T("Name"), name, T("Short, without spaces, for example pcloud.")),
-      note, h("details", {}, h("summary", { text: T("Options") }), opts), errBox,
+      appBox, hints, h("details", {}, h("summary", { text: T("Options") }), opts), errBox,
       buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: clouds }), go)));
     render();
   }

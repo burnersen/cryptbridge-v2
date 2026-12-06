@@ -55,7 +55,25 @@ func New(sections Sections, save func(Sections) error) *Store {
 	if sections == nil {
 		sections = Sections{}
 	}
-	return &Store{sections: sections.Clone(), save: save}
+	s := &Store{sections: sections.Clone(), save: save}
+	ApplyFixed(s.sections) // saved with rclone's next save
+	return s
+}
+
+// ApplyFixed sets the fixed settings of the services (services.go) in
+// every section, also in those made before a setting was fixed. It
+// reports whether it changed anything.
+func ApplyFixed(sections Sections) bool {
+	changed := false
+	for _, kv := range sections {
+		for k, v := range ServiceOf(kv["type"]).fixed {
+			if kv[k] != v {
+				kv[k] = v
+				changed = true
+			}
+		}
+	}
+	return changed
 }
 
 // Install makes s rclone's configuration for the whole process.
@@ -134,6 +152,20 @@ func (s *Store) DeleteKey(section, key string) bool {
 	}
 	delete(s.sections[section], key)
 	return true
+}
+
+// MoveSection puts the keys of section from in place of section to and
+// removes from: a new sign-in made under a spare name takes the place of
+// the old one in one step.
+func (s *Store) MoveSection(from, to string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kv, ok := s.sections[from]
+	if !ok {
+		return
+	}
+	s.sections[to] = kv
+	delete(s.sections, from)
 }
 
 // Load does nothing: the sections come from the keyring.

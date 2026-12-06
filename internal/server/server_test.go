@@ -20,7 +20,11 @@ import (
 	"time"
 
 	_ "github.com/rclone/rclone/backend/crypt"
+	_ "github.com/rclone/rclone/backend/drive"
 	_ "github.com/rclone/rclone/backend/local"
+	_ "github.com/rclone/rclone/backend/onedrive"
+	_ "github.com/rclone/rclone/backend/pcloud"
+	_ "github.com/rclone/rclone/backend/webdav"
 	"github.com/rclone/rclone/fs/operations"
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
@@ -357,5 +361,79 @@ func TestAutostartAndLockFromTheTray(t *testing.T) {
 	none.mustPost("/api/setup", map[string]string{"password": master})
 	if code, body := none.get("/api/autostart"); code != http.StatusOK || !strings.Contains(string(body), `"supported":false`) {
 		t.Fatalf("without autostart: %s", body)
+	}
+}
+
+// Own apps of cloud connections: kept from an import, checked when saved,
+// never sent to the page with their secret. Nothing here reaches a cloud.
+func TestOwnAppsOfCloudConnections(t *testing.T) {
+	p := start(t)
+	p.enter()
+	p.mustPost("/api/setup", map[string]string{"password": master})
+	conf := "[gd]\ntype = drive\nclient_id = 123-abc.apps.googleusercontent.com\nclient_secret = GOCSPX-topsecret\ntoken = {\"access_token\":\"x\"}\n\n" +
+		"[pc]\ntype = pcloud\ntoken = {\"access_token\":\"y\"}\n\n[od]\ntype = onedrive\ntoken = {\"access_token\":\"z\"}\n\n[dav]\ntype = webdav\nurl = https://example.org\n"
+	p.mustPost("/api/remotes/import", map[string]string{"text": conf})
+
+	remotes := func() map[string]map[string]any {
+		t.Helper()
+		code, body := p.get("/api/remotes")
+		if code != http.StatusOK || strings.Contains(string(body), "topsecret") || strings.Contains(string(body), "access_token") {
+			t.Fatalf("remotes: %d %s", code, body)
+		}
+		var res struct{ Remotes []map[string]any }
+		json.Unmarshal(body, &res)
+		out := map[string]map[string]any{}
+		for _, r := range res.Remotes {
+			out[r["name"].(string)] = r
+		}
+		return out
+	}
+	r := remotes()
+	if gd := r["gd"]; gd["app"] != "required" || gd["ownApp"] != true || gd["signedInWithOwnApp"] != true || gd["clientId"] != "123-abc.apps.googleusercontent.com" || gd["title"] != "Google Drive" {
+		t.Fatalf("gd: %v", gd)
+	}
+	if pc := r["pc"]; pc["app"] != "optional" || pc["ownApp"] != false || pc["oauth"] != true || pc["redirectUrl"] != "http://localhost:53682/" {
+		t.Fatalf("pc: %v", pc)
+	}
+
+	for _, bad := range []map[string]string{
+		{"name": "pc", "clientId": "my app", "clientSecret": "s3cr3tValue"},
+		{"name": "pc", "clientId": "AbCd1234", "clientSecret": ""},
+		{"name": "gd", "clientId": "", "clientSecret": ""},
+		{"name": "gd", "clientId": "AbCd1234", "clientSecret": "s3cr3tValue"},
+		{"name": "od", "clientId": "AbCd1234", "clientSecret": "s3cr3tValue"},
+		{"name": "nothere", "clientId": "AbCd1234", "clientSecret": "s3cr3tValue"},
+	} {
+		if code, out := p.post("/api/remotes/app", bad); code == http.StatusOK {
+			t.Errorf("%v accepted: %v", bad, out)
+		}
+	}
+	p.mustPost("/api/remotes/app", map[string]string{"name": "pc", "clientId": " AbCd1234 ", "clientSecret": "s3cr3tValue"})
+	if pc := remotes()["pc"]; pc["ownApp"] != true || pc["clientId"] != "AbCd1234" || pc["signedInWithOwnApp"] != false {
+		t.Fatalf("pc after saving the app: %v", pc)
+	}
+	p.mustPost("/api/remotes/app", map[string]string{"name": "pc", "clientId": "", "clientSecret": ""})
+	if pc := remotes()["pc"]; pc["ownApp"] != false {
+		t.Fatalf("pc after removing the app: %v", pc)
+	}
+
+	// Google Drive is refused without an own app before the browser opens.
+	code, out := p.post("/api/remotes/create", map[string]any{"name": "gd2", "type": "drive"})
+	if code != http.StatusBadRequest || !strings.Contains(out["error"].(map[string]any)["msg"].(string), "needs your own app") {
+		t.Fatalf("drive without app: %d %v", code, out)
+	}
+	if code, _ := p.post("/api/remotes/signin", map[string]string{"name": "dav"}); code != http.StatusBadRequest {
+		t.Fatalf("sign-in of webdav: %d", code)
+	}
+	if code, _ := p.post("/api/remotes/signin", map[string]string{"name": "nothere"}); code != http.StatusNotFound {
+		t.Fatalf("sign-in of a missing connection: %d", code)
+	}
+
+	// Removing a connection forgets its app: imported again without one,
+	// it has none.
+	p.mustPost("/api/remotes/remove", map[string]string{"name": "gd"})
+	p.mustPost("/api/remotes/import", map[string]string{"text": "[gd]\ntype = drive\ntoken = {\"access_token\":\"x\"}\n"})
+	if gd := remotes()["gd"]; gd["ownApp"] != false {
+		t.Fatalf("gd after remove and import: %v", gd)
 	}
 }

@@ -84,9 +84,16 @@ func SplitRemotePath(s string) (remote, path string) {
 // Backend is a cloud type rclone can talk to, with the questions it asks.
 type Backend struct {
 	Type        string   `json:"type"`
+	Title       string   `json:"title"`
 	Description string   `json:"description"`
 	Options     []Option `json:"options"`
 	OAuth       bool     `json:"oauth"` // the login happens in the browser
+	// App tells whether an own app is offered (services.go). For
+	// "optional" and "required" the page shows the guide and the fields of
+	// the own app; client_id and client_secret are then not among the
+	// options. For "generic" they are ordinary options.
+	App         AppRule `json:"app"`
+	RedirectURL string  `json:"redirectUrl,omitempty"`
 }
 
 // Option is one question of a backend.
@@ -107,16 +114,24 @@ func Backends() []Backend {
 		if ri.Hide || ri.Name == "crypt" || ri.Name == "local" || isWrapper(ri.Name) {
 			continue
 		}
-		b := Backend{Type: ri.Name, Description: ri.Description}
+		svc := ServiceOf(ri.Name)
+		b := Backend{Type: ri.Name, Title: svc.Title, Description: ri.Description, App: svc.App, RedirectURL: svc.RedirectURL}
 		for _, o := range ri.Options {
-			if o.Advanced || o.Hide&fs.OptionHideConfigurator != 0 {
+			if o.Name == "token" {
+				b.OAuth = true // an advanced option: checked before those are skipped
+			}
+			if o.Advanced || o.Hide&fs.OptionHideConfigurator != 0 || o.Name == "token" {
 				continue
 			}
-			if o.Name == "token" || o.Name == "client_id" || o.Name == "client_secret" {
-				b.OAuth = b.OAuth || o.Name == "token"
+			if _, fixed := svc.fixed[o.Name]; fixed {
 				continue
 			}
-			opt := Option{Name: o.Name, Help: firstLine(o.Help), Required: o.Required, Secret: o.IsPassword || o.Sensitive}
+			isClient := o.Name == "client_id" || o.Name == "client_secret"
+			if isClient && svc.App != AppGeneric {
+				continue // the own app has its own fields, or none is offered
+			}
+			opt := Option{Name: o.Name, Help: firstLine(o.Help), Required: o.Required,
+				Secret: o.IsPassword || (o.Sensitive && o.Name != "client_id")}
 			if o.Default != nil {
 				opt.Default = fmt.Sprint(o.Default)
 			}
@@ -127,6 +142,9 @@ func Backends() []Backend {
 				opt.Examples = append(opt.Examples, e.Value)
 			}
 			b.Options = append(b.Options, opt)
+		}
+		if b.Options == nil {
+			b.Options = []Option{}
 		}
 		out = append(out, b)
 	}
@@ -153,30 +171,67 @@ func firstLine(s string) string {
 // procedure. For a cloud with a login in the browser (pCloud, Google Drive,
 // OneDrive, Dropbox ...), rclone opens the browser and waits for the
 // answer on 127.0.0.1:53682; the context ends the wait. Passwords are given
-// in plain text and obscured by rclone.
+// in plain text and obscured by rclone. Follow-up questions rclone asks
+// after the login are answered from the table of services; the fixed
+// settings of the service are always set. On an error the remote is gone.
 func Create(ctx context.Context, name, typ string, params map[string]string) error {
+	return create(ctx, name, typ, params, true)
+}
+
+// Recreate is Create with the values of an existing remote, whose
+// passwords are obscured already: they are taken as they are.
+func Recreate(ctx context.Context, name, typ string, params map[string]string) error {
+	return create(ctx, name, typ, params, false)
+}
+
+func create(ctx context.Context, name, typ string, params map[string]string, plain bool) error {
+	svc := ServiceOf(typ)
 	p := rc.Params{}
 	for k, v := range params {
 		if v != "" {
 			p[k] = v
 		}
 	}
-	out, err := config.CreateRemote(ctx, name, typ, p, config.UpdateRemoteOpt{
-		Obscure:        true,
-		NonInteractive: true,
-		NoOutput:       true,
-	})
-	if err == nil && out != nil && out.State != "" {
-		// rclone wants an answer the form did not give.
-		question := out.Error
+	for k, v := range svc.fixed {
+		p[k] = v
+	}
+	opt := config.UpdateRemoteOpt{Obscure: plain, NonInteractive: true, NoOutput: true}
+	out, err := config.CreateRemote(ctx, name, typ, p, opt)
+	for step := 0; err == nil && out != nil && out.State != ""; step++ {
+		question, examples := out.Error, []string(nil)
 		if out.Option != nil {
 			question = out.Option.Name
+			for _, e := range out.Option.Examples {
+				examples = append(examples, e.Value)
+			}
 		}
-		err = fmt.Errorf("rclone needs more information: %s", question)
+		reply, ok := svc.Answer(question, examples)
+		if !ok || step == 10 {
+			// rclone wants an answer the form did not give.
+			err = fmt.Errorf("rclone needs more information: %s", question)
+			break
+		}
+		next := opt
+		next.Continue, next.State, next.Result = true, out.State, reply
+		out, err = config.CreateRemote(ctx, name, typ, rc.Params{}, next)
 	}
 	if err != nil {
 		config.DeleteRemote(name)
 		return err
 	}
 	return nil
+}
+
+// HasOAuth reports whether the backend signs in in the browser.
+func HasOAuth(typ string) bool {
+	ri, err := fs.Find(typ)
+	if err != nil {
+		return false
+	}
+	for _, o := range ri.Options {
+		if o.Name == "token" {
+			return true
+		}
+	}
+	return false
 }

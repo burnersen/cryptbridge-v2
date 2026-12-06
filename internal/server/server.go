@@ -184,6 +184,8 @@ func (s *Server) Handler() http.Handler {
 		"POST /api/remotes/import": requireJSON(s.apiImport),
 		"POST /api/remotes/create": requireJSON(s.apiCreateRemote),
 		"POST /api/remotes/remove": requireJSON(s.apiRemoveRemote),
+		"POST /api/remotes/app":    requireJSON(s.apiRemoteApp),
+		"POST /api/remotes/signin": requireJSON(s.apiSignIn),
 		"POST /api/browse":         requireJSON(s.apiBrowse),
 		"GET /api/settings":        s.apiSettings,
 		"POST /api/settings":       requireJSON(s.apiSaveSettings),
