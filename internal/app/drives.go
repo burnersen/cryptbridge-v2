@@ -110,10 +110,55 @@ func folderName(name string) string {
 
 // ConnectDrive shows the vault as a drive at point (a letter like "Z:" or
 // a folder); "" means where it was last. It returns where it went.
+// A vault whose folder is not there (its stick is not plugged in) gives ""
+// and no error: its drive connects by itself when the folder comes.
 func (a *App) ConnectDrive(id, point string) (string, error) {
 	a.mountMu.Lock()
 	defer a.mountMu.Unlock()
-	return a.connectLocked(id, point)
+	at, err := a.connectLocked(id, point)
+	if err != nil && userr.Status(err) == http.StatusNotFound && a.isLocal(id) {
+		if p := a.pointFor(id, point); p != "" {
+			a.mu.Lock()
+			*a.run(id) = driveRun{want: true, point: p}
+			delete(a.driveErrs, id)
+			a.mu.Unlock()
+			go a.watchOnce()
+			return "", nil
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	a.mu.Lock()
+	*a.run(id) = driveRun{want: true, point: at}
+	a.mu.Unlock()
+	return at, nil
+}
+
+// isLocal: the vault is a folder on this computer.
+func (a *App) isLocal(id string) bool {
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return false
+	}
+	v, ok := findVault(k.Data(), id)
+	return ok && v.Location.IsLocal()
+}
+
+// pointFor is where a drive goes: point, else where it was last or would go.
+func (a *App) pointFor(id, point string) string {
+	if point = strings.TrimSpace(point); point != "" {
+		return point
+	}
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return ""
+	}
+	v, ok := findVault(k.Data(), id)
+	if !ok {
+		return ""
+	}
+	return a.suggestedPoint(v, mount.Check().Letters)
 }
 
 func (a *App) connectLocked(id, point string) (string, error) {
@@ -138,6 +183,16 @@ func (a *App) connectLocked(id, point string) (string, error) {
 	}
 	if point == "" {
 		return "", userr.New(http.StatusConflict, "No drive letter is free.", "Disconnect a drive or a network drive, then try again.")
+	}
+	if v.Location.IsLocal() {
+		// The vault may be open from before its stick went.
+		if gone, replaced := a.placeGone(v); gone {
+			a.closeLost(v, replaced)
+			if replaced {
+				return "", errReplacedFolder(v.Location.CleanPath())
+			}
+			return "", errFolderMissing(v.Location.CleanPath())
+		}
 	}
 	d, err := a.Drive(id)
 	if err != nil {
@@ -168,7 +223,8 @@ func (a *App) connectLocked(id, point string) (string, error) {
 }
 
 // watchDrive forgets a drive that ends outside the program (Explorer's
-// "Disconnect", fusermount -u, a crash of WinFsp).
+// "Disconnect", fusermount -u, a crash of WinFsp). The watcher connects it
+// again (watch.go).
 func (a *App) watchDrive(id string, m *mount.Mounted) {
 	<-m.Done()
 	a.mu.Lock()
@@ -190,7 +246,14 @@ func (a *App) DisconnectDrive(id string) error {
 	}
 	a.mountMu.Lock()
 	defer a.mountMu.Unlock()
-	return a.disconnectLocked(id)
+	if err := a.disconnectLocked(id); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	delete(a.runs, id)
+	delete(a.driveErrs, id)
+	a.mu.Unlock()
+	return nil
 }
 
 func (a *App) disconnectLocked(id string) error {
@@ -233,18 +296,20 @@ func (a *App) SetAutoConnect(id string, on bool) error {
 
 // autoConnect connects the drives marked for it, after the keyring opened.
 // A drive that fails is noted for the page; the others go on.
+// The watcher connects them, and tries again when the cloud does not
+// answer yet (no internet right after the start of the computer).
 func (a *App) autoConnect(d keyring.Data) {
+	a.mu.Lock()
 	for _, v := range d.Vaults {
 		if !v.AutoConnect {
 			continue
 		}
-		if _, err := a.ConnectDrive(v.ID, v.Mount); err != nil {
-			a.mu.Lock()
-			a.driveErrs[v.ID] = problemOf(err)
-			a.mu.Unlock()
-			a.log.Warn("drive: connect on start", "vault", v.ID, "err", err)
+		if p := a.suggestedPoint(v, mount.Check().Letters); p != "" {
+			*a.run(v.ID) = driveRun{want: true, point: p}
 		}
 	}
+	a.mu.Unlock()
+	a.watchOnce()
 }
 
 // reconnect connects a drive again after its vault was closed and opened

@@ -21,6 +21,7 @@ import (
 
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/filter"
+	"github.com/rclone/rclone/fs/rc"
 	"github.com/rclone/rclone/vfs"
 	"github.com/rclone/rclone/vfs/vfscommon"
 )
@@ -56,10 +57,39 @@ func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
 func (d *Drive) VFS() *vfs.VFS { return d.vfs }
 
 // Close stops the VFS: waits briefly for writes, then ends its work.
+//
+// The cache holds what was read and written, decrypted. It is removed,
+// unless files in it still wait for their upload: those stay and go into
+// the vault when it is opened next (rclone queues them again then).
 func (d *Drive) Close() {
 	d.vfs.WaitForWriters(10 * time.Second)
+	waiting := d.Waiting()
 	d.vfs.Shutdown()
+	if waiting > 0 {
+		return
+	}
 	_ = d.vfs.CleanUp() // ignore: cache files that remain are removed on the next start
+}
+
+// Abandon closes the vault at once, without waiting for writes or uploads,
+// because its folder is gone (a stick was pulled): an upload now would
+// make the folder anew where it was. What waits stays in the cache.
+func (d *Drive) Abandon() { d.vfs.Shutdown() }
+
+// Waiting counts the files that are not in the vault yet: being uploaded,
+// waiting for it, or failed and tried again.
+func (d *Drive) Waiting() int {
+	cache, ok := d.vfs.Stats()["diskCache"].(rc.Params)
+	if !ok {
+		return 0
+	}
+	n := 0
+	for _, key := range []string{"uploadsInProgress", "uploadsQueued", "erroredFiles"} {
+		if v, ok := cache[key].(int); ok {
+			n += v
+		}
+	}
+	return n
 }
 
 // Clean checks a path from the page: slash separated, relative to the top

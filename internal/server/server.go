@@ -218,6 +218,7 @@ func (s *Server) Handler() http.Handler {
 		"POST /api/drives/disconnect": requireJSON(s.apiDisconnectDrive),
 		"POST /api/drives/auto":       requireJSON(s.apiAutoConnect),
 		"POST /api/drives/winfsp":     requireJSON(s.apiInstallWinFsp),
+		"POST /api/vaults/usefolder":  requireJSON(s.apiUseFolder),
 		"GET /api/profiles":           s.apiProfiles,
 		"GET /api/list":               s.apiList,
 		"GET /api/search":             s.apiSearch,

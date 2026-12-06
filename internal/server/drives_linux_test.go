@@ -168,3 +168,88 @@ func TestVaultAsDrive(t *testing.T) {
 		t.Fatalf("Close must remove the drive: %v", err)
 	}
 }
+
+// The watcher (app/watch.go): a stick that goes and comes, and a drive
+// that ends from outside.
+func TestDriveComesBackByItself(t *testing.T) {
+	needFuse(t)
+	p := start(t)
+	p.enter()
+	p.mustPost("/api/setup", map[string]string{"password": master})
+	dir := filepath.Join(t.TempDir(), "Stick", "Vault")
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out := p.mustPost("/api/vaults/create", map[string]any{
+		"name": "Stick", "location": vault.Location{Path: dir}, "crypt": vault.DefaultCrypt(),
+		"keys": vault.Keys{Password: "vault password", Salt: "vault salt"}, "profile": "films",
+	})
+	id := out["vault"].(map[string]any)["id"].(string)
+	point := p.mustPost("/api/drives/connect", map[string]string{"id": id, "point": ""})["point"].(string)
+	shell(t, `printf one > "$1/a.txt"`, point)
+
+	// The drive ends from outside, as after a crash of FUSE: back by itself.
+	shell(t, `fusermount3 -u "$1" || fusermount -u "$1"`, point)
+	eventually(t, "the drive noticed its end", func() bool { return p.vaultInfo(id).Drive == "" || !fuseAt(point) })
+	eventually(t, "drive back after it ended from outside", func() bool {
+		v := p.vaultInfo(id)
+		return fuseAt(point) && v.Drive == point && v.DriveState == app.DriveConnected
+	})
+	if got := shell(t, `cat "$1/a.txt"`, point); got != "one" {
+		t.Fatalf("after reconnecting: %q", got)
+	}
+
+	// The stick is pulled: the drive closes and waits. (Pulled while a file
+	// waits for its upload, rclone would make the folder anew: on Windows the
+	// new folder is told apart, on Linux a stick's mount folder belongs to
+	// root. Here the file is in the vault first.)
+	eventually(t, "a.txt in the vault", func() bool { e, _ := os.ReadDir(dir); return len(e) >= 2 })
+	if err := os.Rename(dir, dir+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "drive closed when its folder went", func() bool {
+		v := p.vaultInfo(id)
+		return !fuseAt(point) && v.Drive == "" && v.DriveState == app.DriveWaiting && v.DriveWaiting == dir
+	})
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("nothing may be made where the folder was")
+	}
+	// Plugged in again: connected again.
+	if err := os.Rename(dir+"-away", dir); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "drive back when its folder came", func() bool { return fuseAt(point) && p.vaultInfo(id).Drive == point })
+	if got := shell(t, `cat "$1/a.txt"`, point); got != "one" {
+		t.Fatalf("after the stick came back: %q", got)
+	}
+
+	// Disconnecting stops the watcher for this drive; a connect without the
+	// folder waits for it.
+	p.mustPost("/api/drives/disconnect", map[string]string{"id": id})
+	os.Rename(dir, dir+"-away")
+	if pt := p.mustPost("/api/drives/connect", map[string]string{"id": id, "point": ""})["point"]; pt != "" {
+		t.Fatalf("connect without the folder: %v", pt)
+	}
+	if v := p.vaultInfo(id); v.DriveState != app.DriveWaiting {
+		t.Fatalf("state: %+v", v)
+	}
+	p.mustPost("/api/drives/disconnect", map[string]string{"id": id})
+	if v := p.vaultInfo(id); v.DriveState != app.DriveOff {
+		t.Fatalf("after Stop waiting: %+v", v)
+	}
+}
+
+// fuseAt reports whether a drive of the program is mounted at point.
+func fuseAt(point string) bool {
+	raw, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		f := strings.Fields(line)
+		if len(f) > 4 && f[4] == point && strings.Contains(line, "fuse") {
+			return true
+		}
+	}
+	return false
+}

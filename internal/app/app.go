@@ -26,6 +26,7 @@ import (
 	"github.com/rclone/rclone/fs/config"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/folderid"
 	"github.com/burnersen/cryptbridge-v2/internal/keyring"
 	"github.com/burnersen/cryptbridge-v2/internal/library"
 	"github.com/burnersen/cryptbridge-v2/internal/mount"
@@ -59,6 +60,10 @@ type App struct {
 	mounts     map[string]*mount.Mounted
 	driveErrs  map[string]*Problem
 	installing atomic.Bool
+	runs       map[string]*driveRun // watch.go
+	closed     bool                 // under mountMu: Close ran, nothing connects again
+	watching   sync.Once
+	identify   func(path string) (folderid.ID, error)
 
 	stat statusState // status.go: space and counts of the vaults
 }
@@ -66,7 +71,7 @@ type App struct {
 // New makes the app. ctx lives as long as the program.
 func New(ctx context.Context, opt Options, log *slog.Logger) *App {
 	return &App{ctx: ctx, opt: opt, log: log, now: time.Now, open: map[string]*drive.Drive{},
-		mounts: map[string]*mount.Mounted{}, driveErrs: map[string]*Problem{}}
+		mounts: map[string]*mount.Mounted{}, driveErrs: map[string]*Problem{}, runs: map[string]*driveRun{}, identify: folderid.Of}
 }
 
 func (a *App) keyringPath() string { return filepath.Join(a.opt.DataDir, "keyring.json") }
@@ -147,6 +152,7 @@ func (a *App) opened(k *keyring.Keyring) error {
 	a.ring, a.conf, a.lib = k, conf, lib
 	a.mu.Unlock()
 	a.log.Info("keyring opened", "vaults", len(k.Data().Vaults), "remotes", len(k.Data().Remotes))
+	a.watching.Do(func() { go a.watch() })
 	go a.autoConnect(k.Data())
 	return nil
 }
@@ -202,6 +208,7 @@ func (a *App) ResetMaster() error {
 // running writes).
 func (a *App) Close() {
 	a.mountMu.Lock()
+	a.closed = true
 	a.mu.Lock()
 	ids := make([]string, 0, len(a.mounts))
 	for id := range a.mounts {
@@ -249,6 +256,10 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 	if !ok {
 		return nil, errNoVault()
 	}
+	place, err := a.checkPlace(v)
+	if err != nil {
+		return nil, err
+	}
 	f, err := openVaultFs(a.ctx, v)
 	if err != nil {
 		return nil, err
@@ -267,6 +278,9 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 	}
 	a.open[id] = d
 	a.mu.Unlock()
+	if place != nil {
+		a.rememberPlace(k, id, *place)
+	}
 	a.log.Info("vault opened", "vault", id, "where", v.Location.String())
 	go func() {
 		// The trash keeps entries for drive.TrashDays days.
@@ -284,6 +298,11 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 // caller can connect it again (reconnect).
 func (a *App) closeDrive(id string) (drivePoint string) {
 	a.mountMu.Lock()
+	defer a.mountMu.Unlock()
+	return a.closeDriveLocked(id)
+}
+
+func (a *App) closeDriveLocked(id string) (drivePoint string) {
 	drivePoint = a.driveOf(id)
 	if drivePoint != "" {
 		if err := a.disconnectLocked(id); err != nil {
@@ -294,7 +313,6 @@ func (a *App) closeDrive(id string) (drivePoint string) {
 	d, ok := a.open[id]
 	delete(a.open, id)
 	a.mu.Unlock()
-	a.mountMu.Unlock()
 	if ok {
 		d.Close()
 	}

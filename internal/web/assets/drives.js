@@ -24,6 +24,14 @@ const Drives = (() => {
       return h("button", { type: "button", class: "drive-chip on", title: T("Connected as {point}.", { point: v.drive }), onclick: open },
         h("span", { class: "dot" }), h("span", { class: "point", text: short(v.drive) }));
     }
+    if (v.driveState === "waiting") {
+      return h("button", { type: "button", class: "drive-chip wait", title: T("Waiting for {path}.", { path: v.driveWaiting }), onclick: open },
+        h("span", { class: "dot" }), h("span", { text: T("Waiting for its folder") }));
+    }
+    if (v.driveState === "reconnecting") {
+      return h("button", { type: "button", class: "drive-chip wait", title: v.driveProblem ? T(v.driveProblem.msg, v.driveProblem.args) : "", onclick: open },
+        h("span", { class: "dot" }), h("span", { text: v.driveTry ? T("Connecting again (attempt {n})", { n: v.driveTry + 1 }) : T("Connecting …") }));
+    }
     if (v.driveProblem) {
       return h("button", { type: "button", class: "drive-chip bad", title: T(v.driveProblem.msg, v.driveProblem.args), onclick: open },
         h("span", { class: "dot" }), h("span", { text: T("Drive not connected") }));
@@ -52,6 +60,23 @@ const Drives = (() => {
     const errBox = h("div", { class: "error-box", hidden: true });
     const title = h("h2", { text: T("Drive: {name}", { name: v.name }) });
     if (v.driveProblem && !v.drive) showError(errBox, v.driveProblem);
+    if (v.driveProblem && otherFolder(v.driveProblem)) errBox.append(useFolderButton(v.id, () => { closeDialog(); onDone(); }));
+
+    if (!v.drive && (v.driveState === "waiting" || v.driveState === "reconnecting")) {
+      const stop = h("button", { type: "button", class: "ghost", text: T("Stop waiting") });
+      stop.addEventListener("click", () => busy(stop, "", async () => {
+        try {
+          await post("/api/drives/disconnect", { id: v.id });
+          closeDialog();
+          onDone();
+        } catch (err) { showError(errBox, err); }
+      }));
+      const text = v.driveState === "waiting"
+        ? T("The folder {path} is not there. Plug in its stick or drive: the vault connects by itself, also later.", { path: v.driveWaiting })
+        : T("The drive was lost or the cloud did not answer. It connects again by itself, with growing pauses (up to a minute).");
+      openDialog([title, h("p", { class: "selectable", text }), autoBox(v), errBox, buttons(stop, cancel(T("Close")))]);
+      return;
+    }
 
     if (v.drive) {
       const off = h("button", { type: "button", class: "primary", text: T("Disconnect") });
@@ -92,7 +117,7 @@ const Drives = (() => {
       try {
         const res = await post("/api/drives/connect", { id: v.id, point: place.value.trim() });
         closeDialog();
-        toast(T("Connected as {point}.", { point: res.point }));
+        toast(res.point ? T("Connected as {point}.", { point: res.point }) : T("The folder of the vault is not there. The drive connects as soon as it comes."));
         onDone();
       } catch (err) { showError(errBox, err); }
     }); } },
@@ -134,8 +159,31 @@ const Drives = (() => {
     openDialog([title, h("p", { class: "selectable", text }), errBox, buttons(cancel(T("Close")))]);
   }
 
-  // waiting tells whether a drive that connects by itself is not there yet.
-  const waiting = (vaults) => vaults.some((v) => v.autoConnect && !v.drive && !v.driveProblem);
+  // otherFolder: the problem of a copy of the vault, or of a replaced folder.
+  const otherFolder = (p) => p.msg === "This is not the folder the vault was last opened in." ||
+    p.msg === "The folder {path} was moved or replaced while the vault was open.";
 
-  return { chip, dialog, waiting };
+  // useFolderButton accepts the folder now at the vault's place, after a
+  // second question.
+  function useFolderButton(id, onDone) {
+    const b = h("button", { type: "button", class: "ghost", text: T("Use this folder") });
+    b.addEventListener("click", async () => {
+      const ok = await UI.confirmDialog(T("Use this folder?"),
+        T("From now on the vault is opened from the folder at this place. If it is a copy, the original is not changed any more by this program. The keys are checked as always."),
+        T("Use this folder"));
+      if (!ok) return;
+      try {
+        await post("/api/vaults/usefolder", { id });
+        toast(T("The vault uses this folder now."));
+        onDone();
+      } catch (err) { toast(T(err.msg, err.args), true); }
+    });
+    return h("div", { class: "row" }, b);
+  }
+
+  // waiting tells whether a drive that connects by itself is not there yet.
+  const waiting = (vaults) => vaults.some((v) => v.driveState === "waiting" || v.driveState === "reconnecting" ||
+    (v.autoConnect && !v.drive && !v.driveProblem));
+
+  return { chip, dialog, waiting, useFolderButton };
 })();

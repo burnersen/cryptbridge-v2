@@ -197,11 +197,12 @@
     return card;
   }
 
-  // Drives that connect by themselves after unlocking take a moment: look
-  // again a few times while one is still on its way.
+  // Drives that connect by themselves (after unlocking, when a stick comes,
+  // after a lost connection) take a moment: look again while one is on its
+  // way and the start page shows.
   let driveChecks = 0;
   function watchDrives() {
-    if (!Drives.waiting(vaults) || driveChecks >= 15) { driveChecks = 0; return; }
+    if (!Drives.waiting(vaults)) { driveChecks = 0; return; }
     driveChecks++;
     setTimeout(async () => {
       if (el("home-view").hidden) { driveChecks = 0; return; }
@@ -296,6 +297,7 @@
     } catch (err) {
       el("folder-info").textContent = "";
       showError(box, err);
+      if (err.msg === "This is not the folder the vault was last opened in.") box.append(Drives.useFolderButton(route.vault, loadFolder));
     }
   }
 

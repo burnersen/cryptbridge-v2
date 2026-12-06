@@ -33,6 +33,7 @@ import (
 	"golang.org/x/crypto/argon2"
 
 	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
+	"github.com/burnersen/cryptbridge-v2/internal/folderid"
 	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
 	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 	"github.com/burnersen/cryptbridge-v2/internal/vault"
@@ -78,6 +79,9 @@ type Vault struct {
 	Mount string `json:"mount,omitempty"`
 	// AutoConnect connects the drive when the keyring is opened.
 	AutoConnect bool `json:"autoConnect,omitempty"`
+	// Folder identifies the folder a local vault was last opened in, so a
+	// copy at the same path is told apart (package folderid).
+	Folder *folderid.ID `json:"folder,omitempty"`
 	// Size is the last count of its files, made on request.
 	Size *VaultSize `json:"size,omitempty"`
 }

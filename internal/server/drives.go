@@ -78,3 +78,20 @@ func (s *Server) apiInstallWinFsp(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]bool{"restart": restart})
 }
+
+// apiUseFolder accepts the folder now at the vault's place as the vault (a
+// copy on another stick, or the vault moved to a new disk).
+func (s *Server) apiUseFolder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.app.UseFolder(req.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	_ "github.com/rclone/rclone/backend/local"
+	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config"
 	"github.com/rclone/rclone/fs/operations"
 
@@ -145,4 +146,48 @@ func join(s []string) string {
 		out += x
 	}
 	return out
+}
+
+// Closing a vault while a file waits for its upload must keep the file in
+// the cache: the page promises that it goes on at the next start.
+func TestCloseKeepsWhatWaitsForItsUpload(t *testing.T) {
+	ctx := context.Background()
+	loc := vault.Location{Path: filepath.Join(t.TempDir(), "V")}
+	keys := vault.Keys{Password: "pw", Salt: "salt"}
+	if err := vault.Create(ctx, loc, vault.DefaultCrypt(), keys); err != nil {
+		t.Fatal(err)
+	}
+	name := fmt.Sprintf("t%d", testVaults.Add(1))
+	f, err := vault.Open(ctx, name, loc, vault.DefaultCrypt(), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opt := tuning.Of(tuning.Films, nil).VFS(true, false, 1<<30) // like a cloud: full cache
+	opt.WriteBack = fs.Duration(time.Hour)                      // the upload waits
+	d, err := Open(ctx, f, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := d.VFS().OpenFile("late.txt", os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Write([]byte("not uploaded yet"))
+	if err := h.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if n := d.Waiting(); n != 1 {
+		t.Fatalf("waiting: %d", n)
+	}
+	d.Close()
+	found := false
+	filepath.WalkDir(config.GetCacheDir(), func(p string, e os.DirEntry, err error) error {
+		if err == nil && e.Name() == "late.txt" && !e.IsDir() {
+			found = true
+		}
+		return nil
+	})
+	if !found {
+		t.Fatal("the file that waited for its upload is gone from the cache")
+	}
 }

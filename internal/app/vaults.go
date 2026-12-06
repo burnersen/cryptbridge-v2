@@ -39,6 +39,10 @@ type VaultInfo struct {
 	Mount        string   `json:"mount"`
 	AutoConnect  bool     `json:"autoConnect"`
 	DriveProblem *Problem `json:"driveProblem,omitempty"` // why it did not connect by itself
+	// DriveState is connected, reconnecting, waiting, problem or "" (watch.go).
+	DriveState   string `json:"driveState"`
+	DriveTry     int    `json:"driveTry,omitempty"`     // failed attempts in a row
+	DriveWaiting string `json:"driveWaiting,omitempty"` // the folder the drive waits for
 }
 
 func infoOf(v keyring.Vault) VaultInfo {
@@ -56,6 +60,7 @@ func (a *App) withDrive(info VaultInfo, v keyring.Vault, letters bool) VaultInfo
 		info.Mount = a.suggestedPoint(v, letters)
 	}
 	info.DriveProblem = a.driveProblem(v.ID)
+	info.DriveState, info.DriveTry, info.DriveWaiting = a.driveStateOf(v.ID)
 	return info
 }
 
