@@ -1,0 +1,36 @@
+# --- Secrets: never commit (dev-starterkit 08-security.md) ---
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+*.p12
+secrets/
+
+# --- Build output: belongs to a release, not to the repository ---
+/dist/
+*.exe
+/vault-player-go
+/vault-player-go
+# go-winres output, made by the release workflow from winres/winres.json
+*.syso
+*.test
+
+# --- Files the program writes when started from here ---
+*.log
+*.log.[0-9]
+vault-player-go.ini
+vault-player-go.ini.bak
+portable.txt
+logs/
+
+# --- Private notes and safety copies: never public ---
+_notes/
+_backup*/
+
+# --- Editors and operating systems ---
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

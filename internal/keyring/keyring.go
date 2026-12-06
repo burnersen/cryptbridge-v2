@@ -1,0 +1,338 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Package keyring keeps the keys of all vaults and the cloud connections in
+// one file, encrypted with the master password.
+//
+// The master password is never stored. Argon2id turns it into a key
+// (64 MiB, 3 passes: about half a second on a normal PC, slow enough that
+// guessing a password costs real time per try), AES-256-GCM encrypts the
+// data with it. GCM also authenticates: a wrong password or a changed file
+// fails to open, it never yields wrong data.
+//
+// Forgetting the master password loses what the keyring holds, not the
+// vaults: they open again with their own password and salt (the emergency
+// sheet of each vault).
+package keyring
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"sync"
+	"time"
+
+	"golang.org/x/crypto/argon2"
+
+	"github.com/burnersen/vault-player-go/internal/atomicfile"
+	"github.com/burnersen/vault-player-go/internal/rcloneconf"
+	"github.com/burnersen/vault-player-go/internal/tuning"
+	"github.com/burnersen/vault-player-go/internal/vault"
+)
+
+// Argon2id parameters, after the second recommendation of RFC 9106
+// (section 4: 64 MiB, 3 passes) with 4 lanes.
+const (
+	kdfTime    = 3
+	kdfMemory  = 64 * 1024 // KiB
+	kdfThreads = 4
+	keyLen     = 32
+	saltLen    = 16
+
+	// MinPasswordLength: shorter master passwords are refused. The keyring
+	// file may end up in a backup or a synced folder, where it can be
+	// attacked without the brake of the program.
+	MinPasswordLength = 8
+
+	fileVersion = 1
+)
+
+// Errors the caller turns into words.
+var (
+	ErrExists        = errors.New("a keyring exists already")
+	ErrMissing       = errors.New("there is no keyring yet")
+	ErrWrongPassword = errors.New("wrong master password")
+	ErrShortPassword = errors.New("the master password is too short")
+)
+
+// Vault is one vault the program knows, with its keys.
+type Vault struct {
+	ID       string         `json:"id"`
+	Name     string         `json:"name"`
+	Location vault.Location `json:"location"`
+	Crypt    vault.Crypt    `json:"crypt"`
+	Keys     vault.Keys     `json:"keys"`
+	Profile  string         `json:"profile"`          // tuning profile
+	Custom   *tuning.Values `json:"custom,omitempty"` // own values for the profile "custom"
+	Added    time.Time      `json:"added"`
+}
+
+// Data is everything the keyring protects.
+type Data struct {
+	Vaults  []Vault             `json:"vaults"`
+	Remotes rcloneconf.Sections `json:"remotes"`
+}
+
+// Clone returns a deep copy, so callers never change the keyring by
+// accident.
+func (d Data) Clone() Data {
+	out := Data{Remotes: d.Remotes.Clone()}
+	for _, v := range d.Vaults {
+		if v.Custom != nil {
+			c := *v.Custom
+			v.Custom = &c
+		}
+		out.Vaults = append(out.Vaults, v)
+	}
+	return out
+}
+
+// file is the keyring on disk. Everything but the KDF parameters is
+// encrypted.
+type file struct {
+	Version int    `json:"version"`
+	KDF     string `json:"kdf"`
+	Time    uint32 `json:"time"`
+	Memory  uint32 `json:"memoryKiB"`
+	Threads uint8  `json:"threads"`
+	Salt    []byte `json:"salt"`
+	Nonce   []byte `json:"nonce"`
+	Data    []byte `json:"data"`
+}
+
+// Keyring is an opened keyring.
+type Keyring struct {
+	mu   sync.Mutex
+	path string
+	key  []byte
+	salt []byte
+	data Data
+}
+
+// Exists reports whether a keyring file is at path.
+func Exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// Create makes a new, empty keyring. It never overwrites one.
+func Create(path, password string) (*Keyring, error) {
+	if len([]rune(password)) < MinPasswordLength {
+		return nil, ErrShortPassword
+	}
+	if Exists(path) {
+		return nil, ErrExists
+	}
+	salt := make([]byte, saltLen)
+	if _, err := rand.Read(salt); err != nil {
+		return nil, fmt.Errorf("make a salt: %w", err)
+	}
+	k := &Keyring{path: path, salt: salt, key: derive(password, salt, kdfTime, kdfMemory, kdfThreads)}
+	k.data.Remotes = rcloneconf.Sections{}
+	if err := k.write(); err != nil {
+		return nil, err
+	}
+	return k, nil
+}
+
+// Open reads the keyring with the master password.
+func Open(path, password string) (*Keyring, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, ErrMissing
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the keyring: %w", err)
+	}
+	var f file
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return nil, fmt.Errorf("the keyring file is damaged: %w", err)
+	}
+	if f.Version != fileVersion || f.KDF != "argon2id" {
+		return nil, fmt.Errorf("the keyring has an unknown format (version %d, %s): it was made by a newer version", f.Version, f.KDF)
+	}
+	key := derive(password, f.Salt, f.Time, f.Memory, f.Threads)
+	plain, err := open(key, f.Nonce, f.Data, []byte("keyring"))
+	if err != nil {
+		return nil, ErrWrongPassword
+	}
+	k := &Keyring{path: path, key: key, salt: f.Salt}
+	if err := json.Unmarshal(plain, &k.data); err != nil {
+		return nil, fmt.Errorf("the keyring content is damaged: %w", err)
+	}
+	if k.data.Remotes == nil {
+		k.data.Remotes = rcloneconf.Sections{}
+	}
+	return k, nil
+}
+
+func derive(password string, salt []byte, t, m uint32, p uint8) []byte {
+	return argon2.IDKey([]byte(password), salt, t, m, p, keyLen)
+}
+
+// Data returns a copy of what the keyring holds.
+func (k *Keyring) Data() Data {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.data.Clone()
+}
+
+// Update changes the data and writes the keyring. If change or writing
+// fails, the keyring keeps its old content, in memory and on disk.
+func (k *Keyring) Update(change func(*Data) error) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	next := k.data.Clone()
+	if err := change(&next); err != nil {
+		return err
+	}
+	old := k.data
+	k.data = next
+	if err := k.write(); err != nil {
+		k.data = old
+		return err
+	}
+	return nil
+}
+
+// ChangePassword encrypts the keyring with a new master password.
+func (k *Keyring) ChangePassword(password string) error {
+	if len([]rune(password)) < MinPasswordLength {
+		return ErrShortPassword
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	salt := make([]byte, saltLen)
+	if _, err := rand.Read(salt); err != nil {
+		return fmt.Errorf("make a salt: %w", err)
+	}
+	oldKey, oldSalt := k.key, k.salt
+	k.key, k.salt = derive(password, salt, kdfTime, kdfMemory, kdfThreads), salt
+	if err := k.write(); err != nil {
+		k.key, k.salt = oldKey, oldSalt
+		return err
+	}
+	return nil
+}
+
+// CheckPassword reports whether password is the master password, for
+// actions that ask for it again (showing the keys of a vault).
+func (k *Keyring) CheckPassword(password string) bool {
+	k.mu.Lock()
+	salt, key := k.salt, k.key
+	k.mu.Unlock()
+	got := derive(password, salt, kdfTime, kdfMemory, kdfThreads)
+	return subtle.ConstantTimeCompare(got, key) == 1
+}
+
+// write encrypts the data into the file (mu held). The old file stays
+// next to it as .bak: a damaged disk or an interrupted sync then still
+// leaves the previous state.
+func (k *Keyring) write() error {
+	plain, err := json.Marshal(k.data)
+	if err != nil {
+		return fmt.Errorf("prepare the keyring: %w", err)
+	}
+	nonce, sealed, err := seal(k.key, plain, []byte("keyring"))
+	if err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(file{
+		Version: fileVersion, KDF: "argon2id", Time: kdfTime, Memory: kdfMemory, Threads: kdfThreads,
+		Salt: k.salt, Nonce: nonce, Data: sealed,
+	}, "", "  ")
+	if err != nil {
+		return fmt.Errorf("prepare the keyring: %w", err)
+	}
+	if old, err := os.ReadFile(k.path); err == nil {
+		if err := atomicfile.Write(k.path+".bak", old, 0o600); err != nil {
+			return fmt.Errorf("keep a copy of the keyring: %w", err)
+		}
+	}
+	if err := atomicfile.Write(k.path, raw, 0o600); err != nil {
+		return fmt.Errorf("save the keyring: %w", err)
+	}
+	return nil
+}
+
+// Seal encrypts data for another file of the program (the list of what was
+// watched) with a key derived from the keyring's key and label.
+func (k *Keyring) Seal(label string, plain []byte) ([]byte, error) {
+	nonce, sealed, err := seal(k.subKey(label), plain, []byte(label))
+	if err != nil {
+		return nil, err
+	}
+	return append(nonce, sealed...), nil
+}
+
+// Unseal reverses Seal.
+func (k *Keyring) Unseal(label string, data []byte) ([]byte, error) {
+	if len(data) < 12 {
+		return nil, errors.New("too short")
+	}
+	return open(k.subKey(label), data[:12], data[12:], []byte(label))
+}
+
+// subKey separates the keys of different files: a file can never be
+// opened as another one.
+func (k *Keyring) subKey(label string) []byte {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	h := sha256.New()
+	h.Write(k.key)
+	h.Write([]byte("vault-player-go/" + label))
+	return h.Sum(nil)
+}
+
+// Reset moves the keyring aside (for a forgotten master password). The
+// file is renamed, not deleted: should the password come back to mind,
+// it can be renamed back.
+func Reset(path string, now time.Time) (string, error) {
+	if !Exists(path) {
+		return "", ErrMissing
+	}
+	aside := path + ".forgotten-" + now.Format("20060102-150405")
+	if err := os.Rename(path, aside); err != nil {
+		return "", fmt.Errorf("move the keyring aside: %w", err)
+	}
+	return aside, nil
+}
+
+func seal(key, plain, ad []byte) (nonce, sealed []byte, err error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, nil, err
+	}
+	nonce = make([]byte, gcm.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, nil, fmt.Errorf("make a nonce: %w", err)
+	}
+	return nonce, gcm.Seal(nil, nonce, plain, ad), nil
+}
+
+func open(key, nonce, sealed, ad []byte) ([]byte, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	if len(nonce) != gcm.NonceSize() {
+		return nil, errors.New("bad nonce")
+	}
+	return gcm.Open(nil, nonce, sealed, ad)
+}
