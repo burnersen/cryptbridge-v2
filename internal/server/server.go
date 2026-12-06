@@ -60,12 +60,19 @@ type Server struct {
 	stopJobs context.CancelFunc
 	mu       sync.Mutex
 	prefs    prefs
+
+	// Ending while uploads run (status.go).
+	quitAsked bool // the tray asked; the page shows the question
+	quitting  bool // ends once the uploads are done
 }
 
 // prefs are the settings the page changes (kit 05, K2: the program's own
 // file is JSON; the INI is for what the user edits by hand).
 type prefs struct {
 	LockMinutes int `json:"lockMinutes"` // 0: never lock by itself
+	// Uploads into the clouds, for all vaults together (app.SetUploadLimits).
+	UploadsParallel int     `json:"uploadsParallel"` // files at the same time
+	UploadMaxMBps   float64 `json:"uploadMaxMBps"`   // MB/s; 0: no limit
 }
 
 const (
@@ -84,6 +91,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	ctx, stop := context.WithCancel(context.Background())
 	s := &Server{opt: opt, app: a, log: log, guard: g, brake: newBrake(), streams: newStreams(), jobs: jobs.New(ctx), stopJobs: stop}
 	s.prefs = s.loadPrefs()
+	app.SetUploadLimits(s.prefs.UploadsParallel, s.prefs.UploadMaxMBps)
 	s.sessions = newSessions(func() time.Duration {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -117,15 +125,38 @@ func (s *Server) Close() {
 
 func (s *Server) prefsPath() string { return filepath.Join(s.opt.DataDir, "settings.json") }
 
+func defaultPrefs() prefs {
+	return prefs{LockMinutes: defaultLockMinutes, UploadsParallel: app.DefaultUploadsParallel}
+}
+
+// loadPrefs reads settings.json. A value that is not valid is warned about
+// and replaced by its default; the others stay (kit K4). A file of an
+// older version lacks the upload values: they get their defaults.
 func (s *Server) loadPrefs() prefs {
-	p := prefs{LockMinutes: defaultLockMinutes}
+	def := defaultPrefs()
 	raw, err := readFileLimited(s.prefsPath())
 	if err != nil {
-		return p
+		return def
 	}
-	if err := json.Unmarshal(raw, &p); err != nil || p.LockMinutes < 0 || p.LockMinutes > maxLockMinutes {
+	p := def
+	if err := json.Unmarshal(raw, &p); err != nil {
 		s.log.Warn("settings.json is invalid, using defaults", "err", err)
-		return prefs{LockMinutes: defaultLockMinutes}
+		return def
+	}
+	if p.LockMinutes < 0 || p.LockMinutes > maxLockMinutes {
+		s.log.Warn("settings.json: lockMinutes is invalid, using the default", "value", p.LockMinutes)
+		p.LockMinutes = def.LockMinutes
+	}
+	if p.UploadsParallel == 0 {
+		p.UploadsParallel = def.UploadsParallel
+	}
+	if app.CheckUploadLimits(p.UploadsParallel, 0) != nil {
+		s.log.Warn("settings.json: uploadsParallel is invalid, using the default", "value", p.UploadsParallel)
+		p.UploadsParallel = def.UploadsParallel
+	}
+	if app.CheckUploadLimits(1, p.UploadMaxMBps) != nil {
+		s.log.Warn("settings.json: uploadMaxMBps is invalid, using no limit", "value", p.UploadMaxMBps)
+		p.UploadMaxMBps = 0
 	}
 	return p
 }
@@ -163,6 +194,9 @@ func (s *Server) Handler() http.Handler {
 	// Everything else: with a session.
 	for pattern, h := range map[string]http.HandlerFunc{
 		"POST /api/quit":              requireJSON(s.apiQuit),
+		"GET /api/status":             s.apiStatus,
+		"POST /api/vaults/count":      requireJSON(s.apiCount),
+		"POST /api/vaults/count/stop": requireJSON(s.apiCountStop),
 		"GET /api/vaults":             s.apiVaults,
 		"POST /api/vaults/inspect":    requireJSON(s.apiInspect),
 		"POST /api/vaults/add":        requireJSON(s.apiAddVault),

@@ -46,6 +46,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/burnersen/cryptbridge-v2/internal/app"
 )
 
 // version is set by the release build with
@@ -112,8 +114,10 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 
 // running is what the tray needs from the program once its page runs.
 type running struct {
-	URL  string
-	Lock func() // locks every open page
+	URL    string
+	Lock   func()            // locks every open page
+	Quit   func() (ask bool) // ends, or reports that the page must ask first
+	Status func() app.Status // the status of the vaults
 }
 
 // runWith also takes a context that ends the program and a function that

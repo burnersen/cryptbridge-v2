@@ -48,6 +48,7 @@ func Available() bool { return desktopSession() }
 func Run(m Menu, work func()) {
 	systray.Run(func() {
 		systray.SetIcon(icon)
+		markRunning()
 		systray.SetTooltip(m.Tooltip)
 		systray.SetTitle(m.Tooltip)
 		open := systray.AddMenuItem(m.Open, "")

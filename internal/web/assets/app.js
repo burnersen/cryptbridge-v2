@@ -169,6 +169,7 @@
     await loadVaults();
     const list = el("vault-list");
     list.replaceChildren(...vaults.map(vaultCard));
+    Status.paint();
     el("no-vaults").hidden = vaults.length > 0;
     loadContinue();
     if (!driveChecks) watchDrives();
@@ -191,7 +192,8 @@
     const card = h("li", { class: "card vault-card", tabindex: "0", onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.target === card && e.key === "Enter") go(v.id, ""); } },
       h("div", { class: "title" }, icon("vault"), h("span", { text: v.name }), more),
       h("div", { class: "where", text: v.where }),
-      h("div", { class: "drive-row" }, Drives.chip(v, render)));
+      h("div", { class: "drive-row" }, Drives.chip(v, render)),
+      h("div", { class: "vault-status", "data-id": v.id }));
     return card;
   }
 
@@ -205,6 +207,7 @@
       if (el("home-view").hidden) { driveChecks = 0; return; }
       await loadVaults();
       el("vault-list").replaceChildren(...vaults.map(vaultCard));
+      Status.paint();
       watchDrives();
     }, 2000);
   }
@@ -376,9 +379,13 @@
   }
 
   async function quit() {
+    // While files are on their way, the question about them is the only one.
+    if (Status.pending() > 0) { Status.quit(ended); return; }
     const ok = await UI.confirmDialog(T("End the program?"), T("Playing films stop. Start CryptBridge-v2 again to come back."), T("End"));
     if (!ok) return;
-    try { await post("/api/quit"); } catch (err) { /* it is going anyway */ }
+    Status.quit(ended);
+  }
+  function ended() {
     document.body.replaceChildren(h("main", { class: "lock-view" },
       h("div", { class: "lock-card" }, h("h1", { text: "CryptBridge-v2" }), h("p", { text: T("The program has ended. You can close this window.") }))));
   }
@@ -419,6 +426,8 @@
     UI.showTheme();
     UI.onLocked = locked;
     Player.init({ vaultName });
+    Status.init({ home: () => { if (Player.isOpen()) Player.close(); go("", ""); }, active: () => !el("main-view").hidden && el("lock-view").hidden });
+    document.addEventListener("program-ended", ended);
     Files.init({
       route: () => route,
       reload: () => { if (route.vault) { if (el("search").value.trim()) search(); else loadFolder(); } },
@@ -480,6 +489,7 @@
       navigator.serviceWorker.register("/sw.js").catch((err) => console.warn("service worker", err));
     }
     setInterval(watchLock, STATE_EVERY);
+    Status.look();
     document.addEventListener("visibilitychange", watchLock);
     start();
   }

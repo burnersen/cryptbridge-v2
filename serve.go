@@ -106,7 +106,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		openBrowser(srv.URL(), logger)
 	}
 	if started != nil {
-		started(running{URL: srv.URL(), Lock: srv.LockAll})
+		started(running{URL: srv.URL(), Lock: srv.LockAll, Quit: srv.RequestQuit, Status: srv.Status})
 	}
 
 	select {

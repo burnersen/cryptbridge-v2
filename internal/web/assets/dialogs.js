@@ -515,6 +515,8 @@ const Dialogs = (() => {
     if (![0, 5, 15, 30, 60, 240].includes(prefs.lockMinutes)) lock.append(option(String(prefs.lockMinutes), T("{n} minutes", { n: prefs.lockMinutes }), true));
     const theme = h("select", {}, ["", "light", "dark", "black"].map((t) => option(t, { "": T("Like the system"), light: T("Light"), dark: T("Dark"), black: T("Black") }[t], UI.themeNow() === t)));
     const lang = h("select", {}, option("en", "English", I18N.lang() === "en"), option("de", "Deutsch", I18N.lang() === "de"));
+    const parallel = h("input", { type: "number", min: "1", max: "16", step: "1", value: String(prefs.uploadsParallel || 4) });
+    const speed = h("input", { type: "text", inputmode: "decimal", placeholder: T("no limit"), value: prefs.uploadMaxMBps ? String(prefs.uploadMaxMBps) : "" });
     const oldPw = h("input", { type: "password", autocomplete: "current-password" });
     const newPw = h("input", { type: "password", autocomplete: "new-password" });
     const newPw2 = h("input", { type: "password", autocomplete: "new-password" });
@@ -534,7 +536,9 @@ const Dialogs = (() => {
     openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(save, T("Saving …"), async () => {
       showError(errBox, null);
       try {
-        await post("/api/settings", { lockMinutes: parseInt(lock.value, 10) });
+        const mbps = speed.value.trim() === "" ? 0 : Number(speed.value.trim().replace(",", "."));
+        if (!(mbps >= 0)) { showError(errBox, { msg: "The upload speed must be between 0.1 and 10000 MB/s.", hint: "Leave it empty for no limit." }); return; }
+        await post("/api/settings", { lockMinutes: parseInt(lock.value, 10), uploadsParallel: parseInt(parallel.value, 10) || 0, uploadMaxMBps: mbps });
         if (auto.supported && autostart.checked !== auto.enabled) await post("/api/autostart", { enabled: autostart.checked });
         UI.setTheme(theme.value);
         I18N.set(lang.value);
@@ -547,6 +551,8 @@ const Dialogs = (() => {
       auto.supported ? h("label", { class: "check" }, autostart, h("span", { text: T("Start with the computer (waits in the tray)") })) : null,
       auto.supported ? h("p", { class: "hint", text: T("After a restart the program waits in the tray, locked. Click its icon to open the page.") }) : null,
       h("div", { class: "grid2" }, field(T("Look"), theme), field(T("Language"), lang)),
+      h("div", { class: "grid2" }, field(T("Uploads at the same time"), parallel), field(T("Upload speed in MB/s"), speed)),
+      h("p", { class: "hint", text: T("For files that go into a cloud, from a drive or this page, for all vaults together. Empty: no limit. A vault in a folder of a cloud app is not slowed down: there the app uploads.") }),
       errBox,
       h("details", {}, h("summary", { text: T("Change master password") }),
         field(T("Current master password"), oldPw), field(T("New master password"), newPw), field(T("Repeat the new master password"), newPw2), pwErr, change),

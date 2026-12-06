@@ -6,12 +6,15 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/autostart"
 	"github.com/burnersen/cryptbridge-v2/internal/tray"
 )
@@ -86,7 +89,18 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 				r.Lock()
 			}
 		},
-		OnQuit: cancel,
+		// End: at once when nothing waits for its upload; else the page
+		// opens and asks (end now, once the uploads are done, or stay).
+		OnQuit: func() {
+			r := now()
+			if r.Quit == nil {
+				cancel()
+				return
+			}
+			if r.Quit() {
+				openBrowser(r.URL, quiet)
+			}
+		},
 		AutostartOn: func() bool {
 			if autostartCtl == nil {
 				return false
@@ -107,6 +121,7 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 		autostartCtl.mu.Unlock()
 	}
 	code := exitOK
+	go showState(ctx, now, text)
 	tray.Run(menu, func() {
 		code = runWith(ctx, args, stdout, stderr, func(r running) {
 			mu.Lock()
@@ -134,4 +149,55 @@ var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")
 // lines around it.
 func plainText(s string) string {
 	return strings.TrimSpace(ansi.ReplaceAllString(s, ""))
+}
+
+// stateEvery is how often the tray icon looks at the vaults.
+const stateEvery = 2 * time.Second
+
+// showState shows the state of the vaults in the colour and the tooltip of
+// the tray icon, as long as the program runs.
+func showState(ctx context.Context, now func() running, text func(en, german string) string) {
+	t := time.NewTicker(stateEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		r := now()
+		if r.Status == nil {
+			continue
+		}
+		st := r.Status()
+		tray.SetState(string(st.State), appName+": "+stateText(st, text))
+	}
+}
+
+// stateText is the state in a few words, for the tooltip.
+func stateText(st app.Status, text func(en, german string) string) string {
+	n := st.Uploads.Pending()
+	switch {
+	case st.Uploads.CacheFull:
+		return text("the disk of the cache is full", "die Platte des Caches ist voll")
+	case st.Uploads.Failed > 0:
+		return text(count(st.Uploads.Failed, "1 file could not be uploaded, trying again", "%d files could not be uploaded, trying again"),
+			count(st.Uploads.Failed, "1 Datei konnte nicht hochgeladen werden, neuer Versuch läuft", "%d Dateien konnten nicht hochgeladen werden, neuer Versuch läuft"))
+	case st.State == app.StateProblem:
+		return text("a drive did not connect", "ein Laufwerk hat sich nicht verbunden")
+	case n > 0:
+		return text(count(n, "1 file on its way into a vault, keep the computer on", "%d files on their way into the vaults, keep the computer on"),
+			count(n, "1 Datei auf dem Weg in einen Tresor, Computer anlassen", "%d Dateien auf dem Weg in die Tresore, Computer anlassen"))
+	case st.Drives > 0:
+		return text(count(st.Drives, "1 drive connected", "%d drives connected"), count(st.Drives, "1 Laufwerk verbunden", "%d Laufwerke verbunden"))
+	}
+	return text("ready", "bereit")
+}
+
+// count picks the text for one or for n (with %d).
+func count(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return fmt.Sprintf(many, n)
 }

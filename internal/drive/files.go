@@ -67,6 +67,10 @@ func ValidName(n string) bool {
 	return true
 }
 
+// Protected tells the paths the user can not change, and that do not
+// count as the content of a vault: the top, the check file, the trash.
+func Protected(p string) bool { return protected(p) }
+
 // protected are the paths the user can not change.
 func protected(p string) bool {
 	return p == "" || p == checkFile || p == TrashDir || strings.HasPrefix(p, TrashDir+"/")

@@ -481,3 +481,20 @@ body:has(#select-bar:not([hidden])) .content { padding-bottom: 170px; }
 .copy-text { background: var(--navy-soft); border-radius: 4px; padding: 1px 5px; }
 .dialog .row { margin: 6px 0 10px; flex-wrap: wrap; }
 .copy-text.long { font-family: inherit; display: block; margin-bottom: 2px; }
+
+/* The status of a vault on its card (status.js) */
+.vault-status { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; min-width: 0; }
+.vault-status:empty { display: none; }
+.vs-uploads { color: var(--warn); font-weight: 600; }
+.vs-problem { color: var(--danger); font-weight: 600; }
+.vs-transfer { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.vs-transfer .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-transfer progress { grid-column: 1 / -1; width: 100%; height: 6px; accent-color: var(--amber); }
+.vs-space { display: flex; flex-direction: column; gap: 3px; }
+.vs-space meter { width: 100%; height: 8px; }
+.vs-size { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.vs-size .link { padding: 0; font-size: 12.5px; }
+.status-chip { font-variant-numeric: tabular-nums; background: var(--amber); color: #1c3f78; }
+.status-chip:hover { background: var(--amber); filter: brightness(1.05); }
+.status-chip.bad { background: var(--danger); color: #fff; }
+.status-chip.ending { background: var(--on-navy); color: #1c3f78; }

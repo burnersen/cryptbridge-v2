@@ -59,6 +59,8 @@ type App struct {
 	mounts     map[string]*mount.Mounted
 	driveErrs  map[string]*Problem
 	installing atomic.Bool
+
+	stat statusState // status.go: space and counts of the vaults
 }
 
 // New makes the app. ctx lives as long as the program.

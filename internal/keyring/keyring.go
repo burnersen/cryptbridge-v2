@@ -78,6 +78,15 @@ type Vault struct {
 	Mount string `json:"mount,omitempty"`
 	// AutoConnect connects the drive when the keyring is opened.
 	AutoConnect bool `json:"autoConnect,omitempty"`
+	// Size is the last count of its files, made on request.
+	Size *VaultSize `json:"size,omitempty"`
+}
+
+// VaultSize is a count of the files of a vault (its trash left out).
+type VaultSize struct {
+	Bytes int64     `json:"bytes"`
+	Files int64     `json:"files"`
+	At    time.Time `json:"at"`
 }
 
 // Data is everything the keyring protects.

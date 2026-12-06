@@ -116,16 +116,6 @@ func (s *Server) apiReset(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
-func (s *Server) apiQuit(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]bool{"ok": true})
-	if s.opt.Quit != nil {
-		go func() {
-			time.Sleep(300 * time.Millisecond) // let the answer reach the page
-			s.opt.Quit()
-		}()
-	}
-}
-
 // ---------- vaults ----------
 
 func (s *Server) apiVaults(w http.ResponseWriter, r *http.Request) {
@@ -607,7 +597,10 @@ func (s *Server) apiSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiSaveSettings(w http.ResponseWriter, r *http.Request) {
-	var p prefs
+	// What the page leaves out stays as it is.
+	s.mu.Lock()
+	p := s.prefs
+	s.mu.Unlock()
 	if err := readJSON(r, &p); err != nil {
 		s.fail(w, r, err)
 		return
@@ -616,10 +609,18 @@ func (s *Server) apiSaveSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.New(http.StatusBadRequest, "The lock time must be between 0 and 1440 minutes.", "0 means: never lock by itself."))
 		return
 	}
+	if p.UploadsParallel == 0 {
+		p.UploadsParallel = app.DefaultUploadsParallel
+	}
+	if err := app.CheckUploadLimits(p.UploadsParallel, p.UploadMaxMBps); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if err := s.savePrefs(p); err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The settings could not be saved.", "The log has the details."))
 		return
 	}
+	app.SetUploadLimits(p.UploadsParallel, p.UploadMaxMBps)
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
