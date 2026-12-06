@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="/assets/style.css">
   <script src="/assets/i18n.js" defer></script>
   <script src="/assets/ui.js" defer></script>
+  <script src="/assets/playerbar.js" defer></script>
   <script src="/assets/player.js" defer></script>
   <script src="/assets/cloudapps.js" defer></script>
   <script src="/assets/dialogs.js" defer></script>
@@ -98,16 +99,22 @@
     </main>
   </div>
 
-  <div id="viewer" class="viewer" hidden>
+  <div id="viewer" class="viewer" hidden tabindex="-1" role="dialog" aria-labelledby="viewer-title">
     <div class="viewer-bar">
+      <span class="title selectable" id="viewer-title"></span>
+      <div class="viewer-tools">
+        <button type="button" class="ghost" id="viewer-prev" aria-label="Previous file">‹</button>
+        <button type="button" class="ghost" id="viewer-next" aria-label="Next file">›</button>
+        <button type="button" class="ghost" id="viewer-folder" data-t hidden>Open the folder</button>
+        <a class="ghost" id="viewer-download" href="#" data-t>Download</a>
+        <button type="button" class="ghost danger" id="viewer-delete" data-t>Delete</button>
+      </div>
       <button type="button" class="ghost" id="viewer-close" data-t>Close</button>
-      <span class="title" id="viewer-title"></span>
-      <button type="button" class="ghost" id="viewer-prev" aria-label="Previous file">‹</button>
-      <button type="button" class="ghost" id="viewer-next" aria-label="Next file">›</button>
-      <a class="ghost" id="viewer-download" href="#" data-t>Download</a>
     </div>
     <div id="viewer-error" class="error-box" hidden></div>
     <div class="viewer-body" id="viewer-body"></div>
+    <div id="viewer-info" class="viewer-info" hidden></div>
+    <div id="viewer-under"></div>
   </div>
 
   <div id="overlay" class="overlay" hidden><div class="dialog" id="dialog" role="dialog" aria-modal="true"></div></div>

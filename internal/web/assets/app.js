@@ -236,7 +236,7 @@
     let list = [];
     try { list = (await get("/api/list", { vault: it.vault, path: parent })).entries; } catch (err) { list = []; }
     const entry = list.find((e) => e.path === it.path) || { name: it.name, path: it.path, kind: it.kind, dir: false };
-    Player.open(it.vault, entry, sortEntries(list));
+    Player.open(it.vault, entry, sortEntries(list), { folder: () => go(it.vault, parent) });
   }
 
   // ---------- folders ----------
@@ -311,8 +311,13 @@
     empty.textContent = found ? T("Nothing found.") : T("This folder is empty.");
   }
 
+  // openEntry opens a folder or shows a file. A hit of a search from
+  // another folder gets "Open the folder" in the viewer.
   function openEntry(e, list) {
-    if (e.dir) go(route.vault, e.path); else Player.open(route.vault, e, list);
+    if (e.dir) { go(route.vault, e.path); return; }
+    const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
+    const vault = route.vault;
+    Player.open(vault, e, list, parent !== route.path ? { folder: () => go(vault, parent) } : {});
   }
 
   function entryRow(e, list, found) {
@@ -413,7 +418,7 @@
     UI.setCollatorLang(I18N.lang());
     UI.showTheme();
     UI.onLocked = locked;
-    Player.init();
+    Player.init({ vaultName });
     Files.init({
       route: () => route,
       reload: () => { if (route.vault) { if (el("search").value.trim()) search(); else loadFolder(); } },
@@ -457,7 +462,10 @@
     el("refresh-button").addEventListener("click", refresh);
     document.addEventListener("keydown", keys);
     document.addEventListener("vaults-changed", () => { vaults = []; render(); });
-    document.addEventListener("viewer-closed", () => { if (!route.vault) loadContinue(); });
+    document.addEventListener("viewer-closed", (e) => {
+      if (!route.vault) loadContinue();
+      else if (e.detail && e.detail.changed && !el("folder-view").hidden) { if (el("search").value.trim()) search(); else loadFolder(); }
+    });
     window.addEventListener("hashchange", () => {
       if (Player.isOpen()) Player.close();
       route = readRoute();

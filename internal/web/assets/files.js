@@ -722,5 +722,5 @@ const Files = (() => {
     });
   }
 
-  return { init, setShown, decorate, rowClick, dropTarget, key, clear, watchJobs, relabel: renderPanel };
+  return { init, setShown, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, relabel: renderPanel };
 })();

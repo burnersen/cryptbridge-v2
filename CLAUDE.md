@@ -52,7 +52,7 @@ See the head comment in `main.go`. `os.Exit` is only in `main()`, errors are sho
 
 CryptBridge-v2 grows into the successor of CryptBridge **and** of vault-player (the web player, with everything it has); the three are brought together only when it surely works. Every feature of the old programs is on this list; tick it off here when done.
 
-Done: player (0.1), tray and autostart, file manager with trash (0.2), own OAuth apps per connection and "Sign in again" (0.3), vaults as drives (0.4; a pCloud vault as a Windows drive, connect on start, tested by the user).
+Done: player (0.1), tray and autostart, file manager with trash (0.2), own OAuth apps per connection and "Sign in again" (0.3), vaults as drives (0.4; a pCloud vault as a Windows drive, connect on start, tested by the user), the bar and the options of vault-player's player (0.5, taken ahead of step 3).
 
 Next steps, in this order:
 
@@ -79,9 +79,10 @@ Next steps, in this order:
      - taking over a server that runs CryptBridge's setup: same host name, its vaults and keys (`/etc/cryptbridge/`) moved over, its services, Caddy site and WebDAV replaced, nothing of the vaults in the cloud touched; old and new must not fight over ports 80 and 443
      - tested on a real server (Ubuntu with XFCE as with CryptBridge), with vaults in all five clouds
 3. **The player of vault-player, with everything**:
-   - the bar: 10 s back and ahead, previous and next file, speed, picture in picture, the keys (Space, arrows, M, F, C, < >, N, P, 1 to 9), time left on a tap; volume, speed and subtitle language kept per device
-   - options: next file by itself (8 s to cancel), double tap skips 10 s, after a pause of over a minute 3 s back, sleep timer; lock screen and media keys (Media Session); swipe between pictures
-   - delete in the player (twice) and the next one starts; a clear note when a file cannot play on the iPhone (MKV, AC-3) with MP4 in one click
+   - done (0.5): the bar: 10 s back and ahead, previous and next file, speed, picture in picture, the keys (Space, arrows, M, F, C, < >, N, P, 1 to 9), time left on a tap; volume, speed and subtitle language kept per device
+   - done (0.5): options: next file by itself (8 s to cancel), double tap skips 10 s, after a pause of over a minute 3 s back, sleep timer; lock screen and media keys (Media Session); swipe between pictures
+   - done (0.5): delete in the player (twice, into the trash) and the next one starts; a note when a file cannot play on the iPhone (MKV, AVI by its name)
+   - open: the check of a file before it plays (ffprobe: which picture and sound this browser cannot play, AC-3 included), "More details", MP4 in one click
    - cut films without loss with ffmpeg (keep or remove parts on a bar), MKV to MP4; ffmpeg pinned as the kit says (`FFMPEG_VERSION`)
    - load videos from the internet with yt-dlp (only real videos of 5 MB and more, nothing left on failure, goes on with the page closed), portal logins from cookies.txt and the browser extension for it
    - uploads of large files in parts that go on after an interruption; a compact table view, sorting by name, date, size, type; the row "Up to …", keys in the list; several servers in one page
