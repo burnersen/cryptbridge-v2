@@ -67,7 +67,15 @@ Next steps, in this order:
    - accounts: users only watch, administrators also change files; per account the folders and films it sees (ticks, as vault-player)
    - LAN access: a read-only streaming access for TVs and a full access, passwords easy to type with a remote, a firewall rule for the private network only, pauses in public networks; mind the iOS download rules of kit 12
    - Linux server (Ubuntu, Debian): CryptBridge-v2 as a service, Caddy with automatic HTTPS, firewall, fail2ban, several vaults from all clouds, ports 80 and 443 shared with nginx or Apache, WebDAV for video players such as Infuse
-   - traffic view: `cryptbridge-v2 traffic` in the terminal and a tray icon on the server's desktop (arrow up and down, details on a click)
+   - everything the server of CryptBridge (`linux/setup.sh`, `docs/linux-server.md`) has, measured against it point by point:
+     - one setup command for Ubuntu 24.04/26.04 and Debian 12/13, with or without a desktop: packages (Caddy, fuse3, ufw, fail2ban), the service (comes back by itself after a crash), ufw keeps the SSH and remote-desktop ports open before it is switched on; running the setup again updates and keeps everything; uninstall; moving to a new server
+     - starts unattended after a reboot: the vaults come up without anyone typing the master password (how the server keeps the key: decide with the user)
+     - vaults and cloud sign-ins onto a server without a browser: through the page over HTTPS (the old transfer block is gone); the browser sign-in of Google, pCloud and Dropbox must work from the PC's browser
+     - every vault a folder `~/CryptBridge-v2/NAME` (FUSE) for the desktop user, switched on or off on its own; one failing vault does not stop the others
+     - streaming: WebDAV read-only with its own account, wrong passwords blocked by fail2ban; the web page itself is the player on the server (replaces vault-player there)
+     - the `cryptbridge-v2` command in the terminal: menu with the status of every vault and of streaming, a traffic line ("↑ 4.2 MB/s, 2 files on the way, 3 waiting"), vault on/off/add/delete, streaming on/off, setup again, uninstall
+     - the server's desktop: icons, a file-manager bookmark, no film thumbnails in the vault folders, the tray icon started with the desktop
+     - tested on a real server (Ubuntu with XFCE as with CryptBridge), with vaults in all five clouds
 3. **The player of vault-player, with everything**:
    - the bar: 10 s back and ahead, previous and next file, speed, picture in picture, the keys (Space, arrows, M, F, C, < >, N, P, 1 to 9), time left on a tap; volume, speed and subtitle language kept per device
    - options: next file by itself (8 s to cancel), double tap skips 10 s, after a pause of over a minute 3 s back, sleep timer; lock screen and media keys (Media Session); swipe between pictures
