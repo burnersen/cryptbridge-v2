@@ -91,8 +91,12 @@ const Dialogs = (() => {
     show.addEventListener("change", () => { password.type = salt.type = show.checked ? "text" : "password"; });
     makeSalt.addEventListener("click", () => { salt.value = randomSalt(); show.checked = true; password.type = salt.type = "text"; });
     choose.addEventListener("click", async () => {
+      // The picker takes the place of this dialog (one dialog at a time):
+      // bring it back with everything entered so far.
       const picked = await pickFolder(where === "remote" ? remote.value : "", path.value);
+      openDialog(form);
       if (picked !== null) path.value = picked;
+      path.focus();
     });
     const showUse = () => { const p = profiles.find((x) => x.id === profile.value); profileUse.textContent = p ? T(p.use) : ""; };
     profile.addEventListener("change", showUse);
