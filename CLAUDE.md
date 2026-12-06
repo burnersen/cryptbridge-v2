@@ -28,7 +28,7 @@ go vet ./...
 GOOS=windows go vet ./...
 GOOS=windows go vet -tags cmount ./...   # Windows builds carry the tag cmount (WinFsp drives)
 go test -race -count=1 ./...             # with fusermount3, the drive tests mount real FUSE drives
-GOOS=windows go build -tags cmount -o cryptbridge-v2.exe .
+GOOS=windows CGO_ENABLED=0 go build -tags cmount -o cryptbridge-v2.exe .   # no cgo: cgofuse loads WinFsp's DLL
 for f in internal/web/assets/*.js; do node --check "$f"; done
 ```
 

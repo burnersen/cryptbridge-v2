@@ -131,7 +131,7 @@ go test ./...
 go build -tags cmount -o cryptbridge-v2.exe .
 ```
 
-On Windows the tag `cmount` brings rclone's WinFsp mount for drive letters (no C compiler needed); Linux builds need no tag.
+On Windows the tag `cmount` brings rclone's WinFsp mount for drive letters. Build it without cgo (`set CGO_ENABLED=0`, the default when no C compiler is installed): with cgo it would need WinFsp's headers. Linux builds need no tag.
 
 A local build calls itself version `dev`; releases get their version from the tag. The programs of other projects it contains are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

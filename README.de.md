@@ -108,7 +108,7 @@ Windows 10 oder 11 (x64 oder ARM64) oder Linux (x86_64 oder ARM64) und ein aktue
 
 ## 🔧 Selbst bauen
 
-Du brauchst Go (die Version aus [`go.mod`](go.mod)): `go test ./...`, dann `go build -tags cmount -o cryptbridge-v2.exe .` (das Tag `cmount` bringt unter Windows die Laufwerksbuchstaben über WinFsp mit, ohne C-Compiler; Linux braucht kein Tag).
+Du brauchst Go (die Version aus [`go.mod`](go.mod)): `go test ./...`, dann `go build -tags cmount -o cryptbridge-v2.exe .` (das Tag `cmount` bringt unter Windows die Laufwerksbuchstaben über WinFsp mit; bau ohne cgo, also mit `set CGO_ENABLED=0`, sonst will es die Header von WinFsp; Linux braucht kein Tag).
 
 ## 📜 Lizenz
 
