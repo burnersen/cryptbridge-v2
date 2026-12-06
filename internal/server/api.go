@@ -37,6 +37,7 @@ func (s *Server) apiState(w http.ResponseWriter, r *http.Request) {
 		"setup":       !s.app.HasKeyring(),
 		"unlocked":    unlocked,
 		"minPassword": 8,
+		"autostart":   s.opt.Autostart != nil,
 	})
 }
 
@@ -597,4 +598,38 @@ func (s *Server) apiChangeMaster(w http.ResponseWriter, r *http.Request) {
 	// Other open pages must sign in with the new password.
 	s.sessions.endAll()
 	s.startSession(w, r)
+}
+
+// ---------- start with the computer ----------
+
+func (s *Server) apiAutostart(w http.ResponseWriter, r *http.Request) {
+	if s.opt.Autostart == nil {
+		writeJSON(w, map[string]bool{"supported": false, "enabled": false})
+		return
+	}
+	on, err := s.opt.Autostart.Enabled()
+	if err != nil {
+		s.log.Warn("autostart unreadable", "err", err)
+	}
+	writeJSON(w, map[string]bool{"supported": true, "enabled": on})
+}
+
+func (s *Server) apiSetAutostart(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if s.opt.Autostart == nil {
+		s.fail(w, r, userr.New(http.StatusNotFound, "Starting with the computer is not possible here.", "Start the program yourself."))
+		return
+	}
+	if err := s.opt.Autostart.Set(req.Enabled); err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The start with the computer could not be changed.", "The log has the details."))
+		return
+	}
+	s.log.Info("autostart changed", "enabled", req.Enabled)
+	writeJSON(w, map[string]bool{"supported": true, "enabled": req.Enabled})
 }

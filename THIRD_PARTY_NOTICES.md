@@ -4,16 +4,18 @@ CryptBridge-v2 is licensed under GPL-3.0-only (see [LICENSE](LICENSE)). The prog
 
 The icons are by the author of CryptBridge-v2 (from the project vault-player) and are part of this project.
 
-This list is made from the program file with `go version -m`; it changes when the dependencies change.
+This list is made from the program files for Windows and Linux with `go version -m`; it changes when the dependencies change.
 
 | Module | Version | License |
 |---|---|---|
 | cloud.google.com/go/auth | v0.23.1 | Apache-2.0 |
 | cloud.google.com/go/auth/oauth2adapt | v0.2.8 | Apache-2.0 |
 | cloud.google.com/go/compute/metadata | v0.9.0 | Apache-2.0 |
+| fyne.io/systray | v1.12.2 | Apache-2.0 |
 | github.com/Azure/go-ntlmssp | v0.1.1 | MIT |
 | github.com/IBM/go-sdk-core/v5 | v5.23.1 | Apache-2.0 |
 | github.com/Max-Sum/base32768 | v0.0.0-20230304063302-18e6ce5945fd | MIT |
+| github.com/Microsoft/go-winio | v0.6.2 | MIT |
 | github.com/abbot/go-http-auth | v0.4.0 | Apache-2.0 |
 | github.com/adrg/xdg | v0.5.3 | MIT |
 | github.com/aws/aws-sdk-go-v2 | v1.43.7 | Apache-2.0 |
@@ -48,16 +50,18 @@ This list is made from the program file with `go version -m`; it changes when th
 | github.com/felixge/httpsnoop | v1.1.0 | MIT |
 | github.com/gabriel-vasile/mimetype | v1.4.13 | MIT |
 | github.com/geoffgarside/ber | v1.2.0 | BSD-3-Clause |
-| github.com/go-chi/chi/v5 | v5.3.1 | MIT |
+| github.com/go-chi/chi/v5 | v5.4.0 | MIT |
 | github.com/go-git/go-billy/v5 | v5.9.0 | Apache-2.0 |
 | github.com/go-logr/logr | v1.4.4 | Apache-2.0 |
 | github.com/go-logr/stdr | v1.2.2 | Apache-2.0 |
+| github.com/go-ole/go-ole | v1.3.0 | MIT |
 | github.com/go-openapi/errors | v0.22.8 | Apache-2.0 |
 | github.com/go-openapi/strfmt | v0.27.0 | Apache-2.0 |
 | github.com/go-playground/locales | v0.14.1 | MIT |
 | github.com/go-playground/universal-translator | v0.18.1 | MIT |
 | github.com/go-playground/validator/v10 | v10.30.3 | MIT |
 | github.com/go-viper/mapstructure/v2 | v2.5.0 | MIT |
+| github.com/godbus/dbus/v5 | v5.1.0 | BSD-2-Clause |
 | github.com/golang-jwt/jwt/v4 | v4.5.2 | MIT |
 | github.com/google/s2a-go | v0.1.9 | Apache-2.0 |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause |
@@ -106,13 +110,15 @@ This list is made from the program file with `go version -m`; it changes when th
 | github.com/wk8/go-ordered-map/v2 | v2.1.8 | Apache-2.0 |
 | github.com/xanzy/ssh-agent | v0.3.3 | Apache-2.0 |
 | github.com/youmark/pkcs8 | v0.0.0-20240726163527-a2c0da244d78 | MIT |
+| github.com/yusufpapurcu/wmi | v1.2.4 | MIT |
 | github.com/zeebo/blake3 | v0.2.4 | CC0-1.0 |
 | github.com/zeebo/xxh3 | v1.1.0 | BSD-2-Clause |
 | go.opentelemetry.io/auto/sdk | v1.2.1 | Apache-2.0 |
 | go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp | v0.70.0 | Apache-2.0 |
-| go.opentelemetry.io/otel | v1.45.0 | Apache-2.0 |
-| go.opentelemetry.io/otel/metric | v1.45.0 | Apache-2.0 |
-| go.opentelemetry.io/otel/trace | v1.45.0 | Apache-2.0 |
+| go.opentelemetry.io/otel | v1.47.0 | Apache-2.0 |
+| go.opentelemetry.io/otel/log | v1.47.0 | Apache-2.0 |
+| go.opentelemetry.io/otel/metric | v1.47.0 | Apache-2.0 |
+| go.opentelemetry.io/otel/trace | v1.47.0 | Apache-2.0 |
 | go.yaml.in/yaml/v2 | v2.4.4 | Apache-2.0 |
 | golang.org/x/crypto | v0.57.0 | BSD-3-Clause |
 | golang.org/x/net | v0.60.0 | BSD-3-Clause |

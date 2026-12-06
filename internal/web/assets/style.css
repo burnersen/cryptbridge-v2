@@ -337,3 +337,4 @@ body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 .lock-view { position: fixed; inset: 0; z-index: 25; overflow: auto; }
 .vault-card .title svg, .continue .kind svg { width: 20px; height: 20px; stroke: var(--navy); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .continue .meta { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lock-card .check { text-align: left; margin: 4px 0 14px; font-size: 13.5px; }

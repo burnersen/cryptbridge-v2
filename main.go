@@ -19,7 +19,8 @@
 //	paths.go             where settings, log and data live
 //	config.go            settings file (INI): defaults, checks, missing keys
 //	files.go             atomic writes, backups
-//	console_*.go         Windows console: colours, window stays open on an error
+//	console_*.go         Windows: console of a terminal, message box on an error
+//	desktop.go           tray icon and autostart around the program
 //	internal/vault       rclone crypt vaults: open, check keys, create safely, find
 //	internal/keyring     master password, keys of the vaults, cloud connections
 //	internal/rcloneconf  rclone's configuration kept in the keyring, import, new connections
@@ -29,9 +30,12 @@
 //	internal/app         holds it all together
 //	internal/server      the local web page: guard, sessions, JSON actions, streams
 //	internal/web         the page itself (HTML, CSS, JS, icons), built into the program
+//	internal/tray        icon in the notification area or desktop tray
+//	internal/autostart   start with the computer (Windows Run key, XDG autostart)
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -67,10 +71,26 @@ const (
 )
 
 func main() {
-	code := run(os.Args[1:], os.Stdout, os.Stderr)
-	// Started by double-click, the console window would close at once and
-	// take an error message with it. The wait ends by itself after a minute.
-	if code != exitOK && code != exitRunning && launchedByDoubleClick() {
+	stdout, stderr, noConsole := prepareConsole()
+	args := os.Args[1:]
+	// Errors are kept to show them in a window when there is no console
+	// (Windows, started by double-click or at log-in).
+	var shown bytes.Buffer
+	if noConsole {
+		stderr = io.MultiWriter(stderr, &shown)
+	}
+	code := runDesktop(args, stdout, stderr)
+	switch {
+	case code == exitOK || code == exitRunning:
+	case noConsole:
+		// Only failures: a wrong call (exit code 2) comes from a script or
+		// a terminal, never from a double-click, and must not wait for a click.
+		if code == exitError {
+			showErrorWindow(appName, plainText(shown.String()))
+		}
+	case launchedByDoubleClick():
+		// Started by double-click, the console window would close at once and
+		// take an error message with it. The wait ends by itself after a minute.
 		waitForEnter(os.Stdin, os.Stdout, time.Minute)
 	}
 	os.Exit(code)
@@ -80,6 +100,8 @@ type options struct {
 	showVersion bool
 	debug       bool
 	noBrowser   bool
+	autostart   bool
+	noTray      bool
 }
 
 // run is main without os.Exit: deferred cleanup always runs, and tests can
@@ -88,9 +110,15 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 	return runWith(context.Background(), args, stdout, stderr, nil)
 }
 
+// running is what the tray needs from the program once its page runs.
+type running struct {
+	URL  string
+	Lock func() // locks every open page
+}
+
 // runWith also takes a context that ends the program and a function that
-// is told the address of the page once it runs (tests).
-func runWith(parent context.Context, args []string, stdout, stderr io.Writer, started func(url string)) (code int) {
+// is told about the page once it runs (tray, tests).
+func runWith(parent context.Context, args []string, stdout, stderr io.Writer, started func(running)) (code int) {
 	out := newOutput(stdout, stderr)
 	logger := slog.New(slog.DiscardHandler)
 	// First defer: a panic anywhere below ends here, with a message instead
@@ -133,7 +161,7 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 	}
 	reportConfig(out, logger, paths.ConfigFile, loaded)
 	cfg := loaded.Config
-	if opts.noBrowser {
+	if opts.noBrowser || opts.autostart {
 		cfg.OpenBrowser = false
 	}
 
@@ -154,6 +182,8 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	fs.BoolVar(&opts.showVersion, "version", false, "print the version and exit")
 	fs.BoolVar(&opts.debug, "debug", false, "write more details to the log file, rclone's too")
 	fs.BoolVar(&opts.noBrowser, "no-browser", false, "do not open the browser (the address is shown)")
+	fs.BoolVar(&opts.autostart, "autostart", false, "started at log-in: wait in the tray, open no browser")
+	fs.BoolVar(&opts.noTray, "no-tray", false, "no icon in the tray")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "%s %s\n\nUsage:\n  %s [flags]\n\nStarts the page in the browser. Close the window or press Ctrl+C to end.\n\nFlags:\n", appName, version, appName)
 		fs.PrintDefaults()

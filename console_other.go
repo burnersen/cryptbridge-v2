@@ -8,8 +8,17 @@ package main
 
 import (
 	"io"
+	"os"
 	"time"
 )
+
+// Outside Windows output goes to the terminal; a program started from the
+// desktop menu or at log-in writes its errors into the log file only.
+func prepareConsole() (stdout, stderr io.Writer, noConsole bool) {
+	return os.Stdout, os.Stderr, false
+}
+
+func showErrorWindow(title, text string) {}
 
 // Outside Windows a program is started from a terminal that stays open.
 func launchedByDoubleClick() bool { return false }

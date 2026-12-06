@@ -16,10 +16,47 @@ import (
 
 var (
 	kernel32                  = syscall.NewLazyDLL("kernel32.dll")
+	user32                    = syscall.NewLazyDLL("user32.dll")
+	procAttachConsole         = kernel32.NewProc("AttachConsole")
+	procGetConsoleWindow      = kernel32.NewProc("GetConsoleWindow")
+	procMessageBox            = user32.NewProc("MessageBoxW")
 	procGetConsoleProcessList = kernel32.NewProc("GetConsoleProcessList")
 	procGetConsoleMode        = kernel32.NewProc("GetConsoleMode")
 	procSetConsoleMode        = kernel32.NewProc("SetConsoleMode")
 )
+
+// prepareConsole finds where output goes. The release is a Windows program
+// without a console window (-H windowsgui): started from a terminal it
+// writes into that terminal; started by double-click or at log-in there
+// is no console, and errors are shown in a message window instead.
+// A build without -H windowsgui (go build) has its own console as before.
+func prepareConsole() (stdout, stderr io.Writer, noConsole bool) {
+	if w, _, _ := procGetConsoleWindow.Call(); w != 0 {
+		return os.Stdout, os.Stderr, false
+	}
+	const attachParentProcess = ^uintptr(0) // (DWORD)-1
+	if r, _, _ := procAttachConsole.Call(attachParentProcess); r != 0 {
+		if con, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0); err == nil {
+			os.Stdout, os.Stderr = con, con
+			return con, con, false
+		}
+	}
+	return io.Discard, io.Discard, true
+}
+
+// showErrorWindow shows text in a message window with an error sign.
+func showErrorWindow(title, text string) {
+	if text == "" {
+		text = "Something went wrong. The log file has the details."
+	}
+	t, err1 := syscall.UTF16PtrFromString(text)
+	c, err2 := syscall.UTF16PtrFromString(title)
+	if err1 != nil || err2 != nil {
+		return
+	}
+	const mbIconError = 0x10
+	procMessageBox.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(c)), mbIconError)
+}
 
 // launchedByDoubleClick: the console belongs to this process alone, so it was
 // opened for it (Explorer, drag and drop) and closes when the program ends.

@@ -58,7 +58,11 @@ Version 0.1 only reads the files of your vaults. The only things it writes
 into a vault folder are a new vault (only into an empty or new folder, never
 into a folder that holds anything) and its check file `.cryptbridge-vault`.
 Its own files (settings, encrypted keyring, positions, cache, log) are kept
-in its own folders, see the README.
+in its own folders, see the README. *Start with the computer*, only when the
+user switches it on, adds one value under
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (Windows) or the file
+`~/.config/autostart/cryptbridge-v2.desktop` (Linux); switching it off
+removes it again.
 
 ## Verifying a download
 

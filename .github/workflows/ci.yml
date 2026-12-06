@@ -75,15 +75,18 @@ jobs:
       - name: go test (native Windows)
         run: go test -count=1 ./...
       - name: build
-        run: go build -trimpath -o cryptbridge-v2.exe .
+        run: go build -trimpath -ldflags "-H windowsgui" -o cryptbridge-v2.exe .
       # The exe must start, answer and end with the documented exit codes.
+      # It is a program without a console (like the release), so the shell
+      # does not wait for it by itself.
       - name: smoke test
         shell: pwsh
         run: |
-          ./cryptbridge-v2.exe -version
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          ./cryptbridge-v2.exe -nonsense
-          if ($LASTEXITCODE -ne 2) { Write-Host "::error::an unknown flag must end with exit code 2"; exit 1 }
+          $p = Start-Process ./cryptbridge-v2.exe -ArgumentList '-version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput version.txt
+          if ($p.ExitCode -ne 0) { Write-Host "::error::-version ended with $($p.ExitCode)"; exit 1 }
+          Get-Content version.txt
+          $p = Start-Process ./cryptbridge-v2.exe -ArgumentList '-nonsense','-no-tray' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 2) { Write-Host "::error::an unknown flag must end with exit code 2, not $($p.ExitCode)"; exit 1 }
           exit 0
       # A test build to try out, from the run's summary page. Not a release:
       # unsigned and without a version number.

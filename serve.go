@@ -45,7 +45,7 @@ import (
 var errAlreadyRunning = errors.New("already running")
 
 // serve runs the local web page until ctx ends or the page says quit.
-func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger *slog.Logger, debug bool, started func(string)) error {
+func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger *slog.Logger, debug bool, started func(running)) error {
 	ctx, quit := context.WithCancel(ctx)
 	defer quit()
 
@@ -59,7 +59,11 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 
 	a := app.New(ctx, app.Options{DataDir: paths.DataDir, CacheMax: int64(cfg.CacheMaxGB) << 30}, logger)
 	defer a.Close()
-	srv, err := server.New(server.Options{Port: cfg.Port, DataDir: paths.DataDir, Version: version, Quit: quit}, a, logger)
+	opt := server.Options{Port: cfg.Port, DataDir: paths.DataDir, Version: version, Quit: quit}
+	if autostartCtl != nil {
+		opt.Autostart = autostartCtl
+	}
+	srv, err := server.New(opt, a, logger)
 	if err != nil {
 		return userError(err, "The page cannot be prepared", "Check that the program may write to "+paths.DataDir+".")
 	}
@@ -93,7 +97,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		openBrowser(srv.URL(), logger)
 	}
 	if started != nil {
-		started(srv.URL())
+		started(running{URL: srv.URL(), Lock: srv.LockAll})
 	}
 
 	select {

@@ -37,7 +37,15 @@ type page struct {
 	client *http.Client
 }
 
-func start(t *testing.T) *page {
+// fakeAutostart stands in for the entry of the operating system.
+type fakeAutostart struct{ on bool }
+
+func (f *fakeAutostart) Enabled() (bool, error) { return f.on, nil }
+func (f *fakeAutostart) Set(on bool) error      { f.on = on; return nil }
+
+func start(t *testing.T) *page { return startWith(t, nil) }
+
+func startWith(t *testing.T, auto Autostart) *page {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -48,7 +56,7 @@ func start(t *testing.T) *page {
 	log := slog.New(slog.DiscardHandler)
 	ctx, cancel := context.WithCancel(context.Background())
 	a := app.New(ctx, app.Options{DataDir: dir, CacheMax: 1 << 30}, log)
-	s, err := New(Options{Port: port, DataDir: dir, Version: "test"}, a, log)
+	s, err := New(Options{Port: port, DataDir: dir, Version: "test", Autostart: auto}, a, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,5 +326,36 @@ func TestSettingsAreChecked(t *testing.T) {
 	p.mustPost("/api/settings", map[string]int{"lockMinutes": 5})
 	if code, body := p.get("/api/settings"); code != http.StatusOK || !strings.Contains(string(body), `"lockMinutes":5`) {
 		t.Fatalf("settings: %s", body)
+	}
+}
+
+func TestAutostartAndLockFromTheTray(t *testing.T) {
+	fake := &fakeAutostart{}
+	p := startWith(t, fake)
+	p.enter()
+	if s := p.state(); s["autostart"] != true {
+		t.Fatalf("state %v", s)
+	}
+	if code, _ := p.post("/api/autostart", map[string]bool{"enabled": true}); code != http.StatusUnauthorized {
+		t.Fatalf("autostart without session: %d", code)
+	}
+	p.mustPost("/api/setup", map[string]string{"password": master})
+	p.mustPost("/api/autostart", map[string]bool{"enabled": true})
+	if !fake.on {
+		t.Fatal("not switched on")
+	}
+	if code, body := p.get("/api/autostart"); code != http.StatusOK || !strings.Contains(string(body), `"enabled":true`) {
+		t.Fatalf("autostart: %s", body)
+	}
+	p.srv.LockAll()
+	if code, _ := p.get("/api/vaults"); code != http.StatusUnauthorized {
+		t.Fatalf("after LockAll: %d", code)
+	}
+
+	none := start(t)
+	none.enter()
+	none.mustPost("/api/setup", map[string]string{"password": master})
+	if code, body := none.get("/api/autostart"); code != http.StatusOK || !strings.Contains(string(body), `"supported":false`) {
+		t.Fatalf("without autostart: %s", body)
 	}
 }

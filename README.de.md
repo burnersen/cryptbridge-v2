@@ -36,6 +36,7 @@
 - **Zerstört nie einen Tresor:** ein neuer Tresor wird nur in einem leeren oder neuen Ordner angelegt. Ein Ordner, in dem irgendetwas liegt, auch nur eine versteckte Datei, wird abgelehnt, und es wird nichts geschrieben.
 - **Kompatibel:** dieselben Tresore wie [CryptBridge](https://github.com/burnersen/CryptBridge) und rclone, mit denselben Einstellungen und derselben Prüfdatei (`.cryptbridge-vault`).
 - **Geschützt mit Masterpasswort:** die Schlüssel deiner Tresore und die Anmeldungen deiner Clouds liegen nur in einem verschlüsselten Schlüsselbund (Argon2id und AES-256-GCM). Nach 15 Minuten ohne Benutzung sperrt sich die Seite von selbst; laufende Filme spielen weiter.
+- **Wartet im Tray und startet mit dem Computer:** ein Symbol im Infobereich (Windows) oder im Tray des Desktops (Linux) öffnet die Seite, sperrt sie oder beendet das Programm. *Mit dem Computer starten* (im Tray-Menü oder in den Einstellungen) holt es nach jedem Neustart zurück, gesperrt im Tray wartend.
 - **Als App installierbar:** in Chrome oder Edge legt *Menü > Als App installieren* es auf Desktop und Startmenü.
 - **Deutsch und Englisch, hell, dunkel und schwarz** (reines Schwarz für OLED-Bildschirme).
 
@@ -50,8 +51,12 @@ cryptbridge-v2 [Optionen]
 | `-version` | Version ausgeben und beenden |
 | `-no-browser` | Browser nicht öffnen; die Adresse wird angezeigt |
 | `-debug` | Mehr Einzelheiten ins Log schreiben, auch die von rclone |
+| `-autostart` | Beim Anmelden gestartet: im Tray warten, keinen Browser öffnen |
+| `-no-tray` | Kein Symbol im Tray |
 
-Das Programm läuft, bis du *Menü > Programm beenden* wählst, Strg+C drückst oder sein Fenster schließt. Ein zweiter Start öffnet die Seite des laufenden Programms.
+Das Programm läuft, bis du im Tray-Menü *Beenden* oder auf der Seite *Menü > Programm beenden* wählst oder im Terminal Strg+C drückst. Ein zweiter Start öffnet die Seite des laufenden Programms. Unter Windows hat es kein eigenes Fenster; aus einem Terminal gestartet schreibt es dorthin, und ein Fehler beim Start erscheint in einem Meldungsfenster.
+
+**Tray unter Linux:** KDE, Xfce, Cinnamon, MATE und Ubuntu zeigen das Symbol von selbst; reines GNOME braucht die Erweiterung *AppIndicator and KStatusNotifierItem Support*. Ohne Tray läuft das Programm genauso, nur das Symbol fehlt.
 
 **Exit-Codes** für Skripte: `0` normal beendet, `1` Fehler (die Meldung sagt, was zu tun ist), `2` falscher Aufruf, `3` abgebrochen, bevor die Seite lief, `10` läuft schon, seine Seite wurde geöffnet.
 

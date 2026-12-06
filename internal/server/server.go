@@ -34,6 +34,15 @@ type Options struct {
 	DataDir string
 	Version string
 	Quit    func() // ends the program
+
+	// Autostart switches the start with the computer; nil: not offered.
+	Autostart Autostart
+}
+
+// Autostart is the start with the computer (package autostart).
+type Autostart interface {
+	Enabled() (bool, error)
+	Set(on bool) error
 }
 
 // Server is the local web page.
@@ -80,6 +89,13 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 
 // URL is the address with the key, to open in the browser.
 func (s *Server) URL() string { return s.guard.URL() }
+
+// LockAll locks every open page (the tray's "Lock now"). Films that play
+// go on playing.
+func (s *Server) LockAll() {
+	s.sessions.endAll()
+	s.log.Info("locked from the tray")
+}
 
 func (s *Server) prefsPath() string { return filepath.Join(s.opt.DataDir, "settings.json") }
 
@@ -154,6 +170,8 @@ func (s *Server) Handler() http.Handler {
 		"GET /api/settings":        s.apiSettings,
 		"POST /api/settings":       requireJSON(s.apiSaveSettings),
 		"POST /api/master/change":  requireJSON(s.apiChangeMaster),
+		"GET /api/autostart":       s.apiAutostart,
+		"POST /api/autostart":      requireJSON(s.apiSetAutostart),
 	} {
 		mux.HandleFunc(pattern, s.needSession(h))
 	}

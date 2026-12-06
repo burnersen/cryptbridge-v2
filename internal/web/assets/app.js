@@ -9,7 +9,7 @@
 
 (() => {
   const { el, h, get, post, showError, toast, compare, remember, recall, size, date } = UI;
-  const STATE_EVERY = 60000; // ms between checks whether the page was locked
+  const STATE_EVERY = 20000; // ms between checks whether the page was locked (also from the tray)
 
   let state = null;        // answer of /api/state
   let vaults = [];
@@ -68,6 +68,7 @@
       ? T("Choose a master password. It protects the keys of your vaults on this computer. At least {n} characters.", { n: (state && state.minPassword) || 8 })
       : T("Locked. Enter the master password.");
     el("lock-repeat-field").hidden = !setup;
+    el("lock-autostart-field").hidden = !(setup && state && state.autostart);
     el("lock-repeat").required = setup;
     el("lock-forgot").hidden = setup;
     el("lock-submit").textContent = setup ? T("Start") : T("Unlock");
@@ -89,6 +90,10 @@
     await UI.busy(el("lock-submit"), T("Checking …"), async () => {
       try {
         await post(setup ? "/api/setup" : "/api/unlock", { password: el("lock-password").value });
+        if (setup && state.autostart) {
+          // Not worth stopping the start for: the settings show the state.
+          try { await post("/api/autostart", { enabled: el("lock-autostart").checked }); } catch (err) { toast(T(err.msg, err.args), true); }
+        }
         state = await get("/api/state");
         el("lock-password").value = el("lock-repeat").value = "";
         showMain();

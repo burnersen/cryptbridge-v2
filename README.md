@@ -43,6 +43,7 @@
 - **Never destroys a vault:** a new vault is only created in an empty or new folder. A folder with anything in it, even a single hidden file, is refused, and nothing is written.
 - **Compatible:** the same vaults as [CryptBridge](https://github.com/burnersen/CryptBridge) and plain rclone, with the same settings and the same check file (`.cryptbridge-vault`).
 - **Locked with a master password:** the keys of your vaults and the logins of your clouds are kept only in an encrypted keyring (Argon2id and AES-256-GCM). After 15 minutes without use the page locks itself; films that play go on playing.
+- **Waits in the tray and starts with the computer:** an icon in the notification area (Windows) or the tray of the desktop (Linux) opens the page, locks it or ends the program. *Start with the computer* (in the tray menu or the settings) brings it back after every restart, waiting locked in the tray.
 - **Installs as an app:** in Chrome or Edge, *Menu > Install as app* puts it on your desktop and start menu.
 - **German and English, light, dark and black** (pure black for OLED screens).
 
@@ -57,8 +58,12 @@ cryptbridge-v2 [flags]
 | `-version` | Print the version and exit |
 | `-no-browser` | Do not open the browser; the address is shown |
 | `-debug` | Write more details to the log file, rclone's too |
+| `-autostart` | Started at log-in: wait in the tray, open no browser |
+| `-no-tray` | No icon in the tray |
 
-The program runs until you choose *Menu > End the program*, press Ctrl+C or close its window. Starting it a second time opens the page of the running one.
+The program runs until you choose *End* in its tray menu or *Menu > End the program* on the page, or press Ctrl+C in a terminal. Starting it a second time opens the page of the running one. On Windows it has no window of its own; started from a terminal it writes there, and an error at the start is shown in a message window.
+
+**Tray on Linux:** KDE, Xfce, Cinnamon, MATE and Ubuntu show the icon by themselves; plain GNOME needs the extension *AppIndicator and KStatusNotifierItem Support*. Without a tray the program works the same, only the icon is missing.
 
 **Exit codes**, for scripts:
 

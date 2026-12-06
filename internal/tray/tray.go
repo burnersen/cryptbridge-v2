@@ -1,0 +1,98 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Package tray puts the program into the notification area (Windows) or
+// the tray of the desktop (Linux, StatusNotifierItem over D-Bus: KDE,
+// GNOME with the AppIndicator extension as on Ubuntu, Xfce, Cinnamon).
+// Without a tray the program works as before; only the icon is missing.
+//
+// Run must be called from main: on Windows the tray window and its
+// message loop belong to the main thread.
+package tray
+
+import (
+	"os"
+	"sync"
+
+	"fyne.io/systray"
+)
+
+// Menu is what the tray offers. Texts come from the caller.
+type Menu struct {
+	Tooltip   string
+	Open      string // also what a click on the icon does
+	Lock      string
+	Autostart string // a check mark: start with the computer
+	Quit      string
+
+	OnOpen       func()
+	OnLock       func()
+	OnQuit       func()
+	AutostartOn  func() bool
+	SetAutostart func(on bool) bool // returns the state after the change
+}
+
+var (
+	mu       sync.Mutex
+	autoItem *systray.MenuItem
+)
+
+// Available reports whether a tray can be shown here at all. On Linux it
+// needs a desktop session with D-Bus; on a server or over SSH there is
+// none, and the tray is skipped.
+func Available() bool { return desktopSession() }
+
+// Run shows the tray and calls work on another goroutine. It returns when
+// work has returned (the tray is removed then).
+func Run(m Menu, work func()) {
+	systray.Run(func() {
+		systray.SetIcon(icon)
+		systray.SetTooltip(m.Tooltip)
+		systray.SetTitle(m.Tooltip)
+		open := systray.AddMenuItem(m.Open, "")
+		lock := systray.AddMenuItem(m.Lock, "")
+		auto := systray.AddMenuItemCheckbox(m.Autostart, "", m.AutostartOn())
+		systray.AddSeparator()
+		quit := systray.AddMenuItem(m.Quit, "")
+		mu.Lock()
+		autoItem = auto
+		mu.Unlock()
+		systray.SetOnTapped(m.OnOpen)
+		go func() {
+			for {
+				select {
+				case <-open.ClickedCh:
+					m.OnOpen()
+				case <-lock.ClickedCh:
+					m.OnLock()
+				case <-auto.ClickedCh:
+					ShowAutostart(m.SetAutostart(!auto.Checked()))
+				case <-quit.ClickedCh:
+					m.OnQuit()
+				}
+			}
+		}()
+		go func() {
+			work()
+			systray.Quit()
+		}()
+	}, nil)
+}
+
+// ShowAutostart sets the check mark, for example after the page changed it.
+func ShowAutostart(on bool) {
+	mu.Lock()
+	item := autoItem
+	mu.Unlock()
+	if item == nil {
+		return
+	}
+	if on {
+		item.Check()
+	} else {
+		item.Uncheck()
+	}
+}
+
+func env(name string) string { return os.Getenv(name) }

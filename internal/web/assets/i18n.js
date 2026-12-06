@@ -190,6 +190,8 @@ const I18N = (() => {
     "Without it the saved vaults and cloud connections cannot be read. You can start again with a new master password: the old keyring is set aside, not deleted. Your vaults are not touched; add them again with their password and salt (emergency sheet).": "Ohne es lassen sich die gespeicherten Tresore und Cloud-Verbindungen nicht lesen. Du kannst mit einem neuen Masterpasswort neu anfangen: der alte Schlüsselbund wird beiseitegelegt, nicht gelöscht. Deine Tresore bleiben unberührt; füg sie mit Passwort und Salt (Notfallblatt) wieder hinzu.",
     "Start again": "Neu anfangen",
     "Type RESET to confirm.": "Tippe RESET zur Bestätigung.",
+    "Start with the computer (waits in the tray)": "Mit dem Computer starten (wartet im Tray)",
+    "After a restart the program waits in the tray, locked. Click its icon to open the page.": "Nach einem Neustart wartet das Programm gesperrt im Tray. Klick auf sein Symbol, um die Seite zu öffnen.",
 
     // messages of the program
     "Something went wrong.": "Etwas ist schiefgegangen.",
@@ -211,6 +213,9 @@ const I18N = (() => {
     "The lock time must be between 0 and 1440 minutes.": "Die Sperrzeit muss zwischen 0 und 1440 Minuten liegen.",
     "0 means: never lock by itself.": "0 heißt: nie von selbst sperren.",
     "The settings could not be saved.": "Die Einstellungen konnten nicht gespeichert werden.",
+    "Starting with the computer is not possible here.": "Mit dem Computer starten geht hier nicht.",
+    "Start the program yourself.": "Starte das Programm selbst.",
+    "The start with the computer could not be changed.": "Der Start mit dem Computer konnte nicht geändert werden.",
     "The master password is too short.": "Das Masterpasswort ist zu kurz.",
     "Use at least 8 characters, better a sentence you can remember.": "Nimm mindestens 8 Zeichen, besser einen Satz, den du dir merken kannst.",
     "A master password exists already.": "Es gibt schon ein Masterpasswort.",

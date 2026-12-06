@@ -425,7 +425,11 @@ const Dialogs = (() => {
 
   async function settings() {
     let prefs = { lockMinutes: 15 };
-    try { prefs = await get("/api/settings"); } catch (err) { toast(T(err.msg, err.args), true); return; }
+    let auto = { supported: false, enabled: false };
+    try {
+      [prefs, auto] = await Promise.all([get("/api/settings"), get("/api/autostart")]);
+    } catch (err) { toast(T(err.msg, err.args), true); return; }
+    const autostart = h("input", { type: "checkbox", checked: auto.enabled || undefined });
     const lock = h("select", {}, [0, 5, 15, 30, 60, 240].map((m) => option(String(m), m === 0 ? T("Never") : T("{n} minutes", { n: m }), m === prefs.lockMinutes)));
     if (![0, 5, 15, 30, 60, 240].includes(prefs.lockMinutes)) lock.append(option(String(prefs.lockMinutes), T("{n} minutes", { n: prefs.lockMinutes }), true));
     const theme = h("select", {}, ["", "light", "dark", "black"].map((t) => option(t, { "": T("Like the system"), light: T("Light"), dark: T("Dark"), black: T("Black") }[t], UI.themeNow() === t)));
@@ -450,6 +454,7 @@ const Dialogs = (() => {
       showError(errBox, null);
       try {
         await post("/api/settings", { lockMinutes: parseInt(lock.value, 10) });
+        if (auto.supported && autostart.checked !== auto.enabled) await post("/api/autostart", { enabled: autostart.checked });
         UI.setTheme(theme.value);
         I18N.set(lang.value);
         closeDialog();
@@ -458,6 +463,8 @@ const Dialogs = (() => {
     }); } },
       h("h2", { text: T("Settings") }),
       field(T("Lock the page after"), lock, T("Only the page locks: films keep playing, the vaults stay open. Unlock with the master password.")),
+      auto.supported ? h("label", { class: "check" }, autostart, h("span", { text: T("Start with the computer (waits in the tray)") })) : null,
+      auto.supported ? h("p", { class: "hint", text: T("After a restart the program waits in the tray, locked. Click its icon to open the page.") }) : null,
       h("div", { class: "grid2" }, field(T("Look"), theme), field(T("Language"), lang)),
       errBox,
       h("details", {}, h("summary", { text: T("Change master password") }),
