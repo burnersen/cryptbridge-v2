@@ -40,12 +40,14 @@ See the head comment in `main.go`. `os.Exit` is only in `main()`, errors are sho
 - `internal/vault`: check, find and create vaults (CryptBridge's rules: never write into a folder that holds anything).
 - `internal/keyring`: the encrypted keyring (master password); `internal/rcloneconf`: rclone's configuration in memory, saved only in the keyring.
 - `internal/app`: what the page can do; `internal/server`: the local web page, guard, sessions, streams; `internal/web/assets`: the page itself.
+- `internal/drive`: an opened vault. Reading goes through rclone's VFS; changes (`files.go`, `trash.go`, `zip.go`) go through the `fs.Fs` and then tell the VFS. Nothing is written over, the top, the check file and `.trash` stay untouched. `internal/jobs`: long changes in the background.
+- The trash keeps CryptBridge's form: `.trash/STAMP-ID/NAME` plus `.trash/STAMP-ID.json` with `{"from": "/VAULT/path", "at": unix}`, 30 days.
 - Texts the user sees: English source texts; `userr.New/Wrap` with literal texts, `T()` in the page. Every text needs its German line in `i18n.js` (`TestEveryTextIsTranslated`).
 - Must stay compatible with CryptBridge vaults: crypt settings, check file `.cryptbridge-vault`, tuning profiles.
 
 ## Plan
 
-CryptBridge-v2 grows into the successor of CryptBridge; the two are brought together only when it surely works. Next steps: own OAuth app keys per user (client_id and client_secret, as CryptBridge's guides for pCloud, Google Drive and Dropbox), mounting vaults as drives (WinFsp on Windows, FUSE on Linux), rescue file, tray, autostart, update button, LAN access, import of CryptBridge settings.
+CryptBridge-v2 grows into the successor of CryptBridge; the two are brought together only when it surely works. Done: player (0.1), tray and autostart, file manager with trash (0.2). Next steps: own OAuth app keys per user (client_id and client_secret, as CryptBridge's guides for pCloud, Google Drive and Dropbox), mounting vaults as drives (WinFsp on Windows, FUSE on Linux), rescue file, update button, LAN access (then mind the iOS download rules of kit 12), import of CryptBridge settings.
 
 ## Before every commit
 
