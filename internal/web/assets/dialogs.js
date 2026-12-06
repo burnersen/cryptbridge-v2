@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -312,7 +312,7 @@ const Dialogs = (() => {
     const row = (k, val) => [h("dt", { text: k }), h("dd", { text: val || "-" })];
     openDialog([
       h("h2", { text: T("Emergency sheet: {name}", { name: v.name }) }),
-      h("p", { text: T("Print it or write it down and keep it safe, away from the computer. With these values the vault opens in vault-player-go, CryptBridge or plain rclone, also without this computer.") }),
+      h("p", { text: T("Print it or write it down and keep it safe, away from the computer. With these values the vault opens in CryptBridge-v2, the first CryptBridge or plain rclone, also without this computer.") }),
       h("div", { class: "sheet" }, h("dl", {},
         row(T("Vault"), v.name), row(T("Folder"), v.where),
         row(T("Password"), password), row(T("Salt (password2)"), salt || T("none")),

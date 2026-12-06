@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -16,8 +16,8 @@ import (
 	_ "github.com/rclone/rclone/backend/local"
 	"github.com/rclone/rclone/fs/operations"
 
-	"github.com/burnersen/vault-player-go/internal/tuning"
-	"github.com/burnersen/vault-player-go/internal/vault"
+	"github.com/burnersen/cryptbridge-v2/internal/tuning"
+	"github.com/burnersen/cryptbridge-v2/internal/vault"
 )
 
 func testDrive(t *testing.T, files map[string][]byte) *Drive {

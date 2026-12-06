@@ -1,0 +1,107 @@
+<div align="center">
+
+# 🔐 CryptBridge-v2
+
+### Deine verschlüsselten Tresore, egal wo sie liegen, im Browser.
+
+**CryptBridge-v2** öffnet [rclone-crypt](https://rclone.org/crypt/)-Tresore auf deinem PC, im Ordner einer Cloud-App (pCloud Drive, MEGA, Netzlaufwerk) oder direkt in einer Cloud, und zeigt dir deine Filme, Musik und Bilder im Browser. Ein Programm für Windows und Linux, ohne Installation.
+
+**[⬇️ Neueste Version herunterladen](https://github.com/burnersen/cryptbridge-v2/releases/latest)** · **[☕ Spendier mir einen Kaffee](https://ko-fi.com/burnersen)**
+
+<sub>🇬🇧 In English: [README.md](README.md)</sub>
+
+*Kostenlos für alle, privat und im Beruf. Open Source unter der [GPLv3](#-lizenz).*
+
+</div>
+
+> 🚧 **Frühe Version.** CryptBridge-v2 wird der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge). Version 0.1 spielt und zeigt die Dateien deiner Tresore; Einbinden als Laufwerk, Hochladen und die anderen Funktionen von CryptBridge kommen nach und nach dazu. Bis dahin nimm für alles andere weiter CryptBridge: beide arbeiten mit denselben Tresoren.
+
+> ⚠️ **Heb deine Schlüssel auf.** Ohne Passwort und Salt eines Tresors kann ihn niemand mehr öffnen, auch du nicht. Druck für jeden Tresor das Notfallblatt aus (Tresor-Menü ⋯ > *Notfallblatt*).
+
+---
+
+## ⚡ 30 Sekunden, ohne Anleitung
+
+1. Lade die Datei für dein System aus der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest): `cryptbridge-v2.exe` für Windows, `cryptbridge-v2-linux-x86_64` für Linux.
+2. Starte sie. Dein Browser öffnet die Seite des Programms.
+3. Wähl ein Masterpasswort, dann *Tresor hinzufügen*: Ordner des Tresors aussuchen, Passwort und Salt eingeben. Fertig.
+
+## ✨ Was es kann
+
+- **Öffnet Tresore überall:** einen Ordner auf deinem PC oder einer externen Platte, den Ordner einer Cloud-App (pCloud Drive, MEGA, Netzlaufwerk) oder direkt eine Cloud über rclone (pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 und mehr). Eine vorhandene `rclone.conf` lässt sich importieren.
+- **Spielt ab und zeigt an:** Filme und Musik mit dem Player des Browsers (mit Untertiteln neben dem Film), Bilder, Textdateien und PDFs. Was der Browser nicht abspielen kann, lässt sich herunterladen.
+- **Weiterschauen:** Filme gehen da weiter, wo du aufgehört hast, auch nach einem Neustart.
+- **Suche:** im aktuellen Ordner oder im ganzen Tresor.
+- **Prüft, bevor es vertraut:** Passwort und Salt werden am Tresor getestet, bevor er hinzukommt. Ein falscher Schlüssel zeigt nie einen leeren Tresor, als wäre alles richtig.
+- **Zerstört nie einen Tresor:** ein neuer Tresor wird nur in einem leeren oder neuen Ordner angelegt. Ein Ordner, in dem irgendetwas liegt, auch nur eine versteckte Datei, wird abgelehnt, und es wird nichts geschrieben.
+- **Kompatibel:** dieselben Tresore wie [CryptBridge](https://github.com/burnersen/CryptBridge) und rclone, mit denselben Einstellungen und derselben Prüfdatei (`.cryptbridge-vault`).
+- **Geschützt mit Masterpasswort:** die Schlüssel deiner Tresore und die Anmeldungen deiner Clouds liegen nur in einem verschlüsselten Schlüsselbund (Argon2id und AES-256-GCM). Nach 15 Minuten ohne Benutzung sperrt sich die Seite von selbst; laufende Filme spielen weiter.
+- **Als App installierbar:** in Chrome oder Edge legt *Menü > Als App installieren* es auf Desktop und Startmenü.
+- **Deutsch und Englisch, hell, dunkel und schwarz** (reines Schwarz für OLED-Bildschirme).
+
+## 🚀 Aufruf
+
+```
+cryptbridge-v2 [Optionen]
+```
+
+| Option | Was sie macht |
+|---|---|
+| `-version` | Version ausgeben und beenden |
+| `-no-browser` | Browser nicht öffnen; die Adresse wird angezeigt |
+| `-debug` | Mehr Einzelheiten ins Log schreiben, auch die von rclone |
+
+Das Programm läuft, bis du *Menü > Programm beenden* wählst, Strg+C drückst oder sein Fenster schließt. Ein zweiter Start öffnet die Seite des laufenden Programms.
+
+**Exit-Codes** für Skripte: `0` normal beendet, `1` Fehler (die Meldung sagt, was zu tun ist), `2` falscher Aufruf, `3` abgebrochen, bevor die Seite lief, `10` läuft schon, seine Seite wurde geöffnet.
+
+## ⚙️ Einstellungen
+
+Die meisten Einstellungen sind auf der Seite (*Menü > Einstellungen* und ⋯ an jedem Tresor). Ein paar Einstellungen des Programms selbst stehen in einer Einstellungsdatei, die beim ersten Start mit allen Werten, ihren Standards und einem Kommentar geschrieben wird.
+
+| Einstellung | Standard | Bedeutung |
+|---|---|---|
+| `port` | `47823` | Port der Seite auf diesem Computer. Die installierte App hängt daran. |
+| `openBrowser` | `true` | Beim Start die Seite im Browser öffnen |
+| `cacheMaxGB` | `10` | Größter Cache für Tresore, die direkt aus einer Cloud gelesen werden |
+
+**Wie viel vorausgelesen wird**, hängt von der Verwendung des Tresors ab: *Filme und große Dateien*, *Gemischt*, *Dokumente und kleine Dateien* (dieselben Profile wie in CryptBridge) oder eigene Werte.
+
+## 📁 Wo die Dateien liegen
+
+| Was | Windows | Linux |
+|---|---|---|
+| Einstellungen | `%APPDATA%\CryptBridge-v2\CryptBridge-v2.ini` | `~/.config/cryptbridge-v2/cryptbridge-v2.ini` |
+| Schlüsselbund, Positionen, Cache | `%LOCALAPPDATA%\CryptBridge-v2\` | `~/.local/state/cryptbridge-v2/` |
+| Log | `%LOCALAPPDATA%\CryptBridge-v2\logs\cryptbridge-v2.log` | `~/.local/state/cryptbridge-v2/cryptbridge-v2.log` |
+
+**Portabel:** leg eine leere Datei `portable.txt` neben das Programm, dann bleibt alles in diesem Ordner.
+
+**Masterpasswort vergessen?** *Masterpasswort vergessen?* auf dem Sperrbildschirm legt den alten Schlüsselbund beiseite (er wird umbenannt, nie gelöscht) und du fängst neu an. Deine Tresore bleiben unberührt; füg sie mit Passwort und Salt vom Notfallblatt wieder hinzu.
+
+## 🔒 Sicherheit
+
+- Die Seite ist nur von diesem Computer aus erreichbar (`127.0.0.1`), mit einem Zufallsschlüssel, den das Programm deinem Browser gibt; andere Webseiten können sie nicht benutzen.
+- Das Masterpasswort wird nie gespeichert. Der Schlüsselbund ist mit einem daraus abgeleiteten Schlüssel verschlüsselt (Argon2id, 64 MiB, 3 Durchläufe); eine Kopie des vorigen Stands liegt als `.bak` daneben.
+- Falsche Masterpasswörter bremsen: ab dem fünften falschen Versuch wartet jeder Versuch länger.
+- Nichts wird irgendwohin geschickt außer zu den Clouds, die du verbindest. Keine Telemetrie, kein Konto, keine Werbung.
+
+## 💻 Voraussetzungen
+
+Windows 10 oder 11 (x64 oder ARM64) oder Linux (x86_64 oder ARM64) und ein aktueller Browser.
+
+**Windows SmartScreen** kann warnen, weil die Dateien noch nicht digital signiert sind. Wähl „Weitere Informationen", dann „Trotzdem ausführen". Jede Version wird von GitHub Actions aus diesem Repository gebaut, nie auf einem privaten PC, und `SHA256SUMS.txt` in der Version listet die Prüfsumme jeder Datei.
+
+**Filme:** der Browser spielt MP4 (H.264, H.265 in Safari und Edge), WebM sowie MP3, AAC, FLAC. MKV mit AC-3- oder DTS-Ton läuft oft ohne Ton oder gar nicht; solche Dateien herunterladen und mit VLC abspielen.
+
+## 🔧 Selbst bauen
+
+Du brauchst Go (die Version aus [`go.mod`](go.mod)): `go test ./...`, dann `go build -o cryptbridge-v2.exe .`
+
+## 📜 Lizenz
+
+GPL-3.0-only, siehe [LICENSE](LICENSE). Frei nutzbar, privat und im Beruf.
+
+## 💬 Rückmeldung
+
+Fehler gefunden oder eine Idee? [Schreib ein Issue](https://github.com/burnersen/cryptbridge-v2/issues). Häng bitte die Logdatei an und schreib, was du gemacht hast und was passiert ist.

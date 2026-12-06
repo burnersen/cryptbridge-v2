@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -52,7 +52,7 @@ const UI = (() => {
     try {
       resp = await fetch(path, opt);
     } catch (err) {
-      throw new ApiError(0, { error: { msg: "The program does not answer.", hint: "Check that vault-player-go is still running, or start it again." } });
+      throw new ApiError(0, { error: { msg: "The program does not answer.", hint: "Check that CryptBridge-v2 is still running, or start it again." } });
     }
     let data = null;
     try { data = await resp.json(); } catch (err) { data = null; }
@@ -152,10 +152,10 @@ const UI = (() => {
 
   // Remembered choices of this device. Only known values count; private
   // windows may throw (kit 13, pitfall "remembered view choices").
-  function remember(key, value) { try { localStorage.setItem("vpg." + key, value); } catch (e) { /* private mode */ } }
+  function remember(key, value) { try { localStorage.setItem("cb2." + key, value); } catch (e) { /* private mode */ } }
   function recall(key, allowed, fallback) {
     let v = null;
-    try { v = localStorage.getItem("vpg." + key); } catch (e) { v = null; }
+    try { v = localStorage.getItem("cb2." + key); } catch (e) { v = null; }
     return allowed.includes(v) ? v : fallback;
   }
 
@@ -167,7 +167,7 @@ const UI = (() => {
   function setTheme(t) {
     const root = document.documentElement;
     if (t) root.dataset.theme = t; else delete root.dataset.theme;
-    document.cookie = "vpg_theme=" + t + "; path=/; max-age=34560000; samesite=strict";
+    document.cookie = "cb2_theme=" + t + "; path=/; max-age=34560000; samesite=strict";
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = t === "black" ? "#000000" : "#1c3f78";
     showTheme();

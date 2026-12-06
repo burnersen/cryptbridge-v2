@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/burnersen/vault-player-go/internal/tuning"
+	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 )
 
 // germanTable reads the German lines of i18n.js, between its markers.
@@ -188,7 +188,7 @@ func TestEveryTextIsTranslated(t *testing.T) {
 		if _, ok := used[text]; !ok {
 			t.Errorf("German line for %q is not used any more", text)
 		}
-		if strings.ContainsAny(german, "—–") || strings.ContainsAny(text, "—–") {
+		if strings.ContainsAny(german, "\u2014\u2013") || strings.ContainsAny(text, "\u2014\u2013") {
 			t.Errorf("dash in %q", text)
 		}
 		for _, arg := range regexp.MustCompile(`\{\w+\}`).FindAllString(text, -1) {

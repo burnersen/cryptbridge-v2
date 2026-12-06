@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -24,12 +24,12 @@ import (
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config"
 
-	"github.com/burnersen/vault-player-go/internal/drive"
-	"github.com/burnersen/vault-player-go/internal/keyring"
-	"github.com/burnersen/vault-player-go/internal/library"
-	"github.com/burnersen/vault-player-go/internal/rcloneconf"
-	"github.com/burnersen/vault-player-go/internal/tuning"
-	"github.com/burnersen/vault-player-go/internal/userr"
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/keyring"
+	"github.com/burnersen/cryptbridge-v2/internal/library"
+	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
+	"github.com/burnersen/cryptbridge-v2/internal/tuning"
+	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
 
 // Options are the parts of the settings the app needs.

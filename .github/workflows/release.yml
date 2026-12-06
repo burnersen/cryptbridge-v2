@@ -1,4 +1,4 @@
-# vault-player-go (https://github.com/burnersen/vault-player-go)
+# CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
@@ -14,7 +14,7 @@
 #
 # Published only when every step passed. A version with a suffix (1.2.0-rc1)
 # becomes a pre-release. Asset names stay the same for every version, so
-# .../releases/latest/download/vault-player-go.exe always points at the newest.
+# .../releases/latest/download/cryptbridge-v2.exe always points at the newest.
 # Running it again for the same version replaces a leftover draft; a
 # published release is refused (raise the version instead).
 #
@@ -59,7 +59,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false
+          cache: true
 
       - name: version
         # Inputs go through the environment, never pasted into the script.
@@ -100,12 +100,12 @@ jobs:
             --arch amd64,arm64 --product-version "$NUMERIC" --file-version "$NUMERIC"
           ldflags="-s -w -X main.version=$VERSION"
           mkdir -p dist
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$ldflags" -o dist/vault-player-go.exe .
-          GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "$ldflags" -o dist/vault-player-go-arm64.exe .
-          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$ldflags" -o dist/vault-player-go-linux-x86_64 .
-          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$ldflags" -o dist/vault-player-go-linux-aarch64 .
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$ldflags" -o dist/cryptbridge-v2.exe .
+          GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "$ldflags" -o dist/cryptbridge-v2-arm64.exe .
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$ldflags" -o dist/cryptbridge-v2-linux-x86_64 .
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$ldflags" -o dist/cryptbridge-v2-linux-aarch64 .
           # The Linux build must report the version it was given.
-          ./dist/vault-player-go-linux-x86_64 -version | grep -qx "vault-player-go $VERSION"
+          ./dist/cryptbridge-v2-linux-x86_64 -version | grep -qx "CryptBridge-v2 $VERSION"
           (cd dist && sha256sum -- * > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
@@ -113,7 +113,7 @@ jobs:
         if: env.DRY_RUN == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: vault-player-go-${{ env.VERSION }}-dry-run
+          name: cryptbridge-v2-${{ env.VERSION }}-dry-run
           path: dist/
           retention-days: 14
 
@@ -137,4 +137,4 @@ jobs:
           extra=()
           [[ "$VERSION" == *-* ]] && extra+=(--prerelease)
           gh release create "$tag" dist/* --target "$GITHUB_SHA" \
-            --title "vault-player-go $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${extra[@]}"
+            --title "CryptBridge-v2 $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${extra[@]}"

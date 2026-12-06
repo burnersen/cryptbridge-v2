@@ -3,10 +3,10 @@
     "#1": {
       "0409": {
         "identity": {
-          "name": "de.burnersen.vault-player-go",
+          "name": "de.burnersen.cryptbridge-v2",
           "version": "0.0.0.0"
         },
-        "description": "vault-player-go",
+        "description": "CryptBridge-v2",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "dpi-awareness": "system",
@@ -24,10 +24,10 @@
         "info": {
           "0409": {
             "CompanyName": "burnersen",
-            "FileDescription": "vault-player-go",
+            "FileDescription": "CryptBridge-v2",
             "LegalCopyright": "Copyright (C) 2026 burnersen, GPL-3.0-only",
-            "OriginalFilename": "vault-player-go.exe",
-            "ProductName": "vault-player-go"
+            "OriginalFilename": "cryptbridge-v2.exe",
+            "ProductName": "CryptBridge-v2"
           }
         }
       }

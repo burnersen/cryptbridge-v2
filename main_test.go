@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -34,7 +34,7 @@ func runTool(t *testing.T, args ...string) (int, string, string) {
 
 func TestVersion(t *testing.T) {
 	code, out, _ := runTool(t, "-version")
-	if code != exitOK || !strings.Contains(out, "vault-player-go dev") {
+	if code != exitOK || !strings.Contains(out, "CryptBridge-v2 dev") {
 		t.Fatalf("code %d, output %q", code, out)
 	}
 }
@@ -103,7 +103,7 @@ func TestServesThePageAndASecondCopyStepsBack(t *testing.T) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "vault-player-go") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "CryptBridge-v2") {
 		t.Fatalf("page: %d %q", resp.StatusCode, body)
 	}
 

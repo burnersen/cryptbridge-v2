@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -62,7 +62,7 @@ const I18N = (() => {
     "Searching …": "Suche …",
     "Stopped early: there may be more. Make the search more exact.": "Vorzeitig beendet: es kann mehr geben. Such genauer.",
     "End the program?": "Programm beenden?",
-    "Playing films stop. Start vault-player-go again to come back.": "Laufende Filme halten an. Starte vault-player-go neu, um zurückzukommen.",
+    "Playing films stop. Start CryptBridge-v2 again to come back.": "Laufende Filme halten an. Starte CryptBridge-v2 neu, um zurückzukommen.",
     "End": "Beenden",
     "The program has ended. You can close this window.": "Das Programm ist beendet. Du kannst dieses Fenster schließen.",
 
@@ -146,7 +146,7 @@ const I18N = (() => {
     "Show": "Zeigen",
     "It shows password and salt of the vault. Enter the master password again.": "Es zeigt Passwort und Salt des Tresors. Gib das Masterpasswort noch einmal ein.",
     "Emergency sheet: {name}": "Notfallblatt: {name}",
-    "Print it or write it down and keep it safe, away from the computer. With these values the vault opens in vault-player-go, CryptBridge or plain rclone, also without this computer.": "Druck es aus oder schreib es ab und bewahr es sicher auf, nicht beim Computer. Mit diesen Werten öffnet sich der Tresor in vault-player-go, CryptBridge oder rclone, auch ohne diesen Computer.",
+    "Print it or write it down and keep it safe, away from the computer. With these values the vault opens in CryptBridge-v2, the first CryptBridge or plain rclone, also without this computer.": "Druck es aus oder schreib es ab und bewahr es sicher auf, nicht beim Computer. Mit diesen Werten öffnet sich der Tresor in CryptBridge-v2, dem ersten CryptBridge oder rclone, auch ohne diesen Computer.",
     "Vault": "Tresor",
     "none": "keins",
     "Made": "Erstellt",
@@ -196,7 +196,7 @@ const I18N = (() => {
     "The log file has the details.": "Die Logdatei hat die Einzelheiten.",
     "The log has the details.": "Das Log hat die Einzelheiten.",
     "The program does not answer.": "Das Programm antwortet nicht.",
-    "Check that vault-player-go is still running, or start it again.": "Prüf, ob vault-player-go noch läuft, oder starte es neu.",
+    "Check that CryptBridge-v2 is still running, or start it again.": "Prüf, ob CryptBridge-v2 noch läuft, oder starte es neu.",
     "Too many wrong tries.": "Zu viele falsche Versuche.",
     "Wait {seconds} seconds, then try again.": "Warte {seconds} Sekunden, dann versuch es noch mal.",
     "The request is not valid.": "Die Anfrage ist ungültig.",
@@ -348,7 +348,7 @@ const I18N = (() => {
     if (!LANGS.includes(lang)) return;
     current = lang;
     document.documentElement.lang = lang;
-    document.cookie = "vpg_lang=" + lang + "; path=/; max-age=34560000; samesite=strict";
+    document.cookie = "cb2_lang=" + lang + "; path=/; max-age=34560000; samesite=strict";
     apply();
   }
 

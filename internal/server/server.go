@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -23,9 +23,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/burnersen/vault-player-go/internal/app"
-	"github.com/burnersen/vault-player-go/internal/atomicfile"
-	"github.com/burnersen/vault-player-go/internal/userr"
+	"github.com/burnersen/cryptbridge-v2/internal/app"
+	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
+	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
 
 // Options configure the server.

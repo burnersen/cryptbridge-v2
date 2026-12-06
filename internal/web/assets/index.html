@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<!-- vault-player-go (https://github.com/burnersen/vault-player-go)
+<!-- CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
      Copyright (C) 2026 burnersen
      SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The page of vault-player-go. Texts are English source texts, marked
+<!-- The page of CryptBridge-v2. Texts are English source texts, marked
      with data-t; i18n.js puts the German ones in. The server fills in lang
      and data-theme from cookies, so the first paint is right. -->
 <html lang="en">
@@ -10,7 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1c3f78">
-  <title>vault-player-go</title>
+  <title>CryptBridge-v2</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/assets/icon-192.png">
   <link rel="apple-touch-icon" href="/assets/icon-180.png">
@@ -26,15 +26,15 @@
     <nav class="lang lock-lang" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="de">DE</button></nav>
     <form id="lock-form" class="lock-card" autocomplete="on">
       <img src="/assets/icon-192.png" width="64" height="64" alt="">
-      <h1>vault-player-go</h1>
+      <h1>CryptBridge-v2</h1>
       <p id="lock-lead" class="muted"></p>
-      <input type="text" name="username" value="vault-player-go" autocomplete="username" hidden>
+      <input type="text" name="username" value="CryptBridge-v2" autocomplete="username" hidden>
       <label class="field"><span data-t>Master password</span><input type="password" id="lock-password" autocomplete="current-password" required></label>
       <label class="field" id="lock-repeat-field" hidden><span data-t>Repeat the master password</span><input type="password" id="lock-repeat" autocomplete="new-password"></label>
       <div id="lock-error" class="error-box" hidden></div>
       <button type="submit" class="primary big wide" id="lock-submit"></button>
       <p class="tiny"><button type="button" class="link" id="lock-forgot" data-t>Forgot the master password?</button></p>
-      <p class="tiny muted">vault-player-go {{version}}</p>
+      <p class="tiny muted">CryptBridge-v2 {{version}}</p>
     </form>
   </div>
 
@@ -42,7 +42,7 @@
     <header class="topbar">
       <button type="button" class="brand link-home" id="home-button" aria-label="Start page">
         <img src="/assets/icon-192.png" width="32" height="32" alt="">
-        <span><span class="brand-name">vault-player-go</span><br><span class="brand-tag" id="brand-tag"></span></span>
+        <span><span class="brand-name">CryptBridge-v2</span><br><span class="brand-tag" id="brand-tag"></span></span>
       </button>
       <div class="search"><input type="search" id="search" data-t-placeholder="Search in this folder" aria-label="Search" hidden></div>
       <div class="actions">

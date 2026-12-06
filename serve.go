@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -37,8 +37,8 @@ import (
 	_ "github.com/rclone/rclone/backend/smb"
 	_ "github.com/rclone/rclone/backend/webdav"
 
-	"github.com/burnersen/vault-player-go/internal/app"
-	"github.com/burnersen/vault-player-go/internal/server"
+	"github.com/burnersen/cryptbridge-v2/internal/app"
+	"github.com/burnersen/cryptbridge-v2/internal/server"
 )
 
 // errAlreadyRunning: another copy serves the page; it was opened instead.
@@ -87,7 +87,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	go func() { served <- hs.Serve(ln) }()
 
 	logger.Info("page ready", "port", cfg.Port)
-	out.OK("vault-player-go runs. The page: " + srv.URL())
+	out.OK("CryptBridge-v2 runs. The page: " + srv.URL())
 	out.Info("Keep this window open while you use the page. Closing it, or Ctrl+C, ends the program.")
 	if cfg.OpenBrowser {
 		openBrowser(srv.URL(), logger)
@@ -123,7 +123,7 @@ func ours(port int, keyFile string) bool {
 	if err != nil {
 		return false
 	}
-	req.AddCookie(&http.Cookie{Name: fmt.Sprintf("vpg_%d", port), Value: strings.TrimSpace(string(key))})
+	req.AddCookie(&http.Cookie{Name: fmt.Sprintf("cb2_%d", port), Value: strings.TrimSpace(string(key))})
 	client := &http.Client{Timeout: 3 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {

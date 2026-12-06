@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -68,7 +68,7 @@ func Create(ctx context.Context, loc Location, c Crypt, k Keys) error {
 		return fmt.Errorf("create the folder: %w", err)
 	}
 
-	f, err := openCrypt(ctx, "vpgnew", loc, c, k)
+	f, err := openCrypt(ctx, "cb2new", loc, c, k)
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func readCheckFile(ctx context.Context, f fs.Fs) error {
 // so the keys can be proven quickly next time. Only call it after Verify
 // said VerdictMatch.
 func WriteCheckFile(ctx context.Context, loc Location, c Crypt, k Keys) error {
-	f, err := openCrypt(ctx, "vpgcheck", loc, c, k)
+	f, err := openCrypt(ctx, "cb2check", loc, c, k)
 	if err != nil {
 		return err
 	}

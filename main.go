@@ -1,8 +1,8 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
-// vault-player-go opens rclone crypt vaults wherever they are (a folder on
+// CryptBridge-v2 opens rclone crypt vaults wherever they are (a folder on
 // this computer, a folder of a cloud app such as pCloud Drive or MEGA, a
 // network drive, or a cloud through rclone) and shows them in the browser:
 // play films and music, look at pictures, search, continue watching. The
@@ -52,8 +52,8 @@ import (
 var version = "dev"
 
 const (
-	appName = "vault-player-go" // shown to users, file names on Windows
-	appID   = "vault-player-go" // lower case: Linux paths, log file name
+	appName = "CryptBridge-v2" // shown to users, file names on Windows
+	appID   = "cryptbridge-v2" // lower case: Linux paths, log file name
 )
 
 // Exit codes. They are part of the interface: scripts rely on them, the help

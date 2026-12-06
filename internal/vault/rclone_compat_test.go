@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -37,12 +37,12 @@ func rcloneEnv(dir string, c Crypt, k Keys) []string {
 }
 
 // Live test against the real rclone program (T5): vaults made by rclone
-// open here, vaults made here open in rclone. Set VAULT_PLAYER_GO_TEST_RCLONE
+// open here, vaults made here open in rclone. Set CRYPTBRIDGE_V2_TEST_RCLONE
 // to the path of an rclone executable.
 func TestCompatibleWithTheRcloneProgram(t *testing.T) {
-	bin := os.Getenv("VAULT_PLAYER_GO_TEST_RCLONE")
+	bin := os.Getenv("CRYPTBRIDGE_V2_TEST_RCLONE")
 	if bin == "" {
-		t.Skip("VAULT_PLAYER_GO_TEST_RCLONE not set")
+		t.Skip("CRYPTBRIDGE_V2_TEST_RCLONE not set")
 	}
 	ctx := context.Background()
 	for _, c := range []Crypt{

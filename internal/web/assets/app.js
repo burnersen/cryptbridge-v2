@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -158,7 +158,7 @@
     el("home-view").hidden = false;
     el("folder-view").hidden = true;
     el("search").hidden = true;
-    document.title = "vault-player-go";
+    document.title = "CryptBridge-v2";
     await loadVaults();
     const list = el("vault-list");
     list.replaceChildren(...vaults.map(vaultCard));
@@ -231,7 +231,7 @@
     if (!vaults.length) await loadVaults();
     const name = vaultName(route.vault);
     if (!name) { go("", ""); return; }
-    document.title = (route.path ? route.path.split("/").pop() : name) + " · vault-player-go";
+    document.title = (route.path ? route.path.split("/").pop() : name) + " · CryptBridge-v2";
     crumbs(name);
     await loadFolder();
   }
@@ -336,11 +336,11 @@
   }
 
   async function quit() {
-    const ok = await UI.confirmDialog(T("End the program?"), T("Playing films stop. Start vault-player-go again to come back."), T("End"));
+    const ok = await UI.confirmDialog(T("End the program?"), T("Playing films stop. Start CryptBridge-v2 again to come back."), T("End"));
     if (!ok) return;
     try { await post("/api/quit"); } catch (err) { /* it is going anyway */ }
     document.body.replaceChildren(h("main", { class: "lock-view" },
-      h("div", { class: "lock-card" }, h("h1", { text: "vault-player-go" }), h("p", { text: T("The program has ended. You can close this window.") }))));
+      h("div", { class: "lock-card" }, h("h1", { text: "CryptBridge-v2" }), h("p", { text: T("The program has ended. You can close this window.") }))));
   }
 
   function keys(e) {

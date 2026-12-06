@@ -13,7 +13,7 @@ Applies to every AI working here (`AGENTS.md` points here). This file is public:
 
 | | |
 |---|---|
-| Purpose | KITDESCRIPTION |
+| Purpose | CryptBridge-v2, successor of CryptBridge: opens rclone crypt vaults anywhere (local folders, folders of cloud apps, rclone remotes) in a local web page (PWA); later mounts them as drives like CryptBridge |
 | Visibility | public |
 | Language of code, comments, commits, docs | English |
 | Language of the user interface | German and English (switchable) |
@@ -27,7 +27,8 @@ gofmt -l .                      # must stay empty
 go vet ./...
 GOOS=windows go vet ./...
 go test -race -count=1 ./...
-go build -o vault-player-go.exe .
+go build -o cryptbridge-v2.exe .
+for f in internal/web/assets/*.js; do node --check "$f"; done
 ```
 
 Release: write `.github/release-notes/1.2.3.md`, then push the tag `v1.2.3` or start "Release > Run workflow" (`07-build-and-release.md`).
@@ -35,6 +36,16 @@ Release: write `.github/release-notes/1.2.3.md`, then push the tag `v1.2.3` or s
 ## Structure
 
 See the head comment in `main.go`. `os.Exit` is only in `main()`, errors are shown only in `finish()`, all paths come from `paths.go`, all settings from the table in `config.go`.
+
+- `internal/vault`: check, find and create vaults (CryptBridge's rules: never write into a folder that holds anything).
+- `internal/keyring`: the encrypted keyring (master password); `internal/rcloneconf`: rclone's configuration in memory, saved only in the keyring.
+- `internal/app`: what the page can do; `internal/server`: the local web page, guard, sessions, streams; `internal/web/assets`: the page itself.
+- Texts the user sees: English source texts; `userr.New/Wrap` with literal texts, `T()` in the page. Every text needs its German line in `i18n.js` (`TestEveryTextIsTranslated`).
+- Must stay compatible with CryptBridge vaults: crypt settings, check file `.cryptbridge-vault`, tuning profiles.
+
+## Plan
+
+CryptBridge-v2 grows into the successor of CryptBridge; the two are brought together only when it surely works. Next steps: own OAuth app keys per user (client_id and client_secret, as CryptBridge's guides for pCloud, Google Drive and Dropbox), mounting vaults as drives (WinFsp on Windows, FUSE on Linux), rescue file, tray, autostart, update button, LAN access, import of CryptBridge settings.
 
 ## Before every commit
 

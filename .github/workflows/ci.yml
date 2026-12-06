@@ -1,4 +1,4 @@
-# vault-player-go (https://github.com/burnersen/vault-player-go)
+# CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
@@ -26,8 +26,7 @@ jobs:
         with:
           # The go line in go.mod is the version releases are built with.
           go-version-file: go.mod
-          # No go.sum without dependencies: a cache would only warn.
-          cache: false
+          cache: true
 
       # gofmt -l only lists offenders and exits 0; turning its output into
       # the verdict is the point of this step.
@@ -36,14 +35,18 @@ jobs:
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then echo "::error::not gofmt-clean:"; echo "$unformatted"; exit 1; fi
 
-      - name: go vet (Linux, Windows x64, Windows ARM64)
+      - name: go vet (Linux x64 and ARM64, Windows x64 and ARM64)
         run: |
           go vet ./...
+          GOOS=linux GOARCH=arm64 go vet ./...
           GOOS=windows GOARCH=amd64 go vet ./...
           GOOS=windows GOARCH=arm64 go vet ./...
 
       - name: go test
         run: go test -race -count=1 ./...
+
+      - name: scripts of the page parse
+        run: for f in internal/web/assets/*.js; do node --check "$f"; done
 
       # Built with the toolchain from go.mod (GOTOOLCHAIN=local): a
       # govulncheck built with an older Go cannot read newer sources.
@@ -68,24 +71,24 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false
+          cache: true
       - name: go test (native Windows)
         run: go test -count=1 ./...
       - name: build
-        run: go build -trimpath -o vault-player-go.exe .
+        run: go build -trimpath -o cryptbridge-v2.exe .
       # The exe must start, answer and end with the documented exit codes.
       - name: smoke test
         shell: pwsh
         run: |
-          ./vault-player-go.exe -version
+          ./cryptbridge-v2.exe -version
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          ./vault-player-go.exe
-          if ($LASTEXITCODE -ne 2) { Write-Host "::error::no arguments must end with exit code 2"; exit 1 }
+          ./cryptbridge-v2.exe -nonsense
+          if ($LASTEXITCODE -ne 2) { Write-Host "::error::an unknown flag must end with exit code 2"; exit 1 }
           exit 0
       # A test build to try out, from the run's summary page. Not a release:
       # unsigned and without a version number.
       - uses: actions/upload-artifact@v7
         with:
-          name: vault-player-go-test-build-x64
-          path: vault-player-go.exe
+          name: cryptbridge-v2-test-build-x64
+          path: cryptbridge-v2.exe
           retention-days: 14

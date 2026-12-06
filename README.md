@@ -1,93 +1,114 @@
 <div align="center">
 
-# vault-player-go
+# 🔐 CryptBridge-v2
 
-### KITSHORT
+### Your encrypted vaults, wherever they are, in your browser.
 
-**KITDESCRIPTION** One EXE, nothing to install.
+**CryptBridge-v2** opens [rclone crypt](https://rclone.org/crypt/) vaults on your PC, in the folder of a cloud app (pCloud Drive, MEGA, a network drive) or directly in a cloud, and lets you watch, listen and look at your files in the browser. One program for Windows and Linux, nothing to install.
 
-[![CI](https://github.com/burnersen/vault-player-go/actions/workflows/ci.yml/badge.svg)](https://github.com/burnersen/vault-player-go/actions/workflows/ci.yml)
-[![Windows x64 | ARM64](https://img.shields.io/badge/Windows-10%2F11%20x64%20%7C%20ARM64-0078D6?logo=windows)](#requirements)
-[![Linux](https://img.shields.io/badge/Linux-x86__64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)](#requirements)
-[![Made with Go](https://img.shields.io/badge/Made%20with-Go-00ADD8?logo=go)](#building-it-yourself)
-[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](#license)
+[![CI](https://github.com/burnersen/cryptbridge-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/burnersen/cryptbridge-v2/actions/workflows/ci.yml)
+[![Windows x64 | ARM64](https://img.shields.io/badge/Windows-10%2F11%20x64%20%7C%20ARM64-0078D6?logo=windows)](#-requirements)
+[![Linux](https://img.shields.io/badge/Linux-x86__64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)](#-requirements)
+[![Made with Go](https://img.shields.io/badge/Made%20with-Go-00ADD8?logo=go)](#-building-it-yourself)
+[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](#-license)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/burnersen)
 
-**[⬇️ Download the latest release](https://github.com/burnersen/vault-player-go/releases/latest)** · **[🌐 Website](https://tech.burnersen.de/en/tools/vault-player-go-en/)** · **[☕ Buy me a coffee](https://ko-fi.com/burnersen)**
+**[⬇️ Download the latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest)** · **[☕ Buy me a coffee](https://ko-fi.com/burnersen)**
 
-<sub>🇩🇪 Auf Deutsch: [tech.burnersen.de/tools/vault-player-go](https://tech.burnersen.de/tools/vault-player-go/)</sub>
+<sub>🇩🇪 Auf Deutsch: [README.de.md](README.de.md)</sub>
 
-*Free for everyone, at home or at work. Open source under the [GPLv3](#license).*
+*Free for everyone, at home or at work. Open source under the [GPLv3](#-license).*
 
 </div>
 
-> 💜 **Using vault-player-go and happy with it?** A ⭐ on GitHub is the easiest way to let me know,
-> and it does more than you'd think: stars are how small projects like this one qualify for
-> free code signing, which makes the Windows warning go away for everyone. Or
-> [tell me what you use it for](https://github.com/burnersen/vault-player-go/issues/new), I read every message.
-> Thanks for being here!
+> 🚧 **Early version.** CryptBridge-v2 is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) in the making. Version 0.1 plays and shows the files of your vaults; mounting vaults as a drive, uploads and the other features of CryptBridge follow step by step. Until then, keep using CryptBridge for everything else: both work with the same vaults.
+
+> ⚠️ **Keep your keys.** Without the password and the salt of a vault, nobody can open it again, not even you. Print the emergency sheet of every vault (vault menu ⋯ > *Emergency sheet*).
 
 ---
 
 ## ⚡ 30 seconds, no manual
 
-1. Download `vault-player-go.exe` from the [latest release](https://github.com/burnersen/vault-player-go/releases/latest), a single file with nothing to install.
-2. Drag a file onto it, or run it in a terminal:
-   ```
-   vault-player-go.exe "D:\Photos\holiday.jpg"
-   ```
-3. Done. KITRESULT
+1. Download the file for your system from the [latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest): `cryptbridge-v2.exe` for Windows, `cryptbridge-v2-linux-x86_64` for Linux.
+2. Start it. Your browser opens the page of the program.
+3. Choose a master password, then *Add vault*: pick the folder of your vault and enter its password and salt. Done.
 
 ## ✨ What it does
 
-- **First point:** what the user gets, not how it works.
-- **Second point.**
-- **Your files are safe:** what the tool never does (overwrite, delete, upload).
+- **Opens vaults everywhere:** a folder on your PC or an external disk, the folder of a cloud app (pCloud Drive, MEGA, a network drive), or a cloud directly through rclone (pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 and more). An existing `rclone.conf` can be imported.
+- **Plays and shows:** films and music with the browser's player (with subtitles next to the film), pictures, text files and PDFs. Files the browser cannot play can be downloaded.
+- **Continue watching:** films go on where you stopped, also after a restart.
+- **Search:** in the folder you are in, or in the whole vault.
+- **Checks before it trusts:** password and salt are tested against the vault before it is added. A wrong key never shows an empty vault as if it were right.
+- **Never destroys a vault:** a new vault is only created in an empty or new folder. A folder with anything in it, even a single hidden file, is refused, and nothing is written.
+- **Compatible:** the same vaults as [CryptBridge](https://github.com/burnersen/CryptBridge) and plain rclone, with the same settings and the same check file (`.cryptbridge-vault`).
+- **Locked with a master password:** the keys of your vaults and the logins of your clouds are kept only in an encrypted keyring (Argon2id and AES-256-GCM). After 15 minutes without use the page locks itself; films that play go on playing.
+- **Installs as an app:** in Chrome or Edge, *Menu > Install as app* puts it on your desktop and start menu.
+- **German and English, light, dark and black** (pure black for OLED screens).
 
 ## 🚀 Usage
 
 ```
-vault-player-go [flags] FILE...
+cryptbridge-v2 [flags]
 ```
 
 | Flag | What it does |
 |---|---|
 | `-version` | Print the version and exit |
-| `-debug` | Write more details to the log file |
+| `-no-browser` | Do not open the browser; the address is shown |
+| `-debug` | Write more details to the log file, rclone's too |
+
+The program runs until you choose *Menu > End the program*, press Ctrl+C or close its window. Starting it a second time opens the page of the running one.
 
 **Exit codes**, for scripts:
 
 | Code | Meaning |
 |---|---|
-| `0` | Everything done |
+| `0` | Ended normally |
 | `1` | Something failed; the message says what to do |
-| `2` | Wrong call (unknown flag, no file given) |
-| `3` | Stopped by the user (Ctrl+C) |
+| `2` | Wrong call (unknown flag, extra argument) |
+| `3` | Stopped before the page was running |
+| `10` | The program runs already; its page was opened |
 
 ## ⚙️ Settings
 
-On its first start vault-player-go writes a settings file with every setting, its default and a comment. Change a value, save, start again. A value that is not valid is reported and its default is used; your line stays as you wrote it. When a new version brings new settings, each one is added at its place in the file, next to the settings it belongs with; your own lines stay as they are, and the old file is kept next to it as `.bak`.
+Most settings are on the page (*Menu > Settings*, and ⋯ on every vault). A few settings of the program itself are in a settings file, written on the first start with every setting, its default and a comment. Change a value, save, start again. A value that is not valid is reported and its default is used; your line stays as you wrote it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `showSize` | `true` | Show the file size next to the checksum |
-| `maxFileSizeMB` | `0` | Skip larger files (`0` = no limit) |
+| `port` | `47823` | Port of the page on this computer. The installed app is bound to it. |
+| `openBrowser` | `true` | Open the page in the browser on start |
+| `cacheMaxGB` | `10` | Largest cache for vaults read directly from a cloud |
+
+**How much is read ahead** depends on the use of a vault: *Films and large files*, *Mixed*, *Documents and small files* (the same profiles as in CryptBridge) or your own values.
 
 ## 📁 Where its files live
 
 | What | Windows | Linux |
 |---|---|---|
-| Settings | `%APPDATA%\vault-player-go\vault-player-go.ini` | `~/.config/vault-player-go/vault-player-go.ini` |
-| Log | `%LOCALAPPDATA%\vault-player-go\logs\vault-player-go.log` | `~/.local/state/vault-player-go/vault-player-go.log` |
+| Settings | `%APPDATA%\CryptBridge-v2\CryptBridge-v2.ini` | `~/.config/cryptbridge-v2/cryptbridge-v2.ini` |
+| Keyring, positions, cache | `%LOCALAPPDATA%\CryptBridge-v2\` | `~/.local/state/cryptbridge-v2/` |
+| Log | `%LOCALAPPDATA%\CryptBridge-v2\logs\cryptbridge-v2.log` | `~/.local/state/cryptbridge-v2/cryptbridge-v2.log` |
 
-**Portable:** put an empty file `portable.txt` next to the exe, and everything stays in that folder. The log never grows past 2 MB; three older parts are kept.
+**Portable:** put an empty file `portable.txt` next to the program, and everything stays in that folder. The log never grows past 2 MB; three older parts are kept.
+
+**Forgot the master password?** *Forgot the master password?* on the lock screen sets the old keyring aside (it is renamed, never deleted) and lets you start again. Your vaults are not touched; add them again with their password and salt from the emergency sheet.
+
+## 🔒 Security
+
+- The page is only reachable from this computer (`127.0.0.1`), with a random key that the program hands to your browser; other web pages cannot use it.
+- The master password is never stored. The keyring is encrypted with a key derived from it (Argon2id, 64 MiB, 3 passes); a copy of the previous state is kept as `.bak`.
+- Wrong master passwords slow down: from the fifth wrong try, every try waits longer.
+- Nothing is sent anywhere except to the clouds you connect. No telemetry, no account, no ads.
 
 ## 💻 Requirements
 
-Windows 10 or 11 (x64 or ARM64), or Linux (x86_64 or ARM64). Nothing else.
+Windows 10 or 11 (x64 or ARM64), or Linux (x86_64 or ARM64), and a current browser (Chrome, Edge, Firefox, Safari). Nothing else.
 
 <a id="smartscreen"></a>
 **Windows SmartScreen** may warn because the files are not digitally signed yet. Choose "More info", then "Run anyway". Every release is built by GitHub Actions from this repository, never on a private PC, and `SHA256SUMS.txt` in the release lists the checksum of every file.
+
+**Films:** the browser plays MP4 (H.264, H.265 in Safari and Edge), WebM and MP3, AAC, FLAC. MKV with AC-3 or DTS sound often plays without sound or not at all; download such files and play them with VLC.
 
 ## 🔧 Building it yourself
 
@@ -95,10 +116,10 @@ You need Go (the version in [`go.mod`](go.mod)).
 
 ```
 go test ./...
-go build -o vault-player-go.exe .
+go build -o cryptbridge-v2.exe .
 ```
 
-A local build calls itself version `dev`; releases get their version from the tag.
+A local build calls itself version `dev`; releases get their version from the tag. The programs of other projects it contains are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## 📜 License
 
@@ -106,4 +127,4 @@ GPL-3.0-only, see [LICENSE](LICENSE). Free to use, at home and at work.
 
 ## 💬 Feedback
 
-Found a bug or have an idea? [Open an issue](https://github.com/burnersen/vault-player-go/issues). Please attach the log file (see above) and say what you did and what happened.
+Found a bug or have an idea? [Open an issue](https://github.com/burnersen/cryptbridge-v2/issues). Please attach the log file (see above) and say what you did and what happened.

@@ -1,4 +1,4 @@
-// vault-player-go (https://github.com/burnersen/vault-player-go)
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -34,7 +34,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/burnersen/vault-player-go/internal/atomicfile"
+	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
 )
 
 const (
@@ -65,7 +65,7 @@ func loadGuard(keyFile string, port int) (*guard, error) {
 	} else if err != nil {
 		return nil, fmt.Errorf("read the key for the web page: %w", err)
 	}
-	return &guard{port: port, key: key, cookie: fmt.Sprintf("vpg_%d", port)}, nil
+	return &guard{port: port, key: key, cookie: fmt.Sprintf("cb2_%d", port)}, nil
 }
 
 // ListenAddr is where the server listens: the loopback address only.
@@ -118,8 +118,8 @@ func (g *guard) wrap(next http.Handler) http.Handler {
 func forbiddenPage(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusForbidden)
-	fmt.Fprint(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>vault-player-go</title></head><body>
-<h1>vault-player-go</h1>
+	fmt.Fprint(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>CryptBridge-v2</title></head><body>
+<h1>CryptBridge-v2</h1>
 <p>Open the page with the link the program shows, or start the program again: it opens the page itself.</p>
 <p>Öffne die Seite über den Link, den das Programm anzeigt, oder starte das Programm neu: Es öffnet die Seite selbst.</p>
 </body></html>`)
