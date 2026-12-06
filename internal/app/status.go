@@ -254,6 +254,8 @@ func transfersByFs() map[string][]Transfer {
 	for _, t := range list {
 		name, _ := t["name"].(string)
 		tr := Transfer{Name: name}
+		// The types of rclone's rcStats (1.75.2); a field missing or of
+		// another type stays 0, the row is shown without it.
 		tr.Size, _ = t["size"].(int64)
 		tr.Bytes, _ = t["bytes"].(int64)
 		tr.Percent, _ = t["percentage"].(int)
