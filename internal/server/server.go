@@ -1,0 +1,254 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Package server is the local web page: the page itself, its JSON actions
+// under /api/ and the files of the vaults under /stream/. It only
+// translates between the page and package app.
+//
+// Every request passes the guard (key cookie, host name). Every action
+// but the few of the lock screen also needs a session (master password).
+// Reading is GET, changing is POST with JSON; every input is checked here.
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/burnersen/vault-player-go/internal/app"
+	"github.com/burnersen/vault-player-go/internal/atomicfile"
+	"github.com/burnersen/vault-player-go/internal/userr"
+)
+
+// Options configure the server.
+type Options struct {
+	Port    int
+	DataDir string
+	Version string
+	Quit    func() // ends the program
+}
+
+// Server is the local web page.
+type Server struct {
+	opt      Options
+	app      *app.App
+	log      *slog.Logger
+	guard    *guard
+	sessions *sessions
+	brake    *brake
+	streams  *streams
+	mu       sync.Mutex
+	prefs    prefs
+}
+
+// prefs are the settings the page changes (kit 05, K2: the program's own
+// file is JSON; the INI is for what the user edits by hand).
+type prefs struct {
+	LockMinutes int `json:"lockMinutes"` // 0: never lock by itself
+}
+
+const (
+	defaultLockMinutes = 15
+	maxLockMinutes     = 24 * 60
+	maxBody            = 1 << 20 // JSON actions are small; an rclone.conf fits easily
+)
+
+// New makes the server. The key of the page is read from the data folder
+// or made there.
+func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
+	g, err := loadGuard(filepath.Join(opt.DataDir, "page.key"), opt.Port)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{opt: opt, app: a, log: log, guard: g, brake: newBrake(), streams: newStreams()}
+	s.prefs = s.loadPrefs()
+	s.sessions = newSessions(func() time.Duration {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return time.Duration(s.prefs.LockMinutes) * time.Minute
+	})
+	return s, nil
+}
+
+// URL is the address with the key, to open in the browser.
+func (s *Server) URL() string { return s.guard.URL() }
+
+func (s *Server) prefsPath() string { return filepath.Join(s.opt.DataDir, "settings.json") }
+
+func (s *Server) loadPrefs() prefs {
+	p := prefs{LockMinutes: defaultLockMinutes}
+	raw, err := readFileLimited(s.prefsPath())
+	if err != nil {
+		return p
+	}
+	if err := json.Unmarshal(raw, &p); err != nil || p.LockMinutes < 0 || p.LockMinutes > maxLockMinutes {
+		s.log.Warn("settings.json is invalid, using defaults", "err", err)
+		return prefs{LockMinutes: defaultLockMinutes}
+	}
+	return p
+}
+
+func (s *Server) savePrefs(p prefs) error {
+	raw, err := json.MarshalIndent(p, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := atomicfile.Write(s.prefsPath(), raw, 0o600); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.prefs = p
+	s.mu.Unlock()
+	return nil
+}
+
+// Handler is the whole page behind the guard.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.servePage)
+	mux.HandleFunc("GET /assets/{file}", s.serveAsset)
+	mux.HandleFunc("GET /manifest.webmanifest", s.serveAsset)
+	mux.HandleFunc("GET /sw.js", s.serveAsset)
+	mux.HandleFunc("GET /stream/", s.serveStream)
+
+	// Lock screen: without a session.
+	mux.HandleFunc("GET /api/state", s.apiState)
+	mux.HandleFunc("POST /api/setup", requireJSON(s.apiSetup))
+	mux.HandleFunc("POST /api/unlock", requireJSON(s.apiUnlock))
+	mux.HandleFunc("POST /api/reset", requireJSON(s.apiReset))
+	mux.HandleFunc("POST /api/lock", requireJSON(s.apiLock))
+
+	// Everything else: with a session.
+	for pattern, h := range map[string]http.HandlerFunc{
+		"POST /api/quit":           requireJSON(s.apiQuit),
+		"GET /api/vaults":          s.apiVaults,
+		"POST /api/vaults/inspect": requireJSON(s.apiInspect),
+		"POST /api/vaults/add":     requireJSON(s.apiAddVault),
+		"POST /api/vaults/create":  requireJSON(s.apiCreateVault),
+		"POST /api/vaults/update":  requireJSON(s.apiUpdateVault),
+		"POST /api/vaults/remove":  requireJSON(s.apiRemoveVault),
+		"POST /api/vaults/sheet":   requireJSON(s.apiSheet),
+		"GET /api/profiles":        s.apiProfiles,
+		"GET /api/list":            s.apiList,
+		"GET /api/search":          s.apiSearch,
+		"POST /api/refresh":        requireJSON(s.apiRefresh),
+		"POST /api/open":           requireJSON(s.apiOpen),
+		"GET /api/text":            s.apiText,
+		"POST /api/position":       requireJSON(s.apiPosition),
+		"GET /api/continue":        s.apiContinue,
+		"POST /api/continue/hide":  requireJSON(s.apiContinueHide),
+		"GET /api/remotes":         s.apiRemotes,
+		"GET /api/backends":        s.apiBackends,
+		"POST /api/remotes/import": requireJSON(s.apiImport),
+		"POST /api/remotes/create": requireJSON(s.apiCreateRemote),
+		"POST /api/remotes/remove": requireJSON(s.apiRemoveRemote),
+		"POST /api/browse":         requireJSON(s.apiBrowse),
+		"GET /api/settings":        s.apiSettings,
+		"POST /api/settings":       requireJSON(s.apiSaveSettings),
+		"POST /api/master/change":  requireJSON(s.apiChangeMaster),
+	} {
+		mux.HandleFunc(pattern, s.needSession(h))
+	}
+	return s.guard.wrap(securityHeaders(mux))
+}
+
+// needSession lets a request through only with a live session and an open
+// keyring.
+func (s *Server) needSession(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// Saving the position while a film plays counts as use: whoever
+		// watches is there.
+		if !s.app.Unlocked() || !s.sessions.valid(r, true) {
+			s.fail(w, r, userr.New(http.StatusUnauthorized, "The program is locked.", "Unlock it with the master password."))
+			return
+		}
+		next(w, r)
+	}
+}
+
+// securityHeaders go on every answer (kit S14). The page loads nothing
+// from other servers and runs no inline script or style.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; "+
+			"media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; "+
+			"frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+		if !strings.HasPrefix(r.URL.Path, "/stream/") && !strings.HasPrefix(r.URL.Path, "/assets/") {
+			h.Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// writeJSON answers with v as JSON.
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		// The connection is gone; nothing more can be told.
+		return
+	}
+}
+
+// apiError is the JSON form of an error: message and hint as English
+// source texts with values for {name}; the page translates them.
+type apiError struct {
+	Error struct {
+		Msg  string            `json:"msg"`
+		Hint string            `json:"hint"`
+		Args map[string]string `json:"args,omitempty"`
+	} `json:"error"`
+}
+
+// fail is the one place that answers with an error: the user sees message
+// and hint, the log gets the technical cause.
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var body apiError
+	status := http.StatusInternalServerError
+	if ue, ok := userr.As(err); ok {
+		status = userr.Status(err)
+		body.Error.Msg, body.Error.Hint, body.Error.Args = ue.Msg, ue.Hint, ue.Args
+		if ue.Err != nil || status >= 500 {
+			s.log.Warn(ue.Msg, "path", r.URL.Path, "cause", fmt.Sprint(ue.Err))
+		}
+	} else {
+		body.Error.Msg = "Something went wrong."
+		body.Error.Hint = "The log file has the details."
+		s.log.Error("unexpected error", "path", r.URL.Path, "err", err)
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body) // ignore: the connection may be gone
+}
+
+// readJSON reads the body into v, limited in size.
+func readJSON(r *http.Request, v any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return userr.Wrap(err, http.StatusBadRequest, "The request is not valid.", "Reload the page.")
+	}
+	return nil
+}
+
+// readFileLimited reads a small file of the program.
+func readFileLimited(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close() // read only
+	return io.ReadAll(io.LimitReader(f, maxBody))
+}

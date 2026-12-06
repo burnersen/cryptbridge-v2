@@ -1,0 +1,322 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	_ "github.com/rclone/rclone/backend/crypt"
+	_ "github.com/rclone/rclone/backend/local"
+	"github.com/rclone/rclone/fs/operations"
+
+	"github.com/burnersen/vault-player-go/internal/app"
+	"github.com/burnersen/vault-player-go/internal/vault"
+)
+
+const master = "a long master password"
+
+// page is a running server and a browser with cookies.
+type page struct {
+	t      *testing.T
+	srv    *Server
+	base   string
+	client *http.Client
+}
+
+func start(t *testing.T) *page {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	dir := t.TempDir()
+	log := slog.New(slog.DiscardHandler)
+	ctx, cancel := context.WithCancel(context.Background())
+	a := app.New(ctx, app.Options{DataDir: dir, CacheMax: 1 << 30}, log)
+	s, err := New(Options{Port: port, DataDir: dir, Version: "test"}, a, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 5 * time.Second}
+	go hs.Serve(l)
+	t.Cleanup(func() {
+		hs.Close()
+		a.Close()
+		cancel()
+	})
+	jar, _ := cookiejar.New(nil)
+	return &page{t: t, srv: s, base: "http://127.0.0.1:" + strconv.Itoa(port), client: &http.Client{Jar: jar, Timeout: 30 * time.Second}}
+}
+
+// enter opens the address with the key, as the browser does on start.
+func (p *page) enter() {
+	p.t.Helper()
+	if code, _ := p.get(strings.TrimPrefix(p.srv.URL(), p.base)); code != http.StatusOK {
+		p.t.Fatalf("entering with the key: %d", code)
+	}
+}
+
+func (p *page) get(path string) (int, []byte) {
+	p.t.Helper()
+	resp, err := p.client.Get(p.base + path)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, body
+}
+
+func (p *page) post(path string, v any) (int, map[string]any) {
+	p.t.Helper()
+	raw, _ := json.Marshal(v)
+	resp, err := p.client.Post(p.base+path, "application/json", bytes.NewReader(raw))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	json.NewDecoder(resp.Body).Decode(&out)
+	return resp.StatusCode, out
+}
+
+func (p *page) mustPost(path string, v any) map[string]any {
+	p.t.Helper()
+	code, out := p.post(path, v)
+	if code != http.StatusOK {
+		p.t.Fatalf("%s: %d %v", path, code, out)
+	}
+	return out
+}
+
+func (p *page) state() map[string]any {
+	p.t.Helper()
+	code, body := p.get("/api/state")
+	var s map[string]any
+	if code != http.StatusOK || json.Unmarshal(body, &s) != nil {
+		p.t.Fatalf("state: %d %s", code, body)
+	}
+	return s
+}
+
+func TestGuardWantsKeyAndHost(t *testing.T) {
+	p := start(t)
+	if code, _ := p.get("/api/state"); code != http.StatusForbidden {
+		t.Fatalf("without key: %d", code)
+	}
+	if code, body := p.get("/"); code != http.StatusForbidden || !strings.Contains(string(body), "vault-player-go") {
+		t.Fatalf("page without key: %d", code)
+	}
+	p.enter()
+	if s := p.state(); s["setup"] != true || s["unlocked"] != false {
+		t.Fatalf("state %v", s)
+	}
+	// Another host name (DNS rebinding) is refused even with the cookie.
+	req, _ := http.NewRequest("GET", p.base+"/api/state", nil)
+	req.Host = "evil.example:" + strings.TrimPrefix(p.base, "http://127.0.0.1:")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("foreign host: %d", resp.StatusCode)
+	}
+	// Changing actions want JSON (a form of another site cannot send it).
+	resp, err = p.client.Post(p.base+"/api/setup", "text/plain", strings.NewReader(`{"password":"x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("form post: %d", resp.StatusCode)
+	}
+}
+
+func TestPageHasStrictHeadersAndAssets(t *testing.T) {
+	p := start(t)
+	p.enter()
+	resp, err := p.client.Get(p.base + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	csp := resp.Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe-inline") {
+		t.Fatalf("CSP %q", csp)
+	}
+	if strings.Contains(string(body), "{{version}}") || !strings.Contains(string(body), "vault-player-go test") {
+		t.Fatal("version not filled in")
+	}
+	for _, a := range []string{"/assets/app.js", "/assets/i18n.js", "/assets/style.css", "/manifest.webmanifest", "/sw.js", "/assets/icon-192.png"} {
+		if code, _ := p.get(a); code != http.StatusOK {
+			t.Errorf("%s: %d", a, code)
+		}
+	}
+	if code, _ := p.get("/assets/nope.js"); code != http.StatusNotFound {
+		t.Errorf("unknown asset: %d", code)
+	}
+}
+
+// The whole way: master password, new vault, a film in it, list, play,
+// remember the position, lock. Locking stops the page, never the film.
+func TestVaultFlowAndLockKeepsStreams(t *testing.T) {
+	p := start(t)
+	p.enter()
+	if code, out := p.post("/api/setup", map[string]string{"password": "short"}); code != http.StatusBadRequest {
+		t.Fatalf("short master password: %d %v", code, out)
+	}
+	p.mustPost("/api/setup", map[string]string{"password": master})
+	if s := p.state(); s["unlocked"] != true || s["setup"] != false {
+		t.Fatalf("after setup: %v", s)
+	}
+
+	dir := filepath.Join(t.TempDir(), "Vault")
+	keys := vault.Keys{Password: "vault password", Salt: "vault salt"}
+	out := p.mustPost("/api/vaults/create", map[string]any{
+		"name": "Films", "location": vault.Location{Path: dir}, "crypt": vault.DefaultCrypt(), "keys": keys, "profile": "films",
+	})
+	id := out["vault"].(map[string]any)["id"].(string)
+
+	// Creating again in the same folder must be refused: it holds a vault now.
+	if code, _ := p.post("/api/vaults/create", map[string]any{
+		"name": "Again", "location": vault.Location{Path: dir}, "crypt": vault.DefaultCrypt(), "keys": keys, "profile": "films",
+	}); code == http.StatusOK {
+		t.Fatal("a second vault was created in a folder with a vault")
+	}
+
+	ctx := context.Background()
+	f, err := vault.Open(ctx, "t", vault.Location{Path: dir}, vault.DefaultCrypt(), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	film := strings.Repeat("0123456789", 5000)
+	if _, err := operations.Rcat(ctx, f, "Films/Holiday.mp4", io.NopCloser(strings.NewReader(film)), time.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	p.mustPost("/api/refresh", map[string]string{"id": id})
+
+	code, body := p.get("/api/list?vault=" + id + "&path=Films")
+	if code != http.StatusOK || !strings.Contains(string(body), `"Holiday.mp4"`) || !strings.Contains(string(body), `"kind":"video"`) {
+		t.Fatalf("list: %d %s", code, body)
+	}
+	if code, body := p.get("/api/search?vault=" + id + "&path=&q=holi&deep=1"); code != http.StatusOK || !strings.Contains(string(body), "Films/Holiday.mp4") {
+		t.Fatalf("search: %d %s", code, body)
+	}
+	if code, _ := p.get("/api/list?vault=" + id + "&path=../.."); code != http.StatusBadRequest {
+		t.Fatalf("path out of the vault: %d", code)
+	}
+
+	stream := p.mustPost("/api/open", map[string]string{"vault": id, "path": "Films/Holiday.mp4"})["url"].(string)
+	if code, got := p.get(stream); code != http.StatusOK || string(got) != film {
+		t.Fatalf("stream: %d, %d bytes", code, len(got))
+	}
+	req, _ := http.NewRequest("GET", p.base+stream, nil)
+	req.Header.Set("Range", "bytes=10-19")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	part, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusPartialContent || string(part) != "0123456789" {
+		t.Fatalf("range: %d %q", resp.StatusCode, part)
+	}
+
+	p.mustPost("/api/position", map[string]any{"vault": id, "path": "Films/Holiday.mp4", "position": 120, "duration": 3600})
+	if code, body := p.get("/api/continue"); code != http.StatusOK || !strings.Contains(string(body), "Holiday.mp4") {
+		t.Fatalf("continue: %d %s", code, body)
+	}
+	if pos := p.mustPost("/api/open", map[string]string{"vault": id, "path": "Films/Holiday.mp4"})["position"].(float64); pos != 120 {
+		t.Fatalf("position %v, want 120", pos)
+	}
+
+	// Keys of a vault only with the master password again.
+	if code, _ := p.post("/api/vaults/sheet", map[string]string{"id": id, "password": "wrong"}); code != http.StatusUnauthorized {
+		t.Fatalf("sheet with wrong password: %d", code)
+	}
+	sheet := p.mustPost("/api/vaults/sheet", map[string]string{"id": id, "password": master})
+	if sheet["keys"].(map[string]any)["salt"] != "vault salt" {
+		t.Fatalf("sheet %v", sheet)
+	}
+	if code, body := p.get("/api/vaults"); code != http.StatusOK || strings.Contains(string(body), "vault password") {
+		t.Fatalf("the list of vaults must not carry keys: %s", body)
+	}
+
+	// Lock: the page is locked, the film plays on.
+	p.mustPost("/api/lock", map[string]any{})
+	if code, _ := p.get("/api/vaults"); code != http.StatusUnauthorized {
+		t.Fatalf("after lock: %d", code)
+	}
+	if code, got := p.get(stream); code != http.StatusOK || len(got) != len(film) {
+		t.Fatalf("stream after lock: %d", code)
+	}
+	if code, _ := p.post("/api/unlock", map[string]string{"password": "wrong one"}); code != http.StatusUnauthorized {
+		t.Fatalf("wrong unlock: %d", code)
+	}
+	p.mustPost("/api/unlock", map[string]string{"password": master})
+	if code, _ := p.get("/api/vaults"); code != http.StatusOK {
+		t.Fatalf("after unlock: %d", code)
+	}
+
+	// Idle: after the lock time the session is gone by itself.
+	p.srv.sessions.mu.Lock()
+	p.srv.sessions.now = func() time.Time { return time.Now().Add(time.Hour) }
+	p.srv.sessions.mu.Unlock()
+	if code, _ := p.get("/api/vaults"); code != http.StatusUnauthorized {
+		t.Fatalf("idle: %d", code)
+	}
+	if code, got := p.get(stream); code != http.StatusOK || len(got) != len(film) {
+		t.Fatalf("stream after idle lock: %d", code)
+	}
+	if code, _ := p.get("/stream/nonsense/Holiday.mp4"); code != http.StatusNotFound {
+		t.Fatalf("unknown stream token: %d", code)
+	}
+}
+
+func TestBrakeSlowsDownGuessing(t *testing.T) {
+	p := start(t)
+	p.enter()
+	p.mustPost("/api/setup", map[string]string{"password": master})
+	p.mustPost("/api/lock", map[string]any{})
+	got429 := false
+	for i := 0; i < 8 && !got429; i++ {
+		code, _ := p.post("/api/unlock", map[string]string{"password": "guess " + strconv.Itoa(i)})
+		got429 = code == http.StatusTooManyRequests
+	}
+	if !got429 {
+		t.Fatal("eight wrong tries in a row were never slowed down")
+	}
+}
+
+func TestSettingsAreChecked(t *testing.T) {
+	p := start(t)
+	p.enter()
+	p.mustPost("/api/setup", map[string]string{"password": master})
+	if code, _ := p.post("/api/settings", map[string]int{"lockMinutes": 5000}); code != http.StatusBadRequest {
+		t.Fatalf("lock time too long: %d", code)
+	}
+	if code, _ := p.post("/api/settings", map[string]any{"lockMinutes": 5, "extra": 1}); code != http.StatusBadRequest {
+		t.Fatalf("unknown field: %d", code)
+	}
+	p.mustPost("/api/settings", map[string]int{"lockMinutes": 5})
+	if code, body := p.get("/api/settings"); code != http.StatusOK || !strings.Contains(string(body), `"lockMinutes":5`) {
+		t.Fatalf("settings: %s", body)
+	}
+}

@@ -1,0 +1,277 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Package app holds the program together: the keyring, the cloud
+// connections, the opened vaults and the list of positions. The server
+// (package server) only translates between the page and these methods.
+//
+// Locked and unlocked: the keyring is opened once with the master password
+// and stays open while the program runs, so films keep playing and
+// uploads keep running when the page locks itself. Locking is a matter of
+// the page (package server): it then needs the master password again.
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/fs/config"
+
+	"github.com/burnersen/vault-player-go/internal/drive"
+	"github.com/burnersen/vault-player-go/internal/keyring"
+	"github.com/burnersen/vault-player-go/internal/library"
+	"github.com/burnersen/vault-player-go/internal/rcloneconf"
+	"github.com/burnersen/vault-player-go/internal/tuning"
+	"github.com/burnersen/vault-player-go/internal/userr"
+)
+
+// Options are the parts of the settings the app needs.
+type Options struct {
+	DataDir  string // keyring, list of positions, cache
+	CacheMax int64  // bytes the cache of vaults in remotes may use
+}
+
+// App is the program's state.
+type App struct {
+	ctx  context.Context
+	opt  Options
+	log  *slog.Logger
+	now  func() time.Time
+	mu   sync.Mutex
+	ring *keyring.Keyring
+	conf *rcloneconf.Store
+	lib  *library.Library
+	open map[string]*drive.Drive
+}
+
+// New makes the app. ctx lives as long as the program.
+func New(ctx context.Context, opt Options, log *slog.Logger) *App {
+	return &App{ctx: ctx, opt: opt, log: log, now: time.Now, open: map[string]*drive.Drive{}}
+}
+
+func (a *App) keyringPath() string { return filepath.Join(a.opt.DataDir, "keyring.json") }
+func (a *App) libraryPath() string { return filepath.Join(a.opt.DataDir, "library.bin") }
+
+// CacheDir is where vaults in remotes cache what they read.
+func (a *App) CacheDir() string { return filepath.Join(a.opt.DataDir, "cache") }
+
+// HasKeyring reports whether the first start (choosing a master password)
+// is done.
+func (a *App) HasKeyring() bool { return keyring.Exists(a.keyringPath()) }
+
+// Unlocked reports whether the keyring is open.
+func (a *App) Unlocked() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.ring != nil
+}
+
+// Setup chooses the master password at the first start.
+func (a *App) Setup(password string) error {
+	k, err := keyring.Create(a.keyringPath(), password)
+	switch {
+	case errors.Is(err, keyring.ErrShortPassword):
+		return userr.New(http.StatusBadRequest, "The master password is too short.", "Use at least 8 characters, better a sentence you can remember.")
+	case errors.Is(err, keyring.ErrExists):
+		return userr.New(http.StatusConflict, "A master password exists already.", "Reload the page and unlock with it.")
+	case err != nil:
+		return userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be saved.", "Check that the program may write to its data folder. The log has the details.")
+	}
+	return a.opened(k)
+}
+
+// Unlock opens the keyring, or, when it is open already (the page was
+// locked), checks the password against it.
+func (a *App) Unlock(password string) error {
+	a.mu.Lock()
+	ring := a.ring
+	a.mu.Unlock()
+	if ring != nil {
+		if !ring.CheckPassword(password) {
+			return errWrongMaster()
+		}
+		return nil
+	}
+	k, err := keyring.Open(a.keyringPath(), password)
+	switch {
+	case errors.Is(err, keyring.ErrWrongPassword):
+		return errWrongMaster()
+	case errors.Is(err, keyring.ErrMissing):
+		return userr.New(http.StatusConflict, "There is no master password yet.", "Reload the page to choose one.")
+	case err != nil:
+		return userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be opened.", "The log has the details. A copy of the previous state is next to it as keyring.json.bak.")
+	}
+	return a.opened(k)
+}
+
+func errWrongMaster() error {
+	return userr.New(http.StatusUnauthorized, "Wrong master password.", "Check the keyboard layout and Caps Lock.")
+}
+
+// opened installs the keyring: its cloud connections become rclone's
+// configuration, the list of positions is read.
+func (a *App) opened(k *keyring.Keyring) error {
+	conf := rcloneconf.New(k.Data().Remotes, func(s rcloneconf.Sections) error {
+		// rclone saves after a login and when it refreshes a token.
+		return k.Update(func(d *keyring.Data) error { d.Remotes = s; return nil })
+	})
+	rcloneconf.Install(conf)
+	if err := config.SetCacheDir(a.CacheDir()); err != nil {
+		a.log.Warn("cache folder", "err", err)
+	}
+	lib, err := library.Load(a.libraryPath(), k)
+	if err != nil {
+		return userr.Wrap(err, http.StatusInternalServerError, "The list of positions could not be read.", "The log has the details.")
+	}
+	a.mu.Lock()
+	a.ring, a.conf, a.lib = k, conf, lib
+	a.mu.Unlock()
+	a.log.Info("keyring opened", "vaults", len(k.Data().Vaults), "remotes", len(k.Data().Remotes))
+	return nil
+}
+
+// keyringOrErr returns the open keyring or the error for a locked app.
+func (a *App) keyringOrErr() (*keyring.Keyring, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.ring == nil {
+		return nil, userr.New(http.StatusUnauthorized, "The program is locked.", "Unlock it with the master password.")
+	}
+	return a.ring, nil
+}
+
+// ChangeMaster sets a new master password after checking the old one.
+func (a *App) ChangeMaster(old, next string) error {
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return err
+	}
+	if !k.CheckPassword(old) {
+		return errWrongMaster()
+	}
+	err = k.ChangePassword(next)
+	if errors.Is(err, keyring.ErrShortPassword) {
+		return userr.New(http.StatusBadRequest, "The master password is too short.", "Use at least 8 characters, better a sentence you can remember.")
+	}
+	if err != nil {
+		return userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be saved.", "The old master password still works. The log has the details.")
+	}
+	a.log.Info("master password changed")
+	return nil
+}
+
+// ResetMaster moves the keyring aside, for a forgotten master password.
+// Only possible while locked: whoever knows the password changes it instead.
+func (a *App) ResetMaster() error {
+	a.mu.Lock()
+	open := a.ring != nil
+	a.mu.Unlock()
+	if open {
+		return userr.New(http.StatusConflict, "The program is unlocked.", "Change the master password in the settings instead.")
+	}
+	aside, err := keyring.Reset(a.keyringPath(), a.now())
+	if err != nil {
+		return userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be moved aside.", "The log has the details.")
+	}
+	a.log.Warn("keyring reset by the user", "kept", aside)
+	return nil
+}
+
+// Close ends all opened vaults (waits briefly for running writes).
+func (a *App) Close() {
+	a.mu.Lock()
+	drives := a.open
+	a.open = map[string]*drive.Drive{}
+	a.mu.Unlock()
+	for _, d := range drives {
+		d.Close()
+	}
+}
+
+// Library is the list of positions, or an error while locked.
+func (a *App) Library() (*library.Library, error) {
+	if _, err := a.keyringOrErr(); err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.lib, nil
+}
+
+// Drive returns the opened vault, opening it on first use.
+func (a *App) Drive(id string) (*drive.Drive, error) {
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	d, ok := a.open[id]
+	a.mu.Unlock()
+	if ok {
+		return d, nil
+	}
+	v, ok := findVault(k.Data(), id)
+	if !ok {
+		return nil, errNoVault()
+	}
+	f, err := openVaultFs(a.ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	opt := tuning.Of(v.Profile, v.Custom).VFS(!v.Location.IsLocal(), a.opt.CacheMax)
+	d = drive.Open(a.ctx, f, opt)
+	a.mu.Lock()
+	if existing, ok := a.open[id]; ok {
+		a.mu.Unlock()
+		d.Close() // another request opened it meanwhile
+		return existing, nil
+	}
+	a.open[id] = d
+	a.mu.Unlock()
+	a.log.Info("vault opened", "vault", id, "where", v.Location.String())
+	return d, nil
+}
+
+// closeDrive ends an opened vault, after its settings changed or it was
+// removed.
+func (a *App) closeDrive(id string) {
+	a.mu.Lock()
+	d, ok := a.open[id]
+	delete(a.open, id)
+	a.mu.Unlock()
+	if ok {
+		d.Close()
+	}
+}
+
+func errNoVault() error {
+	return userr.New(http.StatusNotFound, "This vault is not known.", "Reload the page.")
+}
+
+func findVault(d keyring.Data, id string) (keyring.Vault, bool) {
+	for _, v := range d.Vaults {
+		if v.ID == id {
+			return v, true
+		}
+	}
+	return keyring.Vault{}, false
+}
+
+// rcloneErr explains errors of rclone that the user can act on.
+func rcloneErr(err error, where string) error {
+	switch {
+	case errors.Is(err, fs.ErrorDirNotFound):
+		return userr.Wrap(err, http.StatusNotFound, "The folder was not found.", "Check that the drive or the cloud app is running and the folder still exists: {where}").With("where", where)
+	case errors.Is(err, fs.ErrorNotFoundInConfigFile):
+		return userr.Wrap(err, http.StatusNotFound, "The cloud connection of this vault is missing.", "Add the connection again under Cloud connections.")
+	default:
+		return userr.Wrap(err, http.StatusBadGateway, "The folder could not be read.", "Check the connection and that the folder is reachable: {where}. The log has the details.").With("where", where)
+	}
+}

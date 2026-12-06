@@ -1,0 +1,174 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Package library remembers where films and music stopped, for "continue
+// watching". The list holds file names, which can be as private as the
+// files themselves, so it is stored encrypted with a key of the keyring.
+package library
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/burnersen/vault-player-go/internal/atomicfile"
+)
+
+const (
+	// SeenShare: past 90 % a film counts as seen and leaves "continue
+	// watching" (the credits are rarely watched). Same as vault-player.
+	SeenShare = 0.9
+	// minPosition: a film stopped in its first 10 seconds was only looked
+	// into, not started.
+	minPosition = 10.0
+	// maxItems keeps the file small; the oldest positions go first.
+	maxItems = 2000
+	label    = "library"
+)
+
+// Item is the position in one file.
+type Item struct {
+	Vault    string    `json:"vault"`
+	Path     string    `json:"path"`
+	Position float64   `json:"position"` // seconds
+	Duration float64   `json:"duration"` // seconds, 0 if unknown
+	Seen     bool      `json:"seen"`
+	Hidden   bool      `json:"hidden"` // taken out of "continue watching" by the user
+	Updated  time.Time `json:"updated"`
+}
+
+// Sealer encrypts and decrypts the file (the keyring).
+type Sealer interface {
+	Seal(label string, plain []byte) ([]byte, error)
+	Unseal(label string, data []byte) ([]byte, error)
+}
+
+// Library is the list of positions.
+type Library struct {
+	mu     sync.Mutex
+	path   string
+	sealer Sealer
+	items  map[string]Item
+}
+
+func key(vault, path string) string { return vault + "\x00" + path }
+
+// Load reads the list; a missing file is an empty list. A file that does
+// not open (made with another master password) is set aside, never lost.
+func Load(path string, sealer Sealer) (*Library, error) {
+	l := &Library{path: path, sealer: sealer, items: map[string]Item{}}
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return l, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the list of positions: %w", err)
+	}
+	plain, err := sealer.Unseal(label, raw)
+	if err != nil {
+		aside := path + ".unreadable-" + time.Now().Format("20060102-150405")
+		if err := os.Rename(path, aside); err != nil {
+			return nil, fmt.Errorf("set the unreadable list of positions aside: %w", err)
+		}
+		return l, nil
+	}
+	var items []Item
+	if err := json.Unmarshal(plain, &items); err != nil {
+		return nil, fmt.Errorf("the list of positions is damaged: %w", err)
+	}
+	for _, it := range items {
+		l.items[key(it.Vault, it.Path)] = it
+	}
+	return l, nil
+}
+
+// Set stores a position and saves the list.
+func (l *Library) Set(vault, path string, position, duration float64, now time.Time) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	it := Item{Vault: vault, Path: path, Position: position, Duration: duration, Updated: now}
+	it.Seen = duration > 0 && position >= SeenShare*duration
+	l.items[key(vault, path)] = it
+	return l.save()
+}
+
+// Get returns the position of a file.
+func (l *Library) Get(vault, path string) (Item, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	it, ok := l.items[key(vault, path)]
+	return it, ok
+}
+
+// Hide takes a file out of "continue watching"; its position stays.
+func (l *Library) Hide(vault, path string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	it, ok := l.items[key(vault, path)]
+	if !ok {
+		return nil
+	}
+	it.Hidden = true
+	l.items[key(vault, path)] = it
+	return l.save()
+}
+
+// ForgetVault removes all positions of a vault (when it is removed).
+func (l *Library) ForgetVault(vault string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for k, it := range l.items {
+		if it.Vault == vault {
+			delete(l.items, k)
+		}
+	}
+	return l.save()
+}
+
+// Continue returns the files started and not finished, newest first.
+func (l *Library) Continue(limit int) []Item {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []Item
+	for _, it := range l.items {
+		if !it.Seen && !it.Hidden && it.Position >= minPosition {
+			out = append(out, it)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Updated.After(out[j].Updated) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}
+
+// save writes the list encrypted (mu held), dropping the oldest entries
+// beyond maxItems.
+func (l *Library) save() error {
+	items := make([]Item, 0, len(l.items))
+	for _, it := range l.items {
+		items = append(items, it)
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Updated.After(items[j].Updated) })
+	if len(items) > maxItems {
+		for _, it := range items[maxItems:] {
+			delete(l.items, key(it.Vault, it.Path))
+		}
+		items = items[:maxItems]
+	}
+	plain, err := json.Marshal(items)
+	if err != nil {
+		return err
+	}
+	sealed, err := l.sealer.Seal(label, plain)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(l.path, sealed, 0o600)
+}

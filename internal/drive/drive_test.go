@@ -1,0 +1,122 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package drive
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"path/filepath"
+	"testing"
+	"time"
+
+	_ "github.com/rclone/rclone/backend/local"
+	"github.com/rclone/rclone/fs/operations"
+
+	"github.com/burnersen/vault-player-go/internal/tuning"
+	"github.com/burnersen/vault-player-go/internal/vault"
+)
+
+func testDrive(t *testing.T, files map[string][]byte) *Drive {
+	t.Helper()
+	ctx := context.Background()
+	loc := vault.Location{Path: filepath.Join(t.TempDir(), "V")}
+	keys := vault.Keys{Password: "pw", Salt: "salt"}
+	if err := vault.Create(ctx, loc, vault.DefaultCrypt(), keys); err != nil {
+		t.Fatal(err)
+	}
+	f, err := vault.Open(ctx, "t", loc, vault.DefaultCrypt(), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range files {
+		if _, err := operations.Rcat(ctx, f, name, io.NopCloser(bytes.NewReader(data)), time.Now(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := Open(ctx, f, tuning.Of(tuning.Films, nil).VFS(false, 0))
+	t.Cleanup(d.Close)
+	return d
+}
+
+func TestListHidesCheckFileAndSortsFoldersFirst(t *testing.T) {
+	d := testDrive(t, map[string][]byte{"b.mp4": []byte("x"), "A/c.jpg": []byte("y"), "a.txt": []byte("z")})
+	list, err := d.List("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range list {
+		names = append(names, e.Name+":"+e.Kind)
+	}
+	want := "A:folder a.txt:text b.mp4:video"
+	if got := join(names); got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+func TestOpenFileSeeks(t *testing.T) {
+	data := bytes.Repeat([]byte("0123456789"), 20000)
+	d := testDrive(t, map[string][]byte{"Films/f.mp4": data})
+	f, info, err := d.OpenFile("Films/f.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if info.Size() != int64(len(data)) {
+		t.Fatalf("size %d", info.Size())
+	}
+	if _, err := f.Seek(150003, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 5)
+	io.ReadFull(f, buf)
+	if string(buf) != "34567" {
+		t.Fatalf("read after seek: %q", buf)
+	}
+}
+
+func TestPathsCannotLeaveTheVault(t *testing.T) {
+	for _, p := range []string{"../x", "a/../../b", `a\b`, "a//b", "./a"} {
+		if _, err := Clean(p); !errors.Is(err, ErrBadPath) {
+			t.Errorf("Clean(%q) must fail", p)
+		}
+	}
+	if p, err := Clean("/Films/x.mp4/"); err != nil || p != "Films/x.mp4" {
+		t.Fatalf("Clean: %q %v", p, err)
+	}
+}
+
+func TestSearch(t *testing.T) {
+	d := testDrive(t, map[string][]byte{
+		"Series/Breaking.Bad.S01E01.mkv": []byte("x"),
+		"Series/Bad.Breaking.mkv":        []byte("x"),
+		"Café Crème.mp4":                 []byte("x"),
+	})
+	res, err := d.Search(context.Background(), "", "break bad", true)
+	if err != nil || len(res.Hits) != 1 || res.Hits[0].Path != "Series/Breaking.Bad.S01E01.mkv" {
+		t.Fatalf("deep search: %+v %v", res, err)
+	}
+	res, _ = d.Search(context.Background(), "", "break bad", false)
+	if len(res.Hits) != 0 {
+		t.Fatalf("search in the folder only: %+v", res)
+	}
+	res, _ = d.Search(context.Background(), "", "cafe creme", false)
+	if len(res.Hits) != 1 {
+		t.Fatalf("accents: %+v", res)
+	}
+}
+
+func join(s []string) string {
+	out := ""
+	for i, x := range s {
+		if i > 0 {
+			out += " "
+		}
+		out += x
+	}
+	return out
+}

@@ -1,0 +1,436 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// The page: lock screen and first start, start page with the vaults and
+// "continue watching", folders with search, menu, keys. The address keeps
+// where you are (#v=<vault>&p=<path>), so back and reload work.
+"use strict";
+
+(() => {
+  const { el, h, get, post, showError, toast, compare, remember, recall, size, date } = UI;
+  const STATE_EVERY = 60000; // ms between checks whether the page was locked
+
+  let state = null;        // answer of /api/state
+  let vaults = [];
+  let entries = [];        // entries of the open folder
+  let route = { vault: "", path: "" };
+  let view = recall("view", ["list", "tiles"], "list");
+  let searchTimer = 0;
+  let searchRun = 0;
+  let installPrompt = null;
+
+  // ---------- icons (inline SVG, no files, no fonts) ----------
+
+  const ICONS = {
+    dir: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+    video: "M3 6h13v12H3zM16 10l5-3v10l-5-3",
+    audio: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+    image: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5a1.5 1.5 0 1 1 0-.01",
+    text: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7",
+    subtitle: "M3 6h18v12H3zM7 12h4M13 12h4M7 15h10",
+    pdf: "M6 3h9l4 4v14H6zM14 3v5h5M9 14h6",
+    file: "M6 3h9l4 4v14H6zM14 3v5h5",
+    vault: "M4 5h16v14H4zM12 9v6M9 12h6M4 9h2M4 15h2",
+  };
+  function icon(kind) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", ICONS[kind] || ICONS.file);
+    svg.append(p);
+    return svg;
+  }
+
+  // ---------- lock screen and first start ----------
+
+  async function start() {
+    try {
+      state = await get("/api/state");
+    } catch (err) {
+      showLock();
+      showError(el("lock-error"), err);
+      return;
+    }
+    if (state.unlocked) showMain();
+    else showLock();
+  }
+
+  function showLock() {
+    const setup = !state || state.setup;
+    el("lock-view").hidden = false;
+    el("main-view").hidden = true;
+    el("menu").hidden = true;
+    if (UI.dialogOpen()) UI.closeDialog();
+    el("lock-lead").textContent = setup
+      ? T("Choose a master password. It protects the keys of your vaults on this computer. At least {n} characters.", { n: (state && state.minPassword) || 8 })
+      : T("Locked. Enter the master password.");
+    el("lock-repeat-field").hidden = !setup;
+    el("lock-repeat").required = setup;
+    el("lock-forgot").hidden = setup;
+    el("lock-submit").textContent = setup ? T("Start") : T("Unlock");
+    el("lock-password").autocomplete = setup ? "new-password" : "current-password";
+    el("lock-password").value = "";
+    el("lock-repeat").value = "";
+    el("lock-password").focus();
+  }
+
+  async function submitLock(e) {
+    e.preventDefault();
+    const setup = state && state.setup;
+    const box = el("lock-error");
+    showError(box, null);
+    if (setup && el("lock-password").value !== el("lock-repeat").value) {
+      showError(box, { msg: "The two passwords differ.", hint: "Type the same master password twice." });
+      return;
+    }
+    await UI.busy(el("lock-submit"), T("Checking …"), async () => {
+      try {
+        await post(setup ? "/api/setup" : "/api/unlock", { password: el("lock-password").value });
+        state = await get("/api/state");
+        el("lock-password").value = el("lock-repeat").value = "";
+        showMain();
+      } catch (err) {
+        showError(box, err);
+        el("lock-password").select();
+      }
+    });
+  }
+
+  function showMain() {
+    el("lock-view").hidden = true;
+    el("main-view").hidden = false;
+    el("brand-tag").textContent = T("Your vaults, everywhere");
+    route = readRoute();
+    render();
+  }
+
+  // Called by UI when the program answers 401: the page was locked.
+  function locked() {
+    if (el("lock-view").hidden) {
+      state = Object.assign({}, state, { unlocked: false, setup: false });
+      showLock();
+    }
+  }
+
+  // The program locks the page after the set idle time; this notices it
+  // even when nobody clicks.
+  async function watchLock() {
+    if (el("lock-view").hidden === false || document.visibilityState !== "visible") return;
+    try {
+      const s = await get("/api/state");
+      if (!s.unlocked) locked();
+    } catch (err) { /* the program is gone; the next click says so */ }
+  }
+
+  async function lockNow() {
+    try { await post("/api/lock"); } catch (err) { /* locked anyway */ }
+    state = Object.assign({}, state, { unlocked: false, setup: false });
+    showLock();
+  }
+
+  // ---------- routing ----------
+
+  function readRoute() {
+    const q = new URLSearchParams(location.hash.slice(1));
+    return { vault: q.get("v") || "", path: q.get("p") || "" };
+  }
+  function go(vault, path) {
+    const q = new URLSearchParams();
+    if (vault) q.set("v", vault);
+    if (vault && path) q.set("p", path);
+    const hash = q.toString() ? "#" + q.toString() : "";
+    if (location.hash !== hash) location.hash = hash; // hashchange renders
+    else render();
+    if (!hash) history.replaceState(null, "", location.pathname);
+  }
+  function render() {
+    if (el("main-view").hidden) return;
+    el("search").value = "";
+    if (route.vault) showFolder(); else showHome();
+  }
+
+  // ---------- start page ----------
+
+  async function showHome() {
+    el("home-view").hidden = false;
+    el("folder-view").hidden = true;
+    el("search").hidden = true;
+    document.title = "vault-player-go";
+    await loadVaults();
+    const list = el("vault-list");
+    list.replaceChildren(...vaults.map(vaultCard));
+    el("no-vaults").hidden = vaults.length > 0;
+    loadContinue();
+  }
+
+  async function loadVaults() {
+    try {
+      vaults = (await get("/api/vaults")).vaults;
+      vaults.sort((a, b) => compare(a.name, b.name));
+    } catch (err) {
+      if (err.status !== 401) toast(T(err.msg, err.args), true);
+    }
+  }
+
+  function vaultCard(v) {
+    const more = h("button", { type: "button", class: "more", "aria-label": T("Vault settings"), text: "⋯", onclick: (e) => {
+      e.stopPropagation();
+      Dialogs.vaultSettings(v, render);
+    } });
+    const card = h("li", { class: "card vault-card", tabindex: "0", onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.key === "Enter") go(v.id, ""); } },
+      h("div", { class: "title" }, icon("vault"), h("span", { text: v.name }), more),
+      h("div", { class: "where", text: v.where }));
+    return card;
+  }
+
+  async function loadContinue() {
+    let items = [];
+    try { items = (await get("/api/continue")).items; } catch (err) { items = []; }
+    const names = Object.fromEntries(vaults.map((v) => [v.id, v.name]));
+    el("continue-block").hidden = items.length === 0;
+    el("continue-list").replaceChildren(...items.map((it) => {
+      const share = it.duration > 0 ? Math.round((it.position / it.duration) * 10) : 0;
+      const open = () => openFromContinue(it);
+      return h("li", { class: "card", tabindex: "0", onclick: open, onkeydown: (e) => { if (e.key === "Enter") open(); } },
+        h("div", { class: "name", title: it.name, text: it.name }),
+        h("div", { class: "meta", text: (names[it.vault] || "") + " · " + UI.clock(it.position) + (it.duration ? " / " + UI.clock(it.duration) : "") }),
+        h("div", { class: "bar" }, h("span", { class: "bar-" + Math.min(10, Math.max(0, share)) })),
+        h("button", { type: "button", class: "drop", "aria-label": T("Remove from the list"), title: T("Remove from the list"), text: "×", onclick: async (e) => {
+          e.stopPropagation();
+          try { await post("/api/continue/hide", { vault: it.vault, path: it.path }); } catch (err) { toast(T(err.msg, err.args), true); }
+          loadContinue();
+        } }));
+    }));
+  }
+
+  // Opens a film of the list with its folder, so next, previous and
+  // subtitles work as when it is opened from the folder.
+  async function openFromContinue(it) {
+    const parent = it.path.includes("/") ? it.path.slice(0, it.path.lastIndexOf("/")) : "";
+    let list = [];
+    try { list = (await get("/api/list", { vault: it.vault, path: parent })).entries; } catch (err) { list = []; }
+    const entry = list.find((e) => e.path === it.path) || { name: it.name, path: it.path, kind: it.kind, dir: false };
+    Player.open(it.vault, entry, sortEntries(list));
+  }
+
+  // ---------- folders ----------
+
+  function vaultName(id) {
+    const v = vaults.find((x) => x.id === id);
+    return v ? v.name : "";
+  }
+
+  async function showFolder() {
+    el("home-view").hidden = true;
+    el("folder-view").hidden = false;
+    el("search").hidden = false;
+    el("deep-label").hidden = true;
+    if (!vaults.length) await loadVaults();
+    const name = vaultName(route.vault);
+    if (!name) { go("", ""); return; }
+    document.title = (route.path ? route.path.split("/").pop() : name) + " · vault-player-go";
+    crumbs(name);
+    await loadFolder();
+  }
+
+  function crumbs(name) {
+    const parts = route.path ? route.path.split("/") : [];
+    const nodes = [h("button", { type: "button", text: name, onclick: () => go(route.vault, "") })];
+    parts.forEach((part, i) => {
+      nodes.push(h("span", { class: "sep", text: "›" }));
+      const p = parts.slice(0, i + 1).join("/");
+      nodes.push(h("button", { type: "button", text: part, onclick: () => go(route.vault, p) }));
+    });
+    el("crumbs").replaceChildren(...nodes);
+  }
+
+  function sortEntries(list) {
+    return list.slice().sort((a, b) => (a.dir === b.dir ? compare(a.name, b.name) : a.dir ? -1 : 1));
+  }
+
+  async function loadFolder() {
+    const box = el("folder-error");
+    showError(box, null);
+    el("folder-empty").hidden = true;
+    el("folder-info").textContent = T("Reading …");
+    el("entries").replaceChildren();
+    const at = route.vault + "/" + route.path;
+    try {
+      const res = await get("/api/list", { vault: route.vault, path: route.path });
+      if (at !== route.vault + "/" + route.path) return; // moved on meanwhile
+      entries = sortEntries(res.entries);
+      showEntries(entries, false);
+    } catch (err) {
+      el("folder-info").textContent = "";
+      showError(box, err);
+    }
+  }
+
+  function showEntries(list, found) {
+    const dirs = list.filter((e) => e.dir).length;
+    const files = list.length - dirs;
+    el("folder-info").textContent = found
+      ? T("{n} found", { n: list.length })
+      : T("{dirs} folders, {files} files", { dirs, files });
+    const ul = el("entries");
+    ul.className = "entries" + (view === "tiles" ? " tiles" : "");
+    ul.replaceChildren(...list.map((e) => entryRow(e, list, found)));
+    const empty = el("folder-empty");
+    empty.hidden = list.length > 0;
+    empty.textContent = found ? T("Nothing found.") : T("This folder is empty.");
+  }
+
+  function entryRow(e, list, found) {
+    const open = () => { if (e.dir) go(route.vault, e.path); else Player.open(route.vault, e, list); };
+    const meta = e.dir ? "" : size(e.size) + (e.modified ? " · " + date(e.modified) : "");
+    const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
+    return h("li", { class: "entry", tabindex: "0", title: e.name, onclick: open, onkeydown: (k) => { if (k.key === "Enter") open(); } },
+      icon(e.dir ? "dir" : e.kind),
+      h("span", { class: "name", text: e.name }),
+      h("span", { class: "meta", text: meta }),
+      found && parent !== route.path ? h("span", { class: "in", text: T("in {folder}", { folder: parent || vaultName(route.vault) }) }) : null);
+  }
+
+  // Search: in this folder by default, the whole vault on request. Waits
+  // a moment after typing, and only the newest search shows its hits.
+  function searchSoon() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(search, 300);
+  }
+  async function search() {
+    const q = el("search").value.trim();
+    el("deep-label").hidden = q === "";
+    if (!q) { showEntries(entries, false); return; }
+    const run = ++searchRun;
+    el("folder-info").textContent = T("Searching …");
+    try {
+      const res = await get("/api/search", { vault: route.vault, path: route.path, q, deep: el("deep-search").checked ? "1" : "0" });
+      if (run !== searchRun) return;
+      showEntries(sortEntries(res.hits), true);
+      if (res.truncated) toast(T("Stopped early: there may be more. Make the search more exact."));
+    } catch (err) {
+      if (run === searchRun) showError(el("folder-error"), err);
+    }
+  }
+
+  async function refresh() {
+    try { await post("/api/refresh", { id: route.vault }); } catch (err) { toast(T(err.msg, err.args), true); return; }
+    await loadFolder();
+    toast(T("Read afresh."));
+  }
+
+  // ---------- menu, keys, install, quit ----------
+
+  function toggleMenu() {
+    const m = el("menu");
+    if (!m.hidden) { m.hidden = true; return; }
+    const r = el("menu-button").getBoundingClientRect();
+    m.style.top = r.bottom + 6 + "px";
+    m.style.right = Math.max(8, window.innerWidth - r.right) + "px";
+    m.hidden = false;
+    const first = m.querySelector("button:not([hidden])");
+    if (first) first.focus();
+  }
+
+  async function quit() {
+    const ok = await UI.confirmDialog(T("End the program?"), T("Playing films stop. Start vault-player-go again to come back."), T("End"));
+    if (!ok) return;
+    try { await post("/api/quit"); } catch (err) { /* it is going anyway */ }
+    document.body.replaceChildren(h("main", { class: "lock-view" },
+      h("div", { class: "lock-card" }, h("h1", { text: "vault-player-go" }), h("p", { text: T("The program has ended. You can close this window.") }))));
+  }
+
+  function keys(e) {
+    if (!el("lock-view").hidden) return;
+    if (e.key === "Escape" && !el("menu").hidden) { el("menu").hidden = true; return; }
+    if (UI.dialogOpen()) {
+      if (e.key === "Escape") UI.closeDialog();
+      return;
+    }
+    if (Player.isOpen()) { if (Player.key(e)) e.preventDefault(); return; }
+    const typing = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT");
+    if (e.key === "Escape" && typing && e.target.id === "search") { e.target.value = ""; search(); return; }
+    if (typing) return;
+    if (e.key === "/" && !el("search").hidden) { e.preventDefault(); el("search").focus(); }
+    if (e.key === "Backspace" && route.vault) {
+      e.preventDefault();
+      const p = route.path;
+      if (!p) go("", "");
+      else go(route.vault, p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+    }
+  }
+
+  function setLang(lang) {
+    I18N.set(lang);
+    UI.setCollatorLang(lang);
+    UI.showTheme();
+    if (!el("lock-view").hidden) showLock();
+    else { el("brand-tag").textContent = T("Your vaults, everywhere"); render(); }
+  }
+
+  function init() {
+    I18N.apply();
+    UI.setCollatorLang(I18N.lang());
+    UI.showTheme();
+    UI.onLocked = locked;
+    Player.init();
+    el("view-select").value = view;
+
+    el("lock-form").addEventListener("submit", submitLock);
+    el("lock-forgot").addEventListener("click", () => Dialogs.forgot(async () => {
+      state = await get("/api/state");
+      showLock();
+      toast(T("Started again. Choose a new master password."));
+    }));
+    document.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
+    el("home-button").addEventListener("click", () => { if (Player.isOpen()) Player.close(); go("", ""); });
+    el("add-vault-button").addEventListener("click", () => Dialogs.addVault(() => render()));
+    el("theme-button").addEventListener("click", UI.nextTheme);
+    el("menu-button").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
+    document.addEventListener("click", (e) => { if (!el("menu").hidden && !el("menu").contains(e.target)) el("menu").hidden = true; });
+    const menu = (id, fn) => el(id).addEventListener("click", () => { el("menu").hidden = true; fn(); });
+    menu("menu-clouds", Dialogs.clouds);
+    menu("menu-settings", Dialogs.settings);
+    menu("menu-lock", lockNow);
+    menu("menu-quit", quit);
+    menu("menu-install", async () => {
+      if (!installPrompt) return;
+      installPrompt.prompt();
+      installPrompt = null;
+      el("menu-install").hidden = true;
+    });
+    el("overlay").addEventListener("click", (e) => { if (e.target === el("overlay")) UI.closeDialog(); });
+    el("search").addEventListener("input", searchSoon);
+    el("deep-search").addEventListener("change", search);
+    el("view-select").addEventListener("change", () => {
+      view = el("view-select").value;
+      remember("view", view);
+      el("entries").classList.toggle("tiles", view === "tiles");
+    });
+    el("refresh-button").addEventListener("click", refresh);
+    document.addEventListener("keydown", keys);
+    document.addEventListener("vaults-changed", () => { vaults = []; render(); });
+    document.addEventListener("viewer-closed", () => { if (!route.vault) loadContinue(); });
+    window.addEventListener("hashchange", () => {
+      if (Player.isOpen()) Player.close();
+      route = readRoute();
+      render();
+    });
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      installPrompt = e;
+      el("menu-install").hidden = false;
+    });
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch((err) => console.warn("service worker", err));
+    }
+    setInterval(watchLock, STATE_EVERY);
+    document.addEventListener("visibilitychange", watchLock);
+    start();
+  }
+
+  init();
+})();

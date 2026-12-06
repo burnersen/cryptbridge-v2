@@ -2,21 +2,33 @@
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
-// vault-player-go prints size and SHA-256 of files. Replace this sentence with one
-// that says what the tool does; the structure stays.
+// vault-player-go opens rclone crypt vaults wherever they are (a folder on
+// this computer, a folder of a cloud app such as pCloud Drive or MEGA, a
+// network drive, or a cloud through rclone) and shows them in the browser:
+// play films and music, look at pictures, search, continue watching. The
+// keys of all vaults are kept in one keyring behind a master password.
 //
-// Where things are (template go-cli of dev-starterkit):
+// Where things are:
 //
-//	main.go      start, flags, exit codes; the only place that calls os.Exit
-//	work.go      what the tool actually does
-//	errors.go    UserError: what the user sees, what only goes to the log
-//	output.go    console output: [OK] [INFO] [WARN] [ERROR]
-//	logging.go   log file with rotation
-//	paths.go     where settings and log live
-//	config.go    settings file (INI): defaults, checks, missing keys
-//	download.go  downloads pinned by size and SHA-256
-//	files.go     atomic writes, backups
-//	console_*.go Windows console: colours, window stays open on double-click
+//	main.go              start, flags, exit codes; the only place that calls os.Exit
+//	serve.go             starts the local web page, a second start opens the running one
+//	browser_*.go         opens the browser
+//	errors.go            UserError: what the user sees, what only goes to the log
+//	output.go            console output: [OK] [INFO] [WARN] [ERROR]
+//	logging.go           log file with rotation; rclone's lines go there too
+//	paths.go             where settings, log and data live
+//	config.go            settings file (INI): defaults, checks, missing keys
+//	files.go             atomic writes, backups
+//	console_*.go         Windows console: colours, window stays open on an error
+//	internal/vault       rclone crypt vaults: open, check keys, create safely, find
+//	internal/keyring     master password, keys of the vaults, cloud connections
+//	internal/rcloneconf  rclone's configuration kept in the keyring, import, new connections
+//	internal/tuning      read and cache values per kind of use (CryptBridge's profiles)
+//	internal/drive       an opened vault: rclone's VFS, listing, search, seeking reads
+//	internal/library     positions for "continue watching", encrypted
+//	internal/app         holds it all together
+//	internal/server      the local web page: guard, sessions, JSON actions, streams
+//	internal/web         the page itself (HTML, CSS, JS, icons), built into the program
 package main
 
 import (
@@ -47,18 +59,18 @@ const (
 // Exit codes. They are part of the interface: scripts rely on them, the help
 // text and the README list them. Program specific codes start at 10.
 const (
-	exitOK        = 0 // everything done
-	exitError     = 1 // at least one thing failed; the message says what to do
-	exitUsage     = 2 // wrong call: unknown flag, missing argument
-	exitCancelled = 3 // stopped by the user (Ctrl+C); nothing half done was left
+	exitOK        = 0  // ended normally (from the page, Ctrl+C or the window closed)
+	exitError     = 1  // something failed; the message says what to do
+	exitUsage     = 2  // wrong call: unknown flag, extra argument
+	exitCancelled = 3  // stopped by the user before the page was running
+	exitRunning   = 10 // another copy runs already; its page was opened
 )
 
 func main() {
 	code := run(os.Args[1:], os.Stdout, os.Stderr)
 	// Started by double-click, the console window would close at once and
-	// take every message with it. The wait ends by itself after a minute,
-	// so a scheduled task that starts the program the same way never hangs.
-	if launchedByDoubleClick() {
+	// take an error message with it. The wait ends by itself after a minute.
+	if code != exitOK && code != exitRunning && launchedByDoubleClick() {
 		waitForEnter(os.Stdin, os.Stdout, time.Minute)
 	}
 	os.Exit(code)
@@ -67,12 +79,18 @@ func main() {
 type options struct {
 	showVersion bool
 	debug       bool
-	files       []string
+	noBrowser   bool
 }
 
 // run is main without os.Exit: deferred cleanup always runs, and tests can
 // call it with their own arguments and writers.
 func run(args []string, stdout, stderr io.Writer) (code int) {
+	return runWith(context.Background(), args, stdout, stderr, nil)
+}
+
+// runWith also takes a context that ends the program and a function that
+// is told the address of the page once it runs (tests).
+func runWith(parent context.Context, args []string, stdout, stderr io.Writer, started func(url string)) (code int) {
 	out := newOutput(stdout, stderr)
 	logger := slog.New(slog.DiscardHandler)
 	// First defer: a panic anywhere below ends here, with a message instead
@@ -101,7 +119,7 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 	}
 	l, closeLog, err := openLog(paths.LogFile, level)
 	if err != nil {
-		// Without a log the tool still works; the user hears about it once.
+		// Without a log the program still works; the user hears about it once.
 		out.Warn("No log file (" + err.Error() + "). The program continues without one.")
 	} else {
 		logger = l
@@ -114,11 +132,18 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 		return finish(out, logger, paths.LogFile, err)
 	}
 	reportConfig(out, logger, paths.ConfigFile, loaded)
+	cfg := loaded.Config
+	if opts.noBrowser {
+		cfg.OpenBrowser = false
+	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	err = work(ctx, loaded.Config, opts.files, out, logger)
+	err = serve(ctx, cfg, paths, out, logger, opts.debug, started)
+	if errors.Is(err, errAlreadyRunning) {
+		return exitRunning
+	}
 	return finish(out, logger, paths.LogFile, err)
 }
 
@@ -127,11 +152,12 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	fs := flag.NewFlagSet(appName, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.BoolVar(&opts.showVersion, "version", false, "print the version and exit")
-	fs.BoolVar(&opts.debug, "debug", false, "write more details to the log file")
+	fs.BoolVar(&opts.debug, "debug", false, "write more details to the log file, rclone's too")
+	fs.BoolVar(&opts.noBrowser, "no-browser", false, "do not open the browser (the address is shown)")
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "%s %s\n\nUsage:\n  %s [flags] FILE...\n\nFlags:\n", appName, version, appName)
+		fmt.Fprintf(stderr, "%s %s\n\nUsage:\n  %s [flags]\n\nStarts the page in the browser. Close the window or press Ctrl+C to end.\n\nFlags:\n", appName, version, appName)
 		fs.PrintDefaults()
-		fmt.Fprint(stderr, "\nExit codes:\n  0 everything done\n  1 something failed (the message says what to do)\n  2 wrong call\n  3 stopped by the user\n")
+		fmt.Fprint(stderr, "\nExit codes:\n  0 ended normally\n  1 something failed (the message says what to do)\n  2 wrong call\n  3 stopped before the page was running\n  10 the program runs already; its page was opened\n")
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -140,10 +166,9 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 		// The flag package has already printed the problem and the usage.
 		return opts, usageError("")
 	}
-	opts.files = fs.Args()
-	if !opts.showVersion && len(opts.files) == 0 {
+	if fs.NArg() > 0 {
 		fs.Usage()
-		return opts, usageError("no file given")
+		return opts, usageError("unexpected argument: " + fs.Arg(0))
 	}
 	return opts, nil
 }

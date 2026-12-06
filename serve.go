@@ -1,0 +1,149 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/rclone/rclone/fs"
+
+	// The kinds of storage a vault can be in. local is a folder on this
+	// computer (also of a cloud app); the others are clouds rclone talks to
+	// directly. Each import makes the program bigger, so only common ones.
+	_ "github.com/rclone/rclone/backend/b2"
+	_ "github.com/rclone/rclone/backend/box"
+	_ "github.com/rclone/rclone/backend/crypt"
+	_ "github.com/rclone/rclone/backend/drive"
+	_ "github.com/rclone/rclone/backend/dropbox"
+	_ "github.com/rclone/rclone/backend/ftp"
+	_ "github.com/rclone/rclone/backend/koofr"
+	_ "github.com/rclone/rclone/backend/local"
+	_ "github.com/rclone/rclone/backend/mega"
+	_ "github.com/rclone/rclone/backend/onedrive"
+	_ "github.com/rclone/rclone/backend/pcloud"
+	_ "github.com/rclone/rclone/backend/s3"
+	_ "github.com/rclone/rclone/backend/sftp"
+	_ "github.com/rclone/rclone/backend/smb"
+	_ "github.com/rclone/rclone/backend/webdav"
+
+	"github.com/burnersen/vault-player-go/internal/app"
+	"github.com/burnersen/vault-player-go/internal/server"
+)
+
+// errAlreadyRunning: another copy serves the page; it was opened instead.
+var errAlreadyRunning = errors.New("already running")
+
+// serve runs the local web page until ctx ends or the page says quit.
+func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger *slog.Logger, debug bool, started func(string)) error {
+	ctx, quit := context.WithCancel(ctx)
+	defer quit()
+
+	// rclone writes its own lines (retries, cache, errors of a cloud) into
+	// the log file, notices and worse only, unless -debug.
+	min := slog.Level(fs.SlogLevelNotice)
+	if debug {
+		min = slog.LevelDebug
+	}
+	fs.SetLogger(minLevel{min: min, h: logger.With("from", "rclone").Handler()})
+
+	a := app.New(ctx, app.Options{DataDir: paths.DataDir, CacheMax: int64(cfg.CacheMaxGB) << 30}, logger)
+	defer a.Close()
+	srv, err := server.New(server.Options{Port: cfg.Port, DataDir: paths.DataDir, Version: version, Quit: quit}, a, logger)
+	if err != nil {
+		return userError(err, "The page cannot be prepared", "Check that the program may write to "+paths.DataDir+".")
+	}
+
+	ln, err := net.Listen("tcp", server.ListenAddr(cfg.Port))
+	if err != nil {
+		if ours(cfg.Port, filepath.Join(paths.DataDir, "page.key")) {
+			out.Info("The program runs already. Its page opens in the browser.")
+			if cfg.OpenBrowser {
+				openBrowser(srv.URL(), logger)
+			} else {
+				out.Info("Address: " + srv.URL())
+			}
+			return errAlreadyRunning
+		}
+		return userError(err, fmt.Sprintf("Port %d is used by another program", cfg.Port),
+			"Choose another port in "+paths.ConfigFile+" (setting port).")
+	}
+	hs := &http.Server{
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+	served := make(chan error, 1)
+	go func() { served <- hs.Serve(ln) }()
+
+	logger.Info("page ready", "port", cfg.Port)
+	out.OK("vault-player-go runs. The page: " + srv.URL())
+	out.Info("Keep this window open while you use the page. Closing it, or Ctrl+C, ends the program.")
+	if cfg.OpenBrowser {
+		openBrowser(srv.URL(), logger)
+	}
+	if started != nil {
+		started(srv.URL())
+	}
+
+	select {
+	case <-ctx.Done():
+	case err := <-served:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return userError(err, "The page stopped", "Start the program again.")
+		}
+	}
+	out.Info("Ending: open vaults are closed.")
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := hs.Shutdown(shutdown); err != nil {
+		logger.Warn("shutdown", "err", err)
+	}
+	return nil
+}
+
+// ours reports whether the program on port is another copy of this one:
+// it answers /api/state with the key of this data folder.
+func ours(port int, keyFile string) bool {
+	key, err := os.ReadFile(keyFile)
+	if err != nil {
+		return false
+	}
+	req, err := http.NewRequest(http.MethodGet, "http://"+server.ListenAddr(port)+"/api/state", nil)
+	if err != nil {
+		return false
+	}
+	req.AddCookie(&http.Cookie{Name: fmt.Sprintf("vpg_%d", port), Value: strings.TrimSpace(string(key))})
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close() // read only
+	return resp.StatusCode == http.StatusOK && strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json")
+}
+
+// minLevel lets only lines of at least min through to h.
+type minLevel struct {
+	min slog.Level
+	h   slog.Handler
+}
+
+func (m minLevel) Enabled(ctx context.Context, l slog.Level) bool {
+	return l >= m.min && m.h.Enabled(ctx, l)
+}
+func (m minLevel) Handle(ctx context.Context, r slog.Record) error { return m.h.Handle(ctx, r) }
+func (m minLevel) WithAttrs(a []slog.Attr) slog.Handler {
+	return minLevel{min: m.min, h: m.h.WithAttrs(a)}
+}
+func (m minLevel) WithGroup(n string) slog.Handler { return minLevel{min: m.min, h: m.h.WithGroup(n)} }

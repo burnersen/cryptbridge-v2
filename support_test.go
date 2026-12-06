@@ -5,14 +5,9 @@
 package main
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -82,56 +77,6 @@ func TestWriteFileAtomicLeavesNoPartFiles(t *testing.T) {
 	}
 }
 
-func TestDownloadVerified(t *testing.T) {
-	body := []byte("the real program")
-	sum := sha256.Sum256(body)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/missing" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Write(body)
-	}))
-	defer srv.Close()
-	good := pinnedFile{Name: "Tool 1.0", URL: srv.URL + "/tool", Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:])}
-
-	cases := []struct {
-		name string
-		f    pinnedFile
-		want string // "" = success
-	}{
-		{"ok", good, ""},
-		{"wrong checksum", withSHA(good, strings.Repeat("0", 64)), "does not match its checksum"},
-		{"wrong size", withSize(good, 5), "incomplete or not the expected file"},
-		{"not found", withURL(good, srv.URL+"/missing"), "Cannot download"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			dest := filepath.Join(t.TempDir(), "tool.exe")
-			err := downloadVerified(context.Background(), newHTTPClient(), c.f, dest)
-			if c.want == "" {
-				if err != nil {
-					t.Fatal(err)
-				}
-				if data, _ := os.ReadFile(dest); string(data) != string(body) {
-					t.Fatalf("content %q", data)
-				}
-				return
-			}
-			var ue *UserError
-			if !errors.As(err, &ue) || !strings.Contains(ue.Msg, c.want) || ue.Hint == "" {
-				t.Fatalf("err %v, want message with %q and a hint", err, c.want)
-			}
-			if _, err := os.Stat(dest); err == nil {
-				t.Fatal("a failed download left the target file")
-			}
-			if _, err := os.Stat(dest + ".part"); err == nil {
-				t.Fatal("a failed download left the part file")
-			}
-		})
-	}
-}
-
 func TestFileErrorExplains(t *testing.T) {
 	_, err := os.Open(filepath.Join(t.TempDir(), "nope"))
 	got := fileError(err, "open", "nope")
@@ -143,7 +88,3 @@ func TestFileErrorExplains(t *testing.T) {
 		t.Fatal("no hint")
 	}
 }
-
-func withSHA(f pinnedFile, s string) pinnedFile { f.SHA256 = s; return f }
-func withSize(f pinnedFile, n int64) pinnedFile { f.Size = n; return f }
-func withURL(f pinnedFile, u string) pinnedFile { f.URL = u; return f }

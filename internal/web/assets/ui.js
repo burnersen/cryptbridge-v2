@@ -1,0 +1,195 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// Small tools every part of the page uses: building elements (text only
+// through textContent, kit 13 G8), calling the program, errors, toasts,
+// dialogs, theme, sizes and times.
+"use strict";
+
+const UI = (() => {
+  const el = (id) => document.getElementById(id);
+
+  // h("button", { class: "ghost", onclick: fn }, "text", child...)
+  function h(tag, attrs, ...children) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith("on") && typeof v === "function") e.addEventListener(k.slice(2), v);
+      else if (k === "class") e.className = v;
+      else if (k === "text") e.textContent = v;
+      else if (v === true) e.setAttribute(k, "");
+      else e.setAttribute(k, String(v));
+    }
+    for (const c of children.flat()) {
+      if (c === null || c === undefined || c === false) continue;
+      e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return e;
+  }
+
+  // An error from the program: { msg, hint, args } with English source texts.
+  class ApiError extends Error {
+    constructor(status, body) {
+      const e = (body && body.error) || {};
+      super(e.msg || "Something went wrong.");
+      this.status = status;
+      this.msg = e.msg || "Something went wrong.";
+      this.hint = e.hint || "";
+      this.args = e.args || {};
+    }
+  }
+
+  let onLocked = () => {};
+
+  async function call(method, path, body) {
+    const opt = { method, headers: {}, credentials: "same-origin" };
+    if (body !== undefined) {
+      opt.headers["Content-Type"] = "application/json";
+      opt.body = JSON.stringify(body);
+    }
+    let resp;
+    try {
+      resp = await fetch(path, opt);
+    } catch (err) {
+      throw new ApiError(0, { error: { msg: "The program does not answer.", hint: "Check that vault-player-go is still running, or start it again." } });
+    }
+    let data = null;
+    try { data = await resp.json(); } catch (err) { data = null; }
+    if (!resp.ok) {
+      const e = new ApiError(resp.status, data);
+      if (resp.status === 401 && path !== "/api/unlock" && path !== "/api/setup" && path !== "/api/vaults/sheet" && path !== "/api/master/change") onLocked();
+      throw e;
+    }
+    return data;
+  }
+  const get = (path, params) => call("GET", params ? path + "?" + new URLSearchParams(params) : path);
+  const post = (path, body) => call("POST", path, body || {});
+
+  // Shows an error as the house style wants it: message bold, hint below.
+  function showError(box, err) {
+    box.replaceChildren();
+    if (!err) { box.hidden = true; return; }
+    const msg = err.msg || "Something went wrong.";
+    box.append(h("p", { class: "msg", text: T(msg, err.args) }));
+    if (err.hint) box.append(h("p", { class: "hint", text: T(err.hint, err.args) }));
+    box.hidden = false;
+    if (!(err instanceof ApiError)) console.error(err);
+  }
+  const errorBox = (err) => { const b = h("div", { class: "error-box" }); showError(b, err); return b; };
+
+  let toastTimer = 0;
+  function toast(text, bad) {
+    const t = el("toast");
+    t.textContent = text;
+    t.className = "toast" + (bad ? " bad" : "");
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+  }
+
+  // Dialogs: one at a time. open(nodes) shows them, close() ends it.
+  let dialogClose = null;
+  function openDialog(build, onClose) {
+    const d = el("dialog");
+    d.replaceChildren(...[].concat(build));
+    el("overlay").hidden = false;
+    dialogClose = onClose || null;
+    const first = d.querySelector("input:not([hidden]), select, textarea, button.primary");
+    if (first) first.focus();
+  }
+  function closeDialog() {
+    el("overlay").hidden = true;
+    el("dialog").replaceChildren();
+    const cb = dialogClose;
+    dialogClose = null;
+    if (cb) cb();
+  }
+  const dialogOpen = () => !el("overlay").hidden;
+
+  // A question with two buttons; resolves true or false.
+  function confirmDialog(title, text, yes, danger) {
+    return new Promise((resolve) => {
+      let answered = false;
+      const done = (v) => { answered = true; closeDialog(); resolve(v); };
+      openDialog([
+        h("h2", { text: title }),
+        h("p", { text }),
+        h("div", { class: "dialog-buttons" },
+          h("button", { type: "button", class: "ghost", onclick: () => done(false), text: T("Cancel") }),
+          h("button", { type: "button", class: danger ? "primary danger-bg" : "primary", onclick: () => done(true), text: yes })),
+      ], () => { if (!answered) resolve(false); });
+    });
+  }
+
+  // Runs fn with the button disabled and a busy text; enabled again in
+  // every case (kit 13, section 2).
+  async function busy(button, text, fn) {
+    const old = button.textContent;
+    button.disabled = true;
+    if (text) button.textContent = text;
+    try { return await fn(); } finally { button.disabled = false; button.textContent = old; }
+  }
+
+  function size(bytes) {
+    if (!(bytes >= 0)) return "";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let i = 0, n = bytes;
+    while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+    return (i === 0 ? n : n.toFixed(n < 10 ? 1 : 0)) + " " + units[i];
+  }
+  function date(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    return d.toLocaleDateString(I18N.lang(), { year: "numeric", month: "2-digit", day: "2-digit" });
+  }
+  function clock(seconds) {
+    const s = Math.max(0, Math.floor(seconds || 0));
+    const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+    const two = (n) => String(n).padStart(2, "0");
+    return hh ? hh + ":" + two(mm) + ":" + two(ss) : mm + ":" + two(ss);
+  }
+
+  // Remembered choices of this device. Only known values count; private
+  // windows may throw (kit 13, pitfall "remembered view choices").
+  function remember(key, value) { try { localStorage.setItem("vpg." + key, value); } catch (e) { /* private mode */ } }
+  function recall(key, allowed, fallback) {
+    let v = null;
+    try { v = localStorage.getItem("vpg." + key); } catch (e) { v = null; }
+    return allowed.includes(v) ? v : fallback;
+  }
+
+  // Theme: like the system, light, dark, black. A cookie, so the program
+  // paints the first frame right (kit 13, G3).
+  const THEMES = ["", "light", "dark", "black"];
+  const themeNow = () => document.documentElement.dataset.theme || "";
+  const themeName = (t) => ({ light: T("Light"), dark: T("Dark"), black: T("Black") })[t] || T("Like the system");
+  function setTheme(t) {
+    const root = document.documentElement;
+    if (t) root.dataset.theme = t; else delete root.dataset.theme;
+    document.cookie = "vpg_theme=" + t + "; path=/; max-age=34560000; samesite=strict";
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = t === "black" ? "#000000" : "#1c3f78";
+    showTheme();
+  }
+  function showTheme() {
+    const label = el("theme-label");
+    if (label) label.textContent = themeName(themeNow());
+  }
+  function nextTheme() {
+    const t = THEMES[(THEMES.indexOf(themeNow()) + 1) % THEMES.length];
+    setTheme(t);
+    toast(T("Theme: {name}", { name: themeName(t) }));
+  }
+
+  // Natural order: "Episode 2" before "Episode 10" (kit 13 pitfall).
+  let collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+  const compare = (a, b) => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+  function setCollatorLang(lang) { collator = new Intl.Collator(lang, { numeric: true, sensitivity: "base" }); }
+
+  return {
+    el, h, call, get, post, ApiError, showError, errorBox, toast, openDialog, closeDialog, dialogOpen,
+    confirmDialog, busy, size, date, clock, remember, recall, setTheme, showTheme, nextTheme, themeNow,
+    compare, setCollatorLang, set onLocked(fn) { onLocked = fn; },
+  };
+})();

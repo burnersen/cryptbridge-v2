@@ -47,30 +47,30 @@ func TestMissingFileIsCreated(t *testing.T) {
 }
 
 func TestInvalidValueWarnsAndUsesDefault(t *testing.T) {
-	path := writeConfig(t, "showSize=maybe\nmaxFileSizeMB=-5\n")
+	path := writeConfig(t, "port=47823\nopenBrowser=maybe\ncacheMaxGB=-5\n")
 	res, err := loadConfig(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Config.ShowSize || res.Config.MaxFileSizeMB != 0 {
+	if !res.Config.OpenBrowser || res.Config.CacheMaxGB != 10 {
 		t.Fatalf("defaults not used: %+v", res.Config)
 	}
-	if len(res.Warnings) != 2 || !strings.Contains(res.Warnings[0], "line 1") {
+	if len(res.Warnings) != 2 || !strings.Contains(res.Warnings[0], "line 2") {
 		t.Fatalf("warnings: %q", res.Warnings)
 	}
 	// The user's lines stay exactly as they were.
-	if data, _ := os.ReadFile(path); !strings.HasPrefix(string(data), "showSize=maybe\nmaxFileSizeMB=-5\n") {
+	if data, _ := os.ReadFile(path); !strings.HasPrefix(string(data), "port=47823\nopenBrowser=maybe\ncacheMaxGB=-5\n") {
 		t.Fatalf("user lines changed: %q", data)
 	}
 }
 
 func TestUnknownKeyWarns(t *testing.T) {
-	path := writeConfig(t, "showSize=false\nmaxFileSizeMB=5\ncolour=blue\n")
+	path := writeConfig(t, "port=50000\nopenBrowser=false\ncacheMaxGB=5\ncolour=blue\n")
 	res, err := loadConfig(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Config.ShowSize || res.Config.MaxFileSizeMB != 5 {
+	if res.Config.Port != 50000 || res.Config.OpenBrowser || res.Config.CacheMaxGB != 5 {
 		t.Fatalf("values not read: %+v", res.Config)
 	}
 	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "colour") {
@@ -79,34 +79,34 @@ func TestUnknownKeyWarns(t *testing.T) {
 }
 
 func TestMissingKeysGoToTheirPlaceWithBackup(t *testing.T) {
-	// showSize comes before maxFileSizeMB in the table, so it must land above
-	// the comment of maxFileSizeMB, not at the end. Everything else stays.
-	old := "\ufeff# mine\r\n\r\n# my note on the size\r\nmaxFileSizeMB=5\r\n"
+	// openBrowser comes before cacheMaxGB in the table, so it must land above
+	// the comment of cacheMaxGB, not at the end. Everything else stays.
+	old := "\ufeff# mine\r\nport=50000\r\n\r\n# my note on the size\r\ncacheMaxGB=5\r\n"
 	path := writeConfig(t, old)
 	res, err := loadConfig(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Added) != 1 || res.Added[0] != "showSize" {
+	if len(res.Added) != 1 || res.Added[0] != "openBrowser" {
 		t.Fatalf("added: %q", res.Added)
 	}
-	if res.Config.MaxFileSizeMB != 5 {
-		t.Fatalf("maxFileSizeMB = %d", res.Config.MaxFileSizeMB)
+	if res.Config.CacheMaxGB != 5 {
+		t.Fatalf("cacheMaxGB = %d", res.Config.CacheMaxGB)
 	}
 	backup, err := os.ReadFile(path + ".bak")
 	if err != nil || string(backup) != old {
 		t.Fatalf("backup %q, %v", backup, err)
 	}
 	data, _ := os.ReadFile(path)
-	want := "\ufeff# mine\r\n\r\n# Show the file size next to the checksum (true or false).\r\nshowSize=true\r\n\r\n# my note on the size\r\nmaxFileSizeMB=5\r\n"
+	want := "\ufeff# mine\r\nport=50000\r\n\r\n# Open the page in the browser when the program starts (true or false).\r\nopenBrowser=true\r\n\r\n# my note on the size\r\ncacheMaxGB=5\r\n"
 	if string(data) != want {
 		t.Fatalf("file after adding:\n got %q\nwant %q", data, want)
 	}
 }
 
 func TestBOMDoesNotBreakTheFirstKey(t *testing.T) {
-	res, err := loadConfig(writeConfig(t, "\ufeffshowSize=false\nmaxFileSizeMB=0\n"))
-	if err != nil || res.Config.ShowSize || len(res.Warnings) > 0 {
+	res, err := loadConfig(writeConfig(t, "\ufeffopenBrowser=false\nport=47823\ncacheMaxGB=1\n"))
+	if err != nil || res.Config.OpenBrowser || len(res.Warnings) > 0 {
 		t.Fatalf("%+v %v", res, err)
 	}
 }

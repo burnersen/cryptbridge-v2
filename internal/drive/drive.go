@@ -1,0 +1,155 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Package drive is an opened vault: rclone's virtual file system (VFS) on
+// top of the decrypted vault. The VFS reads in growing chunks, reads ahead
+// and, for vaults in a remote, caches on disk; it gives every file as a
+// handle that can seek, which is what a video player needs to jump.
+package drive
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/vfs"
+	"github.com/rclone/rclone/vfs/vfscommon"
+)
+
+// ErrBadPath: a path from the page that leaves the vault or is malformed.
+var ErrBadPath = errors.New("invalid path")
+
+// Drive is one opened vault.
+type Drive struct {
+	vfs    *vfs.VFS
+	opened time.Time
+}
+
+// Open puts a VFS on the vault f. ctx must live as long as the drive.
+func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) *Drive {
+	o := opt
+	return &Drive{vfs: vfs.New(ctx, f, &o), opened: time.Now()}
+}
+
+// Close stops the VFS: waits briefly for writes, then ends its work.
+func (d *Drive) Close() {
+	d.vfs.WaitForWriters(10 * time.Second)
+	d.vfs.Shutdown()
+	_ = d.vfs.CleanUp() // ignore: cache files that remain are removed on the next start
+}
+
+// Clean checks a path from the page: slash separated, relative to the top
+// of the vault, no "..", no empty parts. "" is the top.
+func Clean(p string) (string, error) {
+	p = strings.Trim(p, "/")
+	if p == "" {
+		return "", nil
+	}
+	if strings.ContainsAny(p, "\\\x00") {
+		return "", ErrBadPath
+	}
+	for _, part := range strings.Split(p, "/") {
+		if part == "" || part == "." || part == ".." {
+			return "", ErrBadPath
+		}
+	}
+	return p, nil
+}
+
+// Entry is a file or folder of a vault, as the page sees it.
+type Entry struct {
+	Name     string    `json:"name"`
+	Path     string    `json:"path"`
+	Dir      bool      `json:"dir"`
+	Size     int64     `json:"size"`
+	Modified time.Time `json:"modified"`
+	Kind     string    `json:"kind"`
+}
+
+func entryOf(dir string, fi os.FileInfo) Entry {
+	e := Entry{Name: fi.Name(), Path: path.Join(dir, fi.Name()), Dir: fi.IsDir(), Modified: fi.ModTime()}
+	if e.Dir {
+		e.Kind = "folder"
+	} else {
+		e.Size = fi.Size()
+		e.Kind = KindOf(e.Name)
+	}
+	return e
+}
+
+// List returns the entries of a folder, folders first, then by name. The
+// check file of the vault is left out: it is no file of the user.
+func (d *Drive) List(dir string) ([]Entry, error) {
+	dir, err := Clean(dir)
+	if err != nil {
+		return nil, err
+	}
+	infos, err := d.vfs.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Entry, 0, len(infos))
+	for _, fi := range infos {
+		if dir == "" && fi.Name() == ".cryptbridge-vault" {
+			continue
+		}
+		out = append(out, entryOf(dir, fi))
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Dir != out[j].Dir {
+			return out[i].Dir
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out, nil
+}
+
+// Stat returns one entry.
+func (d *Drive) Stat(p string) (Entry, error) {
+	p, err := Clean(p)
+	if err != nil {
+		return Entry{}, err
+	}
+	node, err := d.vfs.Stat(p)
+	if err != nil {
+		return Entry{}, err
+	}
+	return entryOf(path.Dir("/" + p)[1:], node), nil
+}
+
+// File is a file opened for reading, with seeking.
+type File interface {
+	io.ReadSeekCloser
+}
+
+// OpenFile opens a file for reading.
+func (d *Drive) OpenFile(p string) (File, os.FileInfo, error) {
+	p, err := Clean(p)
+	if err != nil || p == "" {
+		return nil, nil, ErrBadPath
+	}
+	node, err := d.vfs.Stat(p)
+	if err != nil {
+		return nil, nil, err
+	}
+	if node.IsDir() {
+		return nil, nil, fmt.Errorf("%s is a folder", p)
+	}
+	h, err := d.vfs.OpenFile(p, os.O_RDONLY, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	return h, node, nil
+}
+
+// Refresh forgets the cached listings, so the next listing reads the
+// folders afresh (after changes made outside, for example by the cloud app).
+func (d *Drive) Refresh() { d.vfs.FlushDirCache() }

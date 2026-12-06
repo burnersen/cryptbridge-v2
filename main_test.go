@@ -8,11 +8,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // runTool runs the program like a user would, with its files below a
@@ -33,8 +39,8 @@ func TestVersion(t *testing.T) {
 	}
 }
 
-func TestNoArgumentsIsUsageError(t *testing.T) {
-	code, _, errOut := runTool(t)
+func TestUnknownFlagIsUsageError(t *testing.T) {
+	code, _, errOut := runTool(t, "-nonsense")
 	if code != exitUsage {
 		t.Fatalf("code %d, want %d", code, exitUsage)
 	}
@@ -43,53 +49,85 @@ func TestNoArgumentsIsUsageError(t *testing.T) {
 	}
 }
 
-func TestUnknownFlagIsUsageError(t *testing.T) {
-	if code, _, _ := runTool(t, "-nonsense"); code != exitUsage {
+func TestExtraArgumentIsUsageError(t *testing.T) {
+	if code, _, _ := runTool(t, "film.mkv"); code != exitUsage {
 		t.Fatalf("code %d, want %d", code, exitUsage)
 	}
 }
 
-func TestHashesFiles(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "a.txt")
-	if err := os.WriteFile(file, []byte("abc"), 0o644); err != nil {
+// freePort returns a port nobody listens on right now.
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
 		t.Fatal(err)
 	}
-	code, out, errOut := runTool(t, file)
-	if code != exitOK {
-		t.Fatalf("code %d, stderr %q", code, errOut)
-	}
-	// SHA-256 of "abc"
-	if !strings.Contains(out, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") {
-		t.Fatalf("checksum missing: %q", out)
-	}
-	if !strings.Contains(out, "Settings file created") {
-		t.Fatalf("first run should create the settings file: %q", out)
-	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
 }
 
-// One missing file must not stop the batch, and the batch must fail with a
-// message the user can act on.
-func TestBatchGoesOnAndFailsAtTheEnd(t *testing.T) {
-	dir := t.TempDir()
-	good := filepath.Join(dir, "good.txt")
-	if err := os.WriteFile(good, []byte("x"), 0o644); err != nil {
+// The program serves its page until the context ends, then ends with 0.
+// A second copy finds the first one and ends with exitRunning.
+func TestServesThePageAndASecondCopyStepsBack(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv(homeEnv, home)
+	port := freePort(t)
+	ini := "port=" + strconv.Itoa(port) + "\nopenBrowser=false\ncacheMaxGB=1\n"
+	if err := os.WriteFile(filepath.Join(home, appName+".ini"), []byte(ini), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	missing := filepath.Join(dir, "missing.txt")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	urls := make(chan string, 1)
+	done := make(chan int, 1)
+	go func() {
+		done <- runWith(ctx, []string{"-no-browser"}, io.Discard, io.Discard, func(u string) { urls <- u })
+	}()
+	var url string
+	select {
+	case url = <-urls:
+	case code := <-done:
+		t.Fatalf("ended early with %d", code)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the page did not start")
+	}
+	if !strings.Contains(url, "127.0.0.1:"+strconv.Itoa(port)) || !strings.Contains(url, "?t=") {
+		t.Fatalf("address %q", url)
+	}
 
-	code, out, errOut := runTool(t, missing, good)
-	if code != exitError {
-		t.Fatalf("code %d, want %d", code, exitError)
+	jar := &cookieJar{}
+	client := &http.Client{Jar: jar, Timeout: 10 * time.Second}
+	resp, err := client.Get(url)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(out, "good.txt") {
-		t.Fatalf("the good file was not processed: %q", out)
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "vault-player-go") {
+		t.Fatalf("page: %d %q", resp.StatusCode, body)
 	}
-	for _, want := range []string{"[ERROR] Cannot open", "does not exist", "Check the name", "1 of 2 file(s) failed"} {
-		if !strings.Contains(errOut, want) {
-			t.Errorf("stderr lacks %q:\n%s", want, errOut)
+
+	var out bytes.Buffer
+	if code := runWith(context.Background(), []string{"-no-browser"}, &out, &out, nil); code != exitRunning {
+		t.Fatalf("second copy: code %d, output %q", code, out.String())
+	}
+
+	cancel()
+	select {
+	case code := <-done:
+		if code != exitOK {
+			t.Fatalf("end: code %d", code)
 		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("the program did not end")
 	}
 }
+
+// cookieJar keeps cookies for one host; enough for the test.
+type cookieJar struct{ cookies []*http.Cookie }
+
+func (j *cookieJar) SetCookies(_ *url.URL, c []*http.Cookie) { j.cookies = append(j.cookies, c...) }
+func (j *cookieJar) Cookies(_ *url.URL) []*http.Cookie       { return j.cookies }
 
 func TestFinishMapsErrors(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
@@ -101,7 +139,7 @@ func TestFinishMapsErrors(t *testing.T) {
 	}{
 		{"nil", nil, exitOK, ""},
 		{"cancelled", context.Canceled, exitCancelled, "Stopped"},
-		{"usage", usageError("no file given"), exitUsage, "no file given"},
+		{"usage", usageError("unexpected argument"), exitUsage, "unexpected argument"},
 		{"user", userError(errors.New("EACCES"), "Cannot read x", "Do y"), exitError, "Do y"},
 		{"other", errors.New("boom"), exitError, "Details are in the log file"},
 	}

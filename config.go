@@ -14,10 +14,12 @@ import (
 	"strings"
 )
 
-// config holds the settings the user may change in the INI file.
+// config holds the settings the user may change in the INI file. What the
+// page changes (lock time) is in settings.json of the data folder.
 type config struct {
-	ShowSize      bool
-	MaxFileSizeMB int
+	Port        int
+	OpenBrowser bool
+	CacheMaxGB  int
 }
 
 // setting is one key of the INI file. This table is the only place a key is
@@ -32,20 +34,30 @@ type setting struct {
 
 var settings = []setting{
 	{
-		key:     "showSize",
-		def:     "true",
-		comment: "Show the file size next to the checksum (true or false).",
+		key: "port",
+		def: "47823",
+		comment: "Port of the page on this computer (1024 to 65535). The page as an installed app is bound to it: " +
+			"after a change, install the app again.",
 		apply: func(c *config, v string) (err error) {
-			c.ShowSize, err = parseBool(v)
+			c.Port, err = parseIntRange(v, 1024, 65535)
 			return err
 		},
 	},
 	{
-		key:     "maxFileSizeMB",
-		def:     "0",
-		comment: "Skip files larger than this many megabytes (0 to 1000000, 0 = no limit).",
+		key:     "openBrowser",
+		def:     "true",
+		comment: "Open the page in the browser when the program starts (true or false).",
 		apply: func(c *config, v string) (err error) {
-			c.MaxFileSizeMB, err = parseIntRange(v, 0, 1_000_000)
+			c.OpenBrowser, err = parseBool(v)
+			return err
+		},
+	},
+	{
+		key:     "cacheMaxGB",
+		def:     "10",
+		comment: "Largest size of the cache for vaults in a cloud connection, in GB (1 to 1000).",
+		apply: func(c *config, v string) (err error) {
+			c.CacheMaxGB, err = parseIntRange(v, 1, 1000)
 			return err
 		},
 	},

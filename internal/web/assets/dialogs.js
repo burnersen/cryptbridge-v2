@@ -1,0 +1,486 @@
+// vault-player-go (https://github.com/burnersen/vault-player-go)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// The dialogs: add or create a vault, choose a folder, a vault's settings
+// and emergency sheet, cloud connections, settings, forgotten master
+// password.
+"use strict";
+
+const Dialogs = (() => {
+  const { h, get, post, showError, errorBox, toast, openDialog, closeDialog, confirmDialog, busy } = UI;
+
+  const field = (label, input, hint) => h("label", { class: "field" }, h("span", { text: label }), input, hint ? h("span", { class: "hint", text: hint }) : null);
+  const buttons = (...b) => h("div", { class: "dialog-buttons" }, ...b);
+  const cancel = (text) => h("button", { type: "button", class: "ghost", onclick: closeDialog, text: text || T("Cancel") });
+  const option = (value, text, selected) => h("option", { value, selected: selected || undefined, text });
+
+  // A random salt of 32 letters and digits: as much as a long password,
+  // easy to write down.
+  function randomSalt() {
+    const abc = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const b = new Uint8Array(32);
+    crypto.getRandomValues(b);
+    return Array.from(b, (x) => abc[x % abc.length]).join("");
+  }
+
+  // ---------- add or create a vault ----------
+
+  async function addVault(onDone, mode) {
+    let remotes = [], profiles = [];
+    try {
+      [remotes, profiles] = await Promise.all([get("/api/remotes").then((r) => r.remotes), get("/api/profiles").then((r) => r.profiles)]);
+    } catch (err) { toast(T(err.msg, err.args), true); return; }
+    let creating = mode === "create";
+    let where = "local";
+
+    const name = h("input", { type: "text", placeholder: T("for example Films") });
+    const remote = h("select", {}, remotes.map((r) => option(r.name, r.name + " (" + r.type + ")")));
+    const remoteField = field(T("Cloud connection"), remote);
+    const path = h("input", { type: "text", placeholder: T("for example P:\\Vault or /home/me/pCloudDrive/Vault"), spellcheck: "false" });
+    const choose = h("button", { type: "button", class: "ghost", text: T("Choose …") });
+    const password = h("input", { type: "password", autocomplete: "off", spellcheck: "false" });
+    const salt = h("input", { type: "password", autocomplete: "off", spellcheck: "false" });
+    const show = h("input", { type: "checkbox" });
+    const makeSalt = h("button", { type: "button", class: "ghost", text: T("Make a salt") });
+    const encName = h("select", {}, option("standard", T("standard (recommended)"), true), option("obfuscate", "obfuscate"), option("off", "off"));
+    const encDirs = h("input", { type: "checkbox", checked: true });
+    const encoding = h("select", {}, option("base32", T("base32 (recommended)"), true), option("base64", "base64"), option("base32768", "base32768"));
+    const suffix = h("input", { type: "text", value: ".bin" });
+    const profile = h("select", {}, profiles.map((p) => option(p.id, T(p.name), p.id === "films")));
+    const profileUse = h("span", { class: "hint" });
+    const result = h("div", { class: "result" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const check = h("button", { type: "button", class: "ghost", text: T("Check") });
+    const submit = h("button", { type: "submit", class: "primary" });
+    const title = h("h2");
+    const lead = h("p", { class: "muted" });
+    const warn = h("p", { class: "warn-box", text: T("Write down password and salt now, for example on paper. Without both, nobody can ever open the vault again, not even you.") });
+    const segLocal = h("button", { type: "button", text: T("Folder on this computer") });
+    const segRemote = h("button", { type: "button", text: T("Cloud connection") });
+    const segMode = h("div", { class: "seg" },
+      h("button", { type: "button", text: T("Add existing vault"), onclick: () => setMode(false) }),
+      h("button", { type: "button", text: T("Create a new vault"), onclick: () => setMode(true) }));
+
+    function setMode(c) {
+      creating = c;
+      segMode.children[0].classList.toggle("active", !c);
+      segMode.children[1].classList.toggle("active", c);
+      title.textContent = c ? T("Create a new vault") : T("Add vault");
+      lead.textContent = c
+        ? T("A new vault goes into an empty or new folder. Nothing is written into a folder that holds anything.")
+        : T("Choose the folder of the vault and enter its password and salt. They are checked before the vault is added.");
+      submit.textContent = c ? T("Create vault") : T("Add vault");
+      warn.hidden = !c;
+      makeSalt.hidden = !c;
+      check.hidden = c;
+      result.replaceChildren();
+    }
+    function setWhere(w) {
+      where = w;
+      segLocal.classList.toggle("active", w === "local");
+      segRemote.classList.toggle("active", w === "remote");
+      remoteField.hidden = w !== "remote";
+      path.placeholder = w === "remote" ? T("folder in the cloud, for example Vault") : T("for example P:\\Vault or /home/me/pCloudDrive/Vault");
+    }
+    segLocal.addEventListener("click", () => setWhere("local"));
+    segRemote.addEventListener("click", () => {
+      if (!remotes.length) { toast(T("No cloud connection yet. Add one in the menu under Cloud connections."), true); return; }
+      setWhere("remote");
+    });
+    show.addEventListener("change", () => { password.type = salt.type = show.checked ? "text" : "password"; });
+    makeSalt.addEventListener("click", () => { salt.value = randomSalt(); show.checked = true; password.type = salt.type = "text"; });
+    choose.addEventListener("click", async () => {
+      const picked = await pickFolder(where === "remote" ? remote.value : "", path.value);
+      if (picked !== null) path.value = picked;
+    });
+    const showUse = () => { const p = profiles.find((x) => x.id === profile.value); profileUse.textContent = p ? T(p.use) : ""; };
+    profile.addEventListener("change", showUse);
+
+    const spec = () => ({
+      name: name.value.trim(),
+      location: { remote: where === "remote" ? remote.value : "", path: path.value.trim() },
+      crypt: { filenameEncryption: encName.value, directoryNameEncryption: encDirs.checked, filenameEncoding: encoding.value, suffix: suffix.value.trim() },
+      keys: { password: password.value, salt: salt.value },
+      profile: profile.value,
+    });
+
+    const verdictText = {
+      match: ["ok-box", "Password and salt fit this vault."],
+      empty: ["note", "This folder is empty: there is no vault in it yet. Use \"Create a new vault\" to make one here."],
+      mismatch: ["error-box", "Password or salt do not fit this vault."],
+      notvault: ["error-box", "This folder holds ordinary files, not a vault."],
+      unverifiable: ["warn-box", "Nothing in this folder can prove the keys."],
+    };
+    check.addEventListener("click", () => busy(check, T("Checking …"), async () => {
+      showError(errBox, null);
+      result.replaceChildren();
+      try {
+        const res = await post("/api/vaults/inspect", spec());
+        const [cls, text] = verdictText[res.verification.verdict] || ["note", res.verification.verdict];
+        result.append(h("p", { class: cls, text: T(text) }));
+        if (res.candidates && res.candidates.length) {
+          result.append(h("p", { class: "muted", text: T("Folders below that look like vaults:") }));
+          const base = path.value.trim().replace(/[\\/]+$/, "");
+          const sep = where === "remote" || base.startsWith("/") ? "/" : "\\";
+          result.append(h("ul", { class: "list" }, res.candidates.map((c) => h("li", { class: "pick", onclick: () => {
+            path.value = c.path ? base + sep + (sep === "\\" ? c.path.replace(/\//g, "\\") : c.path) : base;
+            result.replaceChildren();
+          } }, h("span", { text: c.path || base }), c.confirmed ? h("span", { class: "badge", text: T("vault") }) : null))));
+        }
+      } catch (err) { showError(errBox, err); }
+    }));
+
+    const form = h("form", { onsubmit: (e) => { e.preventDefault(); go(false); } },
+      segMode, title, lead,
+      field(T("Name in the list"), name, T("Leave it empty to use the name of the folder.")),
+      h("div", { class: "seg" }, segLocal, segRemote),
+      remoteField,
+      h("div", { class: "field-row" }, field(T("Folder"), path), choose),
+      h("div", { class: "grid2" }, field(T("Password"), password), field(T("Salt (password2)"), salt, T("Leave it empty if the vault has none."))),
+      h("div", { class: "row between" }, h("label", { class: "check" }, show, h("span", { text: T("Show password and salt") })), makeSalt),
+      warn,
+      h("details", {}, h("summary", { text: T("Encryption settings (only if the vault was made with other settings)") }),
+        h("div", { class: "grid2" }, field(T("File name encryption"), encName), field(T("File name encoding"), encoding)),
+        h("label", { class: "check" }, encDirs, h("span", { text: T("Encrypt folder names") })),
+        field(T("File ending (only with file name encryption off)"), suffix)),
+      field(T("Use"), profile, null), profileUse,
+      result, errBox,
+      buttons(cancel(), check, submit));
+
+    async function go(confirm) {
+      await busy(submit, creating ? T("Creating …") : T("Checking …"), async () => {
+        showError(errBox, null);
+        try {
+          const res = await post(creating ? "/api/vaults/create" : "/api/vaults/add", creating ? spec() : Object.assign(spec(), { confirm }));
+          closeDialog();
+          toast(creating ? T("Vault created.") : T("Vault added."));
+          onDone(res.vault);
+          if (creating) sheet(res.vault, password.value, salt.value);
+        } catch (err) {
+          if (err.status === 428) {
+            const ok = await confirmDialog(T("Nothing in this folder can prove the keys."),
+              T("The folder has neither the check file nor encrypted names. If password or salt are wrong, the vault looks empty. Add it anyway?"), T("Add anyway"));
+            if (ok) { openDialog(form); go(true); }
+            return;
+          }
+          showError(errBox, err);
+        }
+      });
+    }
+    setMode(creating);
+    setWhere("local");
+    showUse();
+    openDialog(form);
+  }
+
+  // ---------- folder picker ----------
+
+  // Resolves with the chosen path, or null.
+  function pickFolder(remote, start) {
+    return new Promise((resolve) => {
+      let chosen = null;
+      let current = remote ? start.replace(/^\/+|\/+$/g, "") : start;
+      const list = h("ul", { class: "list" });
+      const here = h("input", { type: "text", spellcheck: "false" });
+      const errBox = h("div", { class: "error-box", hidden: true });
+      const up = h("button", { type: "button", class: "ghost", text: T("Up") });
+      const parentOf = (p) => {
+        if (remote) return p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
+        const t = p.replace(/[\\/]+$/, "");
+        const i = Math.max(t.lastIndexOf("/"), t.lastIndexOf("\\"));
+        if (i < 0) return "";
+        if (i === 0) return "/";
+        if (/^[A-Za-z]:$/.test(t.slice(0, i))) return t.slice(0, i) + "\\";
+        return t.slice(0, i);
+      };
+      async function load(p) {
+        current = p;
+        here.value = p;
+        showError(errBox, null);
+        list.replaceChildren(h("li", {}, h("span", { class: "busy", text: T("Reading …") })));
+        try {
+          const res = await post("/api/browse", { remote, path: p });
+          list.replaceChildren(...res.folders.map((f) => h("li", { class: "pick", tabindex: "0", onclick: () => load(f.path), onkeydown: (e) => { if (e.key === "Enter") load(f.path); } },
+            h("span", { text: f.name }))));
+          if (!res.folders.length) list.replaceChildren(h("li", {}, h("span", { class: "muted", text: T("No folders in here.") })));
+        } catch (err) {
+          list.replaceChildren();
+          showError(errBox, err);
+        }
+      }
+      up.addEventListener("click", () => load(parentOf(current)));
+      here.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); load(here.value.trim()); } });
+      openDialog([
+        h("h2", { text: T("Choose a folder") }),
+        h("p", { class: "muted", text: remote ? T("Folders of the cloud connection {name}.", { name: remote }) : T("Drives and folders of this computer. Folders of cloud apps (pCloud Drive, MEGA, network drives) are here too.") }),
+        h("div", { class: "field-row" }, field(T("Folder"), here, T("For a new vault you can add the name of a new folder at the end.")), up),
+        errBox, list,
+        buttons(cancel(), h("button", { type: "button", class: "primary", text: T("Use this folder"), onclick: () => { chosen = here.value.trim(); closeDialog(); } })),
+      ], () => resolve(chosen));
+      load(current);
+    }).finally(() => undefined);
+  }
+
+  // ---------- a vault's settings, emergency sheet, removal ----------
+
+  async function vaultSettings(v, onDone) {
+    let profiles = [];
+    try { profiles = (await get("/api/profiles")).profiles; } catch (err) { toast(T(err.msg, err.args), true); return; }
+    const name = h("input", { type: "text", value: v.name });
+    const profile = h("select", {}, profiles.map((p) => option(p.id, T(p.name), p.id === v.profile)), option("custom", T("Own values"), v.profile === "custom"));
+    const use = h("span", { class: "hint" });
+    const base = v.custom || (profiles.find((p) => p.id === (v.profile === "custom" ? "films" : v.profile)) || profiles[0]).values;
+    const vals = {
+      chunkSize: h("input", { type: "text", value: base.chunkSize }),
+      chunkSizeLimit: h("input", { type: "text", value: base.chunkSizeLimit }),
+      readAhead: h("input", { type: "text", value: base.readAhead }),
+      chunkStreams: h("input", { type: "number", min: "0", max: "16", value: String(base.chunkStreams) }),
+      writeBack: h("input", { type: "text", value: base.writeBack }),
+      cacheMaxAge: h("input", { type: "text", value: base.cacheMaxAge }),
+    };
+    const custom = h("div", { class: "grid2" },
+      field(T("First read size"), vals.chunkSize), field(T("Largest read size"), vals.chunkSizeLimit),
+      field(T("Read ahead (cloud connections)"), vals.readAhead), field(T("Parallel downloads per file"), vals.chunkStreams),
+      field(T("Wait before uploading"), vals.writeBack), field(T("Time in the cache"), vals.cacheMaxAge));
+    const showUse = () => {
+      const p = profiles.find((x) => x.id === profile.value);
+      use.textContent = p ? T(p.use) : T("Your own rclone values. Sizes like 64M or 1G, times like 5s, 1h or 7d.");
+      custom.hidden = profile.value !== "custom";
+    };
+    profile.addEventListener("change", showUse);
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const save = h("button", { type: "submit", class: "primary", text: T("Save") });
+    const form = h("form", { onsubmit: (e) => { e.preventDefault(); busy(save, T("Saving …"), async () => {
+      showError(errBox, null);
+      try {
+        const body = { id: v.id, name: name.value, profile: profile.value, custom: null };
+        if (profile.value === "custom") {
+          body.custom = { chunkSize: vals.chunkSize.value.trim(), chunkSizeLimit: vals.chunkSizeLimit.value.trim(), readAhead: vals.readAhead.value.trim(),
+            chunkStreams: parseInt(vals.chunkStreams.value, 10) || 0, writeBack: vals.writeBack.value.trim(), cacheMaxAge: vals.cacheMaxAge.value.trim() };
+        }
+        await post("/api/vaults/update", body);
+        closeDialog();
+        toast(T("Saved."));
+        onDone();
+      } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("Vault settings") }),
+      h("p", { class: "muted selectable", text: v.where }),
+      field(T("Name in the list"), name),
+      field(T("Use"), profile), use, custom,
+      h("p", { class: "hint", text: T("The values decide how much is read at once and kept on this computer. A change takes effect when the vault is opened next.") }),
+      errBox,
+      buttons(
+        h("button", { type: "button", class: "ghost danger-text", text: T("Remove from the list"), onclick: () => removeVault(v, onDone) }),
+        h("button", { type: "button", class: "ghost", text: T("Emergency sheet"), onclick: () => sheetAsk(v) }),
+        cancel(), save));
+    showUse();
+    openDialog(form);
+  }
+
+  async function removeVault(v, onDone) {
+    const ok = await confirmDialog(T("Remove {name} from the list?", { name: v.name }),
+      T("Only the entry goes: the files of the vault stay where they are, untouched. To add it again you need its password and salt."), T("Remove"), true);
+    if (!ok) return;
+    try {
+      await post("/api/vaults/remove", { id: v.id });
+      toast(T("Removed from the list."));
+      onDone();
+    } catch (err) { toast(T(err.msg, err.args), true); }
+  }
+
+  // The emergency sheet shows the keys: the master password is asked again.
+  function sheetAsk(v) {
+    const pw = h("input", { type: "password", autocomplete: "current-password" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const showBtn = h("button", { type: "submit", class: "primary", text: T("Show") });
+    openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(showBtn, T("Checking …"), async () => {
+      try {
+        const s = await post("/api/vaults/sheet", { id: v.id, password: pw.value });
+        sheet(s, s.keys.password, s.keys.salt);
+      } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("Emergency sheet") }),
+      h("p", { class: "muted", text: T("It shows password and salt of the vault. Enter the master password again.") }),
+      field(T("Master password"), pw), errBox, buttons(cancel(), showBtn)));
+  }
+
+  function sheet(v, password, salt) {
+    const c = v.crypt || {};
+    const loc = v.location || {};
+    const row = (k, val) => [h("dt", { text: k }), h("dd", { text: val || "-" })];
+    openDialog([
+      h("h2", { text: T("Emergency sheet: {name}", { name: v.name }) }),
+      h("p", { text: T("Print it or write it down and keep it safe, away from the computer. With these values the vault opens in vault-player-go, CryptBridge or plain rclone, also without this computer.") }),
+      h("div", { class: "sheet" }, h("dl", {},
+        row(T("Vault"), v.name), row(T("Folder"), v.where),
+        row(T("Password"), password), row(T("Salt (password2)"), salt || T("none")),
+        row("filename_encryption", c.filenameEncryption), row("directory_name_encryption", String(c.directoryNameEncryption)),
+        row("filename_encoding", c.filenameEncoding), row("suffix", c.filenameEncryption === "off" ? c.suffix : "-"),
+        row(T("Made"), new Date().toLocaleString(I18N.lang())))),
+      h("p", { class: "hint", text: T("rclone: rclone config create myvault crypt remote=\"{where}\" password=\"...\" password2=\"...\" --obscure", { where: loc.remote ? loc.remote + ":" + loc.path : loc.path || v.where }) }),
+      buttons(h("button", { type: "button", class: "ghost no-print", text: T("Print"), onclick: () => window.print() }), cancel(T("Close"))),
+    ]);
+  }
+
+  // ---------- cloud connections ----------
+
+  async function clouds() {
+    const listBox = h("ul", { class: "list" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    async function load() {
+      try {
+        const res = await get("/api/remotes");
+        listBox.replaceChildren(...res.remotes.map((r) => h("li", {},
+          h("span", { text: r.name + " (" + r.type + ")" }),
+          h("button", { type: "button", class: "link danger-text", text: T("Remove"), onclick: async () => {
+            if (!await confirmDialog(T("Remove the connection {name}?", { name: r.name }), T("Its login is deleted from the keyring. Files in the cloud are not touched."), T("Remove"), true)) { clouds(); return; }
+            try { await post("/api/remotes/remove", { name: r.name }); toast(T("Removed.")); } catch (err) { toast(T(err.msg, err.args), true); }
+            clouds();
+          } }))));
+        if (!res.remotes.length) listBox.replaceChildren(h("li", {}, h("span", { class: "muted", text: T("No cloud connection yet.") })));
+      } catch (err) { showError(errBox, err); }
+    }
+    openDialog([
+      h("h2", { text: T("Cloud connections") }),
+      h("p", { class: "muted", text: T("For vaults the program reads directly from a cloud, without a cloud app. Logins and tokens are kept in the encrypted keyring only. A folder a cloud app provides (pCloud Drive, MEGA) needs no connection: choose it as a folder on this computer.") }),
+      listBox, errBox,
+      buttons(cancel(T("Close")),
+        h("button", { type: "button", class: "ghost", text: T("Import rclone.conf"), onclick: importConf }),
+        h("button", { type: "button", class: "primary", text: T("New connection"), onclick: newRemote })),
+    ]);
+    load();
+  }
+
+  function importConf() {
+    const text = h("textarea", { rows: "10", spellcheck: "false", placeholder: "[pcloud]\ntype = pcloud\ntoken = {...}" });
+    const file = h("input", { type: "file", accept: ".conf,.txt,text/plain" });
+    file.addEventListener("change", async () => { if (file.files[0]) text.value = await file.files[0].text(); });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const result = h("div", { class: "result" });
+    const go = h("button", { type: "submit", class: "primary", text: T("Import") });
+    openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(go, T("Importing …"), async () => {
+      showError(errBox, null);
+      result.replaceChildren();
+      try {
+        const res = await post("/api/remotes/import", { text: text.value });
+        result.append(h("p", { class: "ok-box", text: T("{clouds} connections and {vaults} vaults taken over.", { clouds: res.clouds.length, vaults: res.vaults.length }) }));
+        for (const s of res.skipped) result.append(h("p", { class: "warn-box", text: s.name + ": " + T(s.reason) }));
+        document.dispatchEvent(new Event("vaults-changed"));
+      } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("Import rclone.conf") }),
+      h("p", { class: "muted", text: T("Paste the content of rclone.conf or choose the file. Cloud connections are taken over; crypt remotes become vaults after their keys were checked. The file itself is not kept.") }),
+      field(T("File"), file), field(T("Content"), text), result, errBox,
+      buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: clouds }), go)));
+  }
+
+  async function newRemote() {
+    let backends = [];
+    try { backends = (await get("/api/backends")).backends; } catch (err) { toast(T(err.msg, err.args), true); return; }
+    const type = h("select", {}, backends.map((b) => option(b.type, b.type + ": " + b.description, b.type === "pcloud")));
+    const name = h("input", { type: "text", value: "pcloud", spellcheck: "false" });
+    const opts = h("div");
+    const note = h("p", { class: "note", hidden: true, text: T("After \"Connect\" the browser opens the login page of the cloud. Log in there and allow access; then come back here.") });
+    const inputs = {};
+    function render() {
+      const b = backends.find((x) => x.type === type.value);
+      opts.replaceChildren();
+      for (const k of Object.keys(inputs)) delete inputs[k];
+      note.hidden = !b || !b.oauth;
+      if (!b) return;
+      for (const o of b.options) {
+        let input;
+        if (o.examples && o.examples.length && !o.secret) {
+          input = h("select", {}, option("", o.required ? "" : T("(default)")), o.examples.map((x) => option(x, x, x === o.default)));
+        } else {
+          input = h("input", { type: o.secret ? "password" : "text", value: o.secret ? "" : (o.default === "<nil>" ? "" : o.default), spellcheck: "false", autocomplete: "off" });
+        }
+        inputs[o.name] = input;
+        opts.append(field(o.name + (o.required ? " *" : ""), input, o.help));
+      }
+    }
+    type.addEventListener("change", () => { name.value = type.value; render(); });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const go = h("button", { type: "submit", class: "primary", text: T("Connect") });
+    openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(go, T("Connecting … (up to 5 minutes for a login)"), async () => {
+      showError(errBox, null);
+      const params = {};
+      for (const [k, input] of Object.entries(inputs)) if (input.value !== "") params[k] = input.value;
+      try {
+        await post("/api/remotes/create", { name: name.value.trim(), type: type.value, params });
+        toast(T("Connection added."));
+        clouds();
+      } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("New connection") }),
+      field(T("Kind of cloud"), type), field(T("Name"), name, T("Short, without spaces, for example pcloud.")),
+      note, h("details", {}, h("summary", { text: T("Options") }), opts), errBox,
+      buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: clouds }), go)));
+    render();
+  }
+
+  // ---------- settings ----------
+
+  async function settings() {
+    let prefs = { lockMinutes: 15 };
+    try { prefs = await get("/api/settings"); } catch (err) { toast(T(err.msg, err.args), true); return; }
+    const lock = h("select", {}, [0, 5, 15, 30, 60, 240].map((m) => option(String(m), m === 0 ? T("Never") : T("{n} minutes", { n: m }), m === prefs.lockMinutes)));
+    if (![0, 5, 15, 30, 60, 240].includes(prefs.lockMinutes)) lock.append(option(String(prefs.lockMinutes), T("{n} minutes", { n: prefs.lockMinutes }), true));
+    const theme = h("select", {}, ["", "light", "dark", "black"].map((t) => option(t, { "": T("Like the system"), light: T("Light"), dark: T("Dark"), black: T("Black") }[t], UI.themeNow() === t)));
+    const lang = h("select", {}, option("en", "English", I18N.lang() === "en"), option("de", "Deutsch", I18N.lang() === "de"));
+    const oldPw = h("input", { type: "password", autocomplete: "current-password" });
+    const newPw = h("input", { type: "password", autocomplete: "new-password" });
+    const newPw2 = h("input", { type: "password", autocomplete: "new-password" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const pwErr = h("div", { class: "error-box", hidden: true });
+    const save = h("button", { type: "submit", class: "primary", text: T("Save") });
+    const change = h("button", { type: "button", class: "ghost", text: T("Change master password") });
+    change.addEventListener("click", () => busy(change, T("Saving …"), async () => {
+      showError(pwErr, null);
+      if (newPw.value !== newPw2.value) { showError(pwErr, { msg: "The two new passwords differ.", hint: "Type the new master password twice the same way." }); return; }
+      try {
+        await post("/api/master/change", { old: oldPw.value, new: newPw.value });
+        oldPw.value = newPw.value = newPw2.value = "";
+        toast(T("Master password changed."));
+      } catch (err) { showError(pwErr, err); }
+    }));
+    openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(save, T("Saving …"), async () => {
+      showError(errBox, null);
+      try {
+        await post("/api/settings", { lockMinutes: parseInt(lock.value, 10) });
+        UI.setTheme(theme.value);
+        I18N.set(lang.value);
+        closeDialog();
+        toast(T("Saved."));
+      } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("Settings") }),
+      field(T("Lock the page after"), lock, T("Only the page locks: films keep playing, the vaults stay open. Unlock with the master password.")),
+      h("div", { class: "grid2" }, field(T("Look"), theme), field(T("Language"), lang)),
+      errBox,
+      h("details", {}, h("summary", { text: T("Change master password") }),
+        field(T("Current master password"), oldPw), field(T("New master password"), newPw), field(T("Repeat the new master password"), newPw2), pwErr, change),
+      buttons(cancel(), save)));
+  }
+
+  // ---------- forgotten master password ----------
+
+  async function forgot(onDone) {
+    const ok = await confirmDialog(T("Forgot the master password?"),
+      T("Without it the saved vaults and cloud connections cannot be read. You can start again with a new master password: the old keyring is set aside, not deleted. Your vaults are not touched; add them again with their password and salt (emergency sheet)."),
+      T("Start again"), true);
+    if (!ok) return;
+    const word = h("input", { type: "text", spellcheck: "false", autocomplete: "off" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const go = h("button", { type: "submit", class: "primary danger-bg", text: T("Start again") });
+    openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(go, "", async () => {
+      try { await post("/api/reset", { confirm: word.value.trim() }); closeDialog(); onDone(); } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("Start again") }),
+      field(T("Type RESET to confirm."), word), errBox, buttons(cancel(), go)));
+  }
+
+  return { addVault, vaultSettings, clouds, settings, forgot, sheet };
+})();
