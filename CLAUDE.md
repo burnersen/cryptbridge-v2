@@ -52,7 +52,7 @@ See the head comment in `main.go`. `os.Exit` is only in `main()`, errors are sho
 
 CryptBridge-v2 grows into the successor of CryptBridge **and** of vault-player (the web player, with everything it has); the three are brought together only when it surely works. Every feature of the old programs is on this list; tick it off here when done.
 
-Done: player (0.1), tray and autostart, file manager with trash (0.2), own OAuth apps per connection and "Sign in again" (0.3).
+Done: player (0.1), tray and autostart, file manager with trash (0.2), own OAuth apps per connection and "Sign in again" (0.3), vaults as drives (0.4; a pCloud vault as a Windows drive, connect on start, tested by the user).
 
 Next steps, in this order:
 
