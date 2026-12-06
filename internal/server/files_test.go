@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -218,5 +219,27 @@ func TestFileManager(t *testing.T) {
 	}
 	if code, _ := p.upload(id, "x.txt", "x", ""); code != http.StatusUnauthorized {
 		t.Fatalf("locked upload: %d", code)
+	}
+}
+
+func TestProbeTellsWhatIsInAFilm(t *testing.T) {
+	p, id := vaultPage(t)
+	raw, err := os.ReadFile(filepath.Join("..", "probe", "testdata", "h264-ac3.mkv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := p.upload(id, "Kino.mkv", string(raw), ""); code != http.StatusOK {
+		t.Fatalf("upload: %d", code)
+	}
+	code, out := p.post("/api/probe", map[string]string{"vault": id, "path": "Kino.mkv"})
+	if code != http.StatusOK || out["known"] != true || out["container"] != "matroska" {
+		t.Fatalf("probe: %d %v", code, out)
+	}
+	streams := out["streams"].([]any)
+	if len(streams) != 2 || streams[1].(map[string]any)["codec"] != "ac3" {
+		t.Fatalf("streams: %v", streams)
+	}
+	if code, _ := p.post("/api/probe", map[string]string{"vault": id, "path": "missing.mkv"}); code != http.StatusNotFound {
+		t.Fatalf("a missing film: %d", code)
 	}
 }

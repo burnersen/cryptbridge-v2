@@ -502,3 +502,9 @@ body:has(#select-bar:not([hidden])) .content { padding-bottom: 170px; }
 /* A text to copy and its button side by side (settings: other browsers). */
 .copyrow { display: flex; gap: 8px; align-items: stretch; }
 .copyrow input { flex: 1; min-width: 0; }
+
+/* "More details" of a film (playcheck.js). */
+.pdetails { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 6px 0 2px; color: var(--fg); }
+.pdetails dt { color: var(--muted); }
+.pdetails dd { margin: 0; user-select: text; }
+.viewer-info.bad .pdetails dd { color: var(--fg); }

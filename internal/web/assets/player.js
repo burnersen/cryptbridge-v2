@@ -56,6 +56,8 @@ const Player = (() => {
     el("viewer-title").title = entry.name;
     showError(el("viewer-error"), null);
     info(null);
+    el("viewer-check").hidden = true;
+    el("viewer-check").replaceChildren();
     el("viewer-under").replaceChildren();
     const body = el("viewer-body");
     body.className = "viewer-body";
@@ -162,8 +164,12 @@ const Player = (() => {
           // explained below
         }
       }
+      if (c.checking) await c.checking; // the check of the film says why, if it can
+      if (!c.alive()) return;
       if (containerFails(c.entry.name)) {
         showError(el("viewer-error"), { msg: "This file does not play in this browser.", hint: iphoneLine(c.entry.name) });
+      } else if (c.check && c.check.bad) {
+        showError(el("viewer-error"), { msg: "This file does not play in this browser.", hint: "The line under the player says why." });
       } else {
         showError(el("viewer-error"), { msg: "This file does not play in this browser.",
           hint: "The browser cannot read its format (often MKV with AC-3 or DTS sound, AVI or WMV). Download it and play it with VLC." });
@@ -171,8 +177,36 @@ const Player = (() => {
     });
     if (containerFails(c.entry.name)) info([iphoneLine(c.entry.name)], true);
     m.src = res.url;
+    c.checking = checkFilm(c);
     if (video) addSubtitles(c);
     m.play().catch(() => { /* autoplay refused: the user presses play */ });
+  }
+
+  // What is inside the film, and whether this browser plays it
+  // (playcheck.js): a warning when the picture or the sound will not
+  // play, and "More details" for every film.
+  async function checkFilm(c) {
+    let res;
+    try {
+      res = await post("/api/probe", { vault: c.vault, path: c.entry.path });
+    } catch (err) {
+      return; // the film may still play; the browser says so if not
+    }
+    if (!c.alive() || !res.known) return;
+    const j = PlayCheck.judge(res);
+    c.check = j;
+    const shown = PlayerBar.store.get("details") === "1";
+    const table = h("dl", { class: "pdetails", hidden: !shown }, j.rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })]));
+    const toggle = h("button", { type: "button", class: "link", text: shown ? T("Fewer details") : T("More details") });
+    toggle.addEventListener("click", () => {
+      table.hidden = !table.hidden;
+      PlayerBar.store.set("details", table.hidden ? "0" : "1");
+      toggle.textContent = table.hidden ? T("More details") : T("Fewer details");
+    });
+    const box = el("viewer-check");
+    box.replaceChildren(...j.lines.map((l) => h("div", { text: l })), h("div", {}, toggle), table);
+    box.classList.toggle("bad", j.bad);
+    box.hidden = false;
   }
 
   // Subtitles next to a film: Film.srt, Film.vtt, Film.de.srt, Film.en.vtt.

@@ -18,6 +18,7 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/browsers"
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
+	"github.com/burnersen/cryptbridge-v2/internal/probe"
 	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
 	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
@@ -333,6 +334,42 @@ func (s *Server) apiOpen(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, map[string]any{"url": url, "position": position})
+}
+
+// apiProbe says what is inside a film: picture and sound and their
+// languages, read from its header (package probe). The page asks the
+// browser whether it can play them. A file whose header cannot be read
+// gives an answer without tracks, not an error: it may still play.
+func (s *Server) apiProbe(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Vault string `json:"vault"`
+		Path  string `json:"path"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p, err := drive.Clean(req.Path)
+	if err != nil || p == "" {
+		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
+		return
+	}
+	d, err := s.app.Drive(req.Vault)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	f, fi, err := d.OpenFile(p)
+	if err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This file was not found.", "It may have been moved or deleted. Read the folder afresh."))
+		return
+	}
+	defer f.Close() // read only
+	info, err := probe.File(f, fi.Size(), p)
+	if err != nil {
+		s.log.Info("probe: header not readable", "err", err)
+	}
+	writeJSON(w, info)
 }
 
 func (s *Server) apiText(w http.ResponseWriter, r *http.Request) {

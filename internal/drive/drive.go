@@ -154,6 +154,7 @@ func (d *Drive) Stat(p string) (Entry, error) {
 // File is a file opened for reading, with seeking.
 type File interface {
 	io.ReadSeekCloser
+	io.ReaderAt
 }
 
 // OpenFile opens a file for reading.
