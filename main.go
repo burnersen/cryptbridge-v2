@@ -12,7 +12,7 @@
 //
 //	main.go              start, flags, exit codes; the only place that calls os.Exit
 //	serve.go             starts the local web page, a second start opens the running one
-//	browser_*.go         opens the browser
+//	browser.go           opens the browser chosen in the settings
 //	errors.go            UserError: what the user sees, what only goes to the log
 //	output.go            console output: [OK] [INFO] [WARN] [ERROR]
 //	logging.go           log file with rotation; rclone's lines go there too
@@ -31,6 +31,7 @@
 //	internal/server      the local web page: guard, sessions, JSON actions, streams
 //	internal/web         the page itself (HTML, CSS, JS, icons), built into the program
 //	internal/tray        icon in the notification area or desktop tray
+//	internal/browsers    the browsers of this computer, opening the page in one
 //	internal/autostart   start with the computer (Windows Run key, XDG autostart)
 package main
 
@@ -114,10 +115,11 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 
 // running is what the tray needs from the program once its page runs.
 type running struct {
-	URL    string
-	Lock   func()            // locks every open page
-	Quit   func() (ask bool) // ends, or reports that the page must ask first
-	Status func() app.Status // the status of the vaults
+	URL     string
+	Browser func() string     // the browser chosen in the settings; "" the default
+	Lock    func()            // locks every open page
+	Quit    func() (ask bool) // ends, or reports that the page must ask first
+	Status  func() app.Status // the status of the vaults
 }
 
 // runWith also takes a context that ends the program and a function that

@@ -507,9 +507,21 @@ const Dialogs = (() => {
   async function settings() {
     let prefs = { lockMinutes: 15 };
     let auto = { supported: false, enabled: false };
+    let where = { browsers: [], address: "", link: "" };
     try {
-      [prefs, auto] = await Promise.all([get("/api/settings"), get("/api/autostart")]);
+      [prefs, auto, where] = await Promise.all([get("/api/settings"), get("/api/autostart"), get("/api/browsers")]);
     } catch (err) { toast(T(err.msg, err.args), true); return; }
+    const browser = h("select", {}, option("", T("The default browser"), !prefs.browser),
+      where.browsers.map((b) => option(b.id, b.name, b.id === prefs.browser)));
+    if (prefs.browser && !where.browsers.some((b) => b.id === prefs.browser)) browser.value = "";
+    const copyRow = (text, label) => {
+      const box = h("input", { type: "text", readonly: true, value: text, class: "mono", onfocus: (e) => e.target.select() });
+      const btn = h("button", { type: "button", class: "ghost", text: T("Copy") });
+      btn.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(text); toast(T("Copied.")); } catch (err) { box.select(); toast(T("Press Ctrl+C to copy."), true); }
+      });
+      return field(label, h("div", { class: "copyrow" }, box, btn));
+    };
     const autostart = h("input", { type: "checkbox", checked: auto.enabled || undefined });
     const lock = h("select", {}, [0, 5, 15, 30, 60, 240].map((m) => option(String(m), m === 0 ? T("Never") : T("{n} minutes", { n: m }), m === prefs.lockMinutes)));
     if (![0, 5, 15, 30, 60, 240].includes(prefs.lockMinutes)) lock.append(option(String(prefs.lockMinutes), T("{n} minutes", { n: prefs.lockMinutes }), true));
@@ -538,7 +550,7 @@ const Dialogs = (() => {
       try {
         const mbps = speed.value.trim() === "" ? 0 : Number(speed.value.trim().replace(",", "."));
         if (!(mbps >= 0)) { showError(errBox, { msg: "The upload speed must be between 0.1 and 10000 MB/s.", hint: "Leave it empty for no limit." }); return; }
-        await post("/api/settings", { lockMinutes: parseInt(lock.value, 10), uploadsParallel: parseInt(parallel.value, 10) || 0, uploadMaxMBps: mbps });
+        await post("/api/settings", { lockMinutes: parseInt(lock.value, 10), uploadsParallel: parseInt(parallel.value, 10) || 0, uploadMaxMBps: mbps, browser: browser.value });
         if (auto.supported && autostart.checked !== auto.enabled) await post("/api/autostart", { enabled: autostart.checked });
         UI.setTheme(theme.value);
         I18N.set(lang.value);
@@ -553,6 +565,12 @@ const Dialogs = (() => {
       h("div", { class: "grid2" }, field(T("Look"), theme), field(T("Language"), lang)),
       h("div", { class: "grid2" }, field(T("Uploads at the same time"), parallel), field(T("Upload speed in MB/s"), speed)),
       h("p", { class: "hint", text: T("For files that go into a cloud, from a drive or this page, for all vaults together. Empty: no limit. A vault in a folder of a cloud app is not slowed down: there the app uploads.") }),
+      field(T("Open the page in"), browser, T("Browsers play different formats: when a film does not play in one, try another (Firefox, Chrome, Edge, Brave).")),
+      h("details", {}, h("summary", { text: T("Open the page in another browser") }),
+        h("p", { class: "hint", text: T("Type this address into any browser on this computer and enter the master password there:") }),
+        copyRow(where.address, T("Address")),
+        h("p", { class: "hint", text: T("Or open this link: it carries the key and needs no master password at the door. Keep it to yourself.") }),
+        copyRow(where.link, T("Link with the key"))),
       errBox,
       h("details", {}, h("summary", { text: T("Change master password") }),
         field(T("Current master password"), oldPw), field(T("New master password"), newPw), field(T("Repeat the new master password"), newPw2), pwErr, change),

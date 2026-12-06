@@ -16,6 +16,12 @@ package server
 //     one). The installed app opens the bare address; with a key that
 //     changed on every start it would be refused after each restart.
 //
+// A third point: the page opens in any browser, not only the one the
+// program opened with the key. Without the key the browser gets the door,
+// a small form for the master password (door.go); the right one gives the
+// browser the key. Only this page may send that form (Origin), and wrong
+// tries are slowed down as on the lock screen.
+//
 // What stays: the Host header must be 127.0.0.1:<port> or localhost:<port>
 // (against DNS rebinding), the key is 32 random bytes and is checked on
 // every request, changing requests need POST with JSON, the server listens
@@ -85,19 +91,25 @@ func (g *guard) keyOK(k string) bool {
 	return subtle.ConstantTimeCompare([]byte(k), []byte(g.key)) == 1
 }
 
+// setCookie gives the browser the key, for 400 days.
+func (g *guard) setCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name: g.cookie, Value: g.key, Path: "/", MaxAge: cookieDays * 24 * 3600,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode,
+	})
+}
+
 // wrap puts the checks in front of every handler. Wrap the whole mux, not
-// single routes, so a new route can never be forgotten.
-func (g *guard) wrap(next http.Handler) http.Handler {
+// single routes, so a new route can never be forgotten. Without the key
+// the browser gets the door (door.go): POST /door with the master password.
+func (g *guard) wrap(next http.Handler, door http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !g.hostOK(r.Host) {
 			http.Error(w, "Forbidden: unknown host name.", http.StatusForbidden)
 			return
 		}
 		if k := r.URL.Query().Get("t"); k != "" && g.keyOK(k) {
-			http.SetCookie(w, &http.Cookie{
-				Name: g.cookie, Value: g.key, Path: "/", MaxAge: cookieDays * 24 * 3600,
-				HttpOnly: true, SameSite: http.SameSiteStrictMode,
-			})
+			g.setCookie(w)
 			if r.Method == http.MethodGet && r.URL.Path == "/" {
 				http.Redirect(w, r, "/", http.StatusSeeOther)
 				return
@@ -109,20 +121,24 @@ func (g *guard) wrap(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		forbiddenPage(w)
+		if r.URL.Path == "/door" && r.Method == http.MethodPost {
+			door(w, r)
+			return
+		}
+		door(w, nil)
 	})
 }
 
-// forbiddenPage explains, in both languages, how to get in. It carries no
-// script and no style, so it works under the strictest policy.
-func forbiddenPage(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusForbidden)
-	fmt.Fprint(w, `<!DOCTYPE html><html><head><meta charset="utf-8"><title>CryptBridge-v2</title></head><body>
-<h1>CryptBridge-v2</h1>
-<p>Open the page with the link the program shows, or start the program again: it opens the page itself.</p>
-<p>Öffne die Seite über den Link, den das Programm anzeigt, oder starte das Programm neu: Es öffnet die Seite selbst.</p>
-</body></html>`)
+// sameOrigin reports whether a form was sent by this page itself, not by
+// another site in the same browser (which may send a form to 127.0.0.1).
+func (g *guard) sameOrigin(r *http.Request) bool {
+	if o := r.Header.Get("Origin"); o != "" && o != "null" {
+		return strings.HasPrefix(o, "http://") && g.hostOK(strings.TrimPrefix(o, "http://"))
+	}
+	// Browsers send Origin with every form they post, "null" under a
+	// strict referrer policy; then the request must at least say that it
+	// came from this page.
+	return r.Header.Get("Sec-Fetch-Site") == "same-origin"
 }
 
 // requireJSON lets changing requests through only as POST with JSON.

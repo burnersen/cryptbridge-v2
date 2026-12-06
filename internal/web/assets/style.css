@@ -498,3 +498,7 @@ body:has(#select-bar:not([hidden])) .content { padding-bottom: 170px; }
 .status-chip:hover { background: var(--amber); filter: brightness(1.05); }
 .status-chip.bad { background: var(--danger); color: #fff; }
 .status-chip.ending { background: var(--on-navy); color: #1c3f78; }
+
+/* A text to copy and its button side by side (settings: other browsers). */
+.copyrow { display: flex; gap: 8px; align-items: stretch; }
+.copyrow input { flex: 1; min-width: 0; }

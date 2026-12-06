@@ -25,6 +25,10 @@ type Menu struct {
 	Lock      string
 	Autostart string // a check mark: start with the computer
 	Quit      string
+	OpenIn    string   // a submenu with the browsers of this computer
+	Browsers  []Choice // empty: no submenu
+
+	OnOpenIn func(id string)
 
 	OnOpen       func()
 	OnLock       func()
@@ -32,6 +36,9 @@ type Menu struct {
 	AutostartOn  func() bool
 	SetAutostart func(on bool) bool // returns the state after the change
 }
+
+// Choice is an entry of a submenu.
+type Choice struct{ ID, Text string }
 
 var (
 	mu       sync.Mutex
@@ -52,6 +59,17 @@ func Run(m Menu, work func()) {
 		systray.SetTooltip(m.Tooltip)
 		systray.SetTitle(m.Tooltip)
 		open := systray.AddMenuItem(m.Open, "")
+		if len(m.Browsers) > 0 && m.OnOpenIn != nil {
+			in := systray.AddMenuItem(m.OpenIn, "")
+			for _, b := range m.Browsers {
+				item := in.AddSubMenuItem(b.Text, "")
+				go func(id string) {
+					for range item.ClickedCh {
+						m.OnOpenIn(id)
+					}
+				}(b.ID)
+			}
+		}
 		lock := systray.AddMenuItem(m.Lock, "")
 		auto := systray.AddMenuItemCheckbox(m.Autostart, "", m.AutostartOn())
 		systray.AddSeparator()

@@ -73,6 +73,8 @@ type prefs struct {
 	// Uploads into the clouds, for all vaults together (app.SetUploadLimits).
 	UploadsParallel int     `json:"uploadsParallel"` // files at the same time
 	UploadMaxMBps   float64 `json:"uploadMaxMBps"`   // MB/s; 0: no limit
+	// The browser the program opens the page in; "": the default one.
+	Browser string `json:"browser"`
 }
 
 const (
@@ -102,6 +104,13 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 
 // URL is the address with the key, to open in the browser.
 func (s *Server) URL() string { return s.guard.URL() }
+
+// Browser is the browser chosen to open the page in; "" the default one.
+func (s *Server) Browser() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.prefs.Browser
+}
 
 // LockAll locks every open page (the tray's "Lock now"). Films that play
 // go on playing.
@@ -227,6 +236,7 @@ func (s *Server) Handler() http.Handler {
 		"POST /api/remotes/signin":    requireJSON(s.apiSignIn),
 		"POST /api/browse":            requireJSON(s.apiBrowse),
 		"GET /api/settings":           s.apiSettings,
+		"GET /api/browsers":           s.apiBrowsers,
 		"POST /api/settings":          requireJSON(s.apiSaveSettings),
 		"POST /api/master/change":     requireJSON(s.apiChangeMaster),
 		"GET /api/autostart":          s.apiAutostart,
@@ -248,7 +258,7 @@ func (s *Server) Handler() http.Handler {
 	} {
 		mux.HandleFunc(pattern, s.needSession(h))
 	}
-	return s.guard.wrap(securityHeaders(mux))
+	return s.guard.wrap(securityHeaders(mux), s.door)
 }
 
 // needSession lets a request through only with a live session and an open

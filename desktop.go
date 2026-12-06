@@ -16,6 +16,7 @@ import (
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/autostart"
+	"github.com/burnersen/cryptbridge-v2/internal/browsers"
 	"github.com/burnersen/cryptbridge-v2/internal/tray"
 )
 
@@ -79,9 +80,16 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 		Lock:      text("Lock now", "Jetzt sperren"),
 		Autostart: text("Start with the computer", "Mit dem Computer starten"),
 		Quit:      text("End "+appName, appName+" beenden"),
+		OpenIn:    text("Open in", "Öffnen in"),
+		Browsers:  browserChoices(),
 		OnOpen: func() {
 			if r := now(); r.URL != "" {
-				openBrowser(r.URL, quiet)
+				openBrowser(r.URL, r.Browser(), quiet)
+			}
+		},
+		OnOpenIn: func(id string) {
+			if r := now(); r.URL != "" {
+				openBrowser(r.URL, id, quiet)
 			}
 		},
 		OnLock: func() {
@@ -98,7 +106,7 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 				return
 			}
 			if r.Quit() {
-				openBrowser(r.URL, quiet)
+				openBrowser(r.URL, r.Browser(), quiet)
 			}
 		},
 		AutostartOn: func() bool {
@@ -130,6 +138,20 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 		})
 	})
 	return code
+}
+
+// browserChoices are the browsers of this computer for the tray's "Open
+// in", when there is more than one to choose from.
+func browserChoices() []tray.Choice {
+	list := browsers.List()
+	if len(list) < 2 {
+		return nil
+	}
+	out := make([]tray.Choice, 0, len(list))
+	for _, b := range list {
+		out = append(out, tray.Choice{ID: b.ID, Text: b.Name})
+	}
+	return out
 }
 
 // wantsTray: not for a call that only prints something or asks for none.

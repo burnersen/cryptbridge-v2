@@ -82,7 +82,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		if ours(cfg.Port, filepath.Join(paths.DataDir, "page.key")) {
 			out.Info("The program runs already. Its page opens in the browser.")
 			if cfg.OpenBrowser {
-				openBrowser(srv.URL(), logger)
+				openBrowser(srv.URL(), srv.Browser(), logger)
 			} else {
 				out.Info("Address: " + srv.URL())
 			}
@@ -101,12 +101,13 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 
 	logger.Info("page ready", "port", cfg.Port)
 	out.OK("CryptBridge-v2 runs. The page: " + srv.URL())
+	out.Info("In any other browser on this computer: http://" + server.ListenAddr(cfg.Port) + "/ (asks for the master password)")
 	out.Info("Keep this window open while you use the page. Closing it, or Ctrl+C, ends the program.")
 	if cfg.OpenBrowser {
-		openBrowser(srv.URL(), logger)
+		openBrowser(srv.URL(), srv.Browser(), logger)
 	}
 	if started != nil {
-		started(running{URL: srv.URL(), Lock: srv.LockAll, Quit: srv.RequestQuit, Status: srv.Status})
+		started(running{URL: srv.URL(), Browser: srv.Browser, Lock: srv.LockAll, Quit: srv.RequestQuit, Status: srv.Status})
 	}
 
 	select {

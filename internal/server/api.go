@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
+	"github.com/burnersen/cryptbridge-v2/internal/browsers"
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
@@ -616,12 +617,31 @@ func (s *Server) apiSaveSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if !browsers.Known(p.Browser) {
+		s.fail(w, r, userr.New(http.StatusBadRequest, "This browser is not installed.", "Choose another one, or the default browser."))
+		return
+	}
 	if err := s.savePrefs(p); err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The settings could not be saved.", "The log has the details."))
 		return
 	}
 	app.SetUploadLimits(p.UploadsParallel, p.UploadMaxMBps)
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// apiBrowsers is what "Open in another browser" needs: the browsers of
+// this computer, the bare address (any browser, then the master password)
+// and the address with the key (no question).
+func (s *Server) apiBrowsers(w http.ResponseWriter, r *http.Request) {
+	list := browsers.List()
+	if list == nil {
+		list = []browsers.Browser{}
+	}
+	writeJSON(w, map[string]any{
+		"browsers": list,
+		"address":  "http://" + ListenAddr(s.opt.Port) + "/",
+		"link":     s.guard.URL(),
+	})
 }
 
 func (s *Server) apiChangeMaster(w http.ResponseWriter, r *http.Request) {
