@@ -75,6 +75,8 @@ Next steps, in this order:
      - streaming: WebDAV read-only with its own account, wrong passwords blocked by fail2ban; the web page itself is the player on the server (replaces vault-player there)
      - the `cryptbridge-v2` command in the terminal: menu with the status of every vault and of streaming, a traffic line ("↑ 4.2 MB/s, 2 files on the way, 3 waiting"), vault on/off/add/delete, streaming on/off, setup again, uninstall
      - the server's desktop: icons, a file-manager bookmark, no film thumbnails in the vault folders, the tray icon started with the desktop
+     - the page at the server's own host name (a subdomain of one's own domain pointing to the server), HTTPS by Caddy, with a sign-in, as vault-player runs on the server today
+     - taking over a server that runs CryptBridge's setup: same host name, its vaults and keys (`/etc/cryptbridge/`) moved over, its services, Caddy site and WebDAV replaced, nothing of the vaults in the cloud touched; old and new must not fight over ports 80 and 443
      - tested on a real server (Ubuntu with XFCE as with CryptBridge), with vaults in all five clouds
 3. **The player of vault-player, with everything**:
    - the bar: 10 s back and ahead, previous and next file, speed, picture in picture, the keys (Space, arrows, M, F, C, < >, N, P, 1 to 9), time left on a tap; volume, speed and subtitle language kept per device
