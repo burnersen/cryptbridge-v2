@@ -214,7 +214,7 @@ func mp4Track(rd *reader, trak box) (Stream, bool) {
 	return s, true
 }
 
-// mdhdLanguage: ISO 639-2 in three times five bits, "und" when unknown.
+// mdhdLanguage: ISO 639-2 in three times five bits; the code for "undetermined" when unknown.
 func mdhdLanguage(rd *reader, b box) string {
 	v, err := rd.at(b.start, 1)
 	if err != nil {
