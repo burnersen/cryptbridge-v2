@@ -51,11 +51,20 @@ type Sealer interface {
 }
 
 // Library is the list of positions.
+//
+// mu guards the list in memory only. Writing the file (encrypt, fsync)
+// can take seconds on a busy disk, for example while a film fills the
+// cache, so it happens under wmu, outside mu: opening a film reads a
+// position and must never wait for the disk.
 type Library struct {
 	mu     sync.Mutex
 	path   string
 	sealer Sealer
 	items  map[string]Item
+	gen    uint64 // changes of the list, under mu
+
+	wmu   sync.Mutex
+	saved uint64 // the gen last written, under wmu
 }
 
 func key(vault, path string) string { return vault + "\x00" + path }
@@ -92,11 +101,12 @@ func Load(path string, sealer Sealer) (*Library, error) {
 // Set stores a position and saves the list.
 func (l *Library) Set(vault, path string, position, duration float64, now time.Time) error {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	it := Item{Vault: vault, Path: path, Position: position, Duration: duration, Updated: now}
 	it.Seen = duration > 0 && position >= SeenShare*duration
 	l.items[key(vault, path)] = it
-	return l.save()
+	l.gen++
+	l.mu.Unlock()
+	return l.persist()
 }
 
 // Get returns the position of a file.
@@ -110,21 +120,22 @@ func (l *Library) Get(vault, path string) (Item, bool) {
 // Hide takes a file out of "continue watching"; its position stays.
 func (l *Library) Hide(vault, path string) error {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	it, ok := l.items[key(vault, path)]
 	if !ok {
+		l.mu.Unlock()
 		return nil
 	}
 	it.Hidden = true
 	l.items[key(vault, path)] = it
-	return l.save()
+	l.gen++
+	l.mu.Unlock()
+	return l.persist()
 }
 
 // Moved carries the positions of a file, or of all files in a folder, to
 // their new place (after a rename or a move).
 func (l *Library) Moved(fromVault, from, toVault, to string) error {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	changed := false
 	for k, it := range l.items {
 		if it.Vault != fromVault {
@@ -143,22 +154,27 @@ func (l *Library) Moved(fromVault, from, toVault, to string) error {
 		l.items[key(it.Vault, it.Path)] = it
 		changed = true
 	}
+	if changed {
+		l.gen++
+	}
+	l.mu.Unlock()
 	if !changed {
 		return nil
 	}
-	return l.save()
+	return l.persist()
 }
 
 // ForgetVault removes all positions of a vault (when it is removed).
 func (l *Library) ForgetVault(vault string) error {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	for k, it := range l.items {
 		if it.Vault == vault {
 			delete(l.items, k)
 		}
 	}
-	return l.save()
+	l.gen++
+	l.mu.Unlock()
+	return l.persist()
 }
 
 // Continue returns the files started and not finished, newest first.
@@ -178,9 +194,32 @@ func (l *Library) Continue(limit int) []Item {
 	return out
 }
 
-// save writes the list encrypted (mu held), dropping the oldest entries
-// beyond maxItems.
-func (l *Library) save() error {
+// persist writes the list encrypted, outside mu. Changes that came while
+// another write ran are written once by the next one; a caller whose
+// change is already on disk returns at once.
+func (l *Library) persist() error {
+	l.wmu.Lock()
+	defer l.wmu.Unlock()
+	plain, gen, err := l.snapshot()
+	if err != nil || gen <= l.saved {
+		return err
+	}
+	sealed, err := l.sealer.Seal(label, plain)
+	if err != nil {
+		return err
+	}
+	if err := atomicfile.Write(l.path, sealed, 0o600); err != nil {
+		return err
+	}
+	l.saved = gen
+	return nil
+}
+
+// snapshot returns the list as JSON with its gen, dropping the oldest
+// entries beyond maxItems.
+func (l *Library) snapshot() ([]byte, uint64, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
 	items := make([]Item, 0, len(l.items))
 	for _, it := range l.items {
 		items = append(items, it)
@@ -193,12 +232,5 @@ func (l *Library) save() error {
 		items = items[:maxItems]
 	}
 	plain, err := json.Marshal(items)
-	if err != nil {
-		return err
-	}
-	sealed, err := l.sealer.Seal(label, plain)
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(l.path, sealed, 0o600)
+	return plain, l.gen, err
 }

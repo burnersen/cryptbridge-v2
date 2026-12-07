@@ -85,7 +85,7 @@ unit="$(cat "$UNIT")"
 check "service user" yes "$(yes_no grep -qx 'User=me' <<<"$unit")"
 check "service start" yes "$(yes_no grep -qx "ExecStart=/usr/local/bin/cryptbridge-v2 -no-browser -no-tray" <<<"$unit")"
 check "service credential" yes "$(yes_no grep -qx "LoadCredentialEncrypted=master:$CREDENTIAL" <<<"$unit")"
-check "service comes back" yes "$(yes_no grep -qx 'Restart=on-failure' <<<"$unit")"
+check "service comes back" yes "$(yes_no grep -qx 'Restart=always' <<<"$unit")"
 
 # --- Caddy ------------------------------------------------------------------
 site="import /etc/caddy/cryptbridge-v2.caddy"

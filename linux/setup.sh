@@ -708,7 +708,7 @@ User=$CB2_USER
 Group=$CB2_GROUP
 ExecStart=$BIN_PATH -no-browser -no-tray
 LoadCredentialEncrypted=master:$CREDENTIAL
-Restart=on-failure
+Restart=always
 RestartSec=5
 # Time to end uploads and unmount the drives.
 TimeoutStopSec=90

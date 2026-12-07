@@ -89,3 +89,51 @@ func TestPositionsFollowAMove(t *testing.T) {
 		t.Fatal("the old place is still there")
 	}
 }
+
+// slowSealer stands for a disk that takes long to write (a film filling the
+// cache): Seal waits until release is closed.
+type slowSealer struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *slowSealer) Seal(_ string, plain []byte) ([]byte, error) {
+	select {
+	case s.started <- struct{}{}:
+	default:
+	}
+	<-s.release
+	return plain, nil
+}
+
+func (s *slowSealer) Unseal(_ string, data []byte) ([]byte, error) { return data, nil }
+
+// Opening a film reads its position: that must not wait for a slow write
+// of the list (the films stayed at "Opening …" on a busy server).
+func TestReadingDoesNotWaitForTheDisk(t *testing.T) {
+	s := &slowSealer{started: make(chan struct{}, 1), release: make(chan struct{})}
+	l, err := Load(filepath.Join(t.TempDir(), "library.bin"), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- l.Set("v", "a.mp4", 100, 1000, time.Now()) }()
+	<-s.started
+	got := make(chan Item, 1)
+	go func() { it, _ := l.Get("v", "a.mp4"); got <- it }()
+	select {
+	case it := <-got:
+		if it.Position != 100 {
+			t.Errorf("position %v, want 100", it.Position)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Get waited for the write")
+	}
+	if len(l.Continue(10)) != 1 {
+		t.Error("Continue should see the new position")
+	}
+	close(s.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
