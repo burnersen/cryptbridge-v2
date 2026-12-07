@@ -264,6 +264,8 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/remotes/app":       requireJSON(s.apiRemoteApp),
 		"POST /api/remotes/signin":    requireJSON(s.apiSignIn),
 		"POST /api/remotes/answer":    requireJSON(s.apiAnswer),
+		"GET /api/remotes/signinlink": s.apiSignInLink,
+		"POST /api/remotes/return":    requireJSON(s.apiSignInReturn),
 		"POST /api/remotes/label":     requireJSON(s.apiRemoteLabel),
 		"GET /api/remotes/space":      s.apiRemoteSpace,
 		"POST /api/browse":            requireJSON(s.apiBrowse),

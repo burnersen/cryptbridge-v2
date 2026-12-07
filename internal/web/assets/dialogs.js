@@ -382,6 +382,43 @@ const Dialogs = (() => {
     load();
   }
 
+  // signInAway helps with a browser sign-in when the program runs on
+  // another computer (a server): rclone waits there, so this browser opens
+  // the cloud's sign-in page and the user pastes back the address it is
+  // sent to. null on the computer of the program itself.
+  function signInAway() {
+    if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) return null;
+    const box = h("div", { class: "note away" }, h("p", { text: T("Waiting for the sign-in page of the cloud …") }));
+    const until = Date.now() + 5 * 60 * 1000;
+    let attached = false;
+    async function look() {
+      if (document.body.contains(box)) attached = true;
+      else if (attached || Date.now() > until) return; // the dialog was closed
+      let res = { url: "" };
+      try { res = await get("/api/remotes/signinlink"); } catch (err) { /* asked again below */ }
+      if (!res.url) { setTimeout(look, 1500); return; }
+      const pasted = h("input", { type: "text", spellcheck: "false", autocomplete: "off", class: "mono", placeholder: "http://127.0.0.1:53682/?state=…" });
+      const errBox = h("div", { class: "error-box", hidden: true });
+      const done = h("button", { type: "button", class: "primary", text: T("Finish the sign-in") });
+      done.addEventListener("click", () => busy(done, T("Checking …"), async () => {
+        showError(errBox, null);
+        try {
+          await post("/api/remotes/return", { url: pasted.value });
+          box.replaceChildren(h("p", { text: T("Received. The sign-in finishes …") }));
+        } catch (err) { showError(errBox, err); }
+      }));
+      box.replaceChildren(
+        h("p", { text: T("The program runs on another computer, so you sign in here, in this browser:") }),
+        h("ol", {},
+          h("li", {}, h("a", { href: res.url, target: "_blank", rel: "noopener noreferrer", text: T("Open the sign-in page of the cloud") })),
+          h("li", { text: T("Sign in and allow the access. Then this browser shows a page that cannot be reached (127.0.0.1:53682 or localhost:53682): that is expected.") }),
+          h("li", { text: T("Copy the whole address from its address bar and paste it here:") })),
+        pasted, errBox, done);
+    }
+    setTimeout(look, 800);
+    return box;
+  }
+
   // One connection: its own app and a new sign-in. The vaults in it stay
   // as they are.
   async function remotePage(name, notice) {
@@ -397,7 +434,7 @@ const Dialogs = (() => {
       const ok = await confirmDialog(T("Sign in to {name} again now?", { name: r.name }),
         T("The browser opens the sign-in page. Vaults in this connection are closed for a moment and open again by themselves; a film playing from one of them stops."), T("Sign in again"));
       if (!ok) { remotePage(name); return; }
-      openDialog([h("h2", { text: T("Sign in again") }), ...CloudApps.signInHints(r, r.ownApp), h("p", { class: "muted", text: T("Waiting for the sign-in … (up to 5 minutes)") })]);
+      openDialog([h("h2", { text: T("Sign in again") }), ...CloudApps.signInHints(r, r.ownApp), h("p", { class: "muted", text: T("Waiting for the sign-in … (up to 5 minutes)") }), signInAway()]);
       try {
         const res = await post("/api/remotes/signin", { name: r.name });
         if (!await answerAsks(res)) { remotePage(name, ["note", T("Cancelled. The old sign-in is kept.")]); return; }
@@ -597,7 +634,11 @@ const Dialogs = (() => {
       for (const [k, input] of Object.entries(inputs)) if (input.value !== "") params[k] = input.value;
       const codes = app ? app.values() : { clientId: "", clientSecret: "" };
       const b = backends.find((x) => x.type === type.value);
-      if (b && b.oauth) hints.replaceChildren(...CloudApps.signInHints(b, codes.clientId !== ""));
+      if (b && b.oauth) {
+        hints.replaceChildren(...CloudApps.signInHints(b, codes.clientId !== ""));
+        const away = signInAway();
+        if (away) hints.append(away);
+      }
       try {
         const res = await post("/api/remotes/create", { name: name.value.trim(), type: type.value, params, ...codes });
         if (!await answerAsks(res)) { toast(T("Cancelled. The connection was not added.")); clouds(); return; }

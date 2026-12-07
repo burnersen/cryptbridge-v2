@@ -800,6 +800,17 @@ const I18N = (() => {
     "Sign in as the owner with the master password.": "Melde dich als Besitzer mit dem Masterpasswort an.",
     "Sign in with an account": "Mit einem Konto anmelden",
     "The owner signs in only over HTTPS.": "Der Besitzer meldet sich nur über HTTPS an.",
+    "Copy the whole address from its address bar and paste it here:": "Kopiere die ganze Adresse aus ihrer Adresszeile und füge sie hier ein:",
+    "Copy the whole address from the address bar of the page that did not load: it starts with http://127.0.0.1:53682/ or http://localhost:53682/.": "Kopiere die ganze Adresse aus der Adresszeile der Seite, die nicht geladen hat: Sie beginnt mit http://127.0.0.1:53682/ oder http://localhost:53682/.",
+    "Finish the sign-in": "Anmeldung abschließen",
+    "No sign-in waits right now.": "Gerade wartet keine Anmeldung.",
+    "Open the sign-in page of the cloud": "Anmeldeseite der Cloud öffnen",
+    "Received. The sign-in finishes …": "Angekommen. Die Anmeldung wird abgeschlossen …",
+    "Sign in and allow the access. Then this browser shows a page that cannot be reached (127.0.0.1:53682 or localhost:53682): that is expected.": "Melde dich an und erlaube den Zugriff. Danach zeigt dieser Browser eine Seite, die nicht erreichbar ist (127.0.0.1:53682 oder localhost:53682): Das ist so gewollt.",
+    "Start the sign-in again.": "Starte die Anmeldung noch einmal.",
+    "The program runs on another computer, so you sign in here, in this browser:": "Das Programm läuft auf einem anderen Rechner, deshalb meldest du dich hier in diesem Browser an:",
+    "This is not the address the cloud sent the browser back to.": "Das ist nicht die Adresse, zu der die Cloud den Browser zurückgeschickt hat.",
+    "Waiting for the sign-in page of the cloud …": "Warte auf die Anmeldeseite der Cloud …",
   };
   /* german end */
 
