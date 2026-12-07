@@ -16,6 +16,8 @@ const Files = (() => {
   const JOBS_EVERY = 800;   // ms between looks at running jobs
   const DRAG_TYPE = "application/x-cryptbridge-v2";
   const PANEL_STAYS = 6000; // ms the panel stays after everything went well
+  const PART = 16 * 1000 * 1000; // bytes of one piece; bigger files go in pieces (parts.go)
+  const PART_TRIES = 8;          // tries of one piece before the upload pauses
 
   let app = null;           // { route, reload, vaults, vaultName, open }
   let shown = [];           // entries on the screen, in their order
@@ -488,8 +490,9 @@ const Files = (() => {
     if (u.state === "running") {
       const stop = h("button", { type: "button", class: "ghost", text: T("Stop") });
       stop.addEventListener("click", () => { u.stopped = true; if (u.xhr) u.xhr.abort(); });
+      const doing = u.note ? " · " + u.note : "";
       li.append(h("progress", { max: String(Math.max(u.total, 1)), value: String(u.sent) }),
-        h("small", { class: "muted", text: T("{done} of {files} files", { done: u.done, files: u.files.length }) + " · " + size(u.sent) + " / " + size(u.total) }), stop);
+        h("small", { class: "muted", text: T("{done} of {files} files", { done: u.done, files: u.files.length }) + " · " + size(u.sent) + " / " + size(u.total) + doing }), stop);
     } else if (u.state === "done") {
       li.append(h("small", { class: "ok", text: u.skipped ? T("Done, {n} skipped", { n: u.skipped }) : T("Done") }));
     } else if (u.state === "cancelled") {
@@ -602,14 +605,71 @@ const Files = (() => {
     }
   }
 
-  // put sends one file with XHR: fetch does not tell the upload progress.
+  // put sends one file: a small one at once, a big one in pieces.
   function put(u, file, target, mode, before) {
     if (mode === "skip") return Promise.resolve();
+    if (file.size > PART) return putParts(u, file, target, mode, before);
+    const q = new URLSearchParams({ vault: u.vault, path: target, mode, modified: String(file.lastModified || 0) });
+    return send(u, "/api/upload?" + q, file, before);
+  }
+
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // putParts sends a big file in pieces. The program keeps them until the
+  // last one is there, then puts the file into the vault. A piece lost on
+  // the way is sent again after a pause; when the page was reloaded or the
+  // program started again, choosing the same file again goes on where it
+  // stopped. A taken name is asked about before anything is sent.
+  async function putParts(u, file, target, mode, before) {
+    const key = { vault: u.vault, path: target, size: file.size, modified: file.lastModified || 0 };
+    const query = (extra) => new URLSearchParams(Object.assign({}, key, extra));
+    let state = await get("/api/upload/part", query());
+    if (state.exists && !mode) throw new UI.ApiError(409, { error: { msg: "This name is taken in this folder.", hint: "Choose another name." } });
+    let have = state.have;
+    if (have > 0) u.note = T("goes on at {percent} %", { percent: Math.floor((100 * have) / file.size) });
+    let tries = 0;
+    try {
+      while (have < file.size) {
+        if (u.stopped) throw new UI.ApiError(0, { error: { msg: "Stopped.", hint: "What was done until then stays done." } });
+        const end = Math.min(have + PART, file.size);
+        try {
+          have = (await send(u, "/api/upload/part?" + query({ offset: have }), file.slice(have, end), before + have)).have;
+          if (tries) u.note = "";
+          tries = 0;
+        } catch (err) {
+          // A refusal of the program (a bad name, no room) ends the file;
+          // a lost connection or a piece in the way is tried again.
+          if (u.stopped || (err.status >= 400 && err.status !== 409 && err.status !== 400 && err.status < 500) || err.status === 507) throw err;
+          if (++tries > PART_TRIES) {
+            throw new UI.ApiError(0, { error: { msg: "The upload was interrupted.", hint: "Choose the same file again in the same folder: it goes on where it stopped." } });
+          }
+          u.note = T("connection lost, trying again …");
+          renderPanel();
+          await wait(Math.min(30000, 1000 * 2 ** tries));
+          try { have = (await get("/api/upload/part", query())).have; } catch (e) { /* asked again at the next try */ }
+        }
+        u.sent = before + have;
+        renderPanel();
+      }
+      u.note = T("into the vault …");
+      renderPanel();
+      return await post("/api/upload/finish", Object.assign({ mode }, key));
+    } catch (err) {
+      // Stopped on purpose: the pieces are of no use any more.
+      if (u.stopped) { try { await post("/api/upload/forget", key); } catch (e) { /* removed after a week anyway */ } }
+      throw err;
+    } finally {
+      u.note = "";
+    }
+  }
+
+  // send puts one body with XHR (fetch does not tell the upload progress)
+  // and gives the answer of the program.
+  function send(u, url, body, before) {
     return new Promise((resolve, reject) => {
-      const q = new URLSearchParams({ vault: u.vault, path: target, mode, modified: String(file.lastModified || 0) });
       const xhr = new XMLHttpRequest();
       u.xhr = xhr;
-      xhr.open("PUT", "/api/upload?" + q);
+      xhr.open("PUT", url);
       xhr.setRequestHeader("Content-Type", "application/octet-stream");
       let last = 0;
       xhr.upload.addEventListener("progress", (ev) => {
@@ -626,7 +686,7 @@ const Files = (() => {
       });
       xhr.addEventListener("error", () => { u.xhr = null; reject(new UI.ApiError(0, { error: { msg: "The program does not answer.", hint: "Check that CryptBridge-v2 is still running, or start it again." } })); });
       xhr.addEventListener("abort", () => { u.xhr = null; reject(new UI.ApiError(0, { error: { msg: "Stopped.", hint: "What was done until then stays done." } })); });
-      xhr.send(file);
+      xhr.send(body);
     });
   }
 

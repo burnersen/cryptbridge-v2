@@ -66,6 +66,7 @@ type Server struct {
 	sessions *sessions
 	brake    *brake
 	streams  *streams
+	parts    *parts // uploads in parts (parts.go)
 	jobs     *jobs.Runner
 	stopJobs context.CancelFunc
 	mu       sync.Mutex
@@ -113,6 +114,8 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	ctx, stop := context.WithCancel(context.Background())
 	s := &Server{opt: opt, app: a, log: log, guard: g, brake: newBrake(), streams: newStreams(), jobs: jobs.New(ctx), stopJobs: stop}
 	s.prefs = s.loadPrefs()
+	s.parts = newParts(opt.DataDir)
+	s.parts.sweep(time.Now())
 	app.SetUploadLimits(s.prefs.UploadsParallel, s.prefs.UploadMaxMBps)
 	s.sessions = newSessions(func() time.Duration {
 		s.mu.Lock()
@@ -286,6 +289,10 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/files/delete":      requireJSON(s.apiDelete),
 		"POST /api/files/zip":         requireJSON(s.apiZip),
 		"PUT /api/upload":             s.apiUpload,
+		"GET /api/upload/part":        s.apiPartState,
+		"PUT /api/upload/part":        s.apiPartPut,
+		"POST /api/upload/finish":     requireJSON(s.apiPartFinish),
+		"POST /api/upload/forget":     requireJSON(s.apiPartForget),
 		"GET /api/trash":              s.apiTrashList,
 		"POST /api/trash/restore":     requireJSON(s.apiRestore),
 		"POST /api/trash/delete":      requireJSON(s.apiPurge),
