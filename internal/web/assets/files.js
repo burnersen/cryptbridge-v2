@@ -120,9 +120,11 @@ const Files = (() => {
   }
 
   // A folder row or a part of the path takes dropped entries (move, with
-  // Ctrl or Alt copy) and dropped files of the computer (upload).
+  // Ctrl or Alt copy) and dropped files of the computer (upload). dir()
+  // gives the folder, or null where nothing may be dropped now.
   function dropTarget(node, dir) {
     node.addEventListener("dragover", (ev) => {
+      if (dir() === null) return;
       const types = [...ev.dataTransfer.types];
       if (!types.includes(DRAG_TYPE) && !types.includes("Files")) return;
       ev.preventDefault();
@@ -132,6 +134,7 @@ const Files = (() => {
     });
     node.addEventListener("dragleave", () => node.classList.remove("drop-on"));
     node.addEventListener("drop", (ev) => {
+      if (dir() === null) return; // the folder view takes it
       node.classList.remove("drop-on");
       el("drop-hint").hidden = true;
       ev.preventDefault();

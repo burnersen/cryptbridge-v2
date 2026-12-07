@@ -288,6 +288,7 @@ body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 .entries.tiles .entry { grid-template-columns: 1fr; justify-items: center; text-align: center; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); padding: 14px 10px; }
 .entries.tiles .icon { width: 42px; height: 42px; }
 .entries.tiles .meta, .entries.tiles .in { grid-column: 1; text-align: center; }
+.entries.tiles .meta { white-space: normal; overflow-wrap: anywhere; }
 .empty-note { margin-top: 10px; }
 @media (max-width: 560px) { .entry { grid-template-columns: 24px minmax(0, 1fr); } .entry .meta { grid-column: 2; text-align: left; } }
 
@@ -427,6 +428,41 @@ body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 .entries.tiles .entry > .more { position: absolute; top: 4px; right: 4px; }
 .entries.tiles.selecting .entry > .icon { visibility: visible; }
 @media (hover: hover) and (pointer: fine) { .entries.tiles .entry:hover > .icon { visibility: visible; } }
+.entries .entry:focus-visible { outline-offset: -2px; }
+
+/* The compact table: smaller rows, size and date in columns of their own,
+   heads that sort. The head is built like a row, so the columns line up. */
+.entries.compact .entry, .entry-head { grid-template-columns: 28px minmax(0, 1fr) 84px 140px 34px; padding: 4px 14px; font-size: 14px; }
+.entries.compact .entry > .size { grid-column: 3; grid-row: 1; }
+.entries.compact .entry > .date { grid-column: 4; grid-row: 1; }
+.entries.compact .entry > .more { grid-column: 5; grid-row: 1; }
+.entries.compact .entry > .in { grid-column: 2 / 6; }
+.entries.compact .entry .icon { width: 18px; height: 18px; }
+.entries.compact .size, .entries.compact .date { color: var(--muted); font-size: 12.5px; white-space: nowrap; text-align: right; }
+.entry-head { display: grid; gap: 4px 12px; align-items: center; padding-top: 6px; padding-bottom: 6px; background: var(--card); border-bottom: 1px solid var(--border); }
+.entry-head .col { border: 0; background: transparent; padding: 2px 4px; margin: 0 -4px; border-radius: 6px; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
+.entry-head .col:hover { background: var(--navy-soft); color: var(--fg); }
+.entry-head .col.on { color: var(--fg); }
+.entry-head .col-name { grid-column: 2; text-align: left; justify-self: start; }
+.entry-head .col-size { grid-column: 3; justify-self: end; }
+.entry-head .col-date { grid-column: 4; justify-self: end; }
+.entries.compact .entry-head + .entry { border-top: 0; }
+@media (max-width: 560px) {
+  /* Narrow: the date goes under the name, the head sorts by name and size. */
+  .entries.compact .entry, .entry-head { grid-template-columns: 24px minmax(0, 1fr) 72px 34px; }
+  .entries.compact .entry > .date { grid-column: 2; grid-row: 2; text-align: left; }
+  .entry-head .col-date { display: none; }
+  .entries.compact .entry > .more { grid-column: 4; grid-row: 1 / 3; }
+  .entries.compact .entry > .in { grid-column: 2 / 5; }
+}
+
+/* One folder up: always over the files, stays under the bar while scrolling. */
+.up-row { position: sticky; top: var(--topbar-h, 60px); z-index: 5; display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 8px; padding: 8px 14px;
+  border: 1px dashed var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--navy); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.up-row:hover, .up-row:focus-visible { border-style: solid; border-color: var(--navy); background: var(--navy-soft); }
+.up-row.drop-on { outline: 2px dashed var(--navy); outline-offset: -2px; background: var(--navy-soft); }
+.up-arrow { display: inline-grid; place-items: center; width: 22px; font-size: 18px; }
+#up-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* Files of the computer over the folder */
 .drop-hint { position: fixed; inset: 12px; z-index: 14; pointer-events: none; display: grid; place-items: center;

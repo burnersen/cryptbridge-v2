@@ -206,6 +206,12 @@ const UI = (() => {
     if (isNaN(d)) return "";
     return d.toLocaleDateString(I18N.lang(), { year: "numeric", month: "2-digit", day: "2-digit" });
   }
+  // dateTime: the day and the time of day, for the lists of files.
+  function dateTime(iso) {
+    const d = new Date(iso);
+    if (isNaN(d) || d.getTime() <= 0) return "";
+    return d.toLocaleString(I18N.lang(), { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  }
   function clock(seconds) {
     const s = Math.max(0, Math.floor(seconds || 0));
     const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
@@ -264,7 +270,7 @@ const UI = (() => {
   return {
     mode, setMode,
     el, h, call, get, post, ApiError, showError, errorBox, toast, openDialog, closeDialog, dialogOpen,
-    confirmDialog, busy, download, appleApp, size, date, clock, remember, recall, setTheme, showTheme, nextTheme, themeNow,
+    confirmDialog, busy, download, appleApp, size, date, dateTime, clock, remember, recall, setTheme, showTheme, nextTheme, themeNow,
     compare, setCollatorLang, set onLocked(fn) { onLocked = fn; },
   };
 })();

@@ -60,7 +60,7 @@ See the head comment in `main.go`. `os.Exit` is only in `main()`, errors are sho
 
 CryptBridge-v2 grows into the successor of CryptBridge **and** of vault-player (the web player, with everything it has); the three are brought together only when it surely works. Every feature of the old programs is on this list; tick it off here when done.
 
-Done: player (0.1), tray and autostart, file manager with trash (0.2), own OAuth apps per connection and "Sign in again" (0.3), vaults as drives (0.4; a pCloud vault as a Windows drive, connect on start, tested by the user), the bar and the options of vault-player's player (0.5, taken ahead of step 3), uploads, limits, status and the tray colour of the drives (0.6), drives that come back by themselves, USB sticks, copies told apart, any browser with the master password at the door, the check of a film before it plays (0.7), MEGA with two-factor code, OneDrive drives, space and own names of the cloud connections (0.8), accounts for other devices with ticks per folder (0.9), WebDAV for Infuse in the home network with the accounts, switched on the page, Windows firewall rule (0.10), the Linux server: setup script, service that opens itself after a reboot, owner over HTTPS, cloud sign-in from another computer (0.11), the terminal menu and the server's desktop (0.12), taking over a server of the first CryptBridge and moving to a new server (0.13), downloads from the home screen app of an iPhone through Safari (0.14).
+Done: player (0.1), tray and autostart, file manager with trash (0.2), own OAuth apps per connection and "Sign in again" (0.3), vaults as drives (0.4; a pCloud vault as a Windows drive, connect on start, tested by the user), the bar and the options of vault-player's player (0.5, taken ahead of step 3), uploads, limits, status and the tray colour of the drives (0.6), drives that come back by themselves, USB sticks, copies told apart, any browser with the master password at the door, the check of a film before it plays (0.7), MEGA with two-factor code, OneDrive drives, space and own names of the cloud connections (0.8), accounts for other devices with ticks per folder (0.9), WebDAV for Infuse in the home network with the accounts, switched on the page, Windows firewall rule (0.10), the Linux server: setup script, service that opens itself after a reboot, owner over HTTPS, cloud sign-in from another computer (0.11), the terminal menu and the server's desktop (0.12), taking over a server of the first CryptBridge and moving to a new server (0.13), downloads from the home screen app of an iPhone through Safari (0.14), sorting, the compact table, the row "Up to …", keys in the list and the search through all vaults (0.15).
 
 Next steps, in this order:
 
@@ -88,7 +88,7 @@ Next steps, in this order:
      - done (0.11): the page at the server's own host name (a subdomain of one's own domain pointing to the server), HTTPS by Caddy, with a sign-in, as vault-player runs on the server today
      - done (0.13): taking over a server that runs CryptBridge's setup: same host name, its vaults and keys (`/etc/cryptbridge/`) moved over (`cryptbridge-v2 import`, keys checked, all before anything changes), its services, Caddy site and WebDAV replaced, nothing of the vaults in the cloud touched; Infuse gets a new account (path /dav); `/var/www/vault-player` stays
      - tested on a real server (Ubuntu with XFCE as with CryptBridge), with vaults in all five clouds
-3. **The player of vault-player, with everything**:
+3. **The player of vault-player, with everything**, in these releases: 0.15 the list, 0.16 uploads in parts, 0.17 ffmpeg with MKV to MP4 and MP4 in one click, 0.18 cutting, 0.19 yt-dlp with portal logins and the browser extension, 0.20 several servers in one page:
    - done (0.5): the bar: 10 s back and ahead, previous and next file, speed, picture in picture, the keys (Space, arrows, M, F, C, < >, N, P, 1 to 9), time left on a tap; volume, speed and subtitle language kept per device
    - done (0.5): options: next file by itself (8 s to cancel), double tap skips 10 s, after a pause of over a minute 3 s back, sleep timer; lock screen and media keys (Media Session); swipe between pictures
    - done (0.5): delete in the player (twice, into the trash) and the next one starts; a note when a file cannot play on the iPhone (MKV, AVI by its name)
@@ -96,7 +96,9 @@ Next steps, in this order:
    - open: MP4 in one click (with the ffmpeg of the next point)
    - cut films without loss with ffmpeg (keep or remove parts on a bar), MKV to MP4; ffmpeg pinned as the kit says (`FFMPEG_VERSION`)
    - load videos from the internet with yt-dlp (only real videos of 5 MB and more, nothing left on failure, goes on with the page closed), portal logins from cookies.txt and the browser extension for it
-   - uploads of large files in parts that go on after an interruption; a compact table view, sorting by name, date, size, type; the row "Up to …", keys in the list; several servers in one page
+   - done (0.15): a compact table view, sorting by name, date, size, type (day and time in every row), the row "Up to …", keys in the list, the search through all vaults on the start page (`browse.js`)
+   - uploads of large files in parts that go on after an interruption
+   - several servers in one page
 4. **Rescue file** (the vaults without the program), **update button** (only on a click, kit S13), **import of the settings of CryptBridge**.
 
 ## Before every commit

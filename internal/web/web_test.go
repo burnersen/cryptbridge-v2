@@ -244,3 +244,30 @@ func TestAssetTypes(t *testing.T) {
 		t.Error("a path out of the assets was served")
 	}
 }
+
+// The choices of order and view in the page are the ones browse.js knows,
+// in the same order: a value only one side has would be lost on reload.
+func TestSortAndViewChoicesAgree(t *testing.T) {
+	page, js := asset(t, "index.html"), asset(t, "browse.js")
+	for _, c := range []struct{ list, sel string }{{"SORTS", "sort-select"}, {"VIEWS", "view-select"}} {
+		m := regexp.MustCompile(`const ` + c.list + ` = \[([^\]]*)\]`).FindStringSubmatch(js)
+		if m == nil {
+			t.Fatalf("browse.js lacks %s", c.list)
+		}
+		var want []string
+		for _, q := range regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(m[1], -1) {
+			want = append(want, q[1])
+		}
+		sel := regexp.MustCompile(`(?s)<select id="` + c.sel + `"[^>]*>(.*?)</select>`).FindStringSubmatch(page)
+		if sel == nil {
+			t.Fatalf("index.html lacks #%s", c.sel)
+		}
+		var got []string
+		for _, o := range regexp.MustCompile(`<option value="([^"]+)"`).FindAllStringSubmatch(sel[1], -1) {
+			got = append(got, o[1])
+		}
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("#%s offers %v, browse.js knows %v", c.sel, got, want)
+		}
+	}
+}

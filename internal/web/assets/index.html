@@ -24,6 +24,7 @@
   <script src="/assets/dialogs.js" defer></script>
   <script src="/assets/drives.js" defer></script>
   <script src="/assets/status.js" defer></script>
+  <script src="/assets/browse.js" defer></script>
   <script src="/assets/files.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
@@ -69,9 +70,16 @@
           <div class="section-title"><h2 data-t>Continue watching</h2></div>
           <ul id="continue-list" class="continue"></ul>
         </div>
-        <div class="section-title"><h2 data-t>Vaults</h2></div>
-        <p id="no-vaults" class="note" hidden data-t>No vault yet. Add one with "Add vault": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.</p>
-        <ul id="vault-list" class="cards"></ul>
+        <div id="vaults-block">
+          <div class="section-title"><h2 data-t>Vaults</h2></div>
+          <p id="no-vaults" class="note" hidden data-t>No vault yet. Add one with "Add vault": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.</p>
+          <ul id="vault-list" class="cards"></ul>
+        </div>
+        <div id="home-hits-block" hidden>
+          <div class="section-title"><h2 data-t>Found in all vaults</h2><span id="home-hits-info" class="muted"></span></div>
+          <ul id="home-hits" class="entries"></ul>
+          <p id="home-hits-empty" class="note empty-note" hidden data-t>Nothing found.</p>
+        </div>
       </section>
 
       <section id="folder-view" hidden>
@@ -80,8 +88,18 @@
           <span id="folder-info" class="muted"></span>
           <div class="row">
             <label class="check" id="deep-label" hidden><input type="checkbox" id="deep-search"><span data-t>Whole vault</span></label>
+            <select id="sort-select" aria-label="Sort by">
+              <option value="name-asc" data-t>Name A to Z</option>
+              <option value="name-desc" data-t>Name Z to A</option>
+              <option value="date-desc" data-t>Newest first</option>
+              <option value="date-asc" data-t>Oldest first</option>
+              <option value="size-desc" data-t>Largest first</option>
+              <option value="size-asc" data-t>Smallest first</option>
+              <option value="type" data-t>By type</option>
+            </select>
             <select id="view-select" aria-label="View">
               <option value="list" data-t>List</option>
+              <option value="compact" data-t>Compact</option>
               <option value="tiles" data-t>Tiles</option>
             </select>
             <button type="button" class="ghost" id="refresh-button" data-t>Read afresh</button>
@@ -97,6 +115,7 @@
           <input type="file" id="upload-folder" webkitdirectory hidden>
         </div>
         <div id="folder-error" class="error-box" hidden></div>
+        <button type="button" class="up-row" id="up-row" hidden><span class="up-arrow" aria-hidden="true">↑</span><span id="up-name"></span></button>
         <ul id="entries" class="entries"></ul>
         <p id="folder-empty" class="note empty-note" hidden></p>
         <div id="drop-hint" class="drop-hint" hidden><span data-t>Drop here to upload into this folder</span></div>
