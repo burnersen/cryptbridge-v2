@@ -195,10 +195,12 @@ const Files = (() => {
     if (!selected.has(e.path)) { selected.clear(); showSelection(); }
     const m = el("row-menu");
     m.hidden = false;
-    const r = button ? button.getBoundingClientRect() : { bottom: y, right: x, left: x };
+    // Places in the pixels of the style sheet (Look: the page may be scaled).
+    const r = button ? button.getBoundingClientRect() : null;
+    const bottom = r ? Look.fromRect(r.bottom) : Look.fromView(y), right = r ? Look.fromRect(r.right) : Look.fromView(x);
     const w = m.offsetWidth, hgt = m.offsetHeight;
-    m.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - hgt - 8)) + "px";
-    m.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
+    m.style.top = Math.max(8, Math.min(bottom + 4, Look.fromView(window.innerHeight) - hgt - 8)) + "px";
+    m.style.left = Math.max(8, Math.min(right - w, Look.fromView(window.innerWidth) - w - 8)) + "px";
     m.style.right = "auto";
     el("row-mp4").hidden = !Convert.useful(e) || selected.size > 1;
     el("row-open").focus();

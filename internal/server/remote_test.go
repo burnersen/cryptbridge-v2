@@ -133,6 +133,16 @@ func TestOtherDevicesSeeOnlyWhatIsTicked(t *testing.T) {
 	if code, _ := d.post("/api/servers", map[string]any{"servers": []any{}}); code == http.StatusOK {
 		t.Fatal("an account changed the list of servers")
 	}
+	// The look: an account keeps its own, apart from the owner's.
+	if code, body := d.post("/api/look", map[string]any{"look": map[string]string{"accent": "#6d3fc4"}}); code != http.StatusOK {
+		t.Fatalf("look of an account: %d %s", code, body)
+	}
+	if _, body := d.get("/api/look"); !strings.Contains(string(body), `"accent":"#6d3fc4"`) {
+		t.Fatalf("look of an account kept: %s", body)
+	}
+	if _, body := p.get("/api/look"); strings.Contains(string(body), "#6d3fc4") {
+		t.Fatalf("the owner got the look of an account: %s", body)
+	}
 	if code, _ := d.post("/api/logins", map[string]string{"text": "x"}); code == http.StatusOK {
 		t.Fatal("an account saved portal logins")
 	}

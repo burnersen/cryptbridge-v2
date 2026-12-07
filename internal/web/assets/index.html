@@ -8,13 +8,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#1c3f78">
   <title>CryptBridge-v2</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/assets/icon-192.png">
   <link rel="apple-touch-icon" href="/assets/icon-180.png">
   <link rel="stylesheet" href="/assets/style.css">
+  <!-- Not deferred: the look of this device is in place before the first paint. -->
+  <script src="/assets/look.js"></script>
   <script src="/assets/i18n.js" defer></script>
   <script src="/assets/ui.js" defer></script>
   <script src="/assets/playerbar.js" defer></script>
@@ -92,7 +94,7 @@
         <div class="row between folder-bar">
           <span id="folder-info" class="muted"></span>
           <div class="row">
-            <label class="check" id="deep-label" hidden><input type="checkbox" id="deep-search"><span data-t>Whole vault</span></label>
+            <label class="check" id="deep-label"><input type="checkbox" id="deep-search"><span data-t>Including subfolders</span></label>
             <select id="sort-select" aria-label="Sort by">
               <option value="name-asc" data-t>Name A to Z</option>
               <option value="name-desc" data-t>Name Z to A</option>
@@ -157,6 +159,7 @@
     <button type="button" role="menuitem" id="menu-accounts" data-owner data-t>Accounts for other devices</button>
     <button type="button" role="menuitem" id="menu-logins" data-owner data-t>Portal logins</button>
     <button type="button" role="menuitem" id="menu-servers" data-owner data-t>Other servers</button>
+    <button type="button" role="menuitem" id="menu-look" data-t>Appearance</button>
     <button type="button" role="menuitem" id="menu-settings" data-owner data-t>Settings</button>
     <button type="button" role="menuitem" id="menu-update" data-owner data-t>Updates</button>
     <button type="button" role="menuitem" id="menu-install" data-t hidden>Install as app</button>

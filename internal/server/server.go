@@ -116,6 +116,8 @@ type prefs struct {
 	// Servers are the other places CryptBridge-v2 runs, for the switcher
 	// in the menu (servers.go).
 	Servers []otherServer `json:"servers,omitempty"`
+	// Looks are the looks of the page, by account ("owner": the owner).
+	Looks map[string]look `json:"looks,omitempty"`
 }
 
 const (
@@ -219,6 +221,7 @@ func (s *Server) loadPrefs() prefs {
 	} else if len(list) > 0 {
 		p.Servers = list
 	}
+	p.Looks = cleanLooks(p.Looks)
 	if p.HomePort != 0 && (p.HomePort < 1024 || p.HomePort > 65535) {
 		s.log.Warn("settings.json: homePort is invalid, using the default", "value", p.HomePort)
 		p.HomePort = 0
@@ -329,6 +332,8 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/files/fetch":       requireJSON(s.apiFetch),
 		"GET /api/ytdlp":              s.apiYtDlp,
 		"GET /api/servers":            s.apiServers,
+		"GET /api/look":               s.apiLook,
+		"POST /api/look":              requireJSON(s.apiSetLook),
 		"GET /api/rescue":             s.apiRescue,
 		"GET /api/update":             s.apiUpdate,
 		"POST /api/update/check":      requireJSON(s.apiUpdateCheck),

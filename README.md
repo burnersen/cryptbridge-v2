@@ -33,6 +33,40 @@
 2. Start it. Your browser opens the page of the program.
 3. Choose a master password, then *Add vault*: pick the folder of your vault and enter its password and salt. Done.
 
+## 📦 Installation
+
+There is no installer: the program is one file, and its page in the browser does the rest. All files are on the page of the [latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest).
+
+### Windows
+
+1. Download [`cryptbridge-v2.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2.exe) (on a Windows PC with an ARM processor: [`cryptbridge-v2-arm64.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-arm64.exe)) and put it where it may stay, for example a folder `CryptBridge-v2` in your documents.
+2. Double-click it. If [SmartScreen warns](#smartscreen): *More info*, then *Run anyway*. Your browser opens the page.
+3. Choose a master password and add your first vault.
+
+Good to know: *Menu > Settings > Start with the computer* brings it back after every restart, waiting in the tray. *Connect as drive* on a vault installs WinFsp on a click the first time. To remove the program, switch off *Start with the computer*, end it and delete the file; your settings and keyring are in the [data folder](#-where-its-files-live).
+
+### Linux (desktop)
+
+```bash
+# Download, make it startable, start (ARM64: cryptbridge-v2-linux-aarch64)
+curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-x86_64
+chmod +x cryptbridge-v2-linux-x86_64
+./cryptbridge-v2-linux-x86_64
+```
+
+Your browser opens the page: choose a master password and add your first vault. For vaults as folders (*Connect as drive*) the system needs FUSE 3: `sudo apt install fuse3`. To undo: end the program and delete the file.
+
+### Linux server (Ubuntu or Debian)
+
+One command sets up everything: the program as a service, HTTPS at a host name of your own (Caddy), the firewall and fail2ban. You need a host name that points to the server.
+
+```bash
+curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
+sudo bash cryptbridge-v2-setup.sh
+```
+
+The setup asks a few questions (the user, the host name, the master password) and ends with the address of your page. Open it in the browser of your PC, sign in with the master password and add your vaults and clouds there. Running the setup again changes or updates it and keeps everything; `sudo cryptbridge-v2-setup uninstall` removes it again (vaults and keyring stay). Step by step: [Linux server](docs/linux-server.md).
+
 ## ⬆️ Upgrading
 
 ### From the first CryptBridge
@@ -109,8 +143,8 @@ Your keyring, vaults and settings are in the data folder, not next to the progra
 - **Downloads on the iPhone and iPad:** in the app on the home screen, iOS cannot ask where to save a file. There *Download* hands the file to Safari, which asks and puts it into Files > Downloads, or gives you the link to copy. The link opens only this one file (or this one ZIP) and is valid for 30 minutes. In Safari itself and everywhere else the download is as always.
 - **A trash in every vault:** deleting moves into a hidden trash inside the vault (encrypted like everything else), from where you restore it for 30 days. The same trash as CryptBridge's web player. *Delete for good* skips it.
 - **Continue watching:** films go on where you stopped, also after a restart.
-- **Search:** parts of a name are enough, in the order you type them; case, accents and dots do not matter (`break bad` finds `Breaking.Bad.S01E01.mkv`). In the folder you are in, in the whole vault, or on the start page through all vaults at once, each hit with its vault and folder.
-- **Your folders your way:** a list, a compact table or big tiles, sorted by name, date, size or type; folders stay on top and "Episode 2" comes before "Episode 10". Every row shows the size and the day and time of the last change; in the table a click on a column head sorts by it. Every device keeps your choice. A row *Up to …* sits over the files and stays in sight while you scroll (drop files onto it to move them one folder up). On the desktop the keys of a file manager: the arrow keys through the list (through the tiles row by row), Enter opens, Backspace or Alt+↑ goes one folder up and back to the folder you came from, `/` jumps into the search.
+- **Search:** parts of a name are enough, in the order you type them; case, accents and dots do not matter (`break bad` finds `Breaking.Bad.S01E01.mkv`). In a folder the search looks into its subfolders too (the switch *Including subfolders* next to the sorting turns that off, every device keeps your choice); on the start page it goes through all vaults at once, each hit with its vault and folder.
+- **Your folders your way:** a compact table (the standard), a list or big tiles, sorted by name, date, size or type; folders stay on top and "Episode 2" comes before "Episode 10". Every row shows the size and the day and time of the last change; in the table a click on a column head sorts by it. Every device keeps your choice. A row *Up to …* sits over the files and stays in sight while you scroll (drop files onto it to move them one folder up). On the desktop the keys of a file manager: the arrow keys through the list (through the tiles row by row), Enter opens, Backspace or Alt+↑ goes one folder up and back to the folder you came from, `/` jumps into the search.
 - **Checks before it trusts:** password and salt are tested against the vault before it is added. A wrong key never shows an empty vault as if it were right.
 - **Never destroys a vault:** a new vault is only created in an empty or new folder. A folder with anything in it, even a single hidden file, is refused, and nothing is written.
 - **Compatible:** the same vaults as [CryptBridge](https://github.com/burnersen/CryptBridge) and plain rclone, with the same settings and the same check file (`.cryptbridge-vault`).
@@ -118,6 +152,7 @@ Your keyring, vaults and settings are in the data folder, not next to the progra
 - **Waits in the tray and starts with the computer:** an icon in the notification area (Windows) or the tray of the desktop (Linux) opens the page, locks it or ends the program. A dot on the icon shows the state: green while drives are connected, amber while files are on their way (leave the computer on), red when something needs a look. *Start with the computer* (in the tray menu or the settings) brings it back after every restart, waiting locked in the tray.
 - **Installs as an app:** in Chrome or Edge, *Menu > Install as app* puts it on your desktop and start menu.
 - **German and English, light, dark and black** (pure black for OLED screens).
+- **The look is yours:** *Menu > Appearance*, for the owner and for every account: the size of the whole page with a slider (70 to 150 %, kept per device, because screens differ), an accent colour (eight to click or any colour of your own), the top bar in the accent colour or dark, round or square corners, the size of the tiles. The look is kept with your sign-in, so every device you sign in on looks the same; a device can also keep a look of its own. The page no longer zooms by accident on a phone (a quick double tap on *10 s ahead*).
 
 ## 🚀 Usage
 

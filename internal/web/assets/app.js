@@ -179,6 +179,7 @@
     el("lock-view").hidden = true;
     el("main-view").hidden = false;
     el("brand-tag").textContent = brandTag();
+    Look.load(); // the look kept with this sign-in
     route = readRoute();
     render();
     if (UI.mode.change) Files.watchJobs(); // jobs that run on from before the lock or a reload
@@ -213,6 +214,7 @@
   async function signOut() {
     try { await post("/api/account/signout"); } catch (err) { /* signed out anyway: the cookie ends with the session */ }
     state = Object.assign({}, state, { signedIn: false });
+    Look.signedOut();
     vaults = [];
     showLock();
   }
@@ -363,7 +365,6 @@
     el("home-view").hidden = true;
     el("folder-view").hidden = false;
     el("search").hidden = false;
-    el("deep-label").hidden = true;
     if (!vaults.length) await loadVaults();
     const name = vaultName(route.vault);
     if (!name) { go("", ""); return; }
@@ -502,7 +503,6 @@
   async function search() {
     const q = el("search").value.trim();
     if (!route.vault) { searchAll(q); return; }
-    el("deep-label").hidden = q === "";
     const run = ++searchRun;
     if (!q) { hits = null; showEntries(Browse.sorted(entries), false); return; }
     el("folder-info").textContent = T("Searching …");
@@ -579,8 +579,9 @@
     const m = el("menu");
     if (!m.hidden) { m.hidden = true; return; }
     const r = el("menu-button").getBoundingClientRect();
-    m.style.top = r.bottom + 6 + "px";
-    m.style.right = Math.max(8, window.innerWidth - r.right) + "px";
+    // Look.fromRect, fromView: a scaled page (Appearance) counts places differently.
+    m.style.top = Look.fromRect(r.bottom) + 6 + "px";
+    m.style.right = Math.max(8, Look.fromView(window.innerWidth) - Look.fromRect(r.right)) + "px";
     m.hidden = false;
     Servers.show();
     const first = m.querySelector("button:not([hidden])");
@@ -669,6 +670,7 @@
     document.addEventListener("click", (e) => { if (!el("menu").hidden && !el("menu").contains(e.target)) el("menu").hidden = true; });
     const menu = (id, fn) => el(id).addEventListener("click", () => { el("menu").hidden = true; fn(); });
     menu("menu-clouds", Dialogs.clouds);
+    menu("menu-look", Look.open);
     menu("menu-settings", Dialogs.settings);
     menu("menu-accounts", Dialogs.accounts);
     menu("menu-logins", Fetch.logins);
@@ -685,7 +687,9 @@
     });
     el("overlay").addEventListener("click", (e) => { if (e.target === el("overlay")) UI.closeDialog(); });
     el("search").addEventListener("input", searchSoon);
-    el("deep-search").addEventListener("change", search);
+    // The search of a folder looks into its subfolders too, unless switched off (kept on this device).
+    el("deep-search").checked = UI.recall("deep", ["1", "0"], "1") === "1";
+    el("deep-search").addEventListener("change", () => { UI.remember("deep", el("deep-search").checked ? "1" : "0"); search(); });
     el("view-select").addEventListener("change", () => { Browse.setView(el("view-select").value); redraw(); });
     el("sort-select").addEventListener("change", () => { Browse.setSort(el("sort-select").value); redraw(); });
     el("up-row").addEventListener("click", goUp);

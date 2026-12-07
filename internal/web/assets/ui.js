@@ -234,11 +234,7 @@ const UI = (() => {
   const themeNow = () => document.documentElement.dataset.theme || "";
   const themeName = (t) => ({ light: T("Light"), dark: T("Dark"), black: T("Black") })[t] || T("Like the system");
   function setTheme(t) {
-    const root = document.documentElement;
-    if (t) root.dataset.theme = t; else delete root.dataset.theme;
-    document.cookie = "cb2_theme=" + t + "; path=/; max-age=34560000; samesite=strict";
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = t === "black" ? "#000000" : "#1c3f78";
+    Look.change({ theme: t }); // look.js: kept with the account, the bar of the browser follows
     showTheme();
   }
   function showTheme() {

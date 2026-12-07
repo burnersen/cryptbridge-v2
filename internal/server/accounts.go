@@ -126,6 +126,7 @@ func (s *Server) apiRemoveAccount(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.forgetLook(req.ID)
 	writeJSON(w, map[string]bool{"ok": true})
 }
 

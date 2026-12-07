@@ -18,7 +18,7 @@ const Browse = (() => {
   const KINDS = ["folder", "video", "audio", "image", "subtitle", "text", "pdf", "file"];
 
   let sort = recall("sort", SORTS, "name-asc");
-  let view = recall("view", VIEWS, "list");
+  let view = recall("view", VIEWS, "compact");
 
   const byName = (a, b) => compare(a.name, b.name);
   const when = (e) => Date.parse(e.modified) || 0;

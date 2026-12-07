@@ -235,7 +235,7 @@ body.remote [data-owner], body:not(.remote) [data-remote], body.watch-only [data
 :root[data-theme="black"] .dialog, :root[data-theme="black"] .menu { border: 1px solid var(--border); }
 :root[data-theme="black"] .overlay { background: rgba(0, 0, 0, .7); }
 
-body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
+body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-inset-bottom); }
 .topbar { padding-top: max(10px, env(safe-area-inset-top)); position: sticky; top: 0; z-index: 10; }
 .tool svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .lock-card img { border-radius: 14px; margin-bottom: 8px; }
@@ -281,6 +281,8 @@ body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 .folder-bar { flex-wrap: wrap; margin-bottom: 10px; }
 .folder-bar .check { margin: 0; font-size: 13px; }
 .folder-bar select { width: auto; }
+.folder-bar .row { flex-wrap: wrap; }
+.folder-bar .check { white-space: nowrap; align-items: center; }
 .entries { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .entries:empty { display: none; }
 .entry { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--border); cursor: pointer; }
@@ -291,9 +293,9 @@ body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 .entry .meta { color: var(--muted); font-size: 12.5px; white-space: nowrap; text-align: right; }
 .entry .in { color: var(--muted); font-size: 12px; grid-column: 2 / 4; overflow-wrap: anywhere; }
 .entry.seen .name { color: var(--muted); }
-.entries.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; background: transparent; border: 0; }
+.entries.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile, 150px), 1fr)); gap: 10px; background: transparent; border: 0; }
 .entries.tiles .entry { grid-template-columns: 1fr; justify-items: center; text-align: center; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); padding: 14px 10px; }
-.entries.tiles .icon { width: 42px; height: 42px; }
+.entries.tiles .icon { width: var(--tile-icon, 42px); height: var(--tile-icon, 42px); }
 .entries.tiles .meta, .entries.tiles .in { grid-column: 1; text-align: center; }
 .entries.tiles .meta { white-space: normal; overflow-wrap: anywhere; }
 .empty-note { margin-top: 10px; }
@@ -301,7 +303,7 @@ body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 
 /* Viewer: film, music, picture, text. Bar and body follow the theme; only
    the area behind a picture or film is dark in every theme. */
-.viewer { position: fixed; inset: 0; z-index: 15; height: 100vh; height: 100dvh; background: var(--bg); display: flex; flex-direction: column; outline: none; }
+.viewer { position: fixed; inset: 0; z-index: 15; height: calc(100vh / var(--zoom, 1)); height: calc(100dvh / var(--zoom, 1)); background: var(--bg); display: flex; flex-direction: column; outline: none; }
 .viewer-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); background: var(--card); border-bottom: 1px solid var(--border); }
 .viewer-bar .title { flex: 1 1 0; min-width: 120px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer-tools { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -620,3 +622,47 @@ body:has(#select-bar:not([hidden])) .content { padding-bottom: 170px; }
 .network p { margin: 0; }
 .network .port { width: 90px; }
 .network .row { gap: 8px; align-items: center; }
+
+/* ---------- Appearance (look.js): what everyone chooses for themselves ---------- */
+
+/* No zooming by accident: a quick double tap on a button of the player
+   zoomed in. The size of the page is chosen under Appearance instead. */
+html { touch-action: pan-x pan-y; }
+
+/* A scaled page (look.js sets zoom and --zoom): what fills the window
+   counts the height of the window in its own pixels. */
+.lock-view { min-height: calc(100vh / var(--zoom, 1)); }
+.dialog { max-height: calc(100vh / var(--zoom, 1) - 40px); }
+.topbar { background: var(--bar, #1c3f78); }
+
+/* An accent colour of one's own in place of the navy; look.js works out
+   the shades (--a-…) so they stay readable in every theme. */
+:root[data-accent] { --navy: var(--a-l); --navy-2: var(--a-l2); --navy-soft: color-mix(in srgb, var(--a-l) 12%, var(--card)); --accent-text: var(--a-lt); --on-navy: var(--a-on-l); --bar: var(--bar-accent); }
+:root[data-accent][data-theme="dark"], :root[data-accent][data-theme="black"] { --navy: var(--a-d); --navy-2: var(--a-d2); --navy-soft: color-mix(in srgb, var(--a-d) 22%, var(--card)); --accent-text: var(--a-dt); --on-navy: var(--a-on-d); }
+@media (prefers-color-scheme: dark) {
+  :root[data-accent]:not([data-theme]) { --navy: var(--a-d); --navy-2: var(--a-d2); --navy-soft: color-mix(in srgb, var(--a-d) 22%, var(--card)); --accent-text: var(--a-dt); --on-navy: var(--a-on-d); }
+}
+:root[data-bar="dark"] { --bar: #161b26; }
+:root[data-bar="dark"][data-theme="black"] { --bar: #000000; }
+:root[data-bar="dark"] .topbar { border-bottom: 1px solid #2a3650; }
+
+:root[data-corners="soft"] { --radius: 7px; --radius-s: 5px; }
+:root[data-corners="soft"] :is(.dialog, .lock-card, .ok-box, .warn-box, .error-box, .ticks, .menu, .toast) { border-radius: 7px; }
+:root[data-corners="square"] { --radius: 0px; --radius-s: 0px; }
+:root[data-corners="square"] :is(.dialog, .lock-card, .ok-box, .warn-box, .error-box, .ticks, .menu, .menu button, .menu a, .toast, .badge) { border-radius: 0; }
+
+:root[data-tiles="small"] { --tile: 108px; --tile-icon: 30px; }
+:root[data-tiles="large"] { --tile: 220px; --tile-icon: 68px; }
+
+.look-scale { display: flex; align-items: center; gap: 12px; }
+.look-scale input[type="range"] { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; accent-color: var(--navy); }
+.look-percent { min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.look-swatches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 4px; }
+.look-swatch, .look-picker { width: 34px; height: 34px; padding: 0; border: 2px solid var(--card); border-radius: 50%; outline: 1px solid var(--border); cursor: pointer; }
+.look-picker { background: conic-gradient(#e53935, #fdd835, #43a047, #00acc1, #3949ab, #d81b60, #e53935); overflow: hidden; }
+.look-picker::-webkit-color-swatch-wrapper { padding: 0; }
+.look-picker::-webkit-color-swatch { border: 0; opacity: 0; }
+.look-picker::-moz-color-swatch { border: 0; opacity: 0; }
+.look-picker.on::-webkit-color-swatch { opacity: 1; }
+.look-picker.on::-moz-color-swatch { opacity: 1; }
+.look-swatch.on, .look-picker.on { outline: 3px solid var(--fg); }
