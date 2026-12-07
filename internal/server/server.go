@@ -35,7 +35,9 @@ type Options struct {
 	Port    int
 	DataDir string
 	Version string
-	Quit    func() // ends the program
+	// RemoteAddress is where other devices sign in ("" off), for the page.
+	RemoteAddress string
+	Quit          func() // ends the program
 
 	// Autostart switches the start with the computer; nil: not offered.
 	Autostart Autostart
@@ -60,6 +62,7 @@ type Server struct {
 	stopJobs context.CancelFunc
 	mu       sync.Mutex
 	prefs    prefs
+	remote   *remote // remote.go: the access from other devices, nil without
 
 	// Ending while uploads run (status.go).
 	quitAsked bool // the tray asked; the page shows the question
@@ -257,6 +260,12 @@ func (s *Server) Handler() http.Handler {
 		"POST /api/trash/restore":     requireJSON(s.apiRestore),
 		"POST /api/trash/delete":      requireJSON(s.apiPurge),
 		"POST /api/trash/empty":       requireJSON(s.apiEmptyTrash),
+		"GET /api/accounts":           s.apiAccounts,
+		"POST /api/accounts/add":      requireJSON(s.apiAddAccount),
+		"POST /api/accounts/change":   requireJSON(s.apiChangeAccount),
+		"POST /api/accounts/remove":   requireJSON(s.apiRemoveAccount),
+		"GET /api/accounts/ticks":     s.apiTicks,
+		"POST /api/accounts/tick":     requireJSON(s.apiTick),
 		"GET /api/jobs":               s.apiJobs,
 		"POST /api/jobs/cancel":       requireJSON(s.apiCancelJob),
 		"POST /api/jobs/clear":        requireJSON(s.apiClearJobs),
@@ -276,7 +285,7 @@ func (s *Server) needSession(next http.HandlerFunc) http.HandlerFunc {
 			s.fail(w, r, userr.New(http.StatusUnauthorized, "The program is locked.", "Unlock it with the master password."))
 			return
 		}
-		next(w, r)
+		next(w, withWho(r, who{owner: true}))
 	}
 }
 

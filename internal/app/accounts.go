@@ -6,7 +6,9 @@ package app
 
 import (
 	"errors"
+	"io/fs"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 
@@ -171,6 +173,12 @@ func (a *App) RemoveAccount(id string) error {
 		return accountErr(err)
 	}
 	if err == nil {
+		a.mu.Lock()
+		delete(a.libs, id)
+		a.mu.Unlock()
+		if err := os.Remove(a.accountLibraryPath(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			a.log.Warn("positions of a removed account", "err", err)
+		}
 		a.log.Info("account removed", "account", id)
 	}
 	return err

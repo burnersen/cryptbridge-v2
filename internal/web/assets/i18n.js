@@ -707,6 +707,21 @@ const I18N = (() => {
     "At most {n} characters.": "Höchstens {n} Zeichen.",
     "Name for rclone: {name}": "Name für rclone: {name}",
     "The cloud did not answer.": "Die Cloud hat nicht geantwortet.",
+    "The sign-in could not be finished.": "Die Anmeldung ließ sich nicht abschließen.",
+    "Try again.": "Versuch es noch mal.",
+    "Only administrators may change files.": "Nur Administratoren dürfen Dateien ändern.",
+    "Choose a name of 1 to 40 characters.": "Wähl einen Namen mit 1 bis 40 Zeichen.",
+    "An account of this name exists already.": "Ein Konto mit diesem Namen gibt es schon.",
+    "This account does not exist.": "Dieses Konto gibt es nicht.",
+    "This was not found.": "Das wurde nicht gefunden.",
+    "Wrong name or password.": "Falscher Name oder falsches Passwort.",
+    "Ask its owner to unlock it.": "Bitte den Besitzer, es zu entsperren.",
+    "The password needs at least 8 characters.": "Das Passwort braucht mindestens 8 Zeichen.",
+    "Please sign in.": "Bitte melde dich an.",
+    "The program is locked on its computer.": "Das Programm ist auf seinem Computer gesperrt.",
+    "Without < > / and \\.": "Ohne < > / und \\.",
+    "It may not be shared with you. Ask the owner of the program.": "Vielleicht ist es nicht für dich freigegeben. Frag den Besitzer des Programms.",
+    "Choose one that is easy to type on a TV remote, for example four short words.": "Nimm eins, das sich mit einer TV-Fernbedienung leicht tippen lässt, zum Beispiel vier kurze Wörter.",
   };
   /* german end */
 

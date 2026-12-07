@@ -79,9 +79,10 @@ func TestUnknownKeyWarns(t *testing.T) {
 }
 
 func TestMissingKeysGoToTheirPlaceWithBackup(t *testing.T) {
+	rest := "remoteAddress=\r\nremoteHosts=\r\ntrustProxy=false\r\n"
 	// openBrowser comes before cacheMaxGB in the table, so it must land above
 	// the comment of cacheMaxGB, not at the end. Everything else stays.
-	old := "\ufeff# mine\r\nport=50000\r\n\r\n# my note on the size\r\ncacheMaxGB=5\r\n"
+	old := "\ufeff# mine\r\nport=50000\r\n\r\n# my note on the size\r\ncacheMaxGB=5\r\n" + rest
 	path := writeConfig(t, old)
 	res, err := loadConfig(path)
 	if err != nil {
@@ -98,7 +99,7 @@ func TestMissingKeysGoToTheirPlaceWithBackup(t *testing.T) {
 		t.Fatalf("backup %q, %v", backup, err)
 	}
 	data, _ := os.ReadFile(path)
-	want := "\ufeff# mine\r\nport=50000\r\n\r\n# Open the page in the browser when the program starts (true or false).\r\nopenBrowser=true\r\n\r\n# my note on the size\r\ncacheMaxGB=5\r\n"
+	want := "\ufeff# mine\r\nport=50000\r\n\r\n# Open the page in the browser when the program starts (true or false).\r\nopenBrowser=true\r\n\r\n# my note on the size\r\ncacheMaxGB=5\r\n" + rest
 	if string(data) != want {
 		t.Fatalf("file after adding:\n got %q\nwant %q", data, want)
 	}

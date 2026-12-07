@@ -251,9 +251,14 @@ func (s *Server) vaultAndPath(r *http.Request) (*drive.Drive, string, string, er
 }
 
 func (s *Server) apiList(w http.ResponseWriter, r *http.Request) {
-	d, _, p, err := s.vaultAndPath(r)
+	d, id, p, err := s.vaultAndPath(r)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	who := whoOf(r)
+	if !who.reaches(id, p) {
+		s.fail(w, r, errNotShared())
 		return
 	}
 	list, err := d.List(p)
@@ -261,13 +266,27 @@ func (s *Server) apiList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This folder could not be read.", "It may have been moved or deleted. Go one folder up or read afresh."))
 		return
 	}
+	if !who.owner {
+		kept := list[:0]
+		for _, e := range list {
+			if who.reaches(id, e.Path) {
+				kept = append(kept, e)
+			}
+		}
+		list = kept
+	}
 	writeJSON(w, map[string]any{"entries": list})
 }
 
 func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
-	d, _, p, err := s.vaultAndPath(r)
+	d, id, p, err := s.vaultAndPath(r)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	who := whoOf(r)
+	if !who.reaches(id, p) {
+		s.fail(w, r, errNotShared())
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), searchTimeout)
@@ -276,6 +295,15 @@ func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This folder could not be read.", "It may have been moved or deleted. Go one folder up or read afresh."))
 		return
+	}
+	if !who.owner {
+		kept := []drive.Entry{}
+		for _, e := range res.Hits {
+			if who.reaches(id, e.Path) {
+				kept = append(kept, e)
+			}
+		}
+		res.Hits = kept
 	}
 	if res.Hits == nil {
 		res.Hits = []drive.Entry{}
@@ -287,6 +315,10 @@ func (s *Server) apiRefresh(w http.ResponseWriter, r *http.Request) {
 	var req idRequest
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if !whoOf(r).reaches(req.ID, "") {
+		s.fail(w, r, errNotShared())
 		return
 	}
 	d, err := s.app.Drive(req.ID)
@@ -313,6 +345,10 @@ func (s *Server) apiOpen(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
 		return
 	}
+	if !whoOf(r).sees(req.Vault, p) {
+		s.fail(w, r, errNotShared())
+		return
+	}
 	d, err := s.app.Drive(req.Vault)
 	if err != nil {
 		s.fail(w, r, err)
@@ -328,7 +364,7 @@ func (s *Server) apiOpen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var position float64
-	if lib, err := s.app.Library(); err == nil {
+	if lib, err := s.app.LibraryOf(whoOf(r).accountID()); err == nil {
 		if it, ok := lib.Get(req.Vault, p); ok && !it.Seen {
 			position = it.Position
 		}
@@ -354,6 +390,10 @@ func (s *Server) apiProbe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
 		return
 	}
+	if !whoOf(r).sees(req.Vault, p) {
+		s.fail(w, r, errNotShared())
+		return
+	}
 	d, err := s.app.Drive(req.Vault)
 	if err != nil {
 		s.fail(w, r, err)
@@ -373,9 +413,13 @@ func (s *Server) apiProbe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiText(w http.ResponseWriter, r *http.Request) {
-	d, _, p, err := s.vaultAndPath(r)
+	d, id, p, err := s.vaultAndPath(r)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if !whoOf(r).sees(id, p) {
+		s.fail(w, r, errNotShared())
 		return
 	}
 	f, info, err := d.OpenFile(p)
@@ -428,7 +472,11 @@ func (s *Server) apiPosition(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.New(http.StatusNotFound, "This vault is not known.", "Reload the page."))
 		return
 	}
-	lib, err := s.app.Library()
+	if !whoOf(r).sees(req.Vault, p) {
+		s.fail(w, r, errNotShared())
+		return
+	}
+	lib, err := s.app.LibraryOf(whoOf(r).accountID())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -454,7 +502,8 @@ func (s *Server) vaultKnown(id string) bool {
 }
 
 func (s *Server) apiContinue(w http.ResponseWriter, r *http.Request) {
-	lib, err := s.app.Library()
+	who := whoOf(r)
+	lib, err := s.app.LibraryOf(who.accountID())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -469,7 +518,7 @@ func (s *Server) apiContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []item{}
 	for _, it := range lib.Continue(continueItems) {
-		if !s.vaultKnown(it.Vault) {
+		if !s.vaultKnown(it.Vault) || !who.sees(it.Vault, it.Path) {
 			continue
 		}
 		name := it.Path[strings.LastIndex(it.Path, "/")+1:]
@@ -487,7 +536,7 @@ func (s *Server) apiContinueHide(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	lib, err := s.app.Library()
+	lib, err := s.app.LibraryOf(whoOf(r).accountID())
 	if err != nil {
 		s.fail(w, r, err)
 		return

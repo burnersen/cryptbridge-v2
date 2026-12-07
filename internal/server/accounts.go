@@ -1,0 +1,150 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package server
+
+import (
+	"net/http"
+
+	"github.com/burnersen/cryptbridge-v2/internal/access"
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/userr"
+)
+
+// The accounts for other devices, managed by the owner on this computer
+// (remote.go is where they sign in).
+
+func (s *Server) apiAccounts(w http.ResponseWriter, r *http.Request) {
+	list, err := s.app.Accounts()
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := map[string]any{"accounts": list, "remote": false}
+	s.mu.Lock()
+	rm := s.remote
+	s.mu.Unlock()
+	if rm != nil {
+		out["remote"] = true
+		out["address"] = s.opt.RemoteAddress
+		out["hosts"] = rm.opt.Hosts
+	}
+	writeJSON(w, out)
+}
+
+type accountRequest struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Password string `json:"password"` // a secret: never logged
+	Admin    bool   `json:"admin"`
+}
+
+func (s *Server) apiAddAccount(w http.ResponseWriter, r *http.Request) {
+	var req accountRequest
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	acc, err := s.app.AddAccount(req.Name, req.Password, req.Admin)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, map[string]any{"account": acc})
+}
+
+func (s *Server) apiChangeAccount(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		accountRequest
+		What string `json:"what"` // name, password, admin
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var err error
+	switch req.What {
+	case "name":
+		err = s.app.RenameAccount(req.ID, req.Name)
+	case "password":
+		err = s.app.SetAccountPassword(req.ID, req.Password)
+	case "admin":
+		err = s.app.SetAccountAdmin(req.ID, req.Admin)
+	default:
+		err = userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page.")
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) apiRemoveAccount(w http.ResponseWriter, r *http.Request) {
+	var req idRequest
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.app.RemoveAccount(req.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// tickEntry is a folder or file in the list of ticks of an account.
+type tickEntry struct {
+	drive.Entry
+	State access.State `json:"state"`
+}
+
+// apiTicks lists a folder of a vault with what the account sees of each
+// entry, as vault-player's list of ticks: one folder at a time.
+func (s *Server) apiTicks(w http.ResponseWriter, r *http.Request) {
+	acc, ok := s.app.Account(r.URL.Query().Get("account"))
+	if !ok {
+		s.fail(w, r, userr.New(http.StatusNotFound, "This account does not exist.", "Reload the page."))
+		return
+	}
+	d, id, p, err := s.vaultAndPath(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	list, err := d.List(p)
+	if err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This folder could not be read.", "It may have been moved or deleted. Go one folder up or read afresh."))
+		return
+	}
+	out := []tickEntry{}
+	for _, e := range list {
+		out = append(out, tickEntry{Entry: e, State: acc.StateOf(id, e.Path)})
+	}
+	writeJSON(w, map[string]any{"entries": out, "state": acc.StateOf(id, p), "admin": acc.Admin})
+}
+
+func (s *Server) apiTick(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Account string `json:"account"`
+		Vault   string `json:"vault"`
+		Path    string `json:"path"`
+		Allow   bool   `json:"allow"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p, err := drive.Clean(req.Path)
+	if err != nil {
+		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
+		return
+	}
+	if err := s.app.Tick(req.Account, req.Vault, p, req.Allow); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	acc, _ := s.app.Account(req.Account)
+	writeJSON(w, map[string]any{"state": acc.StateOf(req.Vault, p)})
+}

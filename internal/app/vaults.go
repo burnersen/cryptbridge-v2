@@ -321,7 +321,7 @@ func (a *App) RemoveVault(id string) error {
 	a.mu.Lock()
 	delete(a.driveErrs, id)
 	a.mu.Unlock()
-	if lib, err := a.Library(); err == nil {
+	for _, lib := range a.Libraries() {
 		if err := lib.ForgetVault(id); err != nil {
 			a.log.Warn("forget positions", "err", err)
 		}

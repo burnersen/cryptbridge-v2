@@ -67,7 +67,8 @@ type App struct {
 
 	stat statusState // status.go: space and counts of the vaults
 
-	asks map[string]*pendingAsk // asks.go, under mu
+	asks map[string]*pendingAsk      // asks.go, under mu
+	libs map[string]*library.Library // positions of the accounts, by account id, under mu
 }
 
 // New makes the app. ctx lives as long as the program.
@@ -240,6 +241,58 @@ func (a *App) Library() (*library.Library, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.lib, nil
+}
+
+// LibraryOf returns the positions of an account ("" the owner's): every
+// person who watches from another device goes on where they stopped.
+func (a *App) LibraryOf(account string) (*library.Library, error) {
+	if account == "" {
+		return a.Library()
+	}
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := a.Account(account); !ok {
+		return nil, errNoAccount()
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if l := a.libs[account]; l != nil {
+		return l, nil
+	}
+	l, err := library.Load(a.accountLibraryPath(account), k)
+	if err != nil {
+		return nil, userr.Wrap(err, http.StatusInternalServerError, "The list of positions could not be read.", "The log has the details.")
+	}
+	if a.libs == nil {
+		a.libs = map[string]*library.Library{}
+	}
+	a.libs[account] = l
+	return l, nil
+}
+
+func (a *App) accountLibraryPath(account string) string {
+	return filepath.Join(a.opt.DataDir, "library-"+account+".bin")
+}
+
+// Libraries returns the positions of the owner and of every account, so
+// a move or a removed vault reaches all of them.
+func (a *App) Libraries() []*library.Library {
+	var out []*library.Library
+	if l, err := a.Library(); err == nil {
+		out = append(out, l)
+	}
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return out
+	}
+	for _, acc := range k.Data().Accounts {
+		if l, err := a.LibraryOf(acc.ID); err == nil {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // Drive returns the opened vault, opening it on first use.

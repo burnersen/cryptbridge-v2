@@ -68,7 +68,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 
 	a := app.New(ctx, app.Options{DataDir: paths.DataDir, CacheMax: int64(cfg.CacheMaxGB) << 30, MountDir: paths.MountDir}, logger)
 	defer a.Close()
-	opt := server.Options{Port: cfg.Port, DataDir: paths.DataDir, Version: version, Quit: quit}
+	opt := server.Options{Port: cfg.Port, DataDir: paths.DataDir, Version: version, Quit: quit, RemoteAddress: cfg.RemoteAddress}
 	if autostartCtl != nil {
 		opt.Autostart = autostartCtl
 	}
@@ -96,8 +96,28 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
-	served := make(chan error, 1)
+	served := make(chan error, 2)
 	go func() { served <- hs.Serve(ln) }()
+
+	// The access from other devices, with the accounts (remote.go of the
+	// server); off without remoteAddress.
+	var remote *http.Server
+	if cfg.RemoteAddress != "" {
+		rln, err := net.Listen("tcp", cfg.RemoteAddress)
+		if err != nil {
+			_ = hs.Close() // ignore: the program ends anyway
+			return userError(err, "The address for other devices ("+cfg.RemoteAddress+") cannot be used",
+				"Another program may use its port. Choose another one in "+paths.ConfigFile+" (setting remoteAddress).")
+		}
+		remote = &http.Server{
+			Handler:           srv.RemoteHandler(server.RemoteOptions{Hosts: cfg.RemoteHosts, TrustProxy: cfg.TrustProxy}),
+			ReadHeaderTimeout: 10 * time.Second,
+			BaseContext:       func(net.Listener) context.Context { return ctx },
+		}
+		go func() { served <- remote.Serve(rln) }()
+		logger.Info("access from other devices ready", "address", cfg.RemoteAddress, "hosts", len(cfg.RemoteHosts), "proxy", cfg.TrustProxy)
+		out.Info("Other devices sign in with an account at http://" + cfg.RemoteAddress + "/ (accounts: Menu > Accounts)")
+	}
 
 	logger.Info("page ready", "port", cfg.Port)
 	out.OK("CryptBridge-v2 runs. The page: " + srv.URL())
@@ -122,6 +142,11 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	defer cancel()
 	if err := hs.Shutdown(shutdown); err != nil {
 		logger.Warn("shutdown", "err", err)
+	}
+	if remote != nil {
+		if err := remote.Shutdown(shutdown); err != nil {
+			logger.Warn("shutdown of the access from other devices", "err", err)
+		}
 	}
 	srv.Close()
 	return nil

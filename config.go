@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
+	"net/netip"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,9 +20,12 @@ import (
 // config holds the settings the user may change in the INI file. What the
 // page changes (lock time) is in settings.json of the data folder.
 type config struct {
-	Port        int
-	OpenBrowser bool
-	CacheMaxGB  int
+	Port          int
+	OpenBrowser   bool
+	CacheMaxGB    int
+	RemoteAddress string   // "" no access from other devices
+	RemoteHosts   []string // host names the access answers to
+	TrustProxy    bool
 }
 
 // setting is one key of the INI file. This table is the only place a key is
@@ -61,6 +67,74 @@ var settings = []setting{
 			return err
 		},
 	},
+	{
+		key: "remoteAddress",
+		def: "",
+		comment: "Access from other devices (TV, phone, another PC) with the accounts made in the program. " +
+			"Empty: off. In the home network: 0.0.0.0:47824. Behind a reverse proxy such as Caddy on this computer: " +
+			"127.0.0.1:47824 (and trustProxy=true).",
+		apply: func(c *config, v string) (err error) {
+			c.RemoteAddress, err = parseListenAddress(v)
+			return err
+		},
+	},
+	{
+		key: "remoteHosts",
+		def: "",
+		comment: "Host names the access from other devices answers to, separated by commas, for example " +
+			"vault.example.org. IP addresses always work.",
+		apply: func(c *config, v string) (err error) {
+			c.RemoteHosts, err = parseHostList(v)
+			return err
+		},
+	},
+	{
+		key:     "trustProxy",
+		def:     "false",
+		comment: "true: a reverse proxy on this computer (Caddy) passes the requests on and tells whether they came over HTTPS.",
+		apply: func(c *config, v string) (err error) {
+			c.TrustProxy, err = parseBool(v)
+			return err
+		},
+	},
+}
+
+// parseListenAddress checks host:port of the access from other devices.
+func parseListenAddress(v string) (string, error) {
+	if v == "" {
+		return "", nil
+	}
+	host, port, err := net.SplitHostPort(v)
+	if err != nil {
+		return "", errors.New("not an address like 0.0.0.0:47824")
+	}
+	if host != "" {
+		if _, err := netip.ParseAddr(host); err != nil {
+			return "", errors.New("the address must be an IP address, such as 0.0.0.0 or 127.0.0.1")
+		}
+	}
+	if _, err := parseIntRange(port, 1024, 65535); err != nil {
+		return "", errors.New("the port must be between 1024 and 65535")
+	}
+	return v, nil
+}
+
+// hostPattern: a DNS name of letters, digits, dots and dashes.
+var hostPattern = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
+
+func parseHostList(v string) ([]string, error) {
+	var out []string
+	for _, h := range strings.Split(v, ",") {
+		h = strings.TrimSpace(h)
+		if h == "" {
+			continue
+		}
+		if len(h) > 253 || !hostPattern.MatchString(h) {
+			return nil, fmt.Errorf("%q is not a host name", h)
+		}
+		out = append(out, strings.ToLower(h))
+	}
+	return out, nil
 }
 
 // configLoad is what loadConfig found out. Created, Added and Warnings are

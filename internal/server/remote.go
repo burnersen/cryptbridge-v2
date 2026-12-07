@@ -1,0 +1,438 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package server
+
+// Access from other devices: a second address (setting remoteAddress) for
+// the TV, the phone, a PC in the network, or a reverse proxy such as Caddy
+// on a server. Nobody gets in there with the master password: people sign
+// in with an account (package access) the owner made on this computer.
+// Users only watch what is ticked for them, administrators also change
+// files. What only the owner may do (settings, cloud connections, vaults,
+// drives, accounts, the master password, ending the program) does not
+// exist on this address at all.
+//
+// The checks, from the outside in:
+//
+//   - Host: an IP address (a LAN address cannot be used for DNS
+//     rebinding) or one of the host names in remoteHosts.
+//   - Every POST must come from the page itself: its Origin is the address
+//     it was sent to; and it must be JSON (requireJSON).
+//   - The session cookie of an account: HttpOnly, SameSite=Strict, Secure
+//     over HTTPS; kept as SHA-256 only, ends after 30 days without use,
+//     when the account is removed or its password changes.
+//   - Wrong passwords are slowed down per name and per address.
+//   - The routes of an account: users read and watch, and every vault,
+//     folder and file is checked against the ticks of the account.
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"net"
+	"net/http"
+	"net/netip"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/burnersen/cryptbridge-v2/internal/access"
+	"github.com/burnersen/cryptbridge-v2/internal/userr"
+)
+
+const (
+	accountCookie = "cb2_account"
+	// accountIdle: a TV or phone stays signed in while it is used at least
+	// once a month.
+	accountIdle = 30 * 24 * time.Hour
+)
+
+// RemoteOptions are the settings of the access from other devices.
+type RemoteOptions struct {
+	// Hosts are the host names the access answers to (besides IP
+	// addresses), e.g. the name of a server behind Caddy.
+	Hosts []string
+	// TrustProxy: requests from this computer itself come through a
+	// reverse proxy (Caddy); its X-Forwarded-Proto and X-Forwarded-For
+	// tell the scheme and the address of the device.
+	TrustProxy bool
+}
+
+// who is who sent a request: the owner (the page on this computer, with
+// the master password) or an account.
+type who struct {
+	owner   bool
+	account access.Account
+}
+
+type whoKey struct{}
+
+func withWho(r *http.Request, w who) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), whoKey{}, w))
+}
+
+// whoOf returns who sent r. A request without one is nobody: no owner, an
+// account without rights.
+func whoOf(r *http.Request) who {
+	w, _ := r.Context().Value(whoKey{}).(who)
+	return w
+}
+
+// accountID is "" for the owner, else the id of the account.
+func (w who) accountID() string {
+	if w.owner {
+		return ""
+	}
+	return w.account.ID
+}
+
+// sees reports whether the sender may see file or folder p of the vault.
+func (w who) sees(vault, p string) bool {
+	return w.owner || (w.account.ID != "" && w.account.Allowed(vault, p))
+}
+
+// reaches reports whether the sender may go into folder p.
+func (w who) reaches(vault, p string) bool {
+	return w.owner || (w.account.ID != "" && w.account.Reachable(vault, p))
+}
+
+func errNotShared() error {
+	return userr.New(http.StatusNotFound, "This was not found.", "It may not be shared with you. Ask the owner of the program.")
+}
+
+// accountSessions are the signed-in devices, by the hash of their token.
+type accountSessions struct {
+	mu     sync.Mutex
+	byHash map[string]accountSession
+	now    func() time.Time
+}
+
+type accountSession struct {
+	account string
+	hash    string // of the account's password when the session began
+	last    time.Time
+}
+
+func newAccountSessions() *accountSessions {
+	return &accountSessions{byHash: map[string]accountSession{}, now: time.Now}
+}
+
+func (s *accountSessions) start(w http.ResponseWriter, acc access.Account, secure bool) error {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return err
+	}
+	token := hex.EncodeToString(b)
+	s.mu.Lock()
+	s.byHash[hashToken(token)] = accountSession{account: acc.ID, hash: acc.Hash, last: s.now()}
+	s.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: accountCookie, Value: token, Path: "/", HttpOnly: true, Secure: secure,
+		SameSite: http.SameSiteStrictMode, MaxAge: int(accountIdle / time.Second)})
+	return nil
+}
+
+// find returns the account of the request's session; lookup gives the
+// account as it is now. A removed account or a changed password ends the
+// session.
+func (s *accountSessions) find(r *http.Request, lookup func(id string) (access.Account, bool)) (access.Account, bool) {
+	c, err := r.Cookie(accountCookie)
+	if err != nil {
+		return access.Account{}, false
+	}
+	h := hashToken(c.Value)
+	s.mu.Lock()
+	sess, ok := s.byHash[h]
+	s.mu.Unlock()
+	if !ok {
+		return access.Account{}, false
+	}
+	acc, found := lookup(sess.account)
+	if !found || acc.Hash != sess.hash || s.now().Sub(sess.last) > accountIdle {
+		s.mu.Lock()
+		delete(s.byHash, h)
+		s.mu.Unlock()
+		return access.Account{}, false
+	}
+	s.mu.Lock()
+	sess.last = s.now()
+	s.byHash[h] = sess
+	s.mu.Unlock()
+	return acc, true
+}
+
+func (s *accountSessions) end(w http.ResponseWriter, r *http.Request, secure bool) {
+	if c, err := r.Cookie(accountCookie); err == nil {
+		s.mu.Lock()
+		delete(s.byHash, hashToken(c.Value))
+		s.mu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{Name: accountCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode})
+}
+
+// remoteBrakes slow down guessing: one brake per account name and one per
+// address of the device, so neither many names from one device nor many
+// devices on one name get far.
+type remoteBrakes struct {
+	mu sync.Mutex
+	by map[string]*brake
+}
+
+func (b *remoteBrakes) get(key string) *brake {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.by == nil {
+		b.by = map[string]*brake{}
+	}
+	if len(b.by) > 10000 { // never grows without end
+		b.by = map[string]*brake{}
+	}
+	x := b.by[key]
+	if x == nil {
+		x = newBrake()
+		b.by[key] = x
+	}
+	return x
+}
+
+// remote is the access from other devices.
+type remote struct {
+	s        *Server
+	opt      RemoteOptions
+	sessions *accountSessions
+	brakes   remoteBrakes
+}
+
+// hostOK lets IP addresses and the configured host names through.
+func (rm *remote) hostOK(host string) bool {
+	h := host
+	if x, _, err := net.SplitHostPort(host); err == nil {
+		h = x
+	}
+	h = strings.TrimSuffix(strings.Trim(h, "[]"), ".")
+	if _, err := netip.ParseAddr(h); err == nil {
+		return true
+	}
+	for _, name := range rm.opt.Hosts {
+		if strings.EqualFold(h, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// fromProxy reports whether r came through the trusted reverse proxy on
+// this computer.
+func (rm *remote) fromProxy(r *http.Request) bool {
+	if !rm.opt.TrustProxy {
+		return false
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.IsLoopback()
+}
+
+// secure reports whether the device talks HTTPS with us (or the proxy).
+func (rm *remote) secure(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	return rm.fromProxy(r) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+// client is the address of the device, for the brake and the log.
+func (rm *remote) client(r *http.Request) string {
+	if rm.fromProxy(r) {
+		if f := r.Header.Get("X-Forwarded-For"); f != "" {
+			parts := strings.Split(f, ",")
+			return strings.TrimSpace(parts[len(parts)-1])
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// sameOrigin: a POST must come from the page at the address it was sent
+// to.
+func (rm *remote) sameOrigin(r *http.Request) bool {
+	o := r.Header.Get("Origin")
+	if o == "" || o == "null" {
+		return r.Header.Get("Sec-Fetch-Site") == "same-origin"
+	}
+	scheme := "http://"
+	if rm.secure(r) {
+		scheme = "https://"
+	}
+	return strings.EqualFold(o, scheme+r.Host)
+}
+
+// RemoteHandler is the page for other devices.
+func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
+	rm := &remote{s: s, opt: opt, sessions: newAccountSessions()}
+	s.mu.Lock()
+	s.remote = rm
+	s.mu.Unlock()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", s.servePage)
+	mux.HandleFunc("GET /assets/{file}", s.serveAsset)
+	mux.HandleFunc("GET /manifest.webmanifest", s.serveAsset)
+	mux.HandleFunc("GET /sw.js", s.serveAsset)
+	mux.HandleFunc("GET /stream/", s.serveStream)
+	mux.HandleFunc("GET /api/state", rm.apiState)
+	mux.HandleFunc("POST /api/account/signin", requireJSON(rm.apiSignIn))
+	mux.HandleFunc("POST /api/account/signout", requireJSON(rm.apiSignOut))
+
+	// Every account: read and watch, checked against its ticks.
+	for pattern, h := range map[string]http.HandlerFunc{
+		"GET /api/vaults":         rm.apiVaults,
+		"GET /api/list":           s.apiList,
+		"GET /api/search":         s.apiSearch,
+		"POST /api/refresh":       requireJSON(s.apiRefresh),
+		"POST /api/open":          requireJSON(s.apiOpen),
+		"POST /api/probe":         requireJSON(s.apiProbe),
+		"GET /api/text":           s.apiText,
+		"POST /api/position":      requireJSON(s.apiPosition),
+		"GET /api/continue":       s.apiContinue,
+		"POST /api/continue/hide": requireJSON(s.apiContinueHide),
+	} {
+		mux.HandleFunc(pattern, rm.needAccount(false, h))
+	}
+	// Administrators: also change files (they see everything).
+	for pattern, h := range map[string]http.HandlerFunc{
+		"POST /api/files/mkdir":    requireJSON(s.apiMkdir),
+		"POST /api/files/rename":   requireJSON(s.apiRename),
+		"POST /api/files/transfer": requireJSON(s.apiTransfer),
+		"POST /api/files/trash":    requireJSON(s.apiTrash),
+		"POST /api/files/delete":   requireJSON(s.apiDelete),
+		"POST /api/files/zip":      requireJSON(s.apiZip),
+		"PUT /api/upload":          s.apiUpload,
+		"GET /api/trash":           s.apiTrashList,
+		"POST /api/trash/restore":  requireJSON(s.apiRestore),
+		"POST /api/trash/delete":   requireJSON(s.apiPurge),
+		"POST /api/trash/empty":    requireJSON(s.apiEmptyTrash),
+		"GET /api/jobs":            s.apiJobs,
+		"POST /api/jobs/cancel":    requireJSON(s.apiCancelJob),
+		"POST /api/jobs/clear":     requireJSON(s.apiClearJobs),
+	} {
+		mux.HandleFunc(pattern, rm.needAccount(true, h))
+	}
+	return rm.wrap(securityHeaders(mux))
+}
+
+// wrap checks the host and the origin of every request.
+func (rm *remote) wrap(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !rm.hostOK(r.Host) {
+			http.Error(w, "Forbidden: unknown host name.", http.StatusForbidden)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !rm.sameOrigin(r) {
+			http.Error(w, "Forbidden: not sent by this page.", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// needAccount lets a request through with a signed-in account, and with
+// admin only an administrator's.
+func (rm *remote) needAccount(admin bool, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !rm.s.app.Unlocked() {
+			rm.s.fail(w, r, userr.New(http.StatusServiceUnavailable, "The program is locked on its computer.", "Ask its owner to unlock it."))
+			return
+		}
+		acc, ok := rm.sessions.find(r, rm.s.app.Account)
+		if !ok {
+			rm.s.fail(w, r, userr.New(http.StatusUnauthorized, "Please sign in.", ""))
+			return
+		}
+		if admin && !acc.Admin {
+			rm.s.fail(w, r, userr.New(http.StatusForbidden, "Only administrators may change files.", ""))
+			return
+		}
+		next(w, withWho(r, who{account: acc}))
+	}
+}
+
+func (rm *remote) apiState(w http.ResponseWriter, r *http.Request) {
+	out := map[string]any{"version": rm.s.opt.Version, "remote": true, "running": rm.s.app.Unlocked(), "signedIn": false}
+	if rm.s.app.Unlocked() {
+		if acc, ok := rm.sessions.find(r, rm.s.app.Account); ok {
+			out["signedIn"], out["name"], out["admin"] = true, acc.Name, acc.Admin
+		}
+	}
+	writeJSON(w, out)
+}
+
+func (rm *remote) apiSignIn(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name     string `json:"name"`
+		Password string `json:"password"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		rm.s.fail(w, r, err)
+		return
+	}
+	if !rm.s.app.Unlocked() {
+		rm.s.fail(w, r, userr.New(http.StatusServiceUnavailable, "The program is locked on its computer.", "Ask its owner to unlock it."))
+		return
+	}
+	byName := rm.brakes.get("name:" + strings.ToLower(strings.TrimSpace(req.Name)))
+	byAddr := rm.brakes.get("addr:" + rm.client(r))
+	if d := max(byName.wait(), byAddr.wait()); d > 0 {
+		rm.s.fail(w, r, userr.New(http.StatusTooManyRequests, "Too many wrong tries.", "Wait {seconds} seconds, then try again.").
+			With("seconds", strconv.Itoa(int(d.Seconds())+1)))
+		return
+	}
+	acc, ok := rm.s.app.SignIn(req.Name, req.Password)
+	if !ok {
+		byName.failed()
+		byAddr.failed()
+		rm.s.log.Warn("sign-in from another device refused", "client", rm.client(r))
+		rm.s.fail(w, r, userr.New(http.StatusUnauthorized, "Wrong name or password.", ""))
+		return
+	}
+	byName.succeeded()
+	byAddr.succeeded()
+	if err := rm.sessions.start(w, acc, rm.secure(r)); err != nil {
+		rm.s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The sign-in could not be finished.", "Try again."))
+		return
+	}
+	rm.s.log.Info("signed in from another device", "account", acc.ID, "client", rm.client(r))
+	writeJSON(w, map[string]any{"ok": true, "name": acc.Name, "admin": acc.Admin})
+}
+
+func (rm *remote) apiSignOut(w http.ResponseWriter, r *http.Request) {
+	rm.sessions.end(w, r, rm.secure(r))
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// RemoteVault is what an account learns about a vault: its name.
+type RemoteVault struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func (rm *remote) apiVaults(w http.ResponseWriter, r *http.Request) {
+	list, err := rm.s.app.Vaults()
+	if err != nil {
+		rm.s.fail(w, r, err)
+		return
+	}
+	who := whoOf(r)
+	out := []RemoteVault{}
+	for _, v := range list {
+		if who.reaches(v.ID, "") {
+			out = append(out, RemoteVault{ID: v.ID, Name: v.Name})
+		}
+	}
+	writeJSON(w, map[string]any{"vaults": out})
+}

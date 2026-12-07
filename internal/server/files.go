@@ -128,14 +128,14 @@ func (s *Server) apiRename(w http.ResponseWriter, r *http.Request) {
 }
 
 // positionsMoved lets the saved positions follow a renamed or moved file.
+// The ticks of the accounts follow too.
 func (s *Server) positionsMoved(fromVault, from, toVault, to string) {
-	lib, err := s.app.Library()
-	if err != nil {
-		return // locked meanwhile: the positions stay where they were
+	for _, lib := range s.app.Libraries() { // none while locked: they stay where they were
+		if err := lib.Moved(fromVault, drive.MustClean(from), toVault, to); err != nil {
+			s.log.Warn("positions could not follow a move", "err", err)
+		}
 	}
-	if err := lib.Moved(fromVault, drive.MustClean(from), toVault, to); err != nil {
-		s.log.Warn("positions could not follow a move", "err", err)
-	}
+	s.app.TicksMoved(fromVault, drive.MustClean(from), toVault, to)
 }
 
 // startJob answers with the id of a new job.
