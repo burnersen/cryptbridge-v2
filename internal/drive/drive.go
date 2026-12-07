@@ -68,7 +68,17 @@ func (d *Drive) Close() {
 	if waiting > 0 {
 		return
 	}
-	_ = d.vfs.CleanUp() // ignore: cache files that remain are removed on the next start
+	// With a time limit: a file a film still reads can keep the clean-up
+	// waiting, and the program must end.
+	done := make(chan struct{})
+	go func() {
+		_ = d.vfs.CleanUp() // ignore: cache files that remain are removed on the next start
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+	}
 }
 
 // Abandon closes the vault at once, without waiting for writes or uploads,

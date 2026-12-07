@@ -104,6 +104,12 @@ func main() {
 	os.Exit(code)
 }
 
+// lastResort ends the program at once, past every deferred clean-up: only
+// for an ending that hangs (serve.go). What waits for its upload stays in
+// the cache and goes on at the next start. A variable, so a test can
+// watch it instead of ending.
+var lastResort = func() { os.Exit(exitError) }
+
 type options struct {
 	showVersion bool
 	debug       bool

@@ -44,6 +44,10 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/server"
 )
 
+// endLimit is how long ending may take, below the 90 seconds systemd
+// gives the service (linux/setup.sh, TimeoutStopSec).
+const endLimit = 75 * time.Second
+
 // errAlreadyRunning: another copy serves the page; it was opened instead.
 var errAlreadyRunning = errors.New("already running")
 
@@ -162,10 +166,21 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		}
 	}
 	out.Info("Ending: open vaults are closed.")
+	// Ending has waits of its own (jobs, writes, a cloud); when one of them
+	// never comes back, the program still ends, and a restart of the
+	// service does not hang until systemd kills it.
+	go func() {
+		time.Sleep(endLimit)
+		logger.Error("ending took too long: stopped hard", "after", endLimit.String())
+		lastResort()
+	}()
 	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := hs.Shutdown(shutdown); err != nil {
+		// A film that still plays keeps its connection, and with it its
+		// file in the vault open: cut it, or the vault cannot close.
 		logger.Warn("shutdown", "err", err)
+		_ = hs.Close() // ignore: the program ends
 	}
 	srv.Close()
 	return nil
