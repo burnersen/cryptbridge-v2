@@ -65,7 +65,7 @@ the same page as on this PC, without the settings.
 Never open the port on your router. On the road, connect your phone or laptop to your home network
 through a **VPN** (the VPN of your router, such as a FRITZ!Box with WireGuard, or Tailscale with a subnet
 router in your home network); the device then reaches the PC as if it were at home. For access without
-your PC running, a Linux server of your own is on the way (see the plan in the README).
+your PC running: a [Linux server](linux-server.md) of your own.
 
 ## Good to know
 

@@ -57,6 +57,14 @@ jobs:
       - name: scripts of the page parse
         run: for f in internal/web/assets/*.js; do node --check "$f"; done
 
+      # The setup of a Linux server. With Caddy and fail2ban installed the
+      # test checks the Caddyfile and the fail2ban filter with the real tools.
+      - name: server setup script
+        run: |
+          shellcheck -x -S warning linux/setup.sh linux/tests/setup_test.sh
+          sudo apt-get install -y caddy fail2ban
+          bash linux/tests/setup_test.sh
+
       # Built with the toolchain from go.mod (GOTOOLCHAIN=local): a
       # govulncheck built with an older Go cannot read newer sources.
       - name: govulncheck

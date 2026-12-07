@@ -109,6 +109,8 @@ jobs:
           GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$ldflags" -o dist/cryptbridge-v2-linux-aarch64 .
           # The Linux build must report the version it was given.
           ./dist/cryptbridge-v2-linux-x86_64 -version | grep -qx "CryptBridge-v2 $VERSION"
+          # The setup of a Linux server, from the same release.
+          install -m 0755 linux/setup.sh dist/cryptbridge-v2-setup.sh
           (cd dist && sha256sum -- * > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
