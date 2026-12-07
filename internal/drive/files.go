@@ -533,6 +533,9 @@ func (d *Drive) Upload(ctx context.Context, p string, body io.Reader, size int64
 				return "", err
 			}
 			if _, err := operations.RcatSize(ctx, f, old.Remote()+".uploading", in, size, modified, nil); err != nil {
+				if obj, e := f.NewObject(context.WithoutCancel(ctx), old.Remote()+".uploading"); e == nil {
+					_ = obj.Remove(context.WithoutCancel(ctx)) // ignore: the upload error is what counts
+				}
 				return "", err
 			}
 			up, err := f.NewObject(ctx, old.Remote()+".uploading")

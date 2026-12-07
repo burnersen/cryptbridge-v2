@@ -31,9 +31,9 @@ func TestParse(t *testing.T) {
 }
 
 func TestScriptsQuoteThePath(t *testing.T) {
-	exe := `C:\Users\O'Neil\CryptBridge-v2\cryptbridge-v2.exe`
+	exe := `C:\Tools\It's mine\cryptbridge-v2.exe`
 	for _, s := range []string{checkScript(exe), allowScript(exe, 47824)} {
-		if !strings.Contains(s, `$exe = 'C:\Users\O''Neil\CryptBridge-v2\cryptbridge-v2.exe'`) {
+		if !strings.Contains(s, `$exe = 'C:\Tools\It''s mine\cryptbridge-v2.exe'`) {
 			t.Errorf("path not quoted:\n%s", s)
 		}
 	}

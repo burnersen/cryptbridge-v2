@@ -1,0 +1,78 @@
+# Home network and Infuse
+
+[← Back to the README](../README.md)
+
+**Watch your films on the TV at home.** CryptBridge-v2 can let the other devices of your home network in:
+a TV or Apple TV with a video player such as Infuse, Kodi or VLC, a phone, a tablet, another PC. In a
+browser they get the same page as you, in a video player every vault is a folder. Each device signs in
+with an **account** you make for it, and sees only what you ticked for that account.
+
+> [!WARNING]
+> Inside your home network the files travel **unlocked**, protected by the password only. Switch the
+> access on only in your own network, never in a hotel or café, and never open its port on your router.
+
+## 1. Switch it on
+
+*Menu > Accounts for other devices*, tick *Devices in the home network may sign in*. The port is
+`47824`; change it only if another program uses it.
+
+- **Windows** asks once for permission (the usual administrator prompt): the program makes one rule in
+  the Windows firewall for itself and this port, for **private** networks and devices of the same
+  network only. Rules Windows made for the program earlier (when it asked by itself) are removed, as they
+  may let devices in from public networks or block the program. The dialog says what the firewall does.
+- If Windows counts your home network as **public**, the devices cannot get in. Change it in *Windows
+  Settings > Network & internet > your connection > Network profile type > Private*.
+- **Linux:** if a firewall runs (ufw), allow the port for your home network, for example
+  `sudo ufw allow from 192.168.0.0/16 to any port 47824 proto tcp`.
+
+The access stays on after a restart until you untick it. While the program is locked on its computer
+(after a restart, before the master password), devices are told so and get nothing.
+
+## 2. Make an account per person or device
+
+*New account*: a name (*Living room*, *Anna*) and a password that is easy to type with a TV remote (four
+short words). Then tick what it may see: a tick shares a folder with everything in it; tap a folder's
+name to tick only some of what it holds. Nothing is shared until it is ticked.
+
+- *Watches only*: reads and plays; nothing can be changed or deleted, also not over WebDAV.
+- *Administrator*: sees everything and may change files (upload, rename, move, delete into the trash).
+
+## 3. Add the share in the video player
+
+The dialog shows the address of this PC, for example `http://192.168.1.20:47824/dav/`.
+
+| Field | Value |
+|---|---|
+| Protocol | WebDAV, `http` (not https) |
+| Address | the IP address the dialog shows, for example `192.168.1.20` |
+| Port | `47824` |
+| Path | `/dav` |
+| User / password | the name and password of the account |
+
+**Infuse** on Apple TV, iPhone or iPad: *Settings > Shares > Add share > WebDAV*. **Kodi**: *Videos >
+Files > Add videos > Browse > Add network location > WebDAV server (HTTP)*. **VLC**: *Network > Add a
+server > WebDAV*. **A Mac**: *Finder > Go > Connect to Server*, `http://192.168.1.20:47824/dav/`.
+
+In a **browser** of the other device, open `http://192.168.1.20:47824/` and sign in with the account:
+the same page as on this PC, without the settings.
+
+> [!TIP]
+> Give the PC a fixed address in your router (the router calls it *always assign the same IP*), so
+> the share keeps working after a restart of the router.
+
+## Away from home
+
+Never open the port on your router. On the road, connect your phone or laptop to your home network
+through a **VPN** (the VPN of your router, such as a FRITZ!Box with WireGuard, or Tailscale with a subnet
+router in your home network); the device then reaches the PC as if it were at home. For access without
+your PC running, a Linux server of your own is on the way (see the plan in the README).
+
+## Good to know
+
+- Video players send the password with every request. The program checks it once (Argon2id, slow on
+  purpose) and then keeps it for ten minutes as a salted hash in memory. A new password or a removed
+  account ends the access at once.
+- Wrong passwords slow down per name and per device, as on the page.
+- Deleting over WebDAV moves into the trash of the vault: *Trash* on the page restores it for 30 days.
+- An upload that breaks off (Wi-Fi lost, app closed) leaves nothing behind when the app sent its size;
+  file apps that send in chunks may leave a shorter file: check large uploads afterwards.
