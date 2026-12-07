@@ -1,0 +1,635 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"io/fs"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/net/webdav"
+
+	"github.com/burnersen/cryptbridge-v2/internal/access"
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
+)
+
+// WebDAV for video players (Infuse, Kodi, VLC) and file apps, at /dav/ of
+// the access from other devices, as the LAN access of CryptBridge. Every
+// vault the account may reach is a folder; inside, the account sees what
+// is ticked for it. Accounts that watch only may read; administrators also
+// make folders, upload, move, copy and delete (into the trash of the
+// vault). Players sign in with HTTP Basic on every request: a checked
+// password is kept for some minutes as a salted hash in memory, so the
+// slow Argon2id runs once, not for every piece of a film.
+
+const (
+	davPrefix   = "/dav"
+	davAuthKeep = 10 * time.Minute
+	davRealm    = `Basic realm="CryptBridge-v2", charset="UTF-8"`
+)
+
+type davAuth struct {
+	mu    sync.Mutex
+	salt  []byte
+	byKey map[string]davAuthEntry
+	now   func() time.Time
+}
+
+type davAuthEntry struct {
+	account string
+	hash    string // of the account's password when it was checked
+	until   time.Time
+}
+
+func newDavAuth() *davAuth {
+	salt := make([]byte, 32)
+	_, _ = rand.Read(salt) // never fails (Go 1.24 and newer)
+	return &davAuth{salt: salt, byKey: map[string]davAuthEntry{}, now: time.Now}
+}
+
+func (a *davAuth) key(name, password string) string {
+	h := sha256.New()
+	h.Write(a.salt)
+	h.Write([]byte(strings.ToLower(strings.TrimSpace(name))))
+	h.Write([]byte{0})
+	h.Write([]byte(password))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// known returns the account of a pair checked a moment ago, as it is now.
+func (a *davAuth) known(key string, lookup func(id string) (access.Account, bool)) (access.Account, bool) {
+	a.mu.Lock()
+	e, ok := a.byKey[key]
+	a.mu.Unlock()
+	if !ok || a.now().After(e.until) {
+		return access.Account{}, false
+	}
+	acc, found := lookup(e.account)
+	if !found || acc.Hash != e.hash {
+		a.mu.Lock()
+		delete(a.byKey, key)
+		a.mu.Unlock()
+		return access.Account{}, false
+	}
+	return acc, true
+}
+
+func (a *davAuth) remember(key string, acc access.Account) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	for k, e := range a.byKey { // small: one entry per device and account
+		if now.After(e.until) {
+			delete(a.byKey, k)
+		}
+	}
+	a.byKey[key] = davAuthEntry{account: acc.ID, hash: acc.Hash, until: now.Add(davAuthKeep)}
+}
+
+// serveDAV answers everything under /dav/.
+func (rm *remote) serveDAV(w http.ResponseWriter, r *http.Request) {
+	// Basic credentials stay in a browser that typed them once: another web
+	// page must not use them.
+	if site := r.Header.Get("Sec-Fetch-Site"); site == "cross-site" || site == "same-site" ||
+		(r.Header.Get("Origin") != "" && !rm.sameOrigin(r)) {
+		http.Error(w, "Forbidden: not sent by this page.", http.StatusForbidden)
+		return
+	}
+	if !rm.s.app.Unlocked() {
+		http.Error(w, "The program is locked on its computer. Ask its owner to unlock it.", http.StatusServiceUnavailable)
+		return
+	}
+	acc, ok := rm.davAccount(w, r)
+	if !ok {
+		return
+	}
+	fsys := &davFS{s: rm.s, who: who{account: acc}}
+	switch r.Method {
+	case http.MethodOptions, http.MethodGet, http.MethodHead, "PROPFIND":
+		// read: for everyone
+	default:
+		if !acc.Admin {
+			http.Error(w, "Only administrators may change files.", http.StatusForbidden)
+			return
+		}
+	}
+	switch r.Method {
+	case http.MethodPut:
+		fsys.put(w, r)
+	case http.MethodDelete:
+		fsys.remove(w, r)
+	case "MKCOL":
+		fsys.mkcol(w, r)
+	case "MOVE", "COPY":
+		fsys.moveOrCopy(w, r)
+	default:
+		h := &webdav.Handler{Prefix: davPrefix, FileSystem: fsys, LockSystem: rm.locks, Logger: func(r *http.Request, err error) {
+			if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrPermission) {
+				rm.s.log.Debug("webdav", "method", r.Method, "err", err)
+			}
+		}}
+		h.ServeHTTP(w, r)
+	}
+}
+
+// davAccount checks the Basic sign-in of the request; without one it asks
+// for it.
+func (rm *remote) davAccount(w http.ResponseWriter, r *http.Request) (access.Account, bool) {
+	name, password, ok := r.BasicAuth()
+	if !ok {
+		w.Header().Set("WWW-Authenticate", davRealm)
+		http.Error(w, "Please sign in.", http.StatusUnauthorized)
+		return access.Account{}, false
+	}
+	key := rm.davAuth.key(name, password)
+	if acc, ok := rm.davAuth.known(key, rm.s.app.Account); ok {
+		return acc, true
+	}
+	byName := rm.brakes.get("name:" + strings.ToLower(strings.TrimSpace(name)))
+	byAddr := rm.brakes.get("addr:" + rm.client(r))
+	if d := max(byName.wait(), byAddr.wait()); d > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
+		http.Error(w, "Too many wrong tries. Wait a moment.", http.StatusTooManyRequests)
+		return access.Account{}, false
+	}
+	acc, ok := rm.s.app.SignIn(name, password)
+	if !ok {
+		byName.failed()
+		byAddr.failed()
+		rm.s.log.Warn("WebDAV sign-in refused", "client", rm.client(r))
+		w.Header().Set("WWW-Authenticate", davRealm)
+		http.Error(w, "Wrong name or password.", http.StatusUnauthorized)
+		return access.Account{}, false
+	}
+	byName.succeeded()
+	byAddr.succeeded()
+	rm.davAuth.remember(key, acc)
+	return acc, true
+}
+
+// ---------- the tree: vaults as folders ----------
+
+// davFS is what one request may see; webdav.Handler reads through it.
+// Changes go through the handlers below, not through it.
+type davFS struct {
+	s   *Server
+	who who
+}
+
+// davVault is a vault as a folder: its name, made unique.
+type davVault struct {
+	id, name string
+}
+
+// vaults lists the vaults the account reaches, by folder name.
+func (f *davFS) vaults() []davVault {
+	list, err := f.s.app.Vaults()
+	if err != nil {
+		return nil
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
+	used := map[string]bool{}
+	var out []davVault
+	for _, v := range list {
+		name := strings.Map(func(r rune) rune {
+			if r == '/' || r == '\\' || r < ' ' {
+				return '_'
+			}
+			return r
+		}, v.Name)
+		if name == "" || name == "." || name == ".." {
+			name = v.ID
+		}
+		for n := 2; used[strings.ToLower(name)]; n++ {
+			name = v.Name + " (" + strconv.Itoa(n) + ")"
+		}
+		used[strings.ToLower(name)] = true
+		if f.who.reaches(v.ID, "") {
+			out = append(out, davVault{id: v.ID, name: name})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].name) < strings.ToLower(out[j].name) })
+	return out
+}
+
+// davTarget is a resolved name: the root (vault ""), a vault (p "") or a
+// file or folder in it.
+type davTarget struct {
+	vault davVault
+	d     *drive.Drive
+	p     string
+}
+
+// resolve finds the vault and the path of a name such as /Films/Kids/a.mkv.
+func (f *davFS) resolve(name string) (davTarget, error) {
+	name = strings.Trim(path.Clean("/"+name), "/")
+	if name == "" {
+		return davTarget{}, nil
+	}
+	first, rest, _ := strings.Cut(name, "/")
+	for _, v := range f.vaults() {
+		if v.name != first {
+			continue
+		}
+		p, err := drive.Clean(rest)
+		if err != nil || drive.Internal(p) {
+			return davTarget{}, os.ErrNotExist
+		}
+		d, err := f.s.app.Drive(v.id)
+		if err != nil {
+			return davTarget{}, err
+		}
+		return davTarget{vault: v, d: d, p: p}, nil
+	}
+	return davTarget{}, os.ErrNotExist
+}
+
+func (t davTarget) root() bool { return t.vault.id == "" }
+
+// stat returns the entry of a target the account may see.
+func (f *davFS) stat(t davTarget) (os.FileInfo, error) {
+	switch {
+	case t.root():
+		return davInfo{name: "/", dir: true}, nil
+	case t.p == "":
+		return davInfo{name: t.vault.name, dir: true}, nil
+	}
+	if !f.who.reaches(t.vault.id, t.p) {
+		return nil, os.ErrNotExist
+	}
+	e, err := t.d.Stat(t.p)
+	if err != nil {
+		return nil, os.ErrNotExist
+	}
+	if !e.Dir && !f.who.sees(t.vault.id, t.p) {
+		return nil, os.ErrNotExist
+	}
+	return infoOf(e), nil
+}
+
+func (f *davFS) Stat(ctx context.Context, name string) (os.FileInfo, error) {
+	t, err := f.resolve(name)
+	if err != nil {
+		return nil, err
+	}
+	return f.stat(t)
+}
+
+func (f *davFS) OpenFile(ctx context.Context, name string, flag int, perm os.FileMode) (webdav.File, error) {
+	t, err := f.resolve(name)
+	if err != nil {
+		return nil, err
+	}
+	if flag&(os.O_WRONLY|os.O_RDWR|os.O_CREATE|os.O_TRUNC|os.O_APPEND) != 0 {
+		// A LOCK on a new name (macOS Finder, Windows) makes an empty file
+		// first; anything else that writes goes through PUT.
+		if flag&os.O_CREATE == 0 || !f.who.account.Admin || t.p == "" {
+			return nil, os.ErrPermission
+		}
+		if _, err := f.stat(t); errors.Is(err, os.ErrNotExist) {
+			if _, err := t.d.Upload(ctx, t.p, bytes.NewReader(nil), 0, time.Now(), drive.UploadRefuse); err != nil {
+				return nil, davErr(err)
+			}
+		}
+	}
+	info, err := f.stat(t)
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return &davDir{f: f, t: t, info: info}, nil
+	}
+	file, _, err := t.d.OpenFile(t.p)
+	if err != nil {
+		return nil, os.ErrNotExist
+	}
+	return &davFile{File: file, info: info}, nil
+}
+
+// Changes come through the handlers of PUT, DELETE, MKCOL, MOVE and COPY.
+func (f *davFS) Mkdir(ctx context.Context, name string, perm os.FileMode) error {
+	return os.ErrPermission
+}
+func (f *davFS) RemoveAll(ctx context.Context, name string) error { return os.ErrPermission }
+func (f *davFS) Rename(ctx context.Context, oldName, newName string) error {
+	return os.ErrPermission
+}
+
+// davInfo is a file or folder for WebDAV.
+type davInfo struct {
+	name string
+	size int64
+	mod  time.Time
+	dir  bool
+}
+
+func infoOf(e drive.Entry) davInfo {
+	return davInfo{name: e.Name, size: e.Size, mod: e.Modified, dir: e.Dir}
+}
+
+func (i davInfo) Name() string       { return i.name }
+func (i davInfo) Size() int64        { return i.size }
+func (i davInfo) ModTime() time.Time { return i.mod }
+func (i davInfo) IsDir() bool        { return i.dir }
+func (i davInfo) Sys() any           { return nil }
+func (i davInfo) Mode() fs.FileMode {
+	if i.dir {
+		return fs.ModeDir | 0o555
+	}
+	return 0o444
+}
+
+// ContentType by the name only: reading the start of every file of a
+// folder listing would fetch them all from the cloud.
+func (i davInfo) ContentType(ctx context.Context) (string, error) {
+	if t := mime.TypeByExtension(path.Ext(i.name)); t != "" {
+		return t, nil
+	}
+	return "application/octet-stream", nil
+}
+
+// davFile is a file opened for reading.
+type davFile struct {
+	drive.File
+	info os.FileInfo
+}
+
+func (f *davFile) Readdir(int) ([]fs.FileInfo, error) { return nil, os.ErrInvalid }
+func (f *davFile) Stat() (fs.FileInfo, error)         { return f.info, nil }
+func (f *davFile) Write([]byte) (int, error)          { return 0, os.ErrPermission }
+
+// davDir is the root, a vault or a folder: only its entries can be read.
+type davDir struct {
+	f    *davFS
+	t    davTarget
+	info os.FileInfo
+	list []fs.FileInfo
+	read bool
+	pos  int
+}
+
+func (d *davDir) Close() error                   { return nil }
+func (d *davDir) Read([]byte) (int, error)       { return 0, os.ErrInvalid }
+func (d *davDir) Seek(int64, int) (int64, error) { return 0, os.ErrInvalid }
+func (d *davDir) Write([]byte) (int, error)      { return 0, os.ErrPermission }
+func (d *davDir) Stat() (fs.FileInfo, error)     { return d.info, nil }
+func (d *davDir) entries() ([]fs.FileInfo, error) {
+	if d.read {
+		return d.list, nil
+	}
+	d.read = true
+	if d.t.root() {
+		for _, v := range d.f.vaults() {
+			d.list = append(d.list, davInfo{name: v.name, dir: true})
+		}
+		return d.list, nil
+	}
+	list, err := d.t.d.List(d.t.p)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range list {
+		if (e.Dir && d.f.who.reaches(d.t.vault.id, e.Path)) || (!e.Dir && d.f.who.sees(d.t.vault.id, e.Path)) {
+			d.list = append(d.list, infoOf(e))
+		}
+	}
+	return d.list, nil
+}
+
+func (d *davDir) Readdir(count int) ([]fs.FileInfo, error) {
+	list, err := d.entries()
+	if err != nil {
+		return nil, err
+	}
+	rest := list[d.pos:]
+	if count <= 0 {
+		d.pos = len(list)
+		return rest, nil
+	}
+	if len(rest) == 0 {
+		return nil, io.EOF
+	}
+	n := min(count, len(rest))
+	d.pos += n
+	return rest[:n], nil
+}
+
+// ---------- changes, for administrators ----------
+
+// target resolves the path of a request, for a change: never the root or a
+// vault itself.
+func (f *davFS) target(w http.ResponseWriter, r *http.Request, raw string) (davTarget, bool) {
+	name, ok := strings.CutPrefix(raw, davPrefix+"/")
+	if !ok {
+		http.Error(w, "Not found.", http.StatusNotFound)
+		return davTarget{}, false
+	}
+	t, err := f.resolve(name)
+	if err != nil {
+		davFail(w, err)
+		return davTarget{}, false
+	}
+	if t.p == "" {
+		http.Error(w, "The vault folders themselves cannot be changed.", http.StatusForbidden)
+		return davTarget{}, false
+	}
+	return t, true
+}
+
+func (f *davFS) put(w http.ResponseWriter, r *http.Request) {
+	t, ok := f.target(w, r, r.URL.Path)
+	if !ok {
+		return
+	}
+	if parent := parentDir(t.p); parent != "" {
+		if e, err := t.d.Stat(parent); err != nil || !e.Dir {
+			http.Error(w, "The folder does not exist.", http.StatusConflict)
+			return
+		}
+	}
+	existed := false
+	if e, err := t.d.Stat(t.p); err == nil {
+		if e.Dir {
+			http.Error(w, "A folder has this name.", http.StatusMethodNotAllowed)
+			return
+		}
+		existed = true
+	}
+	size := r.ContentLength // -1 when sent in chunks
+	if _, err := t.d.Upload(r.Context(), t.p, r.Body, size, time.Now(), drive.UploadReplace); err != nil {
+		davFail(w, err)
+		return
+	}
+	if existed {
+		w.WriteHeader(http.StatusNoContent)
+	} else {
+		w.WriteHeader(http.StatusCreated)
+	}
+}
+
+func (f *davFS) remove(w http.ResponseWriter, r *http.Request) {
+	t, ok := f.target(w, r, r.URL.Path)
+	if !ok {
+		return
+	}
+	if _, err := t.d.Stat(t.p); err != nil {
+		davFail(w, os.ErrNotExist)
+		return
+	}
+	// Into the trash of the vault, as from the page: 30 days to restore.
+	if err := t.d.Trash(r.Context(), []string{t.p}, f.s.vaultLabel(t.vault.id), nil); err != nil {
+		davFail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (f *davFS) mkcol(w http.ResponseWriter, r *http.Request) {
+	if r.ContentLength > 0 {
+		http.Error(w, "MKCOL takes no body.", http.StatusUnsupportedMediaType)
+		return
+	}
+	t, ok := f.target(w, r, r.URL.Path)
+	if !ok {
+		return
+	}
+	if _, err := t.d.Stat(t.p); err == nil {
+		http.Error(w, "It exists already.", http.StatusMethodNotAllowed)
+		return
+	}
+	parent := parentDir(t.p)
+	if parent != "" {
+		if e, err := t.d.Stat(parent); err != nil || !e.Dir {
+			http.Error(w, "The folder above does not exist.", http.StatusConflict)
+			return
+		}
+	}
+	if _, err := t.d.Mkdir(r.Context(), parent, path.Base(t.p)); err != nil {
+		davFail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+}
+
+// moveOrCopy: MOVE and COPY, also between vaults. A target that exists is
+// moved into the trash first (with Overwrite: F it is refused).
+func (f *davFS) moveOrCopy(w http.ResponseWriter, r *http.Request) {
+	moving := r.Method == "MOVE"
+	src, ok := f.target(w, r, r.URL.Path)
+	if !ok {
+		return
+	}
+	u, err := url.Parse(r.Header.Get("Destination"))
+	if err != nil || (u.Host != "" && !strings.EqualFold(u.Host, r.Host)) {
+		http.Error(w, "The destination is not valid.", http.StatusBadGateway)
+		return
+	}
+	dst, ok := f.target(w, r, u.Path)
+	if !ok {
+		return
+	}
+	if _, err := src.d.Stat(src.p); err != nil {
+		davFail(w, os.ErrNotExist)
+		return
+	}
+	if src.vault.id == dst.vault.id && (dst.p == src.p || strings.HasPrefix(dst.p, src.p+"/")) {
+		http.Error(w, "A folder cannot go into itself.", http.StatusForbidden)
+		return
+	}
+	dir, name := parentDir(dst.p), path.Base(dst.p)
+	if dir != "" {
+		if e, err := dst.d.Stat(dir); err != nil || !e.Dir {
+			http.Error(w, "The folder of the destination does not exist.", http.StatusConflict)
+			return
+		}
+	}
+	existed := false
+	if _, err := dst.d.Stat(dst.p); err == nil {
+		if r.Header.Get("Overwrite") == "F" {
+			http.Error(w, "The destination exists.", http.StatusPreconditionFailed)
+			return
+		}
+		if err := dst.d.Trash(r.Context(), []string{dst.p}, f.s.vaultLabel(dst.vault.id), nil); err != nil {
+			davFail(w, err)
+			return
+		}
+		existed = true
+	}
+	if moving && src.vault.id == dst.vault.id && parentDir(src.p) == dir {
+		if _, err := src.d.Rename(r.Context(), src.p, name); err != nil {
+			davFail(w, err)
+			return
+		}
+		f.s.positionsMoved(src.vault.id, src.p, dst.vault.id, dst.p)
+	} else {
+		arrived := ""
+		err := src.d.Transfer(r.Context(), []string{src.p}, dst.d, dir, moving, nil, func(from, to string) {
+			if from == src.p {
+				arrived = to
+			}
+		})
+		if err == nil && arrived != "" && path.Base(arrived) != name {
+			_, err = dst.d.Rename(r.Context(), arrived, name)
+		}
+		if err != nil {
+			davFail(w, err)
+			return
+		}
+		if moving {
+			f.s.positionsMoved(src.vault.id, src.p, dst.vault.id, dst.p)
+		}
+	}
+	if existed {
+		w.WriteHeader(http.StatusNoContent)
+	} else {
+		w.WriteHeader(http.StatusCreated)
+	}
+}
+
+func parentDir(p string) string {
+	if i := strings.LastIndex(p, "/"); i >= 0 {
+		return p[:i]
+	}
+	return ""
+}
+
+// davErr turns a vault's error into what webdav.Handler understands.
+func davErr(err error) error {
+	switch {
+	case errors.Is(err, drive.ErrProtected), errors.Is(err, drive.ErrBadName), errors.Is(err, drive.ErrBadPath):
+		return os.ErrPermission
+	case errors.Is(err, drive.ErrExists):
+		return os.ErrExist
+	}
+	return err
+}
+
+func davFail(w http.ResponseWriter, err error) {
+	switch err = davErr(err); {
+	case errors.Is(err, os.ErrNotExist):
+		http.Error(w, "Not found.", http.StatusNotFound)
+	case errors.Is(err, os.ErrPermission):
+		http.Error(w, "Not allowed here.", http.StatusForbidden)
+	case errors.Is(err, os.ErrExist):
+		http.Error(w, "The name is taken.", http.StatusPreconditionFailed)
+	default:
+		http.Error(w, "The vault could not do it: "+err.Error(), http.StatusBadGateway)
+	}
+}

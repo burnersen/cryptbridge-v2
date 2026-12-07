@@ -25,6 +25,8 @@ package server
 //   - Wrong passwords are slowed down per name and per address.
 //   - The routes of an account: users read and watch, and every vault,
 //     folder and file is checked against the ticks of the account.
+//   - WebDAV for players and file apps at /dav/ (dav.go): HTTP Basic with
+//     the same accounts and brakes, and refused from other web pages.
 
 import (
 	"context"
@@ -37,6 +39,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/net/webdav"
 
 	"github.com/burnersen/cryptbridge-v2/internal/access"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
@@ -202,6 +206,8 @@ type remote struct {
 	opt      RemoteOptions
 	sessions *accountSessions
 	brakes   remoteBrakes
+	davAuth  *davAuth          // WebDAV sign-ins checked a moment ago (dav.go)
+	locks    webdav.LockSystem // WebDAV locks of file apps
 }
 
 // hostOK lets IP addresses and the configured host names through.
@@ -275,7 +281,7 @@ func (rm *remote) sameOrigin(r *http.Request) bool {
 
 // RemoteHandler is the page for other devices.
 func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
-	rm := &remote{s: s, opt: opt, sessions: newAccountSessions()}
+	rm := &remote{s: s, opt: opt, sessions: newAccountSessions(), davAuth: newDavAuth(), locks: webdav.NewMemLS()}
 	s.mu.Lock()
 	s.remote = rm
 	s.mu.Unlock()
@@ -285,6 +291,15 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 	mux.HandleFunc("GET /manifest.webmanifest", s.serveAsset)
 	mux.HandleFunc("GET /sw.js", s.serveAsset)
 	mux.HandleFunc("GET /stream/", s.serveStream)
+	mux.HandleFunc("/dav/", rm.serveDAV)
+	mux.HandleFunc("/dav", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			http.Redirect(w, r, "/dav/", http.StatusMovedPermanently)
+			return
+		}
+		r.URL.Path = "/dav/"
+		rm.serveDAV(w, r)
+	})
 	mux.HandleFunc("GET /api/state", rm.apiState)
 	mux.HandleFunc("POST /api/account/signin", requireJSON(rm.apiSignIn))
 	mux.HandleFunc("POST /api/account/signout", requireJSON(rm.apiSignOut))
@@ -333,7 +348,9 @@ func (rm *remote) wrap(next http.Handler) http.Handler {
 			http.Error(w, "Forbidden: unknown host name.", http.StatusForbidden)
 			return
 		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !rm.sameOrigin(r) {
+		// WebDAV (players, file apps) checks its requests itself (dav.go).
+		dav := r.URL.Path == davPrefix || strings.HasPrefix(r.URL.Path, davPrefix+"/")
+		if !dav && r.Method != http.MethodGet && r.Method != http.MethodHead && !rm.sameOrigin(r) {
 			http.Error(w, "Forbidden: not sent by this page.", http.StatusForbidden)
 			return
 		}

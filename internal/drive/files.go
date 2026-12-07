@@ -76,6 +76,10 @@ func protected(p string) bool {
 	return p == "" || p == checkFile || p == TrashDir || strings.HasPrefix(p, TrashDir+"/")
 }
 
+// Internal reports whether p is the check file or in the trash: no file of
+// the user, never shown or changed from outside (WebDAV).
+func Internal(p string) bool { return p != "" && protected(p) }
+
 // Progress counts the work of a long change. Safe to use from several
 // goroutines; a nil Progress counts nothing.
 type Progress struct {
