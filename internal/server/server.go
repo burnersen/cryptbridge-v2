@@ -42,6 +42,10 @@ type Options struct {
 	// with ""; nil: not offered.
 	SetRemote func(addr string) error
 	Quit      func() // ends the program
+	// Service: the program runs as a service of a server and opened its
+	// keyring itself (unattended.go of main): the page offers no "End the
+	// program", the service manager starts and stops it.
+	Service bool
 
 	// Autostart switches the start with the computer; nil: not offered.
 	Autostart Autostart

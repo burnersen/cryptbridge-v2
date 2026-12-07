@@ -792,6 +792,8 @@ const I18N = (() => {
     "Windows firewall: no rule for the home network yet.": "Windows-Firewall: noch keine Regel für das Heimnetz.",
     "Home network": "Heimnetz",
     "Accounts": "Konten",
+    "Master password changed. This server still opens itself with the old one after a restart.": "Masterpasswort geändert. Dieser Server schließt sich nach einem Neustart noch mit dem alten auf.",
+    "On the server, run: sudo cryptbridge-v2-setup master": "Führe auf dem Server aus: sudo cryptbridge-v2-setup master",
   };
   /* german end */
 

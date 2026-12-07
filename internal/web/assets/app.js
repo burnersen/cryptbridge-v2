@@ -68,6 +68,7 @@
   // on another device an account, and only an administrator changes files.
   function applyMode() {
     UI.setMode(remote(), !remote() || !!state.admin);
+    document.body.classList.toggle("service", !!state.service); // a server: its service manager ends it
     if (remote() && el("lock-user")) el("lock-user").remove(); // the name field is the user name there
   }
 

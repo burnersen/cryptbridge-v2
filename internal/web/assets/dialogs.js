@@ -655,7 +655,9 @@ const Dialogs = (() => {
       try {
         await post("/api/master/change", { old: oldPw.value, new: newPw.value });
         oldPw.value = newPw.value = newPw2.value = "";
-        toast(T("Master password changed."));
+        if (document.body.classList.contains("service")) {
+          showError(pwErr, { msg: "Master password changed. This server still opens itself with the old one after a restart.", hint: "On the server, run: sudo cryptbridge-v2-setup master" });
+        } else toast(T("Master password changed."));
       } catch (err) { showError(pwErr, err); }
     }));
     openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(save, T("Saving …"), async () => {

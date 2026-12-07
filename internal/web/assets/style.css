@@ -194,7 +194,7 @@ textarea { resize: vertical; min-height: 90px; }
 /* == house style end == */
 
 /* Another device: only what an account may do (UI.setMode). */
-body.remote [data-owner], body:not(.remote) [data-remote], body.watch-only [data-change] { display: none !important; }
+body.remote [data-owner], body:not(.remote) [data-remote], body.watch-only [data-change], body.service [data-desktop] { display: none !important; }
 
 /* ---------- CryptBridge-v2: own rules, colours only as variables ---------- */
 

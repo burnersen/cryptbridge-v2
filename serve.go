@@ -69,14 +69,15 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 
 	a := app.New(ctx, app.Options{DataDir: paths.DataDir, CacheMax: int64(cfg.CacheMaxGB) << 30, MountDir: paths.MountDir}, logger)
 	defer a.Close()
+	service := unlockUnattended(a, logger, out)
 	// The access from other devices (remote.go of the server) opens and
 	// closes while the program runs: from the settings file or the switch
 	// on the page.
 	remote := &remoteListener{ctx: ctx, log: logger}
 	defer remote.close()
 	opt := server.Options{Port: cfg.Port, DataDir: paths.DataDir, Version: version, Quit: quit,
-		RemoteAddress: cfg.RemoteAddress, SetRemote: remote.set}
-	if autostartCtl != nil {
+		RemoteAddress: cfg.RemoteAddress, SetRemote: remote.set, Service: service}
+	if autostartCtl != nil && !service {
 		opt.Autostart = autostartCtl
 	}
 	srv, err := server.New(opt, a, logger)

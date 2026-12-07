@@ -41,6 +41,7 @@ func (s *Server) apiState(w http.ResponseWriter, r *http.Request) {
 		"unlocked":    unlocked,
 		"minPassword": 8,
 		"autostart":   s.opt.Autostart != nil,
+		"service":     s.opt.Service,
 	})
 }
 
@@ -817,6 +818,10 @@ func (s *Server) apiChangeMaster(w http.ResponseWriter, r *http.Request) {
 	s.brake.succeeded()
 	// Other open pages must sign in with the new password.
 	s.sessions.endAll()
+	if s.opt.Service {
+		// The service still holds the old one for the next start.
+		s.log.Warn("master password changed: the service needs the new one (cryptbridge-v2-setup master)")
+	}
 	s.startSession(w, r)
 }
 
