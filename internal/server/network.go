@@ -41,11 +41,8 @@ func (s *Server) StartRemote() (string, error) {
 	s.mu.Lock()
 	p := s.prefs
 	s.mu.Unlock()
-	addr := s.opt.RemoteAddress
-	if addr == "" && p.HomeNetwork {
-		addr = ":" + strconv.Itoa(homePort(p))
-	}
-	if addr == "" || s.opt.SetRemote == nil {
+	addr := s.remoteAddress(p)
+	if addr == "" || s.opt.SetRemote == nil || p.RemotePaused {
 		return "", nil
 	}
 	if err := s.opt.SetRemote(addr); err != nil {
@@ -55,6 +52,19 @@ func (s *Server) StartRemote() (string, error) {
 	s.liveRemote = addr
 	s.mu.Unlock()
 	return addr, nil
+}
+
+// remoteAddress is where the access from other devices listens when it is
+// on: the address of the settings file, else the port of the switch on the
+// page; "" when neither.
+func (s *Server) remoteAddress(p prefs) string {
+	if s.opt.RemoteAddress != "" {
+		return s.opt.RemoteAddress
+	}
+	if p.HomeNetwork {
+		return ":" + strconv.Itoa(homePort(p))
+	}
+	return ""
 }
 
 // programFile is this program's file, for the rule of the firewall.
@@ -132,6 +142,7 @@ func (s *Server) apiNetwork(w http.ResponseWriter, r *http.Request) {
 	p := s.prefs
 	s.mu.Unlock()
 	p.HomeNetwork, p.HomePort = req.On, req.Port
+	p.RemotePaused = false // the switch on the page wins over a pause of the menu
 	if err := s.savePrefs(p); err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The setting could not be saved.", "Check that the program may write to its data folder."))
 		return

@@ -58,6 +58,11 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 	if !wantsTray(args) || !tray.Available() {
 		return run(args, stdout, stderr)
 	}
+	// A start in a terminal while the program runs opens the menu there:
+	// no second icon for it.
+	if p, err := defaultPaths(); err == nil && menuWanted(args, p) {
+		return run(args, stdout, stderr)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -154,9 +159,13 @@ func browserChoices() []tray.Choice {
 	return out
 }
 
-// wantsTray: not for a call that only prints something or asks for none.
+// wantsTray: not for a call that only prints something or asks for none,
+// and not for a command (the command "tray" makes its own icon).
 func wantsTray(args []string) bool {
 	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			return false
+		}
 		switch strings.TrimLeft(a, "-") {
 		case "version", "h", "help", "no-tray":
 			return false

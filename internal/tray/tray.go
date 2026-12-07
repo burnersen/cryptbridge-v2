@@ -22,8 +22,8 @@ import (
 type Menu struct {
 	Tooltip   string
 	Open      string // also what a click on the icon does
-	Lock      string
-	Autostart string // a check mark: start with the computer
+	Lock      string // "": no such entry
+	Autostart string // a check mark: start with the computer; "": none
 	Quit      string
 	OpenIn    string   // a submenu with the browsers of this computer
 	Browsers  []Choice // empty: no submenu
@@ -35,6 +35,14 @@ type Menu struct {
 	OnQuit       func()
 	AutostartOn  func() bool
 	SetAutostart func(on bool) bool // returns the state after the change
+
+	Extra []Action // more entries, after Open
+}
+
+// Action is an entry of the menu that does something.
+type Action struct {
+	Text string
+	On   func()
 }
 
 // Choice is an entry of a submenu.
@@ -70,8 +78,24 @@ func Run(m Menu, work func()) {
 				}(b.ID)
 			}
 		}
-		lock := systray.AddMenuItem(m.Lock, "")
-		auto := systray.AddMenuItemCheckbox(m.Autostart, "", m.AutostartOn())
+		for _, a := range m.Extra {
+			item := systray.AddMenuItem(a.Text, "")
+			go func(on func()) {
+				for range item.ClickedCh {
+					on()
+				}
+			}(a.On)
+		}
+		// A nil channel is never ready: entries left out never fire.
+		var lockCh, autoCh <-chan struct{}
+		if m.Lock != "" {
+			lockCh = systray.AddMenuItem(m.Lock, "").ClickedCh
+		}
+		var auto *systray.MenuItem
+		if m.Autostart != "" {
+			auto = systray.AddMenuItemCheckbox(m.Autostart, "", m.AutostartOn())
+			autoCh = auto.ClickedCh
+		}
 		systray.AddSeparator()
 		quit := systray.AddMenuItem(m.Quit, "")
 		mu.Lock()
@@ -83,9 +107,9 @@ func Run(m Menu, work func()) {
 				select {
 				case <-open.ClickedCh:
 					m.OnOpen()
-				case <-lock.ClickedCh:
+				case <-lockCh:
 					m.OnLock()
-				case <-auto.ClickedCh:
+				case <-autoCh:
 					ShowAutostart(m.SetAutostart(!auto.Checked()))
 				case <-quit.ClickedCh:
 					m.OnQuit()

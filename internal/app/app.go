@@ -77,6 +77,9 @@ func New(ctx context.Context, opt Options, log *slog.Logger) *App {
 		mounts: map[string]*mount.Mounted{}, driveErrs: map[string]*Problem{}, runs: map[string]*driveRun{}, identify: folderid.Of}
 }
 
+// MountDir is the folder the drives go into on Linux ("" elsewhere).
+func (a *App) MountDir() string { return a.opt.MountDir }
+
 func (a *App) keyringPath() string { return filepath.Join(a.opt.DataDir, "keyring.json") }
 func (a *App) libraryPath() string { return filepath.Join(a.opt.DataDir, "library.bin") }
 

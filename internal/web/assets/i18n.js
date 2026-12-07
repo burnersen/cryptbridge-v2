@@ -811,6 +811,13 @@ const I18N = (() => {
     "The program runs on another computer, so you sign in here, in this browser:": "Das Programm läuft auf einem anderen Rechner, deshalb meldest du dich hier in diesem Browser an:",
     "This is not the address the cloud sent the browser back to.": "Das ist nicht die Adresse, zu der die Cloud den Browser zurückgeschickt hat.",
     "Waiting for the sign-in page of the cloud …": "Warte auf die Anmeldeseite der Cloud …",
+    // the menu in the terminal of a server (control door)
+    "{files} files of this vault still wait for their upload.": "{files} Dateien dieses Tresors warten noch auf ihren Upload.",
+    "They would be lost. Wait until they are uploaded, or remove the vault anyway.": "Sie gingen verloren. Warte, bis sie hochgeladen sind, oder entferne den Tresor trotzdem.",
+    "There is no access for other devices to switch.": "Es gibt keinen Zugang für andere Geräte, der sich schalten ließe.",
+    "Switch it on in Menu > Accounts for other devices, or set it up with the server setup.": "Schalte ihn unter Menü > Konten für andere Geräte ein oder richte ihn mit dem Server-Setup ein.",
+    "The address for other devices ({address}) cannot be used.": "Die Adresse für andere Geräte ({address}) kann nicht genutzt werden.",
+    "Another program may use its port.": "Vielleicht nutzt ein anderes Programm ihren Port.",
   };
   /* german end */
 

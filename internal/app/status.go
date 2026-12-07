@@ -95,7 +95,8 @@ type VaultStatus struct {
 	ID        string             `json:"id"`
 	Open      bool               `json:"open"` // opened in this run (by the page or a drive)
 	Uploads   Uploads            `json:"uploads"`
-	Transfers []Transfer         `json:"transfers"`
+	Transfers []Transfer         `json:"transfers"` // files going up into the vault
+	Downloads []Transfer         `json:"downloads"` // files read from it now (a film playing)
 	Space     *Space             `json:"space,omitempty"`
 	Size      *keyring.VaultSize `json:"size,omitempty"`
 	Counting  *Counting          `json:"counting,omitempty"`
@@ -154,7 +155,7 @@ func (a *App) Status() Status {
 		return out
 	}
 	vaults := k.Data().Vaults
-	transfers := transfersByFs()
+	ups, downs := transfersByFs()
 	a.mu.Lock()
 	open := make(map[string]*drive.Drive, len(a.open))
 	for id, d := range a.open {
@@ -168,12 +169,16 @@ func (a *App) Status() Status {
 	a.stat.init()
 	a.stat.mu.Unlock()
 	for _, v := range vaults {
-		vs := VaultStatus{ID: v.ID, Size: v.Size, Transfers: []Transfer{}}
+		vs := VaultStatus{ID: v.ID, Size: v.Size, Transfers: []Transfer{}, Downloads: []Transfer{}}
 		if d, ok := open[v.ID]; ok {
 			vs.Open = true
 			vs.Uploads = uploadsOf(d.VFS().Stats())
-			if list, ok := transfers[fs.ConfigString(d.VFS().Fs())]; ok {
+			f := fs.ConfigString(d.VFS().Fs())
+			if list, ok := ups[f]; ok {
 				vs.Transfers = list
+			}
+			if list, ok := downs[f]; ok {
+				vs.Downloads = list
 			}
 		}
 		a.stat.mu.Lock()
@@ -241,14 +246,15 @@ func uploadsOf(stats rc.Params) Uploads {
 	return Uploads{Writing: num("uploadsInProgress"), Waiting: num("uploadsQueued"), Failed: num("erroredFiles"), CacheFull: full}
 }
 
-// transfersByFs gives the files on their way into a vault, by the file
-// system they go into (rclone's config string of the vault). Reading a
-// film is no upload and is left out.
-func transfersByFs() map[string][]Transfer {
-	out := map[string][]Transfer{}
+// transfersByFs gives the files on their way into a vault (ups) and out
+// of it (downs: the cache reading a film), by the file system of the vault
+// (rclone's config string). A file copied from one vault into another
+// counts as going up into the other.
+func transfersByFs() (ups, downs map[string][]Transfer) {
+	ups, downs = map[string][]Transfer{}, map[string][]Transfer{}
 	stats, err := accounting.GlobalStats().RemoteStats(false)
 	if err != nil {
-		return out
+		return ups, downs
 	}
 	list, _ := stats["transferring"].([]rc.Params) // none: nothing on its way
 	for _, t := range list {
@@ -260,14 +266,21 @@ func transfersByFs() map[string][]Transfer {
 		tr.Bytes, _ = t["bytes"].(int64)
 		tr.Percent, _ = t["percentage"].(int)
 		tr.Speed, _ = t["speed"].(float64)
-		if f, _ := t["dstFs"].(string); f != "" {
-			out[f] = append(out[f], tr)
+		src, _ := t["srcFs"].(string)
+		dst, _ := t["dstFs"].(string)
+		switch {
+		case dst != "":
+			ups[dst] = append(ups[dst], tr)
+		case src != "":
+			downs[src] = append(downs[src], tr)
 		}
 	}
-	for f := range out {
-		sort.Slice(out[f], func(i, j int) bool { return out[f][i].Name < out[f][j].Name })
+	for _, m := range []map[string][]Transfer{ups, downs} {
+		for f := range m {
+			sort.Slice(m[f], func(i, j int) bool { return m[f][i].Name < m[f][j].Name })
+		}
 	}
-	return out
+	return ups, downs
 }
 
 // askSpace asks the cloud or the disk of a vault how much space it has.

@@ -21,6 +21,9 @@
 //	files.go             atomic writes, backups
 //	console_*.go         Windows: console of a terminal, message box on an error
 //	desktop.go           tray icon and autostart around the program
+//	commands.go          commands for the running program: menu, status, vault on/off, streaming
+//	menu.go              the menu in the terminal, the traffic line and the live view
+//	trayclient.go        the tray icon of a server's desktop (a second process)
 //	internal/vault       rclone crypt vaults: open, check keys, create safely, find
 //	internal/keyring     master password, keys of the vaults, cloud connections
 //	internal/rcloneconf  rclone's configuration kept in the keyring, import, new connections
@@ -29,6 +32,7 @@
 //	internal/library     positions for "continue watching", encrypted
 //	internal/app         holds it all together
 //	internal/server      the local web page: guard, sessions, JSON actions, streams
+//	internal/control     the local door for the commands: a Unix socket only the user opens
 //	internal/web         the page itself (HTML, CSS, JS, icons), built into the program
 //	internal/tray        icon in the notification area or desktop tray
 //	internal/browsers    the browsers of this computer, opening the page in one
@@ -105,6 +109,7 @@ type options struct {
 	noBrowser   bool
 	autostart   bool
 	noTray      bool
+	command     []string // a command for the running program (commands.go)
 }
 
 // run is main without os.Exit: deferred cleanup always runs, and tests can
@@ -146,6 +151,21 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 	paths, err := defaultPaths()
 	if err != nil {
 		return finish(out, logger, "", err)
+	}
+	// Commands talk to the running program and write nothing into its log
+	// (root's call through sudo would make a log of its own).
+	if len(opts.command) == 0 && menuWanted(args, paths) {
+		opts.command = []string{"menu"}
+	}
+	if len(opts.command) == 0 {
+		if err := serverStartRefused(args, setupSettings); err != nil {
+			return finish(out, logger, "", err)
+		}
+	}
+	if len(opts.command) > 0 {
+		ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return finish(out, logger, "", runCommand(ctx, opts.command, out, stdout, paths))
 	}
 	level := slog.LevelInfo
 	if opts.debug {
@@ -191,8 +211,21 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	fs.BoolVar(&opts.autostart, "autostart", false, "started at log-in: wait in the tray, open no browser")
 	fs.BoolVar(&opts.noTray, "no-tray", false, "no icon in the tray")
 	fs.Usage = func() {
-		fmt.Fprintf(stderr, "%s %s\n\nUsage:\n  %s [flags]\n\nStarts the page in the browser. Close the window or press Ctrl+C to end.\n\nFlags:\n", appName, version, appName)
+		fmt.Fprintf(stderr, "%s %s\n\nUsage:\n  %s [flags]\n  %s COMMAND\n\nStarts the page in the browser. Close the window or press Ctrl+C to end.\n\nFlags:\n", appName, version, appID, appID)
 		fs.PrintDefaults()
+		fmt.Fprint(stderr, `
+Commands for the running program (Linux, a server most of all; a plain
+start in a terminal opens the menu when the program runs already):
+  menu                    the menu: status, traffic, vaults, streaming, setup
+  status                  the status of every vault and of streaming
+  traffic                 what goes up to and down from the clouds, live
+  vault on|off NAME       a vault's folder on or off, also after a restart
+  vault remove NAME       remove a vault from this computer (the cloud is not touched)
+  streaming on|off        the access from other devices (page and WebDAV)
+  tray                    the tray icon of a server's desktop
+  open                    the page in the browser (asks for the master password)
+  setup | uninstall       the server setup (sudo cryptbridge-v2-setup)
+`)
 		fmt.Fprint(stderr, "\nExit codes:\n  0 ended normally\n  1 something failed (the message says what to do)\n  2 wrong call\n  3 stopped before the page was running\n  10 the program runs already; its page was opened\n")
 	}
 	if err := fs.Parse(args); err != nil {
@@ -203,8 +236,11 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 		return opts, usageError("")
 	}
 	if fs.NArg() > 0 {
-		fs.Usage()
-		return opts, usageError("unexpected argument: " + fs.Arg(0))
+		if !commandNames[fs.Arg(0)] {
+			fs.Usage()
+			return opts, usageError("unexpected argument: " + fs.Arg(0))
+		}
+		opts.command = fs.Args()
 	}
 	return opts, nil
 }

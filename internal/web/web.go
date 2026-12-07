@@ -9,7 +9,11 @@ package web
 
 import (
 	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"path"
+	"strings"
 )
 
 //go:embed assets
@@ -49,4 +53,38 @@ func Asset(name string) ([]byte, string, bool) {
 		return nil, "", false
 	}
 	return b, t, true
+}
+
+// German is the German table of i18n.js (source text → German), for texts
+// the program shows outside the page (the menu in the terminal). A line
+// that cannot be read is an error; TestEveryTextIsTranslated catches it
+// before a release.
+func German() (map[string]string, error) {
+	raw, err := files.ReadFile("assets/i18n.js")
+	if err != nil {
+		return nil, err
+	}
+	_, rest, ok1 := strings.Cut(string(raw), "/* german begin */")
+	body, _, ok2 := strings.Cut(rest, "/* german end */")
+	if !ok1 || !ok2 {
+		return nil, errors.New("i18n.js lacks the german markers")
+	}
+	out := map[string]string{}
+	for i, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "//") || line == "const DE = {" || line == "};" {
+			continue
+		}
+		var kv map[string]string
+		if err := json.Unmarshal([]byte("{"+strings.TrimSuffix(line, ",")+"}"), &kv); err != nil {
+			return nil, fmt.Errorf("i18n.js german line %d is not \"key\": \"value\": %s", i, line)
+		}
+		for k, v := range kv {
+			if _, dup := out[k]; dup {
+				return nil, fmt.Errorf("i18n.js: %q twice", k)
+			}
+			out[k] = v
+		}
+	}
+	return out, nil
 }

@@ -5,7 +5,6 @@
 package web
 
 import (
-	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -22,28 +21,9 @@ import (
 // germanTable reads the German lines of i18n.js, between its markers.
 func germanTable(t *testing.T) map[string]string {
 	t.Helper()
-	src := asset(t, "i18n.js")
-	_, rest, ok1 := strings.Cut(src, "/* german begin */")
-	body, _, ok2 := strings.Cut(rest, "/* german end */")
-	if !ok1 || !ok2 {
-		t.Fatal("i18n.js lacks the german markers")
-	}
-	out := map[string]string{}
-	for i, line := range strings.Split(body, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "//") || line == "const DE = {" || line == "};" {
-			continue
-		}
-		var kv map[string]string
-		if err := json.Unmarshal([]byte("{"+strings.TrimSuffix(line, ",")+"}"), &kv); err != nil {
-			t.Fatalf("i18n.js german line %d is not \"key\": \"value\": %s", i, line)
-		}
-		for k, v := range kv {
-			if _, dup := out[k]; dup {
-				t.Errorf("i18n.js: %q twice", k)
-			}
-			out[k] = v
-		}
+	out, err := German()
+	if err != nil {
+		t.Fatal(err)
 	}
 	return out
 }

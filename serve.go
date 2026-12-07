@@ -40,6 +40,7 @@ import (
 	_ "github.com/rclone/rclone/backend/webdav"
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
+	"github.com/burnersen/cryptbridge-v2/internal/control"
 	"github.com/burnersen/cryptbridge-v2/internal/server"
 )
 
@@ -107,6 +108,16 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	served := make(chan error, 1)
 	go func() { served <- hs.Serve(ln) }()
 
+	// The door for the menu in the terminal and the tray of a server's
+	// desktop (other processes of the same user).
+	if control.Supported() {
+		if stop, err := serveControl(ctx, control.SocketPath(paths.DataDir), srv.ControlHandler()); err != nil {
+			logger.Warn("no control socket: the menu in the terminal cannot reach the program", "err", err)
+		} else {
+			defer stop()
+		}
+	}
+
 	remote.handler = srv.RemoteHandler(server.RemoteOptions{Hosts: cfg.RemoteHosts, TrustProxy: cfg.TrustProxy, Owner: cfg.OwnerRemote})
 	if addr, err := srv.StartRemote(); err != nil {
 		if cfg.RemoteAddress != "" {
@@ -152,6 +163,21 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	}
 	srv.Close()
 	return nil
+}
+
+// serveControl serves h on the Unix socket of the control door; stop ends
+// it and removes the socket.
+func serveControl(ctx context.Context, socket string, h http.Handler) (stop func(), err error) {
+	ln, err := control.Listen(socket)
+	if err != nil {
+		return nil, err
+	}
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	go func() { _ = srv.Serve(ln) }() // ignore: ends with stop
+	return func() {
+		_ = srv.Close()       // ignore: the program ends
+		_ = os.Remove(socket) // ignore: the next start removes a left socket
+	}, nil
 }
 
 // ours reports whether the program on port is another copy of this one:
@@ -240,7 +266,10 @@ func (l *remoteListener) stop() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := l.srv.Shutdown(ctx); err != nil {
+		// A film that still plays keeps its connection: cut it, the
+		// access is meant to be closed.
 		l.log.Warn("shutdown of the access from other devices", "err", err)
+		_ = l.srv.Close() // ignore: closing anyway
 	}
 	l.srv, l.addr = nil, ""
 }

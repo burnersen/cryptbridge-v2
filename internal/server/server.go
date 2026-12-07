@@ -92,6 +92,9 @@ type prefs struct {
 	// The access from other devices in the home network (network.go).
 	HomeNetwork bool `json:"homeNetwork"`
 	HomePort    int  `json:"homePort"` // 0: the default
+	// RemotePaused keeps the access from other devices closed, also the
+	// one of the settings file (a server): switched in the terminal menu.
+	RemotePaused bool `json:"remotePaused,omitempty"`
 }
 
 const (
