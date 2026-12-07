@@ -102,6 +102,9 @@ type Data struct {
 	// its current sign-in was made with; a saved app takes effect with the
 	// next sign-in.
 	Apps map[string]rcloneconf.App `json:"apps,omitempty"`
+	// Labels are the names of their own the user gave cloud connections,
+	// by the name of the connection ("pCloud of the family").
+	Labels map[string]string `json:"labels,omitempty"`
 }
 
 // Clone returns a deep copy, so callers never change the keyring by
@@ -112,6 +115,12 @@ func (d Data) Clone() Data {
 		out.Apps = make(map[string]rcloneconf.App, len(d.Apps))
 		for k, v := range d.Apps {
 			out.Apps[k] = v
+		}
+	}
+	if d.Labels != nil {
+		out.Labels = make(map[string]string, len(d.Labels))
+		for k, v := range d.Labels {
+			out.Labels[k] = v
 		}
 	}
 	for _, v := range d.Vaults {

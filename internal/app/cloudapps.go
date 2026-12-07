@@ -40,6 +40,12 @@ type RemoteInfo struct {
 	ClientID    string             `json:"clientId"` // of the saved app
 	// SignedInWithOwnApp: the current sign-in went through the saved app.
 	SignedInWithOwnApp bool `json:"signedInWithOwnApp"`
+	// Password: the service signs in with e-mail address, password and
+	// two-factor code (MEGA); User is the address it was signed in with.
+	Password bool   `json:"password"`
+	User     string `json:"user,omitempty"`
+	// Label is the user's own name of the connection; "" shows Name.
+	Label string `json:"label"`
 }
 
 // remoteInfos describes the connections of conf with the apps of d.
@@ -53,7 +59,12 @@ func remoteInfos(conf *rcloneconf.Store, d keyring.Data) []RemoteInfo {
 			Name: r.Name, Type: r.Type, Title: svc.Title, App: svc.App, RedirectURL: svc.RedirectURL,
 			OAuth: rcloneconf.HasOAuth(r.Type), OwnApp: app.IsSet(), ClientID: app.ClientID,
 			SignedInWithOwnApp: app.IsSet() && snap[r.Name]["client_id"] == app.ClientID,
+			Label:              d.Labels[r.Name],
 		})
+		if r.Type == "mega" {
+			out[len(out)-1].Password = true
+			out[len(out)-1].User = rcloneconf.MegaUser(snap[r.Name])
+		}
 	}
 	return out
 }
@@ -133,24 +144,25 @@ func (a *App) VaultsOn(name string) []string {
 // SignInAgain signs in to a connection anew, through its saved own app or
 // rclone's shared one. The vaults in it stay as they are; the opened ones
 // are closed once the new sign-in works and open again on their next use.
-func (a *App) SignInAgain(ctx context.Context, name string) error {
+// A question of rclone (a OneDrive drive that is gone) comes back as Asked.
+func (a *App) SignInAgain(ctx context.Context, name string) (*Asked, error) {
 	k, err := a.keyringOrErr()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	conf := a.confNow()
 	section, ok := conf.Snapshot()[name]
 	if !ok || section["type"] == "crypt" {
-		return errNoRemote()
+		return nil, errNoRemote()
 	}
 	typ := section["type"]
 	if !rcloneconf.HasOAuth(typ) {
-		return userr.New(http.StatusBadRequest, "This connection does not sign in in the browser.", "Remove it and add it again with the new values.")
+		return nil, userr.New(http.StatusBadRequest, "This connection does not sign in in the browser.", "Remove it and add it again with the new values.")
 	}
 	svc := rcloneconf.ServiceOf(typ)
 	app := k.Data().Apps[name]
 	if svc.App == rcloneconf.AppRequired && !app.IsSet() {
-		return userr.New(http.StatusBadRequest, "{service} needs your own app.", "Enter its client ID and client secret. The guide shows how to get them.").With("service", svc.Title)
+		return nil, userr.New(http.StatusBadRequest, "{service} needs your own app.", "Enter its client ID and client secret. The guide shows how to get them.").With("service", svc.Title)
 	}
 	params := map[string]string{}
 	for key, v := range section {
@@ -171,10 +183,25 @@ func (a *App) SignInAgain(ctx context.Context, name string) error {
 	spare := freeName(conf, name+"-signin")
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	if err := rcloneconf.Recreate(ctx, spare, typ, params); err != nil {
+	err = rcloneconf.Recreate(ctx, spare, typ, params)
+	fail := func(err error) error {
 		a.log.Warn("sign in again", "name", name, "type", typ, "err", err)
 		return userr.Wrap(err, http.StatusBadGateway, "The sign-in did not work.", "Finish it in the browser within 5 minutes. With an own app, check that its redirect address is allowed. The log has the details.")
 	}
+	finish := func(ctx context.Context) error {
+		if err := a.takeOver(ctx, spare, name); err != nil {
+			return err
+		}
+		a.log.Info("signed in again", "name", name, "type", typ, "ownApp", app.IsSet())
+		return nil
+	}
+	return a.afterRclone(ctx, spare, err, finish, fail)
+}
+
+// takeOver tests the new sign-in under the spare name and moves it in
+// place of the connection's old one.
+func (a *App) takeOver(ctx context.Context, spare, name string) error {
+	conf := a.confNow()
 	f, err := fs.NewFs(ctx, spare+":")
 	if err == nil {
 		_, err = f.List(ctx, "")
@@ -182,7 +209,7 @@ func (a *App) SignInAgain(ctx context.Context, name string) error {
 	if err != nil {
 		config.DeleteRemote(spare)
 		cache.ClearConfig(spare)
-		a.log.Warn("sign in again: test", "name", name, "type", typ, "err", err)
+		a.log.Warn("sign in again: test", "name", name, "err", err)
 		return userr.Wrap(err, http.StatusBadGateway, "The sign-in worked, but the cloud does not answer.", "The old sign-in is kept. Try again later. The log has the details.")
 	}
 	// The opened vaults still hold the old sign-in, and rclone would save
@@ -201,7 +228,6 @@ func (a *App) SignInAgain(ctx context.Context, name string) error {
 	if saveErr != nil {
 		return userr.Wrap(saveErr, http.StatusInternalServerError, "The keyring could not be saved.", "The log has the details.")
 	}
-	a.log.Info("signed in again", "name", name, "type", typ, "ownApp", app.IsSet())
 	return nil
 }
 

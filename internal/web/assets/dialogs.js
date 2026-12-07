@@ -8,7 +8,7 @@
 "use strict";
 
 const Dialogs = (() => {
-  const { h, get, post, showError, errorBox, toast, openDialog, closeDialog, confirmDialog, busy } = UI;
+  const { h, get, post, showError, errorBox, toast, openDialog, closeDialog, confirmDialog, busy, size } = UI;
 
   const field = (label, input, hint) => h("label", { class: "field" }, h("span", { text: label }), input, hint ? h("span", { class: "hint", text: hint }) : null);
   const buttons = (...b) => h("div", { class: "dialog-buttons" }, ...b);
@@ -35,7 +35,7 @@ const Dialogs = (() => {
     let where = "local";
 
     const name = h("input", { type: "text", placeholder: T("for example Films") });
-    const remote = h("select", {}, remotes.map((r) => option(r.name, r.name + " (" + r.type + ")")));
+    const remote = h("select", {}, remotes.map((r) => option(r.name, (r.label || r.name) + " (" + r.title + ")")));
     const remoteField = field(T("Cloud connection"), remote);
     const path = h("input", { type: "text", placeholder: T("for example P:\\Vault or /home/me/pCloudDrive/Vault"), spellcheck: "false" });
     const choose = h("button", { type: "button", class: "ghost", text: T("Choose …") });
@@ -328,6 +328,26 @@ const Dialogs = (() => {
     ]);
   }
 
+  // The space of a connection's account, filled in when the cloud answers.
+  function spaceLine(name) {
+    const line = h("span", { class: "hint", text: T("Asking for the space …") });
+    get("/api/remotes/space?name=" + encodeURIComponent(name)).then((sp) => {
+      if (sp.total > 0 && sp.used >= 0) {
+        const free = sp.free >= 0 ? sp.free : sp.total - sp.used;
+        line.replaceChildren(h("meter", { min: "0", max: String(sp.total), value: String(sp.used), high: String(sp.total * 0.9), optimum: "0" }),
+          h("span", { text: " " + T("{used} used, {free} free of {total}", { used: size(sp.used), free: size(free), total: size(sp.total) }) }));
+      } else if (sp.free >= 0) {
+        line.textContent = T("{free} free", { free: size(sp.free) });
+      } else {
+        line.textContent = T("The cloud does not tell its space.");
+      }
+    }).catch((err) => {
+      line.className = "hint warn-text";
+      line.textContent = T(err.msg, err.args) + (err.hint ? " " + T(err.hint, err.args) : "");
+    });
+    return line;
+  }
+
   // ---------- cloud connections ----------
 
   async function clouds() {
@@ -337,7 +357,9 @@ const Dialogs = (() => {
       try {
         const res = await get("/api/remotes");
         listBox.replaceChildren(...res.remotes.map((r) => h("li", {},
-          h("span", { class: "grow" }, h("span", { text: r.name + " (" + r.title + ")" }),
+          h("span", { class: "grow" }, h("span", { text: (r.label || r.name) + " (" + r.title + ")" }),
+            r.label ? h("span", { class: "hint", text: T("Name for rclone: {name}", { name: r.name }) }) : null,
+            spaceLine(r.name),
             r.app === "required" && !r.ownApp ? h("span", { class: "hint warn-text", text: T("Needs your own app.") }) : null,
             r.ownApp && !r.signedInWithOwnApp ? h("span", { class: "hint", text: T("Sign in again to use your own app.") }) : null),
           h("button", { type: "button", class: "link", text: T("Open"), onclick: () => remotePage(r.name) }),
@@ -377,7 +399,8 @@ const Dialogs = (() => {
       if (!ok) { remotePage(name); return; }
       openDialog([h("h2", { text: T("Sign in again") }), ...CloudApps.signInHints(r, r.ownApp), h("p", { class: "muted", text: T("Waiting for the sign-in … (up to 5 minutes)") })]);
       try {
-        await post("/api/remotes/signin", { name: r.name });
+        const res = await post("/api/remotes/signin", { name: r.name });
+        if (!await answerAsks(res)) { remotePage(name, ["note", T("Cancelled. The old sign-in is kept.")]); return; }
         document.dispatchEvent(new Event("vaults-changed"));
         remotePage(name, ["ok-box", T("Signed in to {name} again. The vaults in it are unchanged.", { name: r.name })]);
       } catch (err) {
@@ -385,6 +408,24 @@ const Dialogs = (() => {
       }
     }
     signIn.addEventListener("click", signInAgain);
+
+    // MEGA: a new session with password and code, in a form of its own.
+    function megaAgain() {
+      const inputs = {};
+      const go = h("button", { type: "submit", class: "primary", text: T("Sign in again") });
+      const box = h("div", { class: "error-box", hidden: true });
+      return h("form", { onsubmit: (e) => { e.preventDefault(); busy(go, T("Signing in …"), async () => {
+        showError(box, null);
+        try {
+          await post("/api/remotes/signin", { name: r.name, user: inputs.user.value, password: inputs.pass.value, code: inputs["2fa"].value });
+          document.dispatchEvent(new Event("vaults-changed"));
+          remotePage(name, ["ok-box", T("Signed in to {name} again. The vaults in it are unchanged.", { name: r.name })]);
+        } catch (err) { inputs.pass.value = ""; showError(box, err); }
+      }); } },
+        r.user ? h("p", { class: "muted", text: T("Signed in as {user}.", { user: r.user }) }) : null,
+        h("p", { class: "hint", text: T("A new sign-in is only needed when MEGA ended the session. Your vaults stay exactly as they are.") }),
+        ...megaFields(inputs, r.user), box, h("div", { class: "row" }, go));
+    }
 
     const save = app ? h("button", { type: "button", class: "primary", text: T("Save app") }) : null;
     if (save) save.addEventListener("click", () => busy(save, T("Saving …"), async () => {
@@ -409,12 +450,25 @@ const Dialogs = (() => {
       } catch (err) { remotePage(name, ["warn-box", T(err.msg, err.args)]); }
     });
 
+    const label = h("input", { type: "text", value: r.label || "", maxlength: "60", placeholder: r.name });
+    const saveLabel = h("button", { type: "button", class: "ghost", text: T("Save name") });
+    saveLabel.addEventListener("click", () => busy(saveLabel, T("Saving …"), async () => {
+      try {
+        await post("/api/remotes/label", { name: r.name, label: label.value });
+        document.dispatchEvent(new Event("vaults-changed"));
+        remotePage(name, ["ok-box", T("Saved.")]);
+      } catch (err) { showError(errBox, err); }
+    }));
+
     openDialog([
-      h("h2", { text: r.name }),
-      h("p", { class: "muted", text: r.title }),
+      h("h2", { text: r.label || r.name }),
+      h("p", { class: "muted", text: r.label ? r.title + " · " + T("Name for rclone: {name}", { name: r.name }) : r.title }),
+      spaceLine(r.name),
       result,
+      h("div", { class: "field-row" }, field(T("Your name for it"), label, T("Shown in the lists instead of {name}. Leave it empty for {name}.", { name: r.name })), saveLabel),
       r.oauth ? h("p", { class: "hint", text: T("A new sign-in is needed after the cloud ended the old one, or to use a new own app. Your vaults stay exactly as they are.") }) : null,
       r.oauth ? h("div", { class: "row" }, signIn) : null,
+      r.password ? megaAgain() : null,
       app ? app.node : null,
       app ? h("div", { class: "row" }, save, shared) : null,
       errBox,
@@ -445,6 +499,55 @@ const Dialogs = (() => {
       buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: clouds }), go)));
   }
 
+  // rclone asks something only the user can answer, such as which of
+  // several OneDrive drives to use. Resolves true when the connection is
+  // done, false when the user cancelled; errors of the next step throw.
+  async function answerAsks(res) {
+    while (res && res.ask) {
+      const { ticket, question } = res.ask;
+      const pick = await new Promise((resolve) => {
+        let answered = false;
+        const done = (v) => { answered = true; closeDialog(); resolve(v); };
+        const known = question.name === "config_driveid";
+        const radios = question.choices.map((c, i) => h("label", { class: "check" },
+          h("input", { type: "radio", name: "ask", value: c.value, checked: i === 0 || undefined }),
+          h("span", { text: c.help || c.value })));
+        openDialog([
+          h("h2", { text: known ? T("Which drive should the program use?") : T("rclone asks") }),
+          h("p", { class: "muted", text: known ? T("This account has several drives. Vaults can only be in the one chosen here; for another, add a second connection.") : question.help }),
+          h("div", { class: "choices" }, radios),
+          h("div", { class: "dialog-buttons" },
+            h("button", { type: "button", class: "ghost", onclick: () => done(null), text: T("Cancel") }),
+            h("button", { type: "button", class: "primary", text: T("Use it"), onclick: () => {
+              const on = radios.map((r) => r.querySelector("input")).find((i) => i.checked);
+              done(on ? on.value : null);
+            } })),
+        ], () => { if (!answered) resolve(null); });
+      });
+      if (pick === null) {
+        try { await post("/api/remotes/answer", { ticket, cancel: true }); } catch (err) { /* the server drops it after 10 minutes anyway */ }
+        return false;
+      }
+      openDialog([h("h2", { text: T("Connecting …") }), h("p", { class: "muted", text: T("Checking the chosen drive …") })]);
+      res = await post("/api/remotes/answer", { ticket, answer: pick });
+    }
+    return true;
+  }
+
+  // MEGA signs in with e-mail address, password and two-factor code; the
+  // program keeps only the session. inputs gets rclone's names.
+  function megaFields(inputs, user) {
+    inputs.user = h("input", { type: "email", value: user || "", autocomplete: "username", spellcheck: "false" });
+    inputs.pass = h("input", { type: "password", autocomplete: "current-password" });
+    inputs["2fa"] = h("input", { type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", placeholder: "123456" });
+    return [
+      field(T("E-mail address"), inputs.user),
+      field(T("Password"), inputs.pass),
+      field(T("Two-factor code"), inputs["2fa"], T("The six digits of your authenticator app. Leave it empty if your account has no two-factor authentication.")),
+      h("p", { class: "hint", text: T("The program signs in once and keeps only the session MEGA gives it, never your password. If MEGA ends the session (a new password, signing out everywhere), sign in again here.") }),
+    ];
+  }
+
   async function newRemote() {
     let backends = [];
     try { backends = (await get("/api/backends")).backends; } catch (err) { toast(T(err.msg, err.args), true); return; }
@@ -455,6 +558,7 @@ const Dialogs = (() => {
     const type = h("select", {}, sorted.map((b) => option(b.type, known.includes(b.type) ? b.title : b.type + ": " + b.description, b.type === "pcloud")));
     const name = h("input", { type: "text", value: "pcloud", spellcheck: "false" });
     const opts = h("div");
+    const optsBox = h("details", {}, h("summary", { text: T("Options") }), opts);
     const appBox = h("div");
     const hints = h("div");
     const inputs = {};
@@ -464,10 +568,15 @@ const Dialogs = (() => {
       opts.replaceChildren();
       for (const k of Object.keys(inputs)) delete inputs[k];
       app = CloudApps.offersApp(b) ? CloudApps.card(b, "add") : null;
+      optsBox.hidden = !!b && b.type === "mega";
       appBox.replaceChildren(...(app ? [app.node] : []));
       hints.replaceChildren(...(b && b.oauth ? CloudApps.signInHints(b, false).slice(0, 1) : []));
       if (b && b.type === "onedrive") hints.append(h("p", { class: "hint", text: T("The program uses rclone's access to OneDrive: personal Microsoft accounts cannot have an app of their own.") }));
       if (!b) return;
+      if (b.type === "mega") {
+        appBox.replaceChildren(...megaFields(inputs));
+        return;
+      }
       for (const o of b.options) {
         let input;
         if (o.examples && o.examples.length && !o.secret) {
@@ -490,14 +599,18 @@ const Dialogs = (() => {
       const b = backends.find((x) => x.type === type.value);
       if (b && b.oauth) hints.replaceChildren(...CloudApps.signInHints(b, codes.clientId !== ""));
       try {
-        await post("/api/remotes/create", { name: name.value.trim(), type: type.value, params, ...codes });
+        const res = await post("/api/remotes/create", { name: name.value.trim(), type: type.value, params, ...codes });
+        if (!await answerAsks(res)) { toast(T("Cancelled. The connection was not added.")); clouds(); return; }
         toast(T("Connection added."));
         clouds();
-      } catch (err) { showError(errBox, err); }
+      } catch (err) {
+        if (!document.body.contains(errBox)) { toast(T(err.msg, err.args) + (err.hint ? " " + T(err.hint, err.args) : ""), true); clouds(); return; }
+        showError(errBox, err);
+      }
     }); } },
       h("h2", { text: T("New connection") }),
       field(T("Kind of cloud"), type), field(T("Name"), name, T("Short, without spaces, for example pcloud.")),
-      appBox, hints, h("details", {}, h("summary", { text: T("Options") }), opts), errBox,
+      appBox, hints, optsBox, errBox,
       buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: clouds }), go)));
     render();
   }

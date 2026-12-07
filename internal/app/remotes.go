@@ -31,7 +31,14 @@ func (a *App) Remotes() ([]RemoteInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	return remoteInfos(a.confNow(), k.Data()), nil
+	all := remoteInfos(a.confNow(), k.Data())
+	out := all[:0]
+	for _, r := range all {
+		if !a.asking(r.Name) { // half made, waits for the user's answer
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 
 // remoteKnown checks that a location in a remote names a known one.
@@ -208,29 +215,30 @@ func freeName(conf *rcloneconf.Store, name string) string {
 // cloud with a login in the browser, rclone opens the browser; the call
 // waits until the login is done or 5 minutes passed. app is the user's own
 // app for the services that offer one (both codes empty: rclone's shared
-// app, where the service allows it).
-func (a *App) CreateRemote(ctx context.Context, name, typ string, params map[string]string, app rcloneconf.App) error {
+// app, where the service allows it). A question only the user can answer
+// comes back as Asked; Answer goes on.
+func (a *App) CreateRemote(ctx context.Context, name, typ string, params map[string]string, app rcloneconf.App) (*Asked, error) {
 	k, err := a.keyringOrErr()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	name = strings.TrimSpace(name)
 	if name == "" || strings.ContainsAny(name, `:/\ `) {
-		return userr.New(http.StatusBadRequest, "Choose a name without spaces, colons and slashes.", "For example pcloud or my-nas.")
+		return nil, userr.New(http.StatusBadRequest, "Choose a name without spaces, colons and slashes.", "For example pcloud or my-nas.")
 	}
 	a.mu.Lock()
 	conf := a.conf
 	a.mu.Unlock()
 	if conf.HasSection(name) {
-		return userr.New(http.StatusConflict, "A connection of this name exists already.", "Choose another name.")
+		return nil, userr.New(http.StatusConflict, "A connection of this name exists already.", "Choose another name.")
 	}
 	if _, err := fs.Find(typ); err != nil || typ == "crypt" || typ == "local" {
-		return userr.New(http.StatusBadRequest, "Unknown kind of cloud.", "Choose one of the list.")
+		return nil, userr.New(http.StatusBadRequest, "Unknown kind of cloud.", "Choose one of the list.")
 	}
 	svc := rcloneconf.ServiceOf(typ)
 	if svc.App != rcloneconf.AppGeneric {
 		if app, err = checkApp(svc, app.ClientID, app.ClientSecret); err != nil {
-			return err
+			return nil, err
 		}
 		clean := map[string]string{}
 		for key, v := range params {
@@ -245,34 +253,47 @@ func (a *App) CreateRemote(ctx context.Context, name, typ string, params map[str
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	if err := rcloneconf.Create(ctx, name, typ, params); err != nil {
+	if typ == "mega" {
+		// The program signs in itself and keeps only the session.
+		session, err := megaSession(ctx, params)
+		if err != nil {
+			return nil, err
+		}
+		err = rcloneconf.Recreate(ctx, name, typ, session)
+	} else {
+		err = rcloneconf.Create(ctx, name, typ, params)
+	}
+	fail := func(err error) error {
 		a.log.Warn("create remote", "type", typ, "err", err)
 		return userr.Wrap(err, http.StatusBadGateway, "The connection could not be made.", "Check the values and, for a login in the browser, finish it within 5 minutes. The log has the details.")
 	}
-	// The connection must work before it is kept.
-	f, err := fs.NewFs(ctx, name+":")
-	if err == nil {
-		_, err = f.List(ctx, "")
-	}
-	if err != nil {
-		config.DeleteRemote(name)
-		a.log.Warn("test remote", "type", typ, "err", err)
-		return userr.Wrap(err, http.StatusBadGateway, "The connection was made but does not answer.", "Check the values. The log has the details.")
-	}
-	if svc.App != rcloneconf.AppGeneric && app.IsSet() {
-		err := k.Update(func(d *keyring.Data) error {
-			if d.Apps == nil {
-				d.Apps = map[string]rcloneconf.App{}
-			}
-			d.Apps[name] = app
-			return nil
-		})
-		if err != nil {
-			return userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be saved.", "The log has the details.")
+	finish := func(ctx context.Context) error {
+		// The connection must work before it is kept.
+		f, err := fs.NewFs(ctx, name+":")
+		if err == nil {
+			_, err = f.List(ctx, "")
 		}
+		if err != nil {
+			config.DeleteRemote(name)
+			a.log.Warn("test remote", "type", typ, "err", err)
+			return userr.Wrap(err, http.StatusBadGateway, "The connection was made but does not answer.", "Check the values. The log has the details.")
+		}
+		if svc.App != rcloneconf.AppGeneric && app.IsSet() {
+			err := k.Update(func(d *keyring.Data) error {
+				if d.Apps == nil {
+					d.Apps = map[string]rcloneconf.App{}
+				}
+				d.Apps[name] = app
+				return nil
+			})
+			if err != nil {
+				return userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be saved.", "The log has the details.")
+			}
+		}
+		a.log.Info("remote created", "name", name, "type", typ, "ownApp", app.IsSet())
+		return nil
 	}
-	a.log.Info("remote created", "name", name, "type", typ, "ownApp", app.IsSet())
-	return nil
+	return a.afterRclone(ctx, name, err, finish, fail)
 }
 
 // RemoveRemote deletes a cloud connection that no vault uses.
@@ -287,7 +308,12 @@ func (a *App) RemoveRemote(name string) error {
 		}
 	}
 	config.DeleteRemote(name)
-	return k.Update(func(d *keyring.Data) error { delete(d.Remotes, name); delete(d.Apps, name); return nil })
+	return k.Update(func(d *keyring.Data) error {
+		delete(d.Remotes, name)
+		delete(d.Apps, name)
+		delete(d.Labels, name)
+		return nil
+	})
 }
 
 // Folder is a folder offered in the folder picker of the page.

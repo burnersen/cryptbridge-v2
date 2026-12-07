@@ -66,6 +66,8 @@ type App struct {
 	identify   func(path string) (folderid.ID, error)
 
 	stat statusState // status.go: space and counts of the vaults
+
+	asks map[string]*pendingAsk // asks.go, under mu
 }
 
 // New makes the app. ctx lives as long as the program.

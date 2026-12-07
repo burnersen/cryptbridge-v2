@@ -56,7 +56,8 @@ func New(sections Sections, save func(Sections) error) *Store {
 		sections = Sections{}
 	}
 	s := &Store{sections: sections.Clone(), save: save}
-	ApplyFixed(s.sections) // saved with rclone's next save
+	ApplyFixed(s.sections)          // saved with rclone's next save
+	forgetMegaPasswords(s.sections) // also
 	return s
 }
 
@@ -172,7 +173,11 @@ func (s *Store) MoveSection(from, to string) {
 func (s *Store) Load() error { return nil }
 
 // Save hands a copy to the save function (the keyring).
+// A MEGA password still there is dropped once rclone kept a session.
 func (s *Store) Save() error {
+	s.mu.Lock()
+	forgetMegaPasswords(s.sections)
+	s.mu.Unlock()
 	if s.save == nil {
 		return nil
 	}

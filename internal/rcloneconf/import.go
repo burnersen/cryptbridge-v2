@@ -173,16 +173,61 @@ func firstLine(s string) string {
 // answer on 127.0.0.1:53682; the context ends the wait. Passwords are given
 // in plain text and obscured by rclone. Follow-up questions rclone asks
 // after the login are answered from the table of services; the fixed
-// settings of the service are always set. On an error the remote is gone.
+// settings of the service are always set. A question only the user can
+// answer (which of several OneDrive drives) comes back as an *AskError:
+// the remote stays half made until Continue or Abandon. On any other error
+// the remote is gone.
 func Create(ctx context.Context, name, typ string, params map[string]string) error {
 	return create(ctx, name, typ, params, true)
 }
 
 // Recreate is Create with the values of an existing remote, whose
-// passwords are obscured already: they are taken as they are.
+// passwords are obscured already: they are taken as they are. A question
+// the existing remote has answered already (its drive) gets that answer.
 func Recreate(ctx context.Context, name, typ string, params map[string]string) error {
 	return create(ctx, name, typ, params, false)
 }
+
+// Question is a follow-up question of rclone the program leaves to the
+// user, such as which of several OneDrive drives to use.
+type Question struct {
+	Name    string   `json:"name"` // rclone's name, e.g. "config_driveid"
+	Help    string   `json:"help"`
+	Choices []Choice `json:"choices"`
+	state   string
+	typ     string
+}
+
+// Choice is one possible answer to a Question.
+type Choice struct {
+	Value string `json:"value"`
+	Help  string `json:"help"`
+}
+
+// AskError says that rclone waits for the user's answer to Question.
+type AskError struct{ Question Question }
+
+func (e *AskError) Error() string { return "rclone asks the user: " + e.Question.Name }
+
+// Continue goes on with a half made remote after the user answered q.
+// Further questions come back as an *AskError again; on any other error
+// the remote is gone.
+func Continue(ctx context.Context, name string, q Question, reply string) error {
+	ok := false
+	for _, c := range q.Choices {
+		ok = ok || c.Value == reply
+	}
+	if !ok {
+		Abandon(name)
+		return fmt.Errorf("the answer to %s is not one of the choices", q.Name)
+	}
+	opt := config.UpdateRemoteOpt{NonInteractive: true, NoOutput: true, Continue: true, State: q.state, Result: reply}
+	out, err := config.CreateRemote(ctx, name, q.typ, rc.Params{}, opt)
+	return walk(ctx, name, q.typ, nil, out, err)
+}
+
+// Abandon removes a half made remote.
+func Abandon(name string) { config.DeleteRemote(name) }
 
 func create(ctx context.Context, name, typ string, params map[string]string, plain bool) error {
 	svc := ServiceOf(typ)
@@ -197,22 +242,42 @@ func create(ctx context.Context, name, typ string, params map[string]string, pla
 	}
 	opt := config.UpdateRemoteOpt{Obscure: plain, NonInteractive: true, NoOutput: true}
 	out, err := config.CreateRemote(ctx, name, typ, p, opt)
+	return walk(ctx, name, typ, params, out, err)
+}
+
+// walk answers rclone's questions until the remote is made, rclone fails
+// or a question needs the user. given are the values the remote was made
+// with: a question the service keeps an answer of (the drive of OneDrive)
+// takes it when it is among the choices.
+func walk(ctx context.Context, name, typ string, given map[string]string, out *fs.ConfigOut, err error) error {
+	svc := ServiceOf(typ)
 	for step := 0; err == nil && out != nil && out.State != ""; step++ {
 		question, examples := out.Error, []string(nil)
+		var choices []Choice
 		if out.Option != nil {
 			question = out.Option.Name
 			for _, e := range out.Option.Examples {
 				examples = append(examples, e.Value)
+				choices = append(choices, Choice{Value: e.Value, Help: e.Help})
 			}
 		}
 		reply, ok := svc.Answer(question, examples)
+		if !ok {
+			reply, ok = svc.kept(question, examples, given)
+		}
+		if !ok && svc.asks[question] && len(choices) > 0 && step < 10 {
+			help := ""
+			if out.Option != nil {
+				help = firstLine(out.Option.Help)
+			}
+			return &AskError{Question{Name: question, Help: help, Choices: choices, state: out.State, typ: typ}}
+		}
 		if !ok || step == 10 {
 			// rclone wants an answer the form did not give.
 			err = fmt.Errorf("rclone needs more information: %s", question)
 			break
 		}
-		next := opt
-		next.Continue, next.State, next.Result = true, out.State, reply
+		next := config.UpdateRemoteOpt{NonInteractive: true, NoOutput: true, Continue: true, State: out.State, Result: reply}
 		out, err = config.CreateRemote(ctx, name, typ, rc.Params{}, next)
 	}
 	if err != nil {

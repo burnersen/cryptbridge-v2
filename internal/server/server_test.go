@@ -439,3 +439,55 @@ func TestOwnAppsOfCloudConnections(t *testing.T) {
 		t.Fatalf("gd after remove and import: %v", gd)
 	}
 }
+
+// A connection gets a name of the user's own and tells the space of its
+// account; a MEGA connection shows its e-mail address and no password.
+func TestConnectionNameSpaceAndMega(t *testing.T) {
+	p := start(t)
+	p.enter()
+	p.mustPost("/api/setup", map[string]string{"password": master})
+	conf := "[disk]\ntype = local\n\n[mg]\ntype = mega\nuser = me@example.org (session 0a1b2c3d)\nsession_id = S\nmaster_key = AQID\n\n" +
+		"[old]\ntype = mega\nuser = old@example.org\npass = obscuredsecret\nsession_id = S2\nmaster_key = AQID\n"
+	p.mustPost("/api/remotes/import", map[string]string{"text": conf})
+
+	code, body := p.get("/api/remotes")
+	if code != http.StatusOK || strings.Contains(string(body), "obscuredsecret") || strings.Contains(string(body), "session_id") {
+		t.Fatalf("remotes: %d %s", code, body)
+	}
+	var res struct {
+		Remotes []struct {
+			Name, Label, User string
+			Password          bool
+		}
+	}
+	json.Unmarshal(body, &res)
+	byName := map[string]int{}
+	for i, r := range res.Remotes {
+		byName[r.Name] = i
+	}
+	if mg := res.Remotes[byName["mg"]]; !mg.Password || mg.User != "me@example.org" {
+		t.Fatalf("mega: %+v", mg)
+	}
+
+	p.mustPost("/api/remotes/label", map[string]string{"name": "disk", "label": "  The   family disk "})
+	if code, out := p.post("/api/remotes/label", map[string]string{"name": "disk", "label": strings.Repeat("x", 61)}); code != http.StatusBadRequest {
+		t.Fatalf("too long: %d %v", code, out)
+	}
+	if code, _ := p.post("/api/remotes/label", map[string]string{"name": "nothere", "label": "x"}); code != http.StatusNotFound {
+		t.Fatalf("unknown connection: %d", code)
+	}
+	_, body = p.get("/api/remotes")
+	if !strings.Contains(string(body), `"label":"The family disk"`) {
+		t.Fatalf("label: %s", body)
+	}
+
+	code, body = p.get("/api/remotes/space?name=disk")
+	var sp struct{ Total, Used, Free int64 }
+	if json.Unmarshal(body, &sp); code != http.StatusOK || sp.Total <= 0 || sp.Free <= 0 {
+		t.Fatalf("space: %d %s", code, body)
+	}
+	p.mustPost("/api/remotes/remove", map[string]string{"name": "disk"})
+	if _, body = p.get("/api/remotes"); strings.Contains(string(body), "family") {
+		t.Fatalf("the label outlived its connection: %s", body)
+	}
+}

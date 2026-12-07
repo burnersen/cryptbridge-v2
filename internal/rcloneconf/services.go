@@ -53,6 +53,11 @@ type Service struct {
 	answers map[string]answer
 	// fixed are rclone settings the program always sets for the service.
 	fixed map[string]string
+	// asks are the questions the user answers on the page.
+	asks map[string]bool
+	// keeps names the setting that holds the answer to a question, so that
+	// a new sign-in keeps it.
+	keeps map[string]string
 }
 
 // answer returns the reply to a question of rclone, from its examples;
@@ -86,6 +91,10 @@ var services = []Service{
 			"config_driveid":  onlyChoice,
 			"config_drive_ok": always("true"),
 		},
+		// With several drives (business accounts, SharePoint) the user
+		// chooses, as in the old CryptBridge; a new sign-in keeps it.
+		asks:  map[string]bool{"config_driveid": true},
+		keeps: map[string]string{"config_driveid": "drive_id"},
 	},
 	{
 		Type: "dropbox", Title: "Dropbox", App: AppOptional, RedirectURL: "http://localhost:53682/",
@@ -139,6 +148,21 @@ func (s Service) Answer(question string, examples []string) (string, bool) {
 		return "", false
 	}
 	return a(examples)
+}
+
+// kept answers a question with the value the remote has already, when it
+// is among the choices.
+func (s Service) kept(question string, examples []string, given map[string]string) (string, bool) {
+	key, ok := s.keeps[question]
+	if !ok || given[key] == "" {
+		return "", false
+	}
+	for _, e := range examples {
+		if e == given[key] {
+			return e, true
+		}
+	}
+	return "", false
 }
 
 // App is the user's own app at a cloud service: the client ID and client

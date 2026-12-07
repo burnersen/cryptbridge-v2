@@ -543,11 +543,69 @@ func (s *Server) apiCreateRemote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	own := rcloneconf.App{ClientID: req.ClientID, ClientSecret: req.ClientSecret}
-	if err := s.app.CreateRemote(r.Context(), req.Name, req.Type, req.Params, own); err != nil {
+	asked, err := s.app.CreateRemote(r.Context(), req.Name, req.Type, req.Params, own)
+	s.doneOrAsked(w, r, asked, err)
+}
+
+// doneOrAsked answers a step of making a connection: done, or a question
+// of rclone for the user.
+func (s *Server) doneOrAsked(w http.ResponseWriter, r *http.Request, asked *app.Asked, err error) {
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if asked != nil {
+		writeJSON(w, map[string]any{"ok": false, "ask": asked})
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// apiRemoteLabel gives a connection a name of the user's own.
+func (s *Server) apiRemoteLabel(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name  string `json:"name"`
+		Label string `json:"label"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.app.SetRemoteLabel(req.Name, req.Label); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// apiRemoteSpace tells the space of a connection's account.
+func (s *Server) apiRemoteSpace(w http.ResponseWriter, r *http.Request) {
+	sp, err := s.app.RemoteSpace(r.Context(), r.URL.Query().Get("name"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, sp)
+}
+
+// apiAnswer answers rclone's question while a connection is being made.
+func (s *Server) apiAnswer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Ticket string `json:"ticket"`
+		Answer string `json:"answer"`
+		Cancel bool   `json:"cancel"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if req.Cancel {
+		s.app.CancelAsk(req.Ticket)
+		writeJSON(w, map[string]bool{"ok": true})
+		return
+	}
+	asked, err := s.app.Answer(r.Context(), req.Ticket, req.Answer)
+	s.doneOrAsked(w, r, asked, err)
 }
 
 // apiRemoteApp saves the own app of a connection (empty codes: rclone's
@@ -573,7 +631,10 @@ func (s *Server) apiRemoteApp(w http.ResponseWriter, r *http.Request) {
 // of its vaults would lose its connection: it has to end first.
 func (s *Server) apiSignIn(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name string `json:"name"`
+		Name     string `json:"name"`
+		User     string `json:"user"`     // MEGA
+		Password string `json:"password"` // MEGA, a secret: never logged
+		Code     string `json:"code"`     // MEGA's two-factor code
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -589,11 +650,13 @@ func (s *Server) apiSignIn(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.app.SignInAgain(r.Context(), req.Name); err != nil {
-		s.fail(w, r, err)
+	if req.User != "" || req.Password != "" {
+		err := s.app.SignInMega(r.Context(), req.Name, map[string]string{"user": req.User, "pass": req.Password, "2fa": req.Code})
+		s.doneOrAsked(w, r, nil, err)
 		return
 	}
-	writeJSON(w, map[string]bool{"ok": true})
+	asked, err := s.app.SignInAgain(r.Context(), req.Name)
+	s.doneOrAsked(w, r, asked, err)
 }
 
 func (s *Server) apiRemoveRemote(w http.ResponseWriter, r *http.Request) {
