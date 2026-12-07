@@ -339,6 +339,8 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/files/mp4":      requireJSON(s.apiMP4),
 		"POST /api/files/cut":      requireJSON(s.apiCut),
 		"GET /api/ffmpeg":          s.apiFFmpeg,
+		"POST /api/files/fetch":    requireJSON(s.apiFetch),
+		"GET /api/ytdlp":           s.apiYtDlp,
 		"PUT /api/upload":          s.apiUpload,
 		"GET /api/upload/part":     s.apiPartState,
 		"PUT /api/upload/part":     s.apiPartPut,

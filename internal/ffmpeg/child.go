@@ -192,3 +192,10 @@ func (c childActivityWriter) Write(p []byte) (int, error) {
 	c.a.mu.Unlock()
 	return c.w.Write(p)
 }
+
+// RunTool runs another helper program of this program (yt-dlp) the way
+// FFmpeg runs: no window, its children end with it, lowest priority, and
+// it is stopped after silence without a line of output.
+func RunTool(ctx context.Context, stdout, stderr io.Writer, silence time.Duration, dir, program string, args ...string) error {
+	return runChild(ctx, childOptions{Stdout: stdout, Stderr: stderr, Silence: silence, Idle: true, Dir: dir}, program, args...)
+}

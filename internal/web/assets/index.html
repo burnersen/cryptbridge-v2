@@ -28,6 +28,7 @@
   <script src="/assets/files.js" defer></script>
   <script src="/assets/convert.js" defer></script>
   <script src="/assets/cut.js" defer></script>
+  <script src="/assets/fetch.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -111,6 +112,7 @@
           <button type="button" class="ghost" id="new-folder-button" data-t>New folder</button>
           <button type="button" class="ghost" id="upload-button" data-t>Upload files</button>
           <button type="button" class="ghost" id="upload-folder-button" data-t>Upload a folder</button>
+          <button type="button" class="ghost" id="fetch-button" data-t>Load from the internet</button>
           <button type="button" class="ghost" id="select-button" data-t>Select</button>
           <button type="button" class="ghost" id="trash-button" data-t>Trash</button>
           <input type="file" id="upload-files" multiple hidden>
@@ -150,6 +152,7 @@
   <div id="menu" class="menu" role="menu" hidden>
     <button type="button" role="menuitem" id="menu-clouds" data-owner data-t>Cloud connections</button>
     <button type="button" role="menuitem" id="menu-accounts" data-owner data-t>Accounts for other devices</button>
+    <button type="button" role="menuitem" id="menu-logins" data-owner data-t>Portal logins</button>
     <button type="button" role="menuitem" id="menu-settings" data-owner data-t>Settings</button>
     <button type="button" role="menuitem" id="menu-install" data-t hidden>Install as app</button>
     <button type="button" role="menuitem" id="menu-lock" data-owner data-t>Lock now</button>

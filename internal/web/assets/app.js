@@ -670,6 +670,7 @@
     menu("menu-clouds", Dialogs.clouds);
     menu("menu-settings", Dialogs.settings);
     menu("menu-accounts", Dialogs.accounts);
+    menu("menu-logins", Fetch.logins);
     menu("menu-lock", lockNow);
     menu("menu-signout", signOut);
     menu("menu-quit", quit);

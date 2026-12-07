@@ -8,6 +8,8 @@ The icons are by the author of CryptBridge-v2 (from the project vault-player) an
 
 [FFmpeg](https://ffmpeg.org) (GPL, Copyright (C) the FFmpeg developers), which turns a film into an MP4, is not part of the program file either: on the first *Convert to MP4*, after asking, the program downloads an unchanged build of version 9.0.2 (checked by its size and SHA-256), from its own mirror (the release `ffmpeg-9.0.2` of this repository, whose text links the exact source of every build) or from the original: on Windows the full build of [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), on Linux the static build of [BtbN](https://github.com/BtbN/FFmpeg-Builds). It keeps the license file of the build next to it.
 
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense; its ready-made programs contain parts under other licenses, see its repository), which loads videos of video portals, is not part of the program file either: when the first page of a portal is loaded, the program downloads the unchanged newest release from yt-dlp's own release page, and only if its checksum list is signed by the yt-dlp release key built into the program (`internal/ytdlp/signing-key.asc`).
+
 This list is made from the program files for Windows and Linux with `go version -m`; it changes when the dependencies change.
 
 | Module | Version | License |

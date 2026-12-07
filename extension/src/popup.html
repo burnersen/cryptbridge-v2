@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+     Copyright (C) 2026 burnersen
+     SPDX-License-Identifier: GPL-3.0-only -->
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="bar">
+    <span class="wordmark">CryptBridge-v2</span>
+    <span class="tag" data-i18n="tag"></span>
+  </header>
+
+  <main>
+    <section id="no-site" hidden>
+      <p data-i18n="noSite"></p>
+    </section>
+
+    <section id="site-part" hidden>
+      <p class="site"><span data-i18n="siteLabel"></span> <strong id="site"></strong></p>
+      <div id="access-part" hidden>
+        <p data-i18n="needAccess"></p>
+        <button id="grant" type="button" class="primary" data-i18n="grant"></button>
+      </div>
+      <div id="ready-part" hidden>
+        <button id="save" type="button" class="primary" data-i18n="save"></button>
+        <button id="copy" type="button" class="ghost" data-i18n="copy"></button>
+      </div>
+      <p id="result" class="result" hidden></p>
+      <div id="text-part" hidden>
+        <label for="text" class="hint" data-i18n="textLabel"></label>
+        <textarea id="text" readonly spellcheck="false" rows="4"></textarea>
+      </div>
+      <p class="hint" data-i18n="how"></p>
+      <p class="warn" data-i18n="secret"></p>
+    </section>
+  </main>
+
+  <script src="cookies.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "extName": {"message": "CryptBridge-v2 cookies.txt"},
+  "extDescription": {"message": "Saves the login (cookies) of the site you are on as cookies.txt, for the portal logins of CryptBridge-v2. Sends nothing anywhere."},
+  "tag": {"message": "cookies.txt for portal logins"},
+  "noSite": {"message": "Open the page of the video portal you are logged in to, then click the button of this extension again."},
+  "siteLabel": {"message": "Site:"},
+  "save": {"message": "Save cookies.txt"},
+  "copy": {"message": "Copy as text"},
+  "how": {"message": "In CryptBridge-v2: Menu, Portal logins, then \"Choose cookies.txt\" (or paste the copied text). Then the program loads videos of this site as if it were you."},
+  "secret": {"message": "The file is like a password: give it to nobody and delete it after loading."},
+  "noAccess": {"message": "Without access to this site the extension cannot read its cookies. If this window closed when the browser asked, click the extension again."},
+  "noCookies": {"message": "This site has no cookies in this browser. Log in to it first."},
+  "saved": {"message": "$1 cookies saved in your downloads as $2.", "placeholders": {"1": {"content": "$1"}, "2": {"content": "$2"}}},
+  "copied": {"message": "$1 cookies copied.", "placeholders": {"1": {"content": "$1"}}},
+  "failed": {"message": "That did not work: $1", "placeholders": {"1": {"content": "$1"}}},
+  "needAccess": {"message": "The extension may not read the cookies of this site yet."},
+  "grant": {"message": "Allow access to this site"},
+  "found": {"message": "$1 cookies of this site are ready.", "placeholders": {"1": {"content": "$1"}}},
+  "textLabel": {"message": "The cookies.txt (select it all and copy it if the buttons do not work):"}
+}

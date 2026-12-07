@@ -108,6 +108,15 @@ type Data struct {
 	Labels map[string]string `json:"labels,omitempty"`
 	// Accounts of people who use the page from other devices.
 	Accounts []access.Account `json:"accounts,omitempty"`
+	// Logins are the cookies of video portals, by site (example.org), for
+	// videos that load only when logged in. Like passwords.
+	Logins map[string]Login `json:"logins,omitempty"`
+}
+
+// Login is the cookies of one site: lines of a cookies.txt.
+type Login struct {
+	Cookies string `json:"cookies"`
+	Saved   int64  `json:"saved"` // Unix seconds
 }
 
 // Clone returns a deep copy, so callers never change the keyring by
@@ -124,6 +133,12 @@ func (d Data) Clone() Data {
 		out.Labels = make(map[string]string, len(d.Labels))
 		for k, v := range d.Labels {
 			out.Labels[k] = v
+		}
+	}
+	if d.Logins != nil {
+		out.Logins = make(map[string]Login, len(d.Logins))
+		for k, v := range d.Logins {
+			out.Logins[k] = v
 		}
 	}
 	for _, a := range d.Accounts {

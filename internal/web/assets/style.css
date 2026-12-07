@@ -312,6 +312,12 @@ body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 .viewer-info { padding: 8px 14px; font-size: 13px; background: var(--card); border-top: 1px solid var(--border); }
 .viewer-info.bad { background: var(--danger-soft); color: var(--danger); }
 .viewer-info .link { padding: 0 2px; }
+/* Portal logins (fetch.js) */
+.logins { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.logins li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.cookies-text { width: 100%; min-height: 80px; margin-top: 10px; font: 12px var(--mono); }
+.dialog-buttons.start { justify-content: flex-start; margin-top: 4px; }
+.bad-text { color: var(--danger); }
 /* The cut panel (cut.js): the whole film as a bar, green stays, red goes, handles to drag, a line where the film is. */
 .viewer .cut { padding: 0 max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: var(--card); color: var(--fg); border-top: 1px solid var(--border); max-height: 45vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
 .viewer .cut[hidden] { display: none; }

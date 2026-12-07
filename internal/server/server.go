@@ -29,6 +29,7 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
 )
 
 // Options configure the server.
@@ -73,9 +74,12 @@ type Server struct {
 	// ffmpeg converts films (convert.go); convertSlot lets one run at a time.
 	ffmpeg      *ffmpeg.Tool
 	convertSlot chan struct{}
-	mu          sync.Mutex
-	prefs       prefs
-	remote      *remote // remote.go: the access from other devices, nil without
+	// ytdlp loads videos of portals (fetch.go); fetchSlot lets two load at a time.
+	ytdlp     *ytdlp.Tool
+	fetchSlot chan struct{}
+	mu        sync.Mutex
+	prefs     prefs
+	remote    *remote // remote.go: the access from other devices, nil without
 	// liveRemote is the address the access from other devices listens on,
 	// "" while it is off (network.go).
 	liveRemote string
@@ -122,6 +126,8 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	s.parts.sweep(time.Now())
 	s.ffmpeg = ffmpeg.New(filepath.Join(opt.DataDir, "ffmpeg"))
 	s.convertSlot = make(chan struct{}, 1)
+	s.ytdlp = ytdlp.New(filepath.Join(opt.DataDir, "yt-dlp"), log)
+	s.fetchSlot = make(chan struct{}, 2)
 	if err := os.RemoveAll(s.workDir()); err != nil { // what a crash left
 		log.Warn("work folder not emptied", "err", err)
 	}
@@ -300,6 +306,11 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/files/mp4":         requireJSON(s.apiMP4),
 		"POST /api/files/cut":         requireJSON(s.apiCut),
 		"GET /api/ffmpeg":             s.apiFFmpeg,
+		"POST /api/files/fetch":       requireJSON(s.apiFetch),
+		"GET /api/ytdlp":              s.apiYtDlp,
+		"GET /api/logins":             s.apiLogins,
+		"POST /api/logins":            requireJSON(s.apiSaveLogins),
+		"POST /api/logins/delete":     requireJSON(s.apiDeleteLogin),
 		"PUT /api/upload":             s.apiUpload,
 		"GET /api/upload/part":        s.apiPartState,
 		"PUT /api/upload/part":        s.apiPartPut,

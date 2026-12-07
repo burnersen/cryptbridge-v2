@@ -55,7 +55,13 @@ jobs:
         run: go test -race -count=1 ./...
 
       - name: scripts of the page parse
-        run: for f in internal/web/assets/*.js; do node --check "$f"; done
+        run: for f in internal/web/assets/*.js extension/*.js extension/src/*.js; do node --check "$f"; done
+
+      - name: browser extension
+        run: |
+          node extension/extension_check.js
+          node extension/build.js 0.0.1
+          npx --yes web-ext@10.8.0 lint --source-dir extension/dist/firefox --warnings-as-errors
 
       # The setup of a Linux server. With Caddy and fail2ban installed the
       # test checks the Caddyfile and the fail2ban filter with the real tools.
