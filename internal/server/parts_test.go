@@ -172,3 +172,43 @@ func TestPartsTellHowMuchWentIntoTheVault(t *testing.T) {
 		t.Fatalf("sent: %d %v", got, ok)
 	}
 }
+
+// A file whose pieces are coming counts as an upload on its way (the tray
+// turns orange from the first piece), until it is finished or dropped, or
+// no piece came for a while (the page was closed).
+func TestArrivingPiecesCountAsUploads(t *testing.T) {
+	p, id := vaultPage(t)
+	content := "0123456789"
+	q := url.Values{"vault": {id}, "path": {"a.mkv"}, "size": {strconv.Itoa(len(content))}, "modified": {"1"}}
+	key := map[string]any{"vault": id, "path": "a.mkv", "size": len(content), "modified": 1}
+	if n := p.app.PendingUploads(); n != 0 {
+		t.Fatalf("pending at the start: %d", n)
+	}
+	p.putPart(q, 0, content[:4])
+	if n := p.app.PendingUploads(); n != 1 {
+		t.Fatalf("pending while pieces come: %d", n)
+	}
+	if st := p.app.Status(); st.Uploads.Writing != 1 || st.State != "busy" {
+		t.Fatalf("status while pieces come: %+v", st.Uploads)
+	}
+	p.putPart(q, 4, content[4:])
+	p.mustPost("/api/upload/finish", key)
+	if n := p.app.PendingUploads(); n != 0 {
+		t.Fatalf("pending after the finish: %d", n)
+	}
+
+	// A file nobody goes on with stops counting.
+	ps := newParts(t.TempDir())
+	at := time.Unix(1000, 0)
+	ps.now = func() time.Time { return at }
+	ps.arrive("x", "v1")
+	ps.arrive("y", "v1")
+	if got := ps.Arriving(); got["v1"] != 2 {
+		t.Fatalf("arriving: %v", got)
+	}
+	ps.gone("y")
+	at = at.Add(arrivingIdle + time.Second)
+	if got := ps.Arriving(); len(got) != 0 {
+		t.Fatalf("arriving after a pause: %v", got)
+	}
+}

@@ -156,6 +156,7 @@ func (a *App) Status() Status {
 	}
 	vaults := k.Data().Vaults
 	ups, downs := transfersByFs()
+	arriving := a.arrivingNow()
 	a.mu.Lock()
 	open := make(map[string]*drive.Drive, len(a.open))
 	for id, d := range a.open {
@@ -199,6 +200,7 @@ func (a *App) Status() Status {
 		if due {
 			go a.askSpace(v)
 		}
+		vs.Uploads.Writing += arriving[v.ID] // in pieces on their way to this computer
 		out.Uploads.add(vs.Uploads)
 		out.Vaults = append(out.Vaults, vs)
 	}
@@ -226,6 +228,9 @@ func (a *App) PendingUploads() int {
 	n := 0
 	for _, d := range open {
 		n += uploadsOf(d.VFS().Stats()).Pending() + d.Sending()
+	}
+	for _, c := range a.arrivingNow() {
+		n += c
 	}
 	return n
 }
@@ -261,7 +266,7 @@ func transfersByFs() (ups, downs map[string][]Transfer) {
 	for _, t := range list {
 		name, _ := t["name"].(string)
 		tr := Transfer{Name: name}
-		// The types of rclone's rcStats (1.75.2); a field missing or of
+		// The types of rclone's rcStats (1.76.0); a field missing or of
 		// another type stays 0, the row is shown without it.
 		tr.Size, _ = t["size"].(int64)
 		tr.Bytes, _ = t["bytes"].(int64)
@@ -421,7 +426,7 @@ func SetUploadLimits(parallel int, mbps float64) {
 		parallel = DefaultUploadsParallel
 	}
 	// rclone's write-back reads Transfers each time it starts an upload
-	// (rclone 1.75.2, vfs/vfscache/writeback); a plain int written while
+	// (rclone 1.76.0, vfs/vfscache/writeback); a plain int written while
 	// it may read it, as rclone's own "options/set" does.
 	fs.GetConfig(context.Background()).Transfers = parallel
 	rate := fs.BwPair{Rx: -1, Tx: -1}

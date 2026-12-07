@@ -69,6 +69,22 @@ type App struct {
 
 	asks map[string]*pendingAsk      // asks.go, under mu
 	libs map[string]*library.Library // positions of the accounts, by account id, under mu
+
+	// arriving counts, by vault id, the files the page is sending to this
+	// computer in pieces before they go into the vault (server: parts.go).
+	// Set once at the start, before any request.
+	arriving func() map[string]int
+}
+
+// SetArriving tells the status where to count the files arriving in
+// pieces: they count as uploads on their way from the first piece on.
+func (a *App) SetArriving(f func() map[string]int) { a.arriving = f }
+
+func (a *App) arrivingNow() map[string]int {
+	if a.arriving == nil {
+		return nil
+	}
+	return a.arriving()
 }
 
 // New makes the app. ctx lives as long as the program.

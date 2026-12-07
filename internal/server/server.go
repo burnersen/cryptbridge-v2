@@ -141,6 +141,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	s.prefs = s.loadPrefs()
 	s.parts = newParts(opt.DataDir)
 	s.parts.sweep(time.Now())
+	a.SetArriving(s.parts.Arriving)
 	s.ffmpeg = ffmpeg.New(filepath.Join(opt.DataDir, "ffmpeg"))
 	s.convertSlot = make(chan struct{}, 1)
 	s.ytdlp = ytdlp.New(filepath.Join(opt.DataDir, "yt-dlp"), log)

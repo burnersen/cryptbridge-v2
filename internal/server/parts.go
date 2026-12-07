@@ -45,15 +45,60 @@ const (
 // one file apart (a piece still arriving while the page already asks).
 // sent counts, while a file goes from here into the vault (finish), how
 // much of it went: the page shows it, the cloud can take long for a film.
+// arriving holds the files whose pieces are coming, with their vault and
+// the time of the last piece: the tray shows them as uploads on their way
+// (App.SetArriving); a file without a piece for arrivingIdle no longer counts.
 type parts struct {
-	dir  string
-	mu   sync.Mutex
-	busy map[string]bool
-	sent map[string]*atomic.Int64
+	dir      string
+	mu       sync.Mutex
+	busy     map[string]bool
+	sent     map[string]*atomic.Int64
+	arriving map[string]arrival
+	now      func() time.Time
 }
 
+type arrival struct {
+	vault string
+	last  time.Time
+}
+
+// arrivingIdle: the page sends the next piece at once, or tries again
+// within half a minute; longer, and it was closed or stopped.
+const arrivingIdle = 45 * time.Second
+
 func newParts(dataDir string) *parts {
-	return &parts{dir: filepath.Join(dataDir, partsFolder), busy: map[string]bool{}, sent: map[string]*atomic.Int64{}}
+	return &parts{dir: filepath.Join(dataDir, partsFolder), busy: map[string]bool{}, sent: map[string]*atomic.Int64{},
+		arriving: map[string]arrival{}, now: time.Now}
+}
+
+// arrive notes a piece of the file name of vault; gone ends the count
+// (finished: the drive counts it from there; or dropped).
+func (ps *parts) arrive(name, vault string) {
+	ps.mu.Lock()
+	ps.arriving[name] = arrival{vault: vault, last: ps.now()}
+	ps.mu.Unlock()
+}
+
+func (ps *parts) gone(name string) {
+	ps.mu.Lock()
+	delete(ps.arriving, name)
+	ps.mu.Unlock()
+}
+
+// Arriving counts, by vault, the files whose pieces are coming now.
+func (ps *parts) Arriving() map[string]int {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	out := map[string]int{}
+	now := ps.now()
+	for name, a := range ps.arriving {
+		if now.Sub(a.last) > arrivingIdle {
+			delete(ps.arriving, name)
+			continue
+		}
+		out[a.vault]++
+	}
+	return out
 }
 
 // sending gives how much of the file name went into the vault; false when
@@ -217,6 +262,8 @@ func (s *Server) apiPartPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.parts.unlock(name)
+	s.parts.arrive(name, k.Vault)
+	defer s.parts.arrive(name, k.Vault) // the time counts from the end of the piece
 	if have(name) != offset {
 		s.fail(w, r, userr.New(http.StatusConflict, "The upload is further than the page thought.", "It goes on from where it is by itself."))
 		return
@@ -297,6 +344,7 @@ func (s *Server) apiPartFinish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errPartKeep(err))
 		return
 	}
+	s.parts.gone(name) // from here the drive counts it (Drive.Sending)
 	sent := new(atomic.Int64)
 	s.parts.mu.Lock()
 	s.parts.sent[name] = sent
@@ -334,6 +382,7 @@ func (s *Server) apiPartForget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.parts.unlock(name)
+	s.parts.gone(name)
 	if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 		s.log.Warn("upload parts not removed", "err", err) // removed at a later start
 	}
