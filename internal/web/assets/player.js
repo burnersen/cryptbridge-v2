@@ -240,7 +240,7 @@ const Player = (() => {
       if (shown) live.update();
     }
     const offer = convertLine(c, j);
-    box.replaceChildren(...j.lines.map((l) => h("div", { text: l })), ...(offer ? [offer] : []), h("div", {}, toggle), all);
+    box.replaceChildren(...j.lines.map((l) => h("div", { text: l })), ...(offer ? [offer] : []), h("div", { class: "pcheck-row" }, toggle, c.timeSide || null), all);
     box.classList.toggle("bad", j.bad);
     box.hidden = false;
   }

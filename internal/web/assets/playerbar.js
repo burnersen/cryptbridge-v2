@@ -71,6 +71,7 @@ const PlayerBar = (() => {
     subs: "M3 5h18v14H3zM7 11h3M12 11h5M7 15h7M16 15h1",
     pip: "M3 5h18v14H3zM12 12h7v5h-7z",
     opts: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+    audio: "M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2",
   };
   const FILLED = ["play", "pause", "back", "fwd", "prev", "next"];
   function icon(name) {
@@ -220,6 +221,29 @@ const PlayerBar = (() => {
       sync();
     };
 
+    // Sound tracks (Safari knows audioTracks, other browsers mostly not):
+    // the button goes through them; the language stays on this device.
+    const audios = () => (media.audioTracks ? [...media.audioTracks] : []);
+    const audioName = (t, i) => t.label || t.language || String(i + 1);
+    const audioNext = () => {
+      const list = audios();
+      if (list.length < 2) return;
+      const on = list.findIndex((t) => t.enabled);
+      const next = list[(on + 1) % list.length];
+      list.forEach((t) => { t.enabled = t === next; });
+      store.set("audio", next.language || next.label || "");
+      osd(T("Sound: {name}", { name: audioName(next, list.indexOf(next)) }));
+      sync();
+    };
+    let audioChosen = false;
+    const audioPreferred = () => {
+      const list = audios(), want = store.get("audio");
+      if (audioChosen || list.length < 2 || !want) return;
+      audioChosen = true;
+      const t = list.find((a) => a.language === want || a.label === want);
+      if (t && !t.enabled) list.forEach((a) => { a.enabled = a === t; });
+    };
+    const audioBtn = iconButton("audio", T("Sound track"), audioNext);
     const playBtn = iconButton("play", T("Play or pause (Space)"), play);
     const muteBtn = iconButton("sound", T("Sound on or off (M)"), mute);
     const subsBtn = iconButton("subs", T("Subtitles (C)"), subtitles);
@@ -284,11 +308,15 @@ const PlayerBar = (() => {
     // and the time it ends.
     let timeMode = parseInt(store.get("time"), 10);
     if (!(timeMode >= 0 && timeMode <= 2)) timeMode = 0;
-    const timeBtn = h("button", { type: "button", class: "ptime", title: T("Tap: time played, time left or the time it ends"), onclick: () => {
+    const timeTap = () => {
       timeMode = (timeMode + 1) % 3;
       store.set("time", timeMode);
       sync();
-    } });
+    };
+    const timeBtn = h("button", { type: "button", class: "ptime", title: T("Tap: time played, time left or the time it ends"), onclick: timeTap });
+    // The same time for the row of "More details" on a phone (player.js,
+    // style.css: ptime-side), so the time line gets the whole width.
+    c.timeSide = h("button", { type: "button", class: "ptime ptime-side", title: T("Tap: time played, time left or the time it ends"), onclick: timeTap });
     const timeText = () => {
       const left = Math.max(0, media.duration - media.currentTime);
       if (timeMode === 1) return clock(media.currentTime) + " / −" + clock(left);
@@ -316,10 +344,22 @@ const PlayerBar = (() => {
     playBtn.classList.add("pplay");
     const bar = h("div", { class: "pctl" }, seek, prev, back, playBtn, fwd,
       next, timeBtn, h("span", { class: "pgap" }),
-      subsBtn, muteBtn, slider, rateBtn, optsBtn);
-    if (media.tagName === "VIDEO" && document.pictureInPictureEnabled) {
+      subsBtn, audioBtn, muteBtn, slider, rateBtn, optsBtn);
+    // Picture in picture: Safari's own way first (the standard one does
+    // nothing in a home screen app of the iPhone), then the standard.
+    const webkitPip = media.webkitSupportsPresentationMode && media.webkitSupportsPresentationMode("picture-in-picture");
+    if (media.tagName === "VIDEO" && (webkitPip || document.pictureInPictureEnabled)) {
       bar.append(iconButton("pip", T("Picture in picture"), () => {
-        (document.pictureInPictureElement ? document.exitPictureInPicture() : media.requestPictureInPicture()).catch(() => { /* not now */ });
+        const failed = () => UI.toast(T("Picture in picture is not possible here."), true);
+        if (webkitPip) {
+          try {
+            media.webkitSetPresentationMode(media.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture");
+          } catch (e) {
+            failed();
+          }
+          return;
+        }
+        (document.pictureInPictureElement ? document.exitPictureInPicture() : media.requestPictureInPicture()).catch(failed);
       }));
     }
     if (media.tagName === "VIDEO") bar.append(iconButton("full", T("Full screen (F)"), () => fullscreen(media)));
@@ -331,15 +371,21 @@ const PlayerBar = (() => {
       muteBtn.replaceChildren(icon(media.muted || media.volume === 0 ? "mute" : "sound"));
       slider.value = String(media.muted ? 0 : media.volume);
       rateBtn.textContent = comma(media.playbackRate) + "×";
-      timeBtn.textContent = isFinite(media.duration) ? timeText() : "";
+      timeBtn.textContent = c.timeSide.textContent = isFinite(media.duration) ? timeText() : "";
       if (!dragging && isFinite(media.duration) && media.duration > 0) seek.value = String(Math.round(1000 * media.currentTime / media.duration));
       const list = tracks();
       subsBtn.hidden = !list.length;
       subsBtn.classList.toggle("on", list.some((t) => t.mode === "showing"));
+      audioBtn.hidden = audios().length < 2;
     };
     ["play", "pause", "ended", "volumechange", "ratechange", "timeupdate", "seeked", "loadedmetadata", "durationchange"].forEach((ev) => media.addEventListener(ev, sync));
     media.textTracks.addEventListener("addtrack", sync);
     media.textTracks.addEventListener("change", sync);
+    if (media.audioTracks) {
+      media.audioTracks.addEventListener("addtrack", () => { audioPreferred(); sync(); });
+      media.audioTracks.addEventListener("change", sync);
+      media.addEventListener("loadedmetadata", audioPreferred);
+    }
     media.addEventListener("volumechange", () => {
       if (!volumeIsFixed()) store.set("volume", media.volume);
       store.set("muted", media.muted ? "1" : "0");

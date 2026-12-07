@@ -415,6 +415,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
    the five big buttons (previous, back, play, ahead, next), then the rest.
    A computer with a mouse keeps the one row above. */
 .pgrip { display: none; }
+.ptime-side { display: none; }
 @media (pointer: coarse) {
   .pbtn { min-width: 44px; min-height: 44px; }
   .ptime { min-height: 44px; padding: 6px 8px; }
@@ -438,6 +439,10 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   .pgrip { display: flex; justify-content: center; align-items: center; height: 28px; background: var(--card); border-top: 1px solid var(--border); touch-action: none; cursor: ns-resize; -webkit-user-select: none; user-select: none; }
   .pgrip::before { content: ""; width: 44px; height: 5px; border-radius: 3px; background: var(--border); transition: background .15s, width .15s; }
   .pgrip.dragging::before { width: 64px; background: var(--navy); }
+  /* The time stands right in the row of "More details", the time line gets the whole width. */
+  .pcheck-row { display: flex; align-items: center; gap: 8px; }
+  .ptime-side { display: inline-block; margin-left: auto; padding: 4px 0 4px 8px; font-size: 14px; }
+  .viewer:has(#viewer-check:not([hidden]) .ptime-side) .pctl .ptime { display: none; }
   /* While cutting, the panel needs the room: the same rows, slim, no grip. */
   .viewer:has(.cut:not([hidden])) #viewer-under { --pz: 1 !important; }
   .viewer:has(.cut:not([hidden])) .pgrip { display: none; }
