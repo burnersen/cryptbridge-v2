@@ -126,6 +126,17 @@ func TestOtherDevicesSeeOnlyWhatIsTicked(t *testing.T) {
 		t.Fatalf("state: %s", body)
 	}
 
+	// The switcher to other servers: an account reads the list, only the owner changes it.
+	if code, body := d.get("/api/servers"); code != http.StatusOK || !strings.Contains(string(body), `"servers"`) {
+		t.Fatalf("servers: %d %s", code, body)
+	}
+	if code, _ := d.post("/api/servers", map[string]any{"servers": []any{}}); code == http.StatusOK {
+		t.Fatal("an account changed the list of servers")
+	}
+	if code, _ := d.post("/api/logins", map[string]string{"text": "x"}); code == http.StatusOK {
+		t.Fatal("an account saved portal logins")
+	}
+
 	_, body = d.get("/api/vaults")
 	if !strings.Contains(string(body), `"name":"Films"`) || strings.Contains(string(body), "location") || strings.Contains(string(body), "crypt") {
 		t.Fatalf("vaults: %s", body)

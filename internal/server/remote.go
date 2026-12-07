@@ -315,6 +315,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 	// Every account: read and watch, checked against its ticks.
 	for pattern, h := range map[string]http.HandlerFunc{
 		"GET /api/vaults":         rm.apiVaults,
+		"GET /api/servers":        s.apiServers,
 		"GET /api/list":           s.apiList,
 		"GET /api/search":         s.apiSearch,
 		"POST /api/refresh":       requireJSON(s.apiRefresh),

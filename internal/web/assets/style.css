@@ -177,7 +177,14 @@ textarea { resize: vertical; min-height: 90px; }
 /* Menus, dialogs, toast */
 .menu { position: fixed; z-index: 30; background: var(--card); border: 1px solid var(--border); border-radius: 11px; box-shadow: var(--shadow-lg); padding: 5px; min-width: 210px; display: flex; flex-direction: column; }
 .menu button { border: 0; background: transparent; text-align: left; padding: 8px 12px; border-radius: 7px; font-size: 13.5px; }
-.menu button:hover { background: var(--navy-soft); }
+.menu button:hover, .menu a:hover { background: var(--navy-soft); }
+.menu a { display: block; padding: 8px 12px; border-radius: 7px; font-size: 13.5px; color: var(--fg); text-decoration: none; }
+.menu-servers { display: flex; flex-direction: column; border-bottom: 1px solid var(--border); margin-bottom: 5px; padding-bottom: 5px; }
+.menu-servers[hidden] { display: none; }
+.menu-servers small { padding: 4px 12px 2px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.server-rows { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.server-rows li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.server-rows li > div { min-width: 0; overflow-wrap: anywhere; }
 .overlay { position: fixed; inset: 0; z-index: 20; background: rgba(8, 14, 30, .45); display: grid; place-items: center; padding: 20px; overflow: auto; animation: fade .15s; }
 .dialog { width: min(560px, 100%); max-height: calc(100vh - 40px); overflow: auto; background: var(--card); color: var(--fg); border-radius: 18px; padding: 24px 24px 18px; box-shadow: var(--shadow-lg); animation: pop .16s ease-out; }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; flex-wrap: wrap; }

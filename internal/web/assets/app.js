@@ -582,6 +582,7 @@
     m.style.top = r.bottom + 6 + "px";
     m.style.right = Math.max(8, window.innerWidth - r.right) + "px";
     m.hidden = false;
+    Servers.show();
     const first = m.querySelector("button:not([hidden])");
     if (first) first.focus();
   }
@@ -671,6 +672,7 @@
     menu("menu-settings", Dialogs.settings);
     menu("menu-accounts", Dialogs.accounts);
     menu("menu-logins", Fetch.logins);
+    menu("menu-servers", Servers.manage);
     menu("menu-lock", lockNow);
     menu("menu-signout", signOut);
     menu("menu-quit", quit);

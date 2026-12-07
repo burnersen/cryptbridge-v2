@@ -104,6 +104,9 @@ type prefs struct {
 	// RemotePaused keeps the access from other devices closed, also the
 	// one of the settings file (a server): switched in the terminal menu.
 	RemotePaused bool `json:"remotePaused,omitempty"`
+	// Servers are the other places CryptBridge-v2 runs, for the switcher
+	// in the menu (servers.go).
+	Servers []otherServer `json:"servers,omitempty"`
 }
 
 const (
@@ -200,6 +203,12 @@ func (s *Server) loadPrefs() prefs {
 	if app.CheckUploadLimits(p.UploadsParallel, 0) != nil {
 		s.log.Warn("settings.json: uploadsParallel is invalid, using the default", "value", p.UploadsParallel)
 		p.UploadsParallel = def.UploadsParallel
+	}
+	if list, err := cleanServers(p.Servers); err != nil {
+		s.log.Warn("settings.json: servers is invalid, using none", "err", err)
+		p.Servers = nil
+	} else if len(list) > 0 {
+		p.Servers = list
 	}
 	if p.HomePort != 0 && (p.HomePort < 1024 || p.HomePort > 65535) {
 		s.log.Warn("settings.json: homePort is invalid, using the default", "value", p.HomePort)
@@ -308,6 +317,8 @@ func (s *Server) ownerMux() http.Handler {
 		"GET /api/ffmpeg":             s.apiFFmpeg,
 		"POST /api/files/fetch":       requireJSON(s.apiFetch),
 		"GET /api/ytdlp":              s.apiYtDlp,
+		"GET /api/servers":            s.apiServers,
+		"POST /api/servers":           requireJSON(s.apiSetServers),
 		"GET /api/logins":             s.apiLogins,
 		"POST /api/logins":            requireJSON(s.apiSaveLogins),
 		"POST /api/logins/delete":     requireJSON(s.apiDeleteLogin),

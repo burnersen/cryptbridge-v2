@@ -989,6 +989,21 @@ const I18N = (() => {
     "The download broke off.": "Der Download ist abgebrochen.",
     "Try again. Nothing was left behind.": "Versuch es noch einmal. Nichts ist liegen geblieben.",
     "The site answered with an error ({code}).": "Die Seite hat mit einem Fehler geantwortet ({code}).",
+    // several servers in one page (servers.js, internal/server/servers.go)
+    "Other servers": "Andere Server",
+    "Go to": "Wechseln zu",
+    "for example Server or PC at home": "zum Beispiel Server oder PC zu Hause",
+    "Add": "Hinzufügen",
+    "No other servers yet.": "Noch keine anderen Server.",
+    "The other places where your CryptBridge-v2 runs, for example a server or the PC at home. They appear at the top of the menu, for you and for every account of this page. A click goes to the page there; it asks for its own sign-in, and nothing of it is kept here.": "Die anderen Orte, an denen dein CryptBridge-v2 läuft, zum Beispiel ein Server oder der PC zu Hause. Sie stehen oben im Menü, für dich und für jedes Konto dieser Seite. Ein Klick wechselt auf die Seite dort. Sie fragt nach ihrer eigenen Anmeldung, und nichts davon wird hier gespeichert.",
+    "Address of the page": "Adresse der Seite",
+    "Name (optional)": "Name (freiwillig)",
+    "These are too many servers.": "Das sind zu viele Server.",
+    "At most {n}.": "Höchstens {n}.",
+    "This is not the address of a server.": "Das ist keine Adresse eines Servers.",
+    "Type it as in the browser, for example https://vault.example.org or http://192.168.1.20:47824.": "Gib sie ein wie im Browser, zum Beispiel https://vault.example.org oder http://192.168.1.20:47824.",
+    "This server is in the list already.": "Dieser Server steht schon in der Liste.",
+    "Every address goes in once.": "Jede Adresse kommt nur einmal hinein.",
   };
   /* german end */
 
