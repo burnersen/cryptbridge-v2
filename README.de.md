@@ -26,6 +26,55 @@
 2. Starte sie. Dein Browser öffnet die Seite des Programms.
 3. Wähl ein Masterpasswort, dann *Tresor hinzufügen*: Ordner des Tresors aussuchen, Passwort und Salt eingeben. Fertig.
 
+## ⬆️ Umsteigen und aktualisieren
+
+### Von der ersten CryptBridge
+
+An deinen Clouds und Tresor-Ordnern wird nichts geändert, und die erste CryptBridge behält ihre Einstellungen. Du kannst also jederzeit zurück. Leg dir zur Sicherheit das Notfallblatt jedes Tresors bereit.
+
+**Windows**
+
+1. In der ersten CryptBridge alle Laufwerke trennen und sie beenden (Tray-Symbol > *Beenden*). Schalt ihren Start mit Windows aus, damit nicht beide denselben Tresor gleichzeitig öffnen.
+2. `cryptbridge-v2.exe` (auf ARM `cryptbridge-v2-arm64.exe`) aus der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest) laden, in einen eigenen Ordner legen und starten. Masterpasswort wählen.
+3. *Menü > Cloud-Verbindungen > Aus der ersten CryptBridge > Übernehmen*. Hat die erste CryptBridge ein App-Passwort, gib es dort ein. Jeder Tresor kommt dazu, nachdem seine Schlüssel geprüft wurden.
+4. Im Menü jedes Tresors den Laufwerksbuchstaben und *beim Start verbinden* neu wählen, den Zugriff von anderen Geräten neu einrichten (*Menü > Konten für andere Geräte*).
+5. Die erste CryptBridge erst deinstallieren, wenn hier alles läuft. Zurück geht es so: CryptBridge-v2 beenden und die erste CryptBridge wieder starten.
+
+Das geht in dem Windows-Konto und auf dem Computer, wo die erste CryptBridge lief (ihre Einstellungen schützt Windows für dieses Konto). Auf einem anderen Computer fügst du die Tresore mit Passwort und Salt vom Notfallblatt hinzu.
+
+**Linux-Server**
+
+```bash
+# Zuerst die Sicherung: Cloud-Anmeldungen und Schlüssel der ersten CryptBridge
+sudo tar czf ~/cryptbridge-backup-$(date +%F).tar.gz /etc/cryptbridge /etc/caddy/Caddyfile
+
+# Das Setup von CryptBridge-v2: die Frage nach der Übernahme der ersten CryptBridge mit "yes" beantworten
+curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
+sudo bash cryptbridge-v2-setup.sh
+```
+
+Das Setup prüft die Schlüssel jedes Tresors, bevor sich etwas ändert. Scheitert einer, bleibt die erste CryptBridge genau so, wie sie war. Fragt es, ob `/etc/cryptbridge` gelöscht werden soll, antworte beim ersten Mal mit Nein: dann bleibt der Ordner als `/etc/cryptbridge.taken-over` erhalten. Videoplayer wie Infuse brauchen ein neues Konto (Pfad `/dav`). Einzelheiten: [Taking over a server of the first CryptBridge](docs/linux-server.md#taking-over-a-server-of-the-first-cryptbridge).
+
+Rückgängig: `sudo cryptbridge-v2-setup uninstall` (Tresore und Schlüsselbund bleiben), die Sicherung mit `sudo tar xzf ~/cryptbridge-backup-DATUM.tar.gz -C /` auspacken, dann das Setup der ersten CryptBridge noch einmal laufen lassen.
+
+### Von einer älteren CryptBridge-v2
+
+Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem Programm. Eine neue Programmdatei findet also alles wieder.
+
+- **Windows und Linux-Desktop, ab 0.21:** *Menü > Updates > Nach Updates suchen > Installieren*. Die alte Version bleibt aufgehoben, *Vorherige Version zurückholen* bringt sie wieder.
+- **Windows, 0.20 und älter (einmal von Hand):** Programm beenden (Tray-Symbol > *Beenden*), die alte `cryptbridge-v2.exe` in `cryptbridge-v2.exe.bak` umbenennen, die neue aus der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest) an ihre Stelle legen und starten. Rückgängig: die beiden Dateien zurücktauschen.
+- **Linux-Desktop, 0.20 und älter (einmal von Hand),** im Ordner des Programms, nachdem es beendet ist:
+
+  ```bash
+  cp -p cryptbridge-v2-linux-x86_64 cryptbridge-v2-linux-x86_64.bak      # Sicherung
+  curl -fsSLo cryptbridge-v2-linux-x86_64.new https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-x86_64
+  chmod +x cryptbridge-v2-linux-x86_64.new && mv cryptbridge-v2-linux-x86_64.new cryptbridge-v2-linux-x86_64
+  # Rückgängig: mv cryptbridge-v2-linux-x86_64.bak cryptbridge-v2-linux-x86_64
+  ```
+
+  (ARM64: `cryptbridge-v2-linux-aarch64`.)
+- **Linux-Server:** `sudo cryptbridge-v2-setup update` lädt das neueste Programm und startet den Dienst neu.
+
 ## ✨ Was es kann
 
 - **Öffnet Tresore überall:** einen Ordner auf deinem PC oder einer externen Platte, den Ordner einer Cloud-App (pCloud Drive, MEGA, Netzlaufwerk) oder direkt eine Cloud über rclone (pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 und mehr). Eine vorhandene `rclone.conf` lässt sich importieren.

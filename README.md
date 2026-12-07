@@ -33,6 +33,55 @@
 2. Start it. Your browser opens the page of the program.
 3. Choose a master password, then *Add vault*: pick the folder of your vault and enter its password and salt. Done.
 
+## ⬆️ Upgrading
+
+### From the first CryptBridge
+
+Nothing in your clouds or vault folders is changed, and the first CryptBridge keeps its settings, so you can go back at any time. Have the emergency sheet of every vault at hand, just in case.
+
+**Windows**
+
+1. In the first CryptBridge, disconnect all drives and end it (tray icon > *Quit*). Switch off its start with Windows, so the two do not open the same vault at once.
+2. Download `cryptbridge-v2.exe` (`cryptbridge-v2-arm64.exe` on ARM) from the [latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest), put it into a folder of its own and start it. Choose a master password.
+3. *Menu > Cloud connections > From the first CryptBridge > Take over*. If the first CryptBridge has an app password, type it there. Every vault is added after its keys were checked.
+4. In the menu of each vault, choose its drive letter and *connect on start* again; set up the access from other devices anew (*Menu > Accounts for other devices*).
+5. Uninstall the first CryptBridge only once everything works here. To go back: end CryptBridge-v2 and start the first CryptBridge again.
+
+This works in the Windows account and on the computer where the first CryptBridge ran (its settings are protected by Windows for that account). On another computer, add the vaults with password and salt from the emergency sheet.
+
+**Linux server**
+
+```bash
+# Backup first: the cloud sign-ins and keys of the first CryptBridge
+sudo tar czf ~/cryptbridge-backup-$(date +%F).tar.gz /etc/cryptbridge /etc/caddy/Caddyfile
+
+# The setup of CryptBridge-v2: answer "yes" to "Take over the first CryptBridge?"
+curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
+sudo bash cryptbridge-v2-setup.sh
+```
+
+The setup checks the keys of every vault before anything changes; if one fails, the first CryptBridge stays exactly as it was. When it asks whether to delete `/etc/cryptbridge`, answer no the first time: it is kept as `/etc/cryptbridge.taken-over`. Video players such as Infuse need a new account (path `/dav`). Details: [Taking over a server of the first CryptBridge](docs/linux-server.md#taking-over-a-server-of-the-first-cryptbridge).
+
+To undo: `sudo cryptbridge-v2-setup uninstall` (vaults and keyring stay), unpack the backup with `sudo tar xzf ~/cryptbridge-backup-DATE.tar.gz -C /`, then run the setup of the first CryptBridge again.
+
+### From an older CryptBridge-v2
+
+Your keyring, vaults and settings are in the data folder, not next to the program, so a new program file finds everything again.
+
+- **Windows and Linux desktop, from 0.21 on:** *Menu > Updates > Look for updates > Install*. The old version is kept and *Bring back the version before* returns to it.
+- **Windows, 0.20 and older (once by hand):** end the program (tray icon > *End*), rename the old `cryptbridge-v2.exe` to `cryptbridge-v2.exe.bak`, put the new one from the [latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest) in its place and start it. To undo, swap the two files back.
+- **Linux desktop, 0.20 and older (once by hand),** in the folder of the program, after ending it:
+
+  ```bash
+  cp -p cryptbridge-v2-linux-x86_64 cryptbridge-v2-linux-x86_64.bak      # backup
+  curl -fsSLo cryptbridge-v2-linux-x86_64.new https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-x86_64
+  chmod +x cryptbridge-v2-linux-x86_64.new && mv cryptbridge-v2-linux-x86_64.new cryptbridge-v2-linux-x86_64
+  # undo: mv cryptbridge-v2-linux-x86_64.bak cryptbridge-v2-linux-x86_64
+  ```
+
+  (ARM64: `cryptbridge-v2-linux-aarch64`.)
+- **Linux server:** `sudo cryptbridge-v2-setup update` loads the newest program and restarts the service.
+
 ## ✨ What it does
 
 - **Opens vaults everywhere:** a folder on your PC or an external disk, the folder of a cloud app (pCloud Drive, MEGA, a network drive), or a cloud directly through rclone (pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 and more). An existing `rclone.conf` can be imported.
