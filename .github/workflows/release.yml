@@ -111,6 +111,9 @@ jobs:
           ./dist/cryptbridge-v2-linux-x86_64 -version | grep -qx "CryptBridge-v2 $VERSION"
           # The setup of a Linux server, from the same release.
           install -m 0755 linux/setup.sh dist/cryptbridge-v2-setup.sh
+          # The rescue file: opens a vault in a browser without the program.
+          node rescue/build.mjs --check
+          install -m 0644 internal/rescue/CryptBridge-Rescue.html dist/CryptBridge-Rescue.html
 
       # The browser extension (cookies.txt for the portal logins), same
       # version. Chrome and Edge load the unpacked folder from the zip;

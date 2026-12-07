@@ -217,3 +217,15 @@ func TestFirstCryptBridgeNames(t *testing.T) {
 		t.Error("a name with brackets was taken")
 	}
 }
+
+func TestRestartArgsAfterAnUpdate(t *testing.T) {
+	got := restartArgs([]string{"-debug", "--no-browser", "-after-update=7", "-no-tray"}, 4711)
+	want := []string{"-after-update=4711", "-no-browser", "-debug", "-no-tray"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("%v", got)
+	}
+	opts, err := parseFlags(got, io.Discard)
+	if err != nil || opts.afterUpdate != 4711 || !opts.noBrowser || !opts.debug {
+		t.Fatalf("%+v %v", opts, err)
+	}
+}

@@ -110,6 +110,7 @@ type options struct {
 	noBrowser   bool
 	autostart   bool
 	noTray      bool
+	afterUpdate int      // the process this one replaces (selfupdate.go)
 	command     []string // a command for the running program (commands.go)
 }
 
@@ -181,6 +182,7 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 		defer closeLog()
 	}
 	logger.Info("start", "version", version, "args", args)
+	waitForOld(opts.afterUpdate, logger)
 
 	loaded, err := loadConfig(paths.ConfigFile)
 	if err != nil {
@@ -211,6 +213,7 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	fs.BoolVar(&opts.noBrowser, "no-browser", false, "do not open the browser (the address is shown)")
 	fs.BoolVar(&opts.autostart, "autostart", false, "started at log-in: wait in the tray, open no browser")
 	fs.BoolVar(&opts.noTray, "no-tray", false, "no icon in the tray")
+	fs.IntVar(&opts.afterUpdate, "after-update", 0, "used by the update: wait for the process with this number to end, then start")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "%s %s\n\nUsage:\n  %s [flags]\n  %s COMMAND\n\nStarts the page in the browser. Close the window or press Ctrl+C to end.\n\nFlags:\n", appName, version, appID, appID)
 		fs.PrintDefaults()

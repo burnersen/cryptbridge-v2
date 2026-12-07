@@ -324,7 +324,9 @@ const Dialogs = (() => {
         row("filename_encoding", c.filenameEncoding), row("suffix", c.filenameEncryption === "off" ? c.suffix : "-"),
         row(T("Made"), new Date().toLocaleString(I18N.lang())))),
       h("p", { class: "hint", text: T("rclone: rclone config create myvault crypt remote=\"{where}\" password=\"...\" password2=\"...\" --obscure", { where: loc.remote ? loc.remote + ":" + loc.path : loc.path || v.where }) }),
-      buttons(h("button", { type: "button", class: "ghost no-print", text: T("Print"), onclick: () => window.print() }), cancel(T("Close"))),
+      h("p", { class: "hint no-print", text: T("The rescue file is a web page that opens a vault in any browser with these values, without this program and without rclone. Save it now and keep a copy with your backups.") }),
+      buttons(h("a", { class: "ghost no-print", href: "/api/rescue", download: "CryptBridge-Rescue.html", text: T("Save the rescue file") }),
+        h("button", { type: "button", class: "ghost no-print", text: T("Print"), onclick: () => window.print() }), cancel(T("Close"))),
     ]);
   }
 
@@ -371,15 +373,18 @@ const Dialogs = (() => {
         if (!res.remotes.length) listBox.replaceChildren(h("li", {}, h("span", { class: "muted", text: T("No cloud connection yet.") })));
       } catch (err) { showError(errBox, err); }
     }
+    const first = h("button", { type: "button", class: "ghost", hidden: true, text: T("From the first CryptBridge") });
     openDialog([
       h("h2", { text: T("Cloud connections") }),
       h("p", { class: "muted", text: T("For vaults the program reads directly from a cloud, without a cloud app. Logins and tokens are kept in the encrypted keyring only. A folder a cloud app provides (pCloud Drive, MEGA) needs no connection: choose it as a folder on this computer.") }),
       listBox, errBox,
-      buttons(cancel(T("Close")),
+      buttons(cancel(T("Close")), first,
         h("button", { type: "button", class: "ghost", text: T("Import rclone.conf"), onclick: importConf }),
         h("button", { type: "button", class: "primary", text: T("New connection"), onclick: newRemote })),
     ]);
     load();
+    // Only where the first CryptBridge left its settings (its Windows account).
+    get("/api/import/first").then((r) => { if (r.found) { first.hidden = false; first.onclick = () => importFirst(r); } }).catch(() => {});
   }
 
   // signInAway helps with a browser sign-in when the program runs on
@@ -511,6 +516,31 @@ const Dialogs = (() => {
       errBox,
       buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: clouds })),
     ].filter(Boolean));
+  }
+
+  // The cloud sign-ins and vaults of the first CryptBridge's Windows
+  // program, read from its settings (internal/firstcb); they go the way
+  // of an rclone configuration, so every vault's keys are checked.
+  function importFirst(info) {
+    const password = h("input", { type: "password", autocomplete: "off" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const result = h("div", { class: "result" });
+    const go = h("button", { type: "submit", class: "primary", text: T("Take over") });
+    openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(go, T("Importing …"), async () => {
+      showError(errBox, null);
+      result.replaceChildren();
+      try {
+        const res = await post("/api/import/first", { password: password.value });
+        result.append(h("p", { class: "ok-box", text: T("{clouds} connections and {vaults} vaults taken over.", { clouds: res.clouds.length, vaults: res.vaults.length }) }));
+        for (const s of res.skipped) result.append(h("p", { class: "warn-box", text: s.name + ": " + T(s.reason) }));
+        document.dispatchEvent(new Event("vaults-changed"));
+      } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("From the first CryptBridge") }),
+      h("p", { class: "muted", text: T("The cloud sign-ins and the vaults with their keys are taken over from the settings of the first CryptBridge on this computer. The keys of every vault are checked first. The first CryptBridge and its settings stay as they are; end it before you connect a vault here as a drive. Drive letters and the access from other devices are set here anew.") }),
+      info.locked ? field(T("App password of the first CryptBridge"), password, T("The password it asks for at its start.")) : null,
+      result, errBox,
+      buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: clouds }), go)));
   }
 
   function importConf() {

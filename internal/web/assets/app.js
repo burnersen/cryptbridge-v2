@@ -673,6 +673,7 @@
     menu("menu-accounts", Dialogs.accounts);
     menu("menu-logins", Fetch.logins);
     menu("menu-servers", Servers.manage);
+    menu("menu-update", Update.open);
     menu("menu-lock", lockNow);
     menu("menu-signout", signOut);
     menu("menu-quit", quit);

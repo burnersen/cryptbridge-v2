@@ -10,6 +10,8 @@ The icons are by the author of CryptBridge-v2 (from the project vault-player) an
 
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense; its ready-made programs contain parts under other licenses, see its repository), which loads videos of video portals, is not part of the program file either: when the first page of a portal is loaded, the program downloads the unchanged newest release from yt-dlp's own release page, and only if its checksum list is signed by the yt-dlp release key built into the program (`internal/ytdlp/signing-key.asc`).
 
+The rescue file (`CryptBridge-Rescue.html`, built from `rescue/`) contains [tweetnacl](https://github.com/dchest/tweetnacl-js) 1.0.3 (public domain, Unlicense), [scrypt-js](https://github.com/ricmoo/scrypt-js) 3.0.1 and [aes-js](https://github.com/ricmoo/aes-js) 3.1.2 (both MIT, Copyright (c) Richard Moore), unchanged in `rescue/vendor/`, and the alphabet of [base32768](https://github.com/Max-Sum/base32768) (MIT).
+
 This list is made from the program files for Windows and Linux with `go version -m`; it changes when the dependencies change.
 
 | Module | Version | License |

@@ -34,6 +34,12 @@ func prepareConsole() (stdout, stderr io.Writer, noConsole bool) {
 	if w, _, _ := procGetConsoleWindow.Call(); w != 0 {
 		return os.Stdout, os.Stderr, false
 	}
+	// Started by a program that reads the output through a pipe (the update
+	// starts the new file once with -version and reads what it says): the
+	// pipe is there although no console is.
+	if st, err := os.Stdout.Stat(); err == nil && st.Mode()&os.ModeNamedPipe != 0 {
+		return os.Stdout, os.Stderr, false
+	}
 	const attachParentProcess = ^uintptr(0) // (DWORD)-1
 	if r, _, _ := procAttachConsole.Call(attachParentProcess); r != 0 {
 		if con, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0); err == nil {

@@ -78,6 +78,12 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	defer remote.close()
 	opt := server.Options{Port: cfg.Port, DataDir: paths.DataDir, Version: version, Quit: quit,
 		RemoteAddress: cfg.RemoteAddress, SetRemote: remote.set, Service: service}
+	if !service {
+		// The path is asked for now: once the update has renamed the running
+		// file, Linux names the renamed one (NAME.bak) as the program's own.
+		exe := ownFile(logger)
+		opt.Exe, opt.Restart = exe, func() error { return restartSelf(exe) }
+	}
 	if autostartCtl != nil && !service {
 		opt.Autostart = autostartCtl
 	}

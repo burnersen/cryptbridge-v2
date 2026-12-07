@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/burnersen/cryptbridge-v2/internal/rescue"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
 
@@ -63,6 +64,14 @@ func cleanServers(list []otherServer) ([]otherServer, error) {
 		out = append(out, otherServer{Name: name, URL: u.String()})
 	}
 	return out, nil
+}
+
+// apiRescue hands out the rescue file (package rescue): GET /api/rescue.
+func (s *Server) apiRescue(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+rescue.FileName+`"`)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(rescue.Page()) // ignore: the connection may be gone
 }
 
 // apiServers: GET /api/servers, for everyone who is signed in.

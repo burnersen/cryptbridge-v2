@@ -57,6 +57,15 @@ jobs:
       - name: scripts of the page parse
         run: for f in internal/web/assets/*.js extension/*.js extension/src/*.js; do node --check "$f"; done
 
+      # The rescue file inside the program must be the one its sources give,
+      # and it must open vaults written by rclone: a small rclone built from
+      # the program's own rclone version writes them.
+      - name: rescue file
+        run: |
+          node rescue/build.mjs --check
+          go build -o "$RUNNER_TEMP/rclone-mini" ./rescue/test/rclone
+          CRYPTBRIDGE_TEST_RCLONE="$RUNNER_TEMP/rclone-mini" node --test rescue/test/crypt.test.mjs
+
       - name: browser extension
         run: |
           node extension/extension_check.js

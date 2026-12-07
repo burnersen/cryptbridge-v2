@@ -10,6 +10,14 @@ import (
 	"testing"
 )
 
+func TestRescueFile(t *testing.T) {
+	p, _ := vaultPage(t)
+	code, body := p.get("/api/rescue")
+	if code != http.StatusOK || !strings.HasPrefix(string(body), "<!DOCTYPE html>") || !strings.Contains(string(body), "CryptBridge Rescue") {
+		t.Fatalf("rescue: %d, %d bytes", code, len(body))
+	}
+}
+
 func TestOtherServers(t *testing.T) {
 	p, _ := vaultPage(t)
 	if code, body := p.get("/api/servers"); code != http.StatusOK || !strings.Contains(string(body), `"servers":[]`) {

@@ -1,0 +1,21 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+// A small rclone for the tests of the rescue file: the real rclone code of
+// exactly the version the program is built with (go.mod), with only what
+// the tests use: the commands obscure and copy, local folders and crypt.
+//
+//	go build -o /tmp/rclone-mini ./rescue/test/rclone
+//	CRYPTBRIDGE_TEST_RCLONE=/tmp/rclone-mini node --test rescue/test/crypt.test.mjs
+package main
+
+import (
+	_ "github.com/rclone/rclone/backend/crypt"
+	_ "github.com/rclone/rclone/backend/local"
+	"github.com/rclone/rclone/cmd"
+	_ "github.com/rclone/rclone/cmd/copy"
+	_ "github.com/rclone/rclone/cmd/obscure"
+)
+
+func main() { cmd.Main() }

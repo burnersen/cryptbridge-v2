@@ -44,6 +44,11 @@ type Options struct {
 	// with ""; nil: not offered.
 	SetRemote func(addr string) error
 	Quit      func() // ends the program
+	// Exe is the file of the running program and Restart starts it anew
+	// (the new process waits for this one): the update on the page
+	// (update.go). "" and nil: the page only says what is new.
+	Exe     string
+	Restart func() error
 	// Service: the program runs as a service of a server and opened its
 	// keyring itself (unattended.go of main): the page offers no "End the
 	// program", the service manager starts and stops it.
@@ -87,6 +92,10 @@ type Server struct {
 	// Ending while uploads run (status.go).
 	quitAsked bool // the tray asked; the page shows the question
 	quitting  bool // ends once the uploads are done
+	// An update or the way back runs (update.go); updateShare is how far
+	// its download is (0 to 1).
+	updating    bool
+	updateShare float64
 }
 
 // prefs are the settings the page changes (kit 05, K2: the program's own
@@ -290,6 +299,8 @@ func (s *Server) ownerMux() http.Handler {
 		"GET /api/remotes":            s.apiRemotes,
 		"GET /api/backends":           s.apiBackends,
 		"POST /api/remotes/import":    requireJSON(s.apiImport),
+		"GET /api/import/first":       s.apiFirst,
+		"POST /api/import/first":      requireJSON(s.apiImportFirst),
 		"POST /api/remotes/create":    requireJSON(s.apiCreateRemote),
 		"POST /api/remotes/remove":    requireJSON(s.apiRemoveRemote),
 		"POST /api/remotes/app":       requireJSON(s.apiRemoteApp),
@@ -318,6 +329,11 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/files/fetch":       requireJSON(s.apiFetch),
 		"GET /api/ytdlp":              s.apiYtDlp,
 		"GET /api/servers":            s.apiServers,
+		"GET /api/rescue":             s.apiRescue,
+		"GET /api/update":             s.apiUpdate,
+		"POST /api/update/check":      requireJSON(s.apiUpdateCheck),
+		"POST /api/update/install":    requireJSON(s.apiUpdateInstall),
+		"POST /api/update/back":       requireJSON(s.apiUpdateBack),
 		"POST /api/servers":           requireJSON(s.apiSetServers),
 		"GET /api/logins":             s.apiLogins,
 		"POST /api/logins":            requireJSON(s.apiSaveLogins),
