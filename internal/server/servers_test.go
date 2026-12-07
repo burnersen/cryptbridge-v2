@@ -50,3 +50,11 @@ func TestOtherServers(t *testing.T) {
 		t.Fatalf("emptied: %d %s", code, body)
 	}
 }
+
+func TestProblemReport(t *testing.T) {
+	p, _ := vaultPage(t)
+	code, body := p.get("/api/report")
+	if code != http.StatusOK || !strings.Contains(string(body), "CryptBridge-v2 problem report") || !strings.Contains(string(body), "apiReport") {
+		t.Fatalf("report: %d %s", code, body)
+	}
+}

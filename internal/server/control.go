@@ -23,6 +23,7 @@ func (s *Server) ControlHandler() http.Handler {
 	mux.HandleFunc("POST "+control.PathRemove, requireJSON(s.ctlRemove))
 	mux.HandleFunc("POST "+control.PathRemote, requireJSON(s.ctlRemote))
 	mux.HandleFunc("POST "+control.PathImport, requireJSON(s.ctlImport))
+	mux.HandleFunc("GET "+control.PathReport, s.ctlReport)
 	return mux
 }
 

@@ -23,6 +23,7 @@
 //	desktop.go           tray icon and autostart around the program
 //	commands.go          commands for the running program: menu, status, vault on/off, streaming
 //	takeover.go          the commands import and uploads for the server setup (takeover, moving)
+//	report.go            the command report (a problem report for the developer)
 //	menu.go              the menu in the terminal, the traffic line and the live view
 //	trayclient.go        the tray icon of a server's desktop (a second process)
 //	internal/vault       rclone crypt vaults: open, check keys, create safely, find
@@ -238,6 +239,7 @@ start in a terminal opens the menu when the program runs already):
   import FILE [NAME]      the clouds and vaults of an rclone configuration
                           (NAME: a vault of the first CryptBridge)
   uploads                 waits until every file is uploaded into its vault
+  report                  saves a problem report for the developer (no names, no paths)
 `)
 		fmt.Fprint(stderr, "\nExit codes:\n  0 ended normally\n  1 something failed (the message says what to do)\n  2 wrong call\n  3 stopped before the page was running\n  10 the program runs already; its page was opened\n")
 	}

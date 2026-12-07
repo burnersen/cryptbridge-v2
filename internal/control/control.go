@@ -139,6 +139,7 @@ const (
 	PathRemove = "/vault/remove"
 	PathRemote = "/remote"
 	PathImport = "/import"
+	PathReport = "/report"
 )
 
 // ImportRequest hands the program an rclone configuration: its clouds are
@@ -202,6 +203,14 @@ func (c *Client) Import(ctx context.Context, text string, onlyExisting bool) (ap
 	return res, err
 }
 
+// Report returns the problem report of the running program (package
+// report).
+func (c *Client) Report(ctx context.Context) ([]byte, error) {
+	var text []byte
+	err := c.do(ctx, http.MethodGet, PathReport, nil, &text)
+	return text, err
+}
+
 // Problem is the body of a refused request, as the page gets it.
 type Problem struct {
 	Error struct {
@@ -252,6 +261,10 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		return fmt.Errorf("control: %s answered %d", path, resp.StatusCode)
 	}
 	if out == nil {
+		return nil
+	}
+	if text, ok := out.(*[]byte); ok {
+		*text = raw
 		return nil
 	}
 	return json.Unmarshal(raw, out)

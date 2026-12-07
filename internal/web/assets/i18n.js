@@ -1035,6 +1035,10 @@ const I18N = (() => {
     // the rescue file (internal/rescue)
     "The rescue file is a web page that opens a vault in any browser with these values, without this program and without rclone. Save it now and keep a copy with your backups.": "Die Rettungsdatei ist eine Webseite, die einen Tresor mit diesen Werten in jedem Browser öffnet, ohne dieses Programm und ohne rclone. Speichere sie jetzt und leg eine Kopie zu deinen Sicherungen.",
     "Save the rescue file": "Rettungsdatei speichern",
+    // the problem report (internal/report)
+    "Something does not work?": "Etwas funktioniert nicht?",
+    "A problem report shows the developer what the program was doing: the version, the end of the log and what each of its parts waits for. Names of files, folders, clouds and accounts, addresses and paths are taken out. Read it, then attach it to an issue on GitHub. The program sends nothing by itself.": "Ein Fehlerbericht zeigt dem Entwickler, was das Programm gerade gemacht hat: die Version, das Ende des Logs und worauf jeder seiner Teile wartet. Namen von Dateien, Ordnern, Clouds und Konten, Adressen und Pfade sind herausgenommen. Lies ihn durch und häng ihn dann an ein Issue auf GitHub. Das Programm schickt nichts von selbst.",
+    "Save a problem report": "Fehlerbericht speichern",
     // the update on a click (update.js, internal/server/update.go)
     "Updates": "Updates",
     "Look for updates": "Nach Updates suchen",

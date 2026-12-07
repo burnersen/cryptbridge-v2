@@ -45,7 +45,7 @@ import (
 // commandNames are the first words the program takes as a command.
 var commandNames = map[string]bool{"menu": true, "status": true, "traffic": true, "vault": true,
 	"streaming": true, "tray": true, "open": true, "setup": true, "uninstall": true,
-	"import": true, "uploads": true}
+	"import": true, "uploads": true, "report": true}
 
 // The setup of a server (linux/setup.sh) and where it keeps its answers.
 const (
@@ -177,6 +177,8 @@ func runCommand(ctx context.Context, args []string, out *output, stdout io.Write
 		return c.importCommand(args[1:])
 	case "uploads":
 		return c.noMore(args, 1, c.uploads)
+	case "report":
+		return c.noMore(args, 1, func() error { return c.report(paths) })
 	}
 	return usageError("unknown command: " + args[0])
 }

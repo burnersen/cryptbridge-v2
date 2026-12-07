@@ -53,6 +53,8 @@ type Options struct {
 	// keyring itself (unattended.go of main): the page offers no "End the
 	// program", the service manager starts and stops it.
 	Service bool
+	// LogFile is the program's log, for the problem report (report.go).
+	LogFile string
 
 	// Autostart switches the start with the computer; nil: not offered.
 	Autostart Autostart
@@ -336,6 +338,7 @@ func (s *Server) ownerMux() http.Handler {
 		"GET /api/look":               s.apiLook,
 		"POST /api/look":              requireJSON(s.apiSetLook),
 		"GET /api/rescue":             s.apiRescue,
+		"GET /api/report":             s.apiReport,
 		"GET /api/update":             s.apiUpdate,
 		"POST /api/update/check":      requireJSON(s.apiUpdateCheck),
 		"POST /api/update/install":    requireJSON(s.apiUpdateInstall),

@@ -98,6 +98,9 @@ const Update = (() => {
     have,
     h("p", { class: "muted", text: T("The program never looks for updates by itself. It asks only when you click here.") }),
     result, how, errBox,
+    h("h3", { text: T("Something does not work?") }),
+    h("p", { class: "muted", text: T("A problem report shows the developer what the program was doing: the version, the end of the log and what each of its parts waits for. Names of files, folders, clouds and accounts, addresses and paths are taken out. Read it, then attach it to an issue on GitHub. The program sends nothing by itself.") }),
+    h("p", {}, h("a", { class: "ghost", href: "/api/report", download: "", text: T("Save a problem report") })),
     h("div", { class: "dialog-buttons" }, back, h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Close") }), install, look));
     openDialog(form);
     get("/api/update").then((st) => {

@@ -183,6 +183,7 @@ The program runs until you choose *End* in its tray menu or *Menu > End the prog
 | `cryptbridge-v2 open` | The page in the browser |
 | `cryptbridge-v2 tray` | The tray icon of a server's desktop |
 | `cryptbridge-v2 uploads` | Waits until every file is uploaded into its vault |
+| `cryptbridge-v2 report` | Saves a problem report for the developer (see Feedback) |
 | `cryptbridge-v2 import FILE` | The clouds and vaults of an rclone configuration (`-` reads it from the input) |
 
 The menu speaks German when the system does (`LANG=de_…`). On Windows it has no window of its own; started from a terminal it writes there, and an error at the start is shown in a message window.
@@ -269,4 +270,4 @@ GPL-3.0-only, see [LICENSE](LICENSE). Free to use, at home and at work.
 
 ## 💬 Feedback
 
-Found a bug or have an idea? [Open an issue](https://github.com/burnersen/cryptbridge-v2/issues). Please attach the log file (see above) and say what you did and what happened.
+Found a bug or have an idea? [Open an issue](https://github.com/burnersen/cryptbridge-v2/issues) and say what you did and what happened. Please attach a problem report: *Menu > Updates > Save a problem report*, or `cryptbridge-v2 report` in the terminal of a server. It holds the version, the end of the log and what each part of the program waits for (that shows where it hangs), with the names of files, folders, clouds and accounts, addresses and paths taken out. Read it before you send it; the program sends nothing by itself.
