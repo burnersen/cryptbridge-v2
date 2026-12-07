@@ -191,6 +191,7 @@ const I18N = (() => {
     "Subtitles: {name}": "Untertitel: {name}",
     "Subtitles off": "Untertitel aus",
     "Position in the film": "Stelle im Film",
+    "Drag up or down: a bigger bar or a bigger picture. Double tap: back to the standard.": "Nach oben oder unten ziehen: größere Leiste oder größeres Bild. Doppeltipp: zurück zum Standard.",
     "Tap: time played, time left or the time it ends": "Tippen: gespielte Zeit, Restzeit oder Uhrzeit des Endes",
     "ends {time}": "Ende {time}",
     "Picture in picture": "Bild im Bild",

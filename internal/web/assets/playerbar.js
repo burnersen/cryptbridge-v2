@@ -309,10 +309,12 @@ const PlayerBar = (() => {
     const next = iconButton("next", c.after ? T("Next: {name}", { name: c.after.name }) + " (N)" : T("Next file"), () => c.after && c.go(c.after));
     prev.disabled = !c.before;
     next.disabled = !c.after;
-    const bar = h("div", { class: "pctl" }, seek, prev,
-      iconButton("back", T("10 seconds back (←, Shift: 1 minute)"), () => jump(-10)),
-      playBtn,
-      iconButton("fwd", T("10 seconds ahead (→, Shift: 1 minute)"), () => jump(10)),
+    const back = iconButton("back", T("10 seconds back (←, Shift: 1 minute)"), () => jump(-10));
+    const fwd = iconButton("fwd", T("10 seconds ahead (→, Shift: 1 minute)"), () => jump(10));
+    // On a phone these five make a row of their own (style.css: pmain).
+    for (const b of [prev, back, playBtn, fwd, next]) b.classList.add("pmain");
+    playBtn.classList.add("pplay");
+    const bar = h("div", { class: "pctl" }, seek, prev, back, playBtn, fwd,
       next, timeBtn, h("span", { class: "pgap" }),
       subsBtn, muteBtn, slider, rateBtn, optsBtn);
     if (media.tagName === "VIDEO" && document.pictureInPictureEnabled) {
@@ -322,7 +324,7 @@ const PlayerBar = (() => {
     }
     if (media.tagName === "VIDEO") bar.append(iconButton("full", T("Full screen (F)"), () => fullscreen(media)));
     bar.append(h("div", { class: "pkeys", text: T("Space pause · ← → 10 s · ↑ ↓ volume · M sound · F full screen · C subtitles · < > speed · N P next, previous · 1 to 9 jump to 10 to 90 % · Del twice delete") }));
-    c.under.replaceChildren(bar, optsPanel);
+    c.under.replaceChildren(grip(c.under), bar, optsPanel);
 
     const sync = () => {
       playBtn.replaceChildren(icon(media.paused || media.ended ? "play" : "pause"));
@@ -360,6 +362,71 @@ const PlayerBar = (() => {
     sync();
     watchIdle(media);
     return { play, jump, jumpTo, volume, mute, speed, subtitles, osd, fullscreen: () => fullscreen(media) };
+  }
+
+  // The grip between the picture and the bar, on a phone (style.css:
+  // pgrip): dragged up the bar grows, its buttons and gaps with it, and the
+  // picture gets less room; dragged down the other way. The size (--pz,
+  // 1 the standard) stays on this device; a double tap brings the standard
+  // back. The picture keeps at least a third of the player.
+  const SIZE_MIN = 0.9, SIZE_MAX = 1.8;
+  function grip(under) {
+    const setSize = (z) => under.style.setProperty("--pz", String(z));
+    let size = parseFloat(store.get("size"));
+    if (!(size >= SIZE_MIN && size <= SIZE_MAX)) size = 1;
+    setSize(size);
+    const label = T("Drag up or down: a bigger bar or a bigger picture. Double tap: back to the standard.");
+    const g = h("div", { class: "pgrip", role: "separator", "aria-orientation": "horizontal", title: label, "aria-label": label });
+    let drag = null;
+    let lastTap = 0;
+    g.addEventListener("pointerdown", (ev) => {
+      const bar = g.nextElementSibling;
+      if (!bar) return;
+      try { g.setPointerCapture(ev.pointerId); } catch (e) { /* the drag works without */ }
+      const height = bar.getBoundingClientRect().height;
+      drag = { y: ev.clientY, from: size, height, perSize: height / size, moved: false };
+      g.classList.add("dragging");
+      ev.preventDefault();
+    });
+    g.addEventListener("pointermove", (ev) => {
+      if (!drag) return;
+      const dy = drag.y - ev.clientY; // up: the bar grows
+      if (Math.abs(dy) > 4) drag.moved = true;
+      if (!drag.moved) return;
+      const want = Math.max(SIZE_MIN, Math.min(SIZE_MAX, (drag.height + dy) / drag.perSize));
+      const before = size;
+      size = Math.round(want * 100) / 100;
+      setSize(size);
+      // Not further than a third of the player left for the picture.
+      const stage = document.getElementById("viewer-body"), viewer = viewerEl();
+      if (size > before && stage && viewer && stage.getBoundingClientRect().height < viewer.getBoundingClientRect().height / 3) {
+        size = before;
+        setSize(size);
+      }
+    });
+    const end = () => {
+      if (!drag) return;
+      const moved = drag.moved;
+      drag = null;
+      g.classList.remove("dragging");
+      if (moved) {
+        store.set("size", size);
+        lastTap = 0;
+        return;
+      }
+      const now = Date.now();
+      if (now - lastTap < 400) {
+        size = 1;
+        setSize(size);
+        store.set("size", size);
+        lastTap = 0;
+      } else {
+        lastTap = now;
+      }
+    };
+    g.addEventListener("pointerup", end);
+    g.addEventListener("pointercancel", end);
+    return g;
   }
 
   // The panel "Options" under the bar: switches of this device and the sleep timer.
