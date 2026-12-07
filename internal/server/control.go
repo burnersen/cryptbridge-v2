@@ -22,6 +22,7 @@ func (s *Server) ControlHandler() http.Handler {
 	mux.HandleFunc("POST "+control.PathVault, requireJSON(s.ctlVault))
 	mux.HandleFunc("POST "+control.PathRemove, requireJSON(s.ctlRemove))
 	mux.HandleFunc("POST "+control.PathRemote, requireJSON(s.ctlRemote))
+	mux.HandleFunc("POST "+control.PathImport, requireJSON(s.ctlImport))
 	return mux
 }
 
@@ -167,4 +168,20 @@ func (s *Server) ctlRemote(w http.ResponseWriter, r *http.Request) {
 	}
 	s.log.Info("access from other devices switched in the menu", "on", req.On)
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// ctlImport imports an rclone configuration, as the page does: the server
+// setup takes over the vaults of the first CryptBridge with it.
+func (s *Server) ctlImport(w http.ResponseWriter, r *http.Request) {
+	var req control.ImportRequest
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	res, err := s.app.ImportRclone(r.Context(), req.Text, req.OnlyExisting)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, res)
 }

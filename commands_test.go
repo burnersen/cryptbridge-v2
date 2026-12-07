@@ -18,6 +18,7 @@ import (
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/control"
+	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
 )
 
 func TestCommandsAreParsed(t *testing.T) {
@@ -126,6 +127,18 @@ func TestCommandsTalkToTheRunningProgram(t *testing.T) {
 	if code, out := cmd("", "vault", "on", "Films"); code != exitError || !strings.Contains(out, "There is no vault yet.") {
 		t.Fatalf("vault: %d %q", code, out)
 	}
+	if code, out := cmd("", "uploads"); code != exitError || !strings.Contains(out, "The program is locked.") {
+		t.Fatalf("uploads while locked: %d %q", code, out)
+	}
+	if code, out := cmd("", "import", filepath.Join(home, "none.conf"), "Films"); code != exitError || !strings.Contains(out, "cannot be read") {
+		t.Fatalf("import of a missing file: %d %q", code, out)
+	}
+	if code, out := cmd("[x]\ntype = local\n", "import", "-", "Films"); code != exitError || !strings.Contains(out, "no configuration of a vault of the first CryptBridge") {
+		t.Fatalf("import of no vault: %d %q", code, out)
+	}
+	if code, _ := cmd("", "import"); code != exitUsage {
+		t.Fatalf("import without a file: %d", code)
+	}
 	if code, _ := cmd("", "streaming", "maybe"); code != exitUsage {
 		t.Fatalf("usage: %d", code)
 	}
@@ -174,5 +187,33 @@ func TestServerStartOnlyRefusedInATerminal(t *testing.T) {
 	// No server setup: a plain start is a plain start.
 	if err := serverStartRefused(nil, filepath.Join(t.TempDir(), "none")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A vault of the first CryptBridge: [cbcloud] and [cbvault] get the names
+// they have here.
+func TestFirstCryptBridgeNames(t *testing.T) {
+	conf := "# Managed by CryptBridge\n[cbcloud]\ntype = pcloud\ntoken = {\"access_token\":\"x\"}\n\n" +
+		"[cbvault]\ntype = crypt\nremote = cbcloud:/Vault\npassword = abc\n"
+	got, err := firstCryptBridgeNames(conf, "My films")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := rcloneconf.Parse(got)
+	if err != nil || s["pcloud"]["token"] != `{"access_token":"x"}` || s["My films"]["remote"] != "pcloud:/Vault" ||
+		s["My films"]["password"] != "abc" || len(s) != 2 {
+		t.Fatalf("%v %v\n%s", s, err, got)
+	}
+	// A vault called as its cloud: the cloud gets another name.
+	if got, _ := firstCryptBridgeNames(conf, "pcloud"); !strings.Contains(got, "[pcloud-cloud]") || !strings.Contains(got, "remote = pcloud-cloud:/Vault") {
+		t.Fatalf("same name: %s", got)
+	}
+	for _, bad := range []string{"[x]\ntype = local\n", "[cbvault]\ntype = crypt\nremote = other:/V\n\n[cbcloud]\ntype = local\n"} {
+		if _, err := firstCryptBridgeNames(bad, "V"); err == nil {
+			t.Errorf("taken: %q", bad)
+		}
+	}
+	if _, err := firstCryptBridgeNames(conf, " [x] "); err == nil {
+		t.Error("a name with brackets was taken")
 	}
 }

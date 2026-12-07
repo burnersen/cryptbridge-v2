@@ -22,7 +22,8 @@ ARM64. Not tested on a real server yet: reports are welcome.
 - [The desktop of the server](#the-desktop-of-the-server)
 - [Ports 80 and 443 for a website](#ports-80-and-443-for-a-website)
 - [The command `cryptbridge-v2-setup`](#the-command-cryptbridge-v2-setup)
-- [Next to the first CryptBridge](#next-to-the-first-cryptbridge)
+- [Moving to a new server](#moving-to-a-new-server)
+- [Taking over a server of the first CryptBridge](#taking-over-a-server-of-the-first-cryptbridge)
 - [What the setup does](#what-the-setup-does)
 
 ---
@@ -248,19 +249,89 @@ If nginx or Apache already serves a website, the setup offers:
 | `sudo cryptbridge-v2-setup update` | the newest program, then a restart |
 | `sudo cryptbridge-v2-setup master` | a new master password for the start after a reboot |
 | `sudo cryptbridge-v2-setup status` | the version, the service, Caddy, addresses blocked by fail2ban |
+| `sudo cryptbridge-v2-setup export` | moving: waits for the uploads, packs keyring and settings, stops the program here (see [Moving](#moving-to-a-new-server)) |
+| `sudo bash cryptbridge-v2-setup.sh move FILE` | moving: sets up a new server with that file |
 | `sudo cryptbridge-v2-setup uninstall` | removes the service, the program, its Caddy site, fail2ban rule, kept master password, icons, bookmark and tray icon; your vaults and the keyring in the user's home stay |
 
 The log of the program is in `~/.local/state/cryptbridge-v2/cryptbridge-v2.log` of its user, the log of
 the setup in `/var/log/cryptbridge-v2-setup.log`. `journalctl -u cryptbridge-v2` shows what the service
 printed.
 
-## Next to the first CryptBridge
+## Moving to a new server
 
-On a server that runs the setup of the first CryptBridge, both can run side by side with **different
-host names**: CryptBridge-v2 adds one line to its Caddyfile (`import /etc/caddy/cryptbridge-v2.caddy`).
-The old setup writes its Caddyfile anew when it runs and drops that line: run
-`sudo cryptbridge-v2-setup` once more afterwards. Taking over the old server (same host name, its vaults
-and keys) comes with a later version.
+Two commands, nothing to set up again by hand: vaults, cloud sign-ins, accounts and settings come along.
+
+1. **On the old server:**
+
+   ```bash
+   sudo cryptbridge-v2-setup export
+   ```
+
+   It waits until every file is in its vault (a file still in the cache would stay behind), then
+   stops the program there (two servers must not work on the same vaults) and writes
+   `/root/cryptbridge-v2-move.tar`, readable for root only. It holds the keyring (protected by your master
+   password), the settings of the program and the answers of the setup; no cache, no log, no files of
+   the vaults. Started again by mistake? `sudo systemctl enable --now cryptbridge-v2` brings it back.
+
+2. **Copy the file** to the new server, for example `scp /root/cryptbridge-v2-move.tar NEW-SERVER:`
+   (as root, or copy it to your user first).
+
+3. **On the new server** (the same Linux user must exist there: `sudo adduser NAME`):
+
+   ```bash
+   curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
+   sudo bash cryptbridge-v2-setup.sh move cryptbridge-v2-move.tar
+   ```
+
+   The setup runs as on a first server, with the user and host name of the old one as its answers. It
+   asks for the **master password** once more: the copy kept for the start after a reboot is bound to
+   the old machine and cannot move.
+
+4. **Point the host name to the new server** (the A record of your domain, or DuckDNS). Caddy gets the
+   certificate as soon as the name points there; until then the HTTPS check at the end warns, which is
+   expected.
+
+Once everything works on the new server, uninstall on the old one (`sudo cryptbridge-v2-setup uninstall`).
+
+## Taking over a server of the first CryptBridge
+
+On a server that runs the setup of the first CryptBridge, the setup of CryptBridge-v2 offers to take its
+place: run it as usual (`sudo bash cryptbridge-v2-setup.sh`) and answer **yes** to *Take over the first
+CryptBridge?*. Its user and host name become the answers. Then:
+
+1. **Every vault** goes into CryptBridge-v2 with its name, cloud sign-in and keys (from
+   `/etc/cryptbridge/rclone/N.conf`). The keys are checked in the cloud first; an empty or missing folder
+   is refused too (the vault moved). If one vault fails, the first CryptBridge stays exactly as it was:
+   fix the cause, run the setup again, and it goes on with the vaults not in yet.
+2. **Uploads still waiting** in the first CryptBridge's cache go up first (a vault that was off is
+   started for it). Ctrl+C stops waiting; the next run goes on.
+3. **Its services go**: the mount of every vault, WebDAV, the web player and its tools, the fail2ban rule,
+   the tray icon, the desktop icons and the command `cryptbridge`. The folders `~/CryptBridge/NAME` go
+   when they are empty (a file put there by hand keeps its folder).
+4. **The vaults that were on** are on here, in `~/CryptBridge-v2/NAME`.
+5. **The same host name** with its certificate: the first CryptBridge's Caddyfile goes (the one from
+   before it comes back if there was one), CryptBridge-v2's site takes its place, and Caddy keeps
+   renewing the certificate by itself. Web servers it had paused stay paused, and come back with the
+   uninstall of CryptBridge-v2.
+6. Its cache `/var/cache/cryptbridge` goes once nothing waits in it. `/etc/cryptbridge` holds the
+   cloud sign-ins and keys in rclone's form: the setup asks before deleting it (the default); kept, it
+   is renamed to `/etc/cryptbridge.taken-over`.
+
+Nothing in the clouds is touched. **Video players** such as Infuse: the streaming account of the first
+CryptBridge does not come along. Make an account on the page ([Accounts](#infuse-and-other-video-players))
+and change the share in the player: path `/dav`, the new name and password. **The web player
+(vault-player)** of the first CryptBridge is replaced by the page of CryptBridge-v2 itself; its files and
+accounts stay in `/var/www/vault-player` until you delete them. `/usr/local/bin/rclone` stays too.
+
+Answered **no**, both run side by side with **different host names**: CryptBridge-v2 adds one line to
+the old Caddyfile (`import /etc/caddy/cryptbridge-v2.caddy`). The old setup writes its Caddyfile anew
+when it runs and drops that line: run `sudo cryptbridge-v2-setup` once more afterwards.
+
+A first CryptBridge older than 0.9 (one vault only) is not taken over: run its setup once
+(`sudo cryptbridge setup`) so it updates its files, then the setup of CryptBridge-v2.
+
+**From the first CryptBridge to a new server:** take it over on the old server first, then
+[move](#moving-to-a-new-server).
 
 ## What the setup does
 

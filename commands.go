@@ -37,13 +37,15 @@ import (
 //	cryptbridge-v2 tray               the tray icon of a server's desktop
 //	cryptbridge-v2 open               the page in the browser, with its key (an icon of the desktop)
 //	cryptbridge-v2 setup|uninstall    the server setup (sudo cryptbridge-v2-setup)
+//	cryptbridge-v2 import, uploads    for the setup: taking over a server, moving (takeover.go)
 //
 // They talk to the running program through its control door (package
 // control); none of them starts the program itself.
 
 // commandNames are the first words the program takes as a command.
 var commandNames = map[string]bool{"menu": true, "status": true, "traffic": true, "vault": true,
-	"streaming": true, "tray": true, "open": true, "setup": true, "uninstall": true}
+	"streaming": true, "tray": true, "open": true, "setup": true, "uninstall": true,
+	"import": true, "uploads": true}
 
 // The setup of a server (linux/setup.sh) and where it keeps its answers.
 const (
@@ -171,6 +173,10 @@ func runCommand(ctx context.Context, args []string, out *output, stdout io.Write
 		return c.setStreaming(args[1] == "on")
 	case "vault":
 		return c.vaultCommand(args[1:])
+	case "import":
+		return c.importCommand(args[1:])
+	case "uploads":
+		return c.noMore(args, 1, c.uploads)
 	}
 	return usageError("unknown command: " + args[0])
 }

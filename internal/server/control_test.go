@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rclone/rclone/fs/config/obscure"
+
 	"github.com/burnersen/cryptbridge-v2/internal/control"
 	"github.com/burnersen/cryptbridge-v2/internal/mount"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
@@ -140,5 +142,43 @@ func TestControlSocketPath(t *testing.T) {
 	_, err := control.Dial(filepath.Join(t.TempDir(), "none.sock")).Status(context.Background())
 	if err == nil || !strings.Contains(err.Error(), control.ErrNotRunning.Error()) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+// The setup takes over the vaults of the first CryptBridge through the
+// door: the keys are checked, wrong ones are refused.
+func TestControlDoorImports(t *testing.T) {
+	p, id := vaultPage(t)
+	c := door(t, p)
+	ctx := context.Background()
+	st, err := c.Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	where := st.Vaults[0].Where
+	if err := c.Remove(ctx, id, true); err != nil {
+		t.Fatal(err)
+	}
+	conf := func(password string) string {
+		return "[Old films]\ntype = crypt\nremote = " + where +
+			"\nfilename_encryption = standard\ndirectory_name_encryption = true\npassword = " + obscure.MustObscure(password) +
+			"\npassword2 = " + obscure.MustObscure("vault salt") + "\n"
+	}
+	// The takeover refuses an empty folder: the vault moved.
+	empty := strings.Replace(conf("vault password"), where, filepath.Join(t.TempDir(), "gone"), 1)
+	res, err := c.Import(ctx, empty, true)
+	if err != nil || len(res.Vaults) != 0 || len(res.Skipped) != 1 || !strings.Contains(res.Skipped[0].Reason, "empty or missing") {
+		t.Fatalf("empty: %+v %v", res, err)
+	}
+	res, err = c.Import(ctx, conf("wrong password"), true)
+	if err != nil || len(res.Vaults) != 0 || len(res.Skipped) != 1 || res.Skipped[0].Reason != "Its keys do not fit the folder." {
+		t.Fatalf("wrong keys: %+v %v", res, err)
+	}
+	res, err = c.Import(ctx, conf("vault password"), true)
+	if err != nil || len(res.Vaults) != 1 || res.Vaults[0].Name != "Old films" || len(res.Skipped) != 0 {
+		t.Fatalf("import: %+v %v", res, err)
+	}
+	if _, err := c.Import(ctx, "no configuration", true); userr.Status(err) != http.StatusBadRequest {
+		t.Fatalf("no configuration: %v", err)
 	}
 }

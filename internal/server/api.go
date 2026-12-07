@@ -572,7 +572,7 @@ func (s *Server) apiImport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	res, err := s.app.ImportRclone(r.Context(), req.Text)
+	res, err := s.app.ImportRclone(r.Context(), req.Text, false)
 	if err != nil {
 		s.fail(w, r, err)
 		return

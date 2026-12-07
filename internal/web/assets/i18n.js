@@ -389,6 +389,7 @@ const I18N = (() => {
     "Its settings are not valid.": "Seine Einstellungen sind ungültig.",
     "Its folder could not be reached. Import again when the connection works.": "Sein Ordner war nicht erreichbar. Importier noch mal, wenn die Verbindung geht.",
     "Its keys do not fit the folder.": "Seine Schlüssel passen nicht zum Ordner.",
+    "Its folder is empty or missing. Was it moved or renamed in the cloud?": "Sein Ordner ist leer oder fehlt. Wurde er in der Cloud verschoben oder umbenannt?",
     "It is in the list already.": "Er ist schon in der Liste.",
     "Choose the folder of the vault.": "Wähl den Ordner des Tresors.",
     "A folder on this computer needs its full path, like P:\\Vault or /home/me/Vault.": "Ein Ordner auf diesem Computer braucht seinen vollen Pfad, wie P:\\Tresor oder /home/ich/Tresor.",

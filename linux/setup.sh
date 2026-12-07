@@ -19,6 +19,8 @@
 #   sudo cryptbridge-v2-setup master      a new master password for the start after a reboot
 #   sudo cryptbridge-v2-setup status      what runs
 #   sudo cryptbridge-v2-setup uninstall   remove the service (vaults and clouds stay untouched)
+#   sudo cryptbridge-v2-setup export      moving: pack keyring and settings, stop here
+#   sudo bash setup.sh move FILE          moving: set up a new server with that file
 #
 #   cryptbridge-v2                        the menu of the running program: status, traffic,
 #                                         vaults on and off, streaming, setup (commands.go)
@@ -49,9 +51,24 @@ readonly CADDY_IMPORT="import /etc/caddy/cryptbridge-v2.caddy"
 readonly F2B_FILTER="$ROOT/etc/fail2ban/filter.d/cryptbridge-v2.conf"
 readonly F2B_JAIL="$ROOT/etc/fail2ban/jail.d/cryptbridge-v2.conf"
 readonly LOG_FILE="$ROOT/var/log/cryptbridge-v2-setup.log"
-# The server of the first CryptBridge (its own setup.sh).
-readonly OLD_CONF_DIR="$ROOT/etc/cryptbridge"
+readonly UNIT_DIR="$ROOT/etc/systemd/system"
 readonly MARKER="# Managed by CryptBridge-v2"
+# The server of the first CryptBridge (its own setup.sh), for the takeover.
+readonly OLD_CONF_DIR="$ROOT/etc/cryptbridge"
+readonly OLD_SETTINGS="$OLD_CONF_DIR/settings"
+readonly OLD_VAULTS_DIR="$OLD_CONF_DIR/vaults"
+readonly OLD_RCLONE_DIR="$OLD_CONF_DIR/rclone"
+readonly OLD_CACHE_DIR="$ROOT/var/cache/cryptbridge"
+readonly OLD_F2B_FILTER="$ROOT/etc/fail2ban/filter.d/cryptbridge-webdav.conf"
+readonly OLD_F2B_JAIL="$ROOT/etc/fail2ban/jail.d/cryptbridge-webdav.conf"
+readonly OLD_SELF="$ROOT/usr/local/sbin/cryptbridge"
+readonly OLD_LIB="$ROOT/usr/local/lib/cryptbridge"
+readonly OLD_TRAY="/usr/local/lib/cryptbridge/tray.py"
+readonly OLD_TRAY_AUTOSTART="cryptbridge-tray.desktop"
+readonly OLD_LAUNCHERS="cryptbridge-vault.desktop cryptbridge.desktop"
+readonly OLD_MARKER="# Managed by CryptBridge"
+# The old vaults already in the program, while a takeover runs.
+readonly TAKEN_OVER="$CONF_DIR/taken-over"
 # The desktop of the program's user (only on a server with a desktop).
 readonly LAUNCHERS="cryptbridge-v2-page.desktop cryptbridge-v2-vaults.desktop cryptbridge-v2-menu.desktop"
 readonly TRAY_AUTOSTART_NAME="cryptbridge-v2-tray.desktop"
@@ -185,6 +202,7 @@ check_system() {
 CB2_USER=""
 CB2_HOST=""
 CB2_WEB="" # caddy, nginx, apache or none: who answers on ports 80 and 443
+TAKE_OVER=no # yes: this run takes over the first CryptBridge (choose_takeover)
 
 load_settings() {
 	if [[ -r "$SETTINGS_FILE" ]]; then
@@ -296,8 +314,13 @@ choose_host() {
 		CB2_HOST="${CB2_HOST,,}"
 		CB2_HOST="${CB2_HOST#https://}"
 		CB2_HOST="${CB2_HOST%/}"
-		valid_host "$CB2_HOST" && break
-		warn "Please type only the name, such as vault.example.org (no IP address, no https://, no port)."
+		if ! valid_host "$CB2_HOST"; then
+			warn "Please type only the name, such as vault.example.org (no IP address, no https://, no port)."
+		elif [[ "$TAKE_OVER" != yes ]] && old_cryptbridge && [[ "$CB2_HOST" == "$(old_setting CB_ADDRESS)" ]]; then
+			warn "The first CryptBridge answers at $CB2_HOST: without the takeover, please another name."
+		else
+			break
+		fi
 	done
 	resolved="$(public_dns_ipv4 "$CB2_HOST" || true)"
 	if [[ -z "$resolved" ]]; then
@@ -836,10 +859,391 @@ next_steps() {
 	fi
 	info "There: add your vaults and clouds, make accounts for other devices and video players"
 	info "(Infuse: WebDAV, https, port 443, path /dav, with an account)."
+	if [[ "$MOVED" == yes ]]; then
+		info "Moved: point $CB2_HOST to this server ($(public_ipv4 || echo '?')); the certificate comes once it does."
+	fi
+	if [[ "$TAKE_OVER" == yes ]]; then
+		info "Taken over from the first CryptBridge: its vaults are here, its streaming account is not."
+		info "Make an account on the page and change the share in Infuse: path /dav, the new name and password."
+	fi
 	info "Vaults as folders for $CB2_USER: Connect as drive, they appear in ~/CryptBridge-v2/."
 	info "In a terminal (as $CB2_USER or with sudo): cryptbridge-v2 opens the menu with the status,"
 	info "the traffic, vaults on and off and streaming on and off."
 	info "Later: sudo cryptbridge-v2-setup (change), update, master, status, uninstall."
+}
+
+# ==========================================================================
+# Taking over a server of the first CryptBridge
+# ==========================================================================
+#
+# The first CryptBridge (its own setup.sh) keeps its answers in
+# /etc/cryptbridge/settings, one file per vault in vaults/N (name, cloud,
+# folder, on or off) and the cloud sign-in and keys of vault N in
+# rclone/N.conf ([cbcloud] and [cbvault]). Its services: one mount per
+# vault (rclone-mount-N), WebDAV, the web player. The takeover:
+#   1. every vault into the running program (cryptbridge-v2 import, which
+#      checks the keys in the cloud); nothing of the old one changes before
+#      all of them are in
+#   2. what the old mounts still upload goes up first
+#   3. the old services, fail2ban rule, tray, icons and commands go
+#   4. the vaults that were on are on here (~/CryptBridge-v2/NAME)
+#   5. its Caddyfile goes (write_caddy then serves the same host name:
+#      Caddy keeps the certificate and renews it as before)
+# Nothing in the clouds is touched. Run again after a stop, it goes on
+# where it stopped (TAKEN_OVER).
+
+old_cryptbridge() { [[ -f "$OLD_SETTINGS" ]]; }
+
+# old_setting NAME: a value of the old settings (written with %q, root's).
+old_setting() {
+	(
+		# shellcheck disable=SC1090
+		. "$OLD_SETTINGS"
+		printf '%s' "${!1:-}"
+	)
+}
+
+# old_vault_ids: the numbers of the old vaults, in order.
+old_vault_ids() {
+	local file
+	for file in "$OLD_VAULTS_DIR"/*; do
+		[[ -f "$file" && "${file##*/}" =~ ^[0-9]+$ ]] && printf '%s\n' "${file##*/}"
+	done | sort -n
+}
+
+# old_vault ID NAME: a value of the file of old vault ID.
+old_vault() {
+	(
+		# shellcheck disable=SC1090
+		. "$OLD_VAULTS_DIR/$1"
+		printf '%s' "${!2:-}"
+	)
+}
+
+# old_pending ID: how many files of old vault ID wait for their upload: as
+# the first CryptBridge counts them, every note in the cache that does not
+# say "Dirty": false.
+old_pending() {
+	local notes="$OLD_CACHE_DIR/$1/vfsMeta" total clean
+	if [[ ! -d "$notes" ]]; then
+		echo 0
+		return
+	fi
+	total="$(find "$notes" -type f 2>/dev/null | wc -l)"
+	clean="$({ grep -rlE '"Dirty": *false' "$notes" 2>/dev/null || true; } | wc -l)"
+	echo $((total - clean))
+}
+
+is_taken_over() { grep -qsx "$1" "$TAKEN_OVER"; }
+
+# choose_takeover: whether the program takes the place of the first
+# CryptBridge on this server. Its user and host name are the defaults.
+choose_takeover() {
+	TAKE_OVER=no
+	old_cryptbridge || return 0
+	step "The first CryptBridge"
+	local id names=""
+	for id in $(old_vault_ids); do
+		names+="${names:+, }$(old_vault "$id" CB_VAULT_NAME)"
+	done
+	if [[ -z "$names" && (-f "$OLD_CONF_DIR/rclone.conf" || -f "$OLD_RCLONE_DIR/rclone.conf") ]]; then
+		die "The first CryptBridge on this server is older than 0.9. Run its setup once (sudo cryptbridge setup), then this again."
+	fi
+	info "The first CryptBridge runs on this server${names:+, with the vaults: $names}."
+	info "CryptBridge-v2 can take its place: the same vaults (their keys checked in the cloud),"
+	info "the same host name ($(old_setting CB_ADDRESS)) with its certificate, ports 80 and 443. Its"
+	info "services, web player and WebDAV stop; nothing in the clouds is touched. Video players such as"
+	info "Infuse get an account of CryptBridge-v2 afterwards (path /dav)."
+	if confirm "Take over the first CryptBridge?" y; then
+		TAKE_OVER=yes
+		[[ -n "$CB2_USER" ]] || CB2_USER="$(old_setting CB_USER)"
+		if [[ -z "$CB2_HOST" ]] && valid_host "$(old_setting CB_ADDRESS)"; then
+			CB2_HOST="$(old_setting CB_ADDRESS)"
+		fi
+		ok "Taken over once CryptBridge-v2 runs"
+	else
+		warn "Both run side by side: CryptBridge-v2 needs a host name of its own, and ports 80 and 443"
+		warn "stay with the first CryptBridge's Caddy."
+	fi
+}
+
+# wait_for_program: the service answers at its door (it opens it a moment
+# after the start).
+wait_for_program() {
+	local i
+	for i in $(seq 1 30); do
+		"$BIN" status >/dev/null 2>&1 && return 0
+		sleep 1
+	done
+	"$BIN" status >/dev/null || die "The program does not answer. See: journalctl -u $UNIT_NAME"
+}
+
+take_over() {
+	[[ "$TAKE_OVER" == yes ]] || return 0
+	step "Taking over the first CryptBridge"
+	[[ -n "$ROOT" ]] || wait_for_program
+	local id name ids
+	ids="$(old_vault_ids)"
+	# 1. Every vault in, before anything of the old one changes.
+	for id in $ids; do
+		name="$(old_vault "$id" CB_VAULT_NAME)"
+		if is_taken_over "$id"; then
+			ok "$name: in CryptBridge-v2 already"
+			continue
+		fi
+		[[ -r "$OLD_RCLONE_DIR/$id.conf" ]] || die "The keys of the vault '$name' are missing ($OLD_RCLONE_DIR/$id.conf). Nothing was changed."
+		info "$name …"
+		"$BIN" import - "$name" <"$OLD_RCLONE_DIR/$id.conf" ||
+			die "The vault '$name' could not be taken over (see above). The first CryptBridge runs on unchanged; run the setup again once that is fixed."
+		install -d -m 0755 "$CONF_DIR"
+		echo "$id" >>"$TAKEN_OVER"
+	done
+	# 2. What the old mounts still upload goes up first.
+	wait_for_old_uploads "$ids"
+	# 3. The old services and everything around them.
+	stop_old_cryptbridge "$ids"
+	# 4. The vaults that were on are on here.
+	for id in $ids; do
+		[[ "$(old_vault "$id" CB_VAULT_STATE)" == off ]] && continue
+		name="$(old_vault "$id" CB_VAULT_NAME)"
+		[[ -n "$ROOT" ]] || "$BIN" vault on "$name" || warn "$name did not connect: switch it on later with  cryptbridge-v2 vault on \"$name\""
+	done
+	# 5. Its Caddyfile, its paused web servers.
+	release_old_caddyfile
+	take_old_paused_web_servers
+	forget_old_cryptbridge "$ids"
+	ok "The first CryptBridge is taken over"
+}
+
+# wait_for_old_uploads IDS: until no file of the old vaults waits for its
+# upload; a mount that was off is started for it. Ctrl+C stops (the setup
+# goes on there when run again).
+wait_for_old_uploads() {
+	local id n unit name
+	for id in $1; do
+		n="$(old_pending "$id")"
+		((n > 0)) || continue
+		name="$(old_vault "$id" CB_VAULT_NAME)"
+		unit="rclone-mount-$id.service"
+		info "$n files of '$name' still wait for their upload in the first CryptBridge: waiting (Ctrl+C stops)."
+		[[ -n "$ROOT" ]] && continue
+		systemctl is-active --quiet "$unit" || systemctl start "$unit" >>"$LOG_FILE" 2>&1 ||
+			die "$unit does not start, so its files cannot go up. See: journalctl -u $unit"
+		while ((n > 0)); do
+			sleep 10
+			n="$(old_pending "$id")"
+			info "  $n …"
+		done
+		ok "Every file of '$name' is in its vault"
+	done
+}
+
+# stop_old_cryptbridge IDS: its services, fail2ban rule, tray icon, desktop
+# icons and commands. /var/www/vault-player (the web player's files and
+# accounts) and /usr/local/bin/rclone stay.
+stop_old_cryptbridge() {
+	local id unit units="" mount_dir
+	for id in $1; do units+=" rclone-mount-$id.service"; done
+	units+=" rclone-mount.service rclone-webdav.service cryptbridge-player.service"
+	units+=" cryptbridge-player-tools.timer cryptbridge-player-tools.service"
+	for unit in $units; do
+		if [[ -z "$ROOT" ]]; then
+			systemctl disable --now "$unit" >>"$LOG_FILE" 2>&1 || true
+		fi
+		rm -f "${UNIT_DIR:?}/$unit"
+	done
+	[[ -n "$ROOT" ]] || systemctl daemon-reload
+	rm -f "$OLD_F2B_FILTER" "$OLD_F2B_JAIL"
+	[[ -n "$ROOT" ]] || systemctl reload-or-restart fail2ban >>"$LOG_FILE" 2>&1 || true
+	# The empty folders of the old vaults (rmdir: never one that holds files).
+	mount_dir="$(old_setting CB_MOUNT_DIR)"
+	if [[ -n "$mount_dir" && -d "$ROOT$mount_dir" ]]; then
+		for id in $1; do rmdir "$ROOT$mount_dir/$(old_vault "$id" CB_VAULT_NAME)" 2>/dev/null || true; done
+		rmdir "$ROOT$mount_dir" 2>/dev/null || true
+	fi
+	remove_old_desktop
+	rm -f "$OLD_SELF"
+	rm -rf "${OLD_LIB:?}"
+	ok "Services of the first CryptBridge stopped and removed"
+}
+
+# remove_old_desktop: the first CryptBridge's icons and tray icon.
+remove_old_desktop() {
+	local old_user home desktop name
+	old_user="$(old_setting CB_USER)"
+	[[ -n "$old_user" ]] || return 0
+	home="$(getent passwd "$old_user" | cut -d: -f6 || true)"
+	[[ -n "$home" ]] || return 0
+	[[ -z "$ROOT" ]] && pkill -u "$old_user" -f "$OLD_TRAY" 2>/dev/null || true
+	rm -f "$ROOT$home/.config/autostart/$OLD_TRAY_AUTOSTART"
+	for desktop in "$ROOT$home"/*/; do
+		for name in $OLD_LAUNCHERS; do
+			[[ -f "$desktop$name" ]] && rm -f "${desktop:?}${name:?}"
+		done
+	done
+	return 0
+}
+
+# release_old_caddyfile: the first CryptBridge wrote the whole Caddyfile.
+# The one of before comes back (write_caddy then adds the site), else it
+# goes, and write_caddy writes its own.
+release_old_caddyfile() {
+	[[ -f "$CADDYFILE" ]] || return 0
+	[[ "$(head -n1 "$CADDYFILE")" == "$OLD_MARKER"* && "$(head -n1 "$CADDYFILE")" != "$MARKER"* ]] || return 0
+	if [[ -f "$CADDYFILE.before-cryptbridge" ]]; then
+		mv -f "$CADDYFILE.before-cryptbridge" "$CADDYFILE"
+		info "Caddyfile: the one from before the first CryptBridge is back"
+		[[ -n "$ROOT" || "$CB2_WEB" == caddy ]] || systemctl reload-or-restart caddy >>"$LOG_FILE" 2>&1 || true
+	else
+		rm -f "$CADDYFILE"
+		# write_caddy writes the new one; else Caddy has nothing to serve.
+		[[ -n "$ROOT" || "$CB2_WEB" == caddy ]] || systemctl disable --now caddy >>"$LOG_FILE" 2>&1 || true
+	fi
+}
+
+# take_old_paused_web_servers: web servers the first CryptBridge paused
+# stay paused for CryptBridge-v2 (the same file format); uninstall gives
+# them back.
+take_old_paused_web_servers() {
+	local unit start_at_boot
+	[[ -s "$OLD_CONF_DIR/paused-web-servers" ]] || return 0
+	install -d -m 0755 "$CONF_DIR"
+	while read -r unit start_at_boot; do
+		[[ -n "$unit" ]] || continue
+		is_paused_web_server "$unit" || printf '%s %s\n' "$unit" "$start_at_boot" >>"$PAUSED_WEB_SERVERS"
+	done <"$OLD_CONF_DIR/paused-web-servers"
+	rm -f "$OLD_CONF_DIR/paused-web-servers"
+}
+
+# forget_old_cryptbridge IDS: its cache, once nothing waits in there, and
+# after asking its folder with the cloud sign-ins and keys (it holds them
+# in plain rclone form). Kept, it is renamed: the setup does not take it
+# over again.
+forget_old_cryptbridge() {
+	local id pending=0
+	for id in $1; do pending=$((pending + $(old_pending "$id"))); done
+	if ((pending == 0)); then
+		rm -rf "${OLD_CACHE_DIR:?}"
+	else
+		warn "$pending files still wait in $OLD_CACHE_DIR; it stays."
+	fi
+	info "$OLD_CONF_DIR holds the cloud sign-ins and vault keys of the first CryptBridge, readable for root."
+	info "CryptBridge-v2 keeps its own copy in its keyring, protected by the master password."
+	if confirm "Delete $OLD_CONF_DIR?" y; then
+		rm -rf "${OLD_CONF_DIR:?}"
+		ok "Deleted"
+	else
+		mv "$OLD_CONF_DIR" "$OLD_CONF_DIR.taken-over"
+		info "Kept as $OLD_CONF_DIR.taken-over (delete it once you no longer need it)"
+	fi
+	rm -f "$TAKEN_OVER"
+}
+
+# ==========================================================================
+# Moving to a new server
+# ==========================================================================
+#
+#   old server:  sudo cryptbridge-v2-setup export    waits for the uploads, packs, stops the program
+#   new server:  sudo bash setup.sh move FILE        the setup, with the keyring and settings of the file
+#
+# The file holds the keyring (vault keys and cloud sign-ins, encrypted with
+# the master password), the settings of the program and the answers of the
+# setup; no cache, no log, nothing of the clouds. The master password kept
+# for the start after a reboot is bound to the old machine: the new one
+# asks for it.
+
+# The parts of the user's home that move (the cache and the log stay).
+readonly MOVE_MEMBERS=".config/cryptbridge-v2 .local/state/cryptbridge-v2"
+MOVE_FILE=""
+MOVED=no
+
+move_out() {
+	load_settings
+	[[ -n "$CB2_USER" ]] || die "Not set up yet: there is nothing to move."
+	load_user
+	step "Moving: packing this server"
+	local file="${1:-/root/cryptbridge-v2-move.tar}"
+	[[ -f "$USER_KEYRING" ]] || die "The program of $CB2_USER has no keyring yet: there is nothing to move."
+	if [[ -z "$ROOT" ]]; then
+		info "Waiting until every file is in its vault (Ctrl+C stops) …"
+		"$BIN" uploads || die "Files still wait for their upload; they would stay behind. Try again when they are up."
+	fi
+	info "The program on this server stops now: two servers must not work on the same vaults."
+	confirm "Stop CryptBridge-v2 here and pack?" y || exit 0
+	[[ -n "$ROOT" ]] || systemctl disable --now "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || true
+	stop_tray
+	local -a members
+	read -ra members <<<"$MOVE_MEMBERS"
+	(
+		umask 077
+		tar -cf "$file" -C "$ROOT$CB2_HOME" --exclude="${members[1]}/cache" --exclude='*.log' --exclude='*.log.*' \
+			--exclude=control.sock "${members[@]}" -C "$CONF_DIR" settings
+	) || die "Could not write $file"
+	ok "Packed: $file (readable for root only)"
+	info "It holds the keyring, protected by your master password, and the settings; no files of the vaults."
+	info "On the new server (Ubuntu or Debian, with the same user $CB2_USER):"
+	info "  scp $file NEW-SERVER:"
+	info "  curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh"
+	info "  sudo bash cryptbridge-v2-setup.sh move ${file##*/}"
+	info "Then point $CB2_HOST to the new server. Here it stays off; start it again with:"
+	info "  sudo systemctl enable --now $UNIT_NAME"
+}
+
+# move_answer FILE NAME: a value of the setup's answers in a moved file,
+# read as text (never run: the file comes from elsewhere).
+move_answer() {
+	tar -xOf "$1" settings 2>/dev/null | sed -n "s/^$2=//p" | head -n1 | sed "s/^'\\(.*\\)'\$/\\1/"
+}
+
+# check_move_file FILE: only the parts a move holds, nothing outside them.
+check_move_file() {
+	local member
+	tar -tf "$1" >/dev/null 2>&1 || die "$1 is no file of a move (sudo cryptbridge-v2-setup export makes one)."
+	while read -r member; do
+		case "$member" in
+		*..*) die "$1 holds a path that leaves its folder: $member" ;;
+		settings | .config/ | .config/cryptbridge-v2 | .config/cryptbridge-v2/* | .local/ | .local/state/ | \
+			.local/state/cryptbridge-v2 | .local/state/cryptbridge-v2/*) ;;
+		*) die "$1 holds more than a move: $member" ;;
+		esac
+	done < <(tar -tf "$1")
+	tar -tf "$1" | grep -qx '.local/state/cryptbridge-v2/keyring.json' || die "$1 holds no keyring."
+	# Files and folders only: a link could point anywhere.
+	tar -tvf "$1" | cut -c1 | grep -qv '^[-d]$' && die "$1 holds links; a move holds files and folders only."
+	return 0
+}
+
+move_in() {
+	[[ -n "${1:-}" && -r "$1" ]] || die "Usage: sudo bash setup.sh move FILE   (the file of: sudo cryptbridge-v2-setup export)"
+	MOVE_FILE="$(readlink -f "$1")"
+	check_move_file "$MOVE_FILE"
+	load_settings
+	local user host
+	user="$(move_answer "$MOVE_FILE" CB2_USER)"
+	host="$(move_answer "$MOVE_FILE" CB2_HOST)"
+	[[ -z "$CB2_USER" && "$user" =~ ^[a-z_][a-z0-9_.-]*$ ]] && CB2_USER="$user"
+	[[ -z "$CB2_HOST" ]] && valid_host "$host" && CB2_HOST="$host"
+	MOVED=yes
+	setup
+}
+
+# place_moved_files: the keyring and settings of the file into the home of
+# the user, written as that user. A keyring there already is kept aside.
+place_moved_files() {
+	[[ -n "$MOVE_FILE" ]] || return 0
+	step "Moving: the keyring and settings of the old server"
+	if [[ -f "$USER_KEYRING" ]]; then
+		warn "$CB2_USER has a keyring of CryptBridge-v2 here already."
+		confirm "Replace it with the one of the old server (this one is kept as keyring.json.before-move)?" n || exit 1
+		[[ -n "$ROOT" ]] || systemctl stop "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || true
+		as_user mv -f "$USER_KEYRING" "$USER_KEYRING.before-move"
+	fi
+	local -a members
+	read -ra members <<<"$MOVE_MEMBERS"
+	as_user tar -xf - -C "$ROOT$CB2_HOME" "${members[@]}" <"$MOVE_FILE" || die "Could not unpack $MOVE_FILE"
+	ok "Keyring and settings in place: the vaults, clouds and accounts of the old server"
+	# The credential of the old server cannot be moved: ask anew.
+	rm -f "$CREDENTIAL"
 }
 
 # ==========================================================================
@@ -1057,11 +1461,9 @@ setup() {
 	install -d -m 0755 "$(dirname "$LOG_FILE")"
 	check_system
 	load_settings
-	if [[ -d "$OLD_CONF_DIR" ]]; then
-		warn "The first CryptBridge runs on this server. Both can run side by side with different host names;"
-		warn "taking over its vaults comes with a later version. Nothing of it is changed here."
-	fi
+	[[ "$MOVED" == yes ]] || choose_takeover
 	choose_user
+	place_moved_files
 	choose_host
 	choose_web
 	save_settings
@@ -1076,6 +1478,7 @@ setup() {
 	write_settings_of_program
 	setup_fail2ban
 	write_unit
+	take_over
 	case "$CB2_WEB" in
 	caddy) write_caddy ;;
 	nginx | apache) write_proxy_example "$CB2_WEB" ;;
@@ -1183,6 +1586,8 @@ main() {
 	local command="${1:-setup}"
 	case "$command" in
 	setup | update | master | status | uninstall) ;;
+	export) command=move_out ;;
+	move) command=move_in ;;
 	-h | --help | help)
 		usage
 		return
@@ -1193,7 +1598,8 @@ main() {
 		;;
 	esac
 	require_root "$@"
-	"$command"
+	shift || true
+	"$command" "$@"
 }
 
 # Sourced by the tests: only the functions.

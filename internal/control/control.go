@@ -138,7 +138,16 @@ const (
 	PathVault  = "/vault"
 	PathRemove = "/vault/remove"
 	PathRemote = "/remote"
+	PathImport = "/import"
 )
+
+// ImportRequest hands the program an rclone configuration: its clouds are
+// added, its crypt remotes become vaults once their keys fit (the page's
+// import, for the takeover of a server of the first CryptBridge).
+type ImportRequest struct {
+	Text         string `json:"text"`
+	OnlyExisting bool   `json:"onlyExisting"` // refuse a vault whose folder is empty or missing
+}
 
 // Client talks to the door.
 type Client struct {
@@ -183,6 +192,14 @@ func (c *Client) Remove(ctx context.Context, id string, force bool) error {
 // SetRemote switches the access from other devices.
 func (c *Client) SetRemote(ctx context.Context, on bool) error {
 	return c.do(ctx, http.MethodPost, PathRemote, RemoteRequest{On: on}, nil)
+}
+
+// Import imports an rclone configuration; Skipped says what was not taken
+// and why (English source texts).
+func (c *Client) Import(ctx context.Context, text string, onlyExisting bool) (app.ImportResult, error) {
+	var res app.ImportResult
+	err := c.do(ctx, http.MethodPost, PathImport, ImportRequest{Text: text, OnlyExisting: onlyExisting}, &res)
+	return res, err
 }
 
 // Problem is the body of a refused request, as the page gets it.

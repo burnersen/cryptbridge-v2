@@ -70,8 +70,10 @@ type Skipped struct {
 }
 
 // ImportRclone takes the remotes of an rclone.conf: cloud connections are
-// added, crypt remotes become vaults after their keys were checked.
-func (a *App) ImportRclone(ctx context.Context, text string) (ImportResult, error) {
+// added, crypt remotes become vaults after their keys were checked. With
+// onlyExisting, a vault whose folder is empty or missing is refused (the
+// takeover of a vault that holds files: an empty folder means it moved).
+func (a *App) ImportRclone(ctx context.Context, text string, onlyExisting bool) (ImportResult, error) {
 	res := ImportResult{Clouds: []string{}, Vaults: []VaultInfo{}, Skipped: []Skipped{}}
 	k, err := a.keyringOrErr()
 	if err != nil {
@@ -168,6 +170,10 @@ func (a *App) ImportRclone(ctx context.Context, text string) (ImportResult, erro
 		}
 		if v.Verdict == vault.VerdictMismatch || v.Verdict == vault.VerdictNotVault {
 			res.Skipped = append(res.Skipped, Skipped{cr.Name, "Its keys do not fit the folder."})
+			continue
+		}
+		if onlyExisting && v.Verdict == vault.VerdictEmpty {
+			res.Skipped = append(res.Skipped, Skipped{cr.Name, "Its folder is empty or missing. Was it moved or renamed in the cloud?"})
 			continue
 		}
 		added, err := a.saveNewVault(k, s)

@@ -175,6 +175,125 @@ check "thumbnails as before" "Excludes=
 Excludes=
 Excludes=/media;" "$(grep '^Excludes=' "$TUMBLER_RC")"
 
+
+# --- the takeover of the first CryptBridge -----------------------------------
+old="$CB2_TEST_ROOT/etc/cryptbridge"
+cp "$CADDYFILE" "$CB2_TEST_ROOT/own.caddy"
+mkdir -p "$old/vaults" "$old/rclone" "$CB2_TEST_ROOT/var/cache/cryptbridge/1/vfsMeta" "$CB2_TEST_ROOT/usr/local/lib/cryptbridge" \
+	"$CB2_TEST_ROOT/home/me/CryptBridge/Films" "$CB2_TEST_ROOT/home/me/CryptBridge/Photos" "$CB2_TEST_ROOT/home/me/Desktop" \
+	"$CB2_TEST_ROOT/usr/local/bin" "$CB2_TEST_ROOT/usr/local/sbin"
+printf '# Managed by CryptBridge: settings\nCB_USER=me\nCB_MOUNT_DIR=/home/me/CryptBridge\nCB_ADDRESS=old.example.org\n' >"$old/settings"
+printf 'CB_VAULT_NAME=Films\nCB_SERVICE=pcloud\nCB_VAULT_STATE=on\n' >"$old/vaults/1"
+printf 'CB_VAULT_NAME=Photos\nCB_SERVICE=drive\nCB_VAULT_STATE=off\n' >"$old/vaults/2"
+printf '[cbcloud]\ntype = pcloud\n\n[cbvault]\ntype = crypt\nremote = cbcloud:/Films\n' >"$old/rclone/1.conf"
+printf '[cbcloud]\ntype = drive\n\n[cbvault]\ntype = crypt\nremote = cbcloud:/Photos\n' >"$old/rclone/2.conf"
+printf 'nginx.service enabled\n' >"$old/paused-web-servers"
+echo '{"Dirty": false}' >"$CB2_TEST_ROOT/var/cache/cryptbridge/1/vfsMeta/a"
+for unit in rclone-mount-1.service rclone-mount-2.service rclone-webdav.service cryptbridge-player.service; do
+	: >"$CB2_TEST_ROOT/etc/systemd/system/$unit"
+done
+: >"$CB2_TEST_ROOT/etc/fail2ban/jail.d/cryptbridge-webdav.conf"
+: >"$CB2_TEST_ROOT/usr/local/sbin/cryptbridge"
+: >"$CB2_TEST_ROOT/usr/local/lib/cryptbridge/tray.py"
+: >"$CB2_TEST_ROOT/home/me/Desktop/cryptbridge.desktop"
+: >"$CB2_TEST_ROOT/home/me/CryptBridge/Photos/kept.txt" # never removed: not in the vault
+printf '# Managed by CryptBridge: rewritten by the CryptBridge setup.\nold.example.org {\n}\n' >"$CADDYFILE"
+printf 'www.example.org {\n}\n' >"$CADDYFILE.before-cryptbridge"
+# The program: takes what it is given, refuses a vault called Broken.
+cat >"$BIN" <<'EOF2'
+#!/bin/sh
+echo "$*" >>"$CB2_TEST_ROOT/program.calls"
+[ "$1" = import ] && cat >>"$CB2_TEST_ROOT/program.input"
+[ "$3" = Broken ] && exit 1
+exit 0
+EOF2
+chmod 0755 "$BIN"
+getent() { if [[ "$1 $2" == "passwd me" ]]; then echo "me:x:1000:1000::/home/me:/bin/bash"; fi; }
+CB2_USER="" CB2_HOST="" TAKE_OVER=no
+confirm() { return 0; }
+choose_takeover >/dev/null 2>&1
+check "takeover: user and host name of the old one" "yes me old.example.org" "$TAKE_OVER $CB2_USER $CB2_HOST"
+CB2_WEB=caddy
+take_over >/dev/null 2>&1
+check "takeover: every vault imported with its name" "import - Films
+import - Photos" "$(cat "$CB2_TEST_ROOT/program.calls")"
+check "takeover: the keys handed over" 2 "$(grep -c '^\[cbvault\]' "$CB2_TEST_ROOT/program.input")"
+check "takeover: old services gone" "no no no no" \
+	"$(for u in rclone-mount-1 rclone-mount-2 rclone-webdav cryptbridge-player; do yes_no test -e "$CB2_TEST_ROOT/etc/systemd/system/$u.service"; done | tr '\n' ' ' | sed 's/ $//')"
+check "takeover: fail2ban, command, tray, icon gone" "no no no no" \
+	"$(yes_no test -e "$CB2_TEST_ROOT/etc/fail2ban/jail.d/cryptbridge-webdav.conf") $(yes_no test -e "$CB2_TEST_ROOT/usr/local/sbin/cryptbridge") $(yes_no test -e "$CB2_TEST_ROOT/usr/local/lib/cryptbridge") $(yes_no test -e "$CB2_TEST_ROOT/home/me/Desktop/cryptbridge.desktop")"
+check "takeover: empty vault folder gone, one with files kept" "no yes" \
+	"$(yes_no test -e "$CB2_TEST_ROOT/home/me/CryptBridge/Films") $(yes_no test -e "$CB2_TEST_ROOT/home/me/CryptBridge/Photos/kept.txt")"
+check "takeover: the Caddyfile from before is back" "www.example.org {
+}" "$(cat "$CADDYFILE")"
+check "takeover: paused web server stays paused" "nginx.service enabled" "$(cat "$PAUSED_WEB_SERVERS")"
+check "takeover: cache and settings deleted (asked)" "no no no" \
+	"$(yes_no test -e "$CB2_TEST_ROOT/var/cache/cryptbridge") $(yes_no test -e "$old") $(yes_no test -e "$TAKEN_OVER")"
+# A vault whose keys the program refuses: nothing of the old one changes,
+# and the next run goes on after the vaults already in.
+mkdir -p "$old/vaults" "$old/rclone"
+printf '# Managed by CryptBridge\nCB_USER=me\nCB_ADDRESS=old.example.org\n' >"$old/settings"
+printf 'CB_VAULT_NAME=Films\nCB_VAULT_STATE=on\n' >"$old/vaults/1"
+printf 'CB_VAULT_NAME=Broken\nCB_VAULT_STATE=on\n' >"$old/vaults/2"
+: >"$old/rclone/1.conf"
+: >"$old/rclone/2.conf"
+: >"$CB2_TEST_ROOT/etc/systemd/system/rclone-mount-1.service"
+rm -f "$CB2_TEST_ROOT/program.calls"
+(take_over >/dev/null 2>&1)
+check "takeover stops at a refused vault" "yes yes" \
+	"$(yes_no test -e "$CB2_TEST_ROOT/etc/systemd/system/rclone-mount-1.service") $(yes_no test -e "$old/settings")"
+check "takeover: the vaults in are noted" "1" "$(cat "$TAKEN_OVER")"
+printf 'CB_VAULT_NAME=Fixed\nCB_VAULT_STATE=on\n' >"$old/vaults/2"
+rm -f "$CB2_TEST_ROOT/program.calls"
+take_over >/dev/null 2>&1
+check "takeover again: only the rest" "import - Fixed" "$(cat "$CB2_TEST_ROOT/program.calls")"
+# Without the takeover, the old host name is refused.
+mkdir -p "$old"
+printf 'CB_ADDRESS=old.example.org\n' >"$old/settings"
+TAKE_OVER=no
+check "old host name taken" yes "$(yes_no test "$(old_setting CB_ADDRESS)" == old.example.org)"
+rm -rf "$old" "$BIN"
+unset -f getent
+mv "$CB2_TEST_ROOT/own.caddy" "$CADDYFILE"
+
+
+# --- moving: packed on the old server, placed on the new one -----------------
+USER_KEYRING="$CB2_TEST_ROOT/home/me/.local/state/cryptbridge-v2/keyring.json"
+mkdir -p "$CB2_TEST_ROOT/home/me/.local/state/cryptbridge-v2/cache/vfs" "$CB2_TEST_ROOT/home/me/.config/cryptbridge-v2"
+echo '{"keyring":1}' >"$USER_KEYRING"
+echo big >"$CB2_TEST_ROOT/home/me/.local/state/cryptbridge-v2/cache/vfs/film.mkv"
+echo 'port=47824' >"$CB2_TEST_ROOT/home/me/.config/cryptbridge-v2/cryptbridge-v2.ini"
+CB2_USER=me CB2_HOST=vault.example.org CB2_WEB=caddy
+save_settings
+confirm() { return 0; }
+stop_tray() { :; }
+load_user() { :; }
+move_file="$CB2_TEST_ROOT/move.tar"
+move_out "$move_file" >/dev/null 2>&1
+check "move: packed, for root only" "yes 600" "$(yes_no test -f "$move_file") $(stat -c %a "$move_file" 2>/dev/null)"
+check "move: no cache, no log" "no no" \
+	"$(yes_no grep -q film.mkv <(tar -tf "$move_file")) $(yes_no grep -q '\.log$' <(tar -tf "$move_file"))"
+check "move: the answers read as text" "me vault.example.org" "$(move_answer "$move_file" CB2_USER) $(move_answer "$move_file" CB2_HOST)"
+check "move file accepted" yes "$( (check_move_file "$move_file" >/dev/null 2>&1) && echo yes || echo no)"
+mkdir -p "$CB2_TEST_ROOT/bad/.config" && ln -s /etc "$CB2_TEST_ROOT/bad/.config/cryptbridge-v2"
+tar -cf "$CB2_TEST_ROOT/bad.tar" -C "$CB2_TEST_ROOT/bad" .config/cryptbridge-v2 2>/dev/null
+check "move file with a link refused" no "$( (check_move_file "$CB2_TEST_ROOT/bad.tar" >/dev/null 2>&1) && echo yes || echo no)"
+tar -cf "$CB2_TEST_ROOT/bad2.tar" -C "$CB2_TEST_ROOT" etc/caddy 2>/dev/null
+check "move file with other paths refused" no "$( (check_move_file "$CB2_TEST_ROOT/bad2.tar" >/dev/null 2>&1) && echo yes || echo no)"
+# The new server: a keyring of its own is kept aside.
+echo '{"keyring":"new"}' >"$USER_KEYRING"
+rm -rf "$CB2_TEST_ROOT/home/me/.config/cryptbridge-v2"
+: >"$CREDENTIAL"
+MOVE_FILE="$move_file"
+place_moved_files >/dev/null 2>&1
+check "move: keyring and settings placed" '{"keyring":1} port=47824' \
+	"$(cat "$USER_KEYRING") $(cat "$CB2_TEST_ROOT/home/me/.config/cryptbridge-v2/cryptbridge-v2.ini")"
+check "move: the keyring there kept aside" '{"keyring":"new"}' "$(cat "$USER_KEYRING.before-move")"
+check "move: the master password asked anew" no "$(yes_no test -e "$CREDENTIAL")"
+# shellcheck disable=SC2034 # read by setup.sh
+MOVE_FILE=""
+unset -f stop_tray load_user
+
 # --- the uninstall leaves a Caddyfile of one's own as it was -----------------
 confirm() { [[ "$1" == "Uninstall CryptBridge-v2?" ]]; }
 systemctl() { :; }
