@@ -7,7 +7,9 @@ package probe
 import (
 	"encoding/binary"
 	"math"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Matroska and WebM: EBML, a tree of elements, each an ID and a size of
@@ -37,6 +39,48 @@ const (
 	idChannels    = 0x9F
 	idDefaultDur  = 0x23E383
 	idCluster     = 0x1F43B675
+
+	// For "More details".
+	idSeekHead      = 0x114D9B74
+	idSeek          = 0x4DBB
+	idSeekID        = 0x53AB
+	idSeekPosition  = 0x53AC
+	idTitle         = 0x7BA9
+	idMuxingApp     = 0x4D80
+	idWritingApp    = 0x5741
+	idDateUTC       = 0x4461
+	idChapters      = 0x1043A770
+	idEdition       = 0x45B9
+	idChapterAtom   = 0xB6
+	idTags          = 0x1254C367
+	idTag           = 0x7373
+	idTargets       = 0x63C0
+	idTagTrackUID   = 0x63C5
+	idSimpleTag     = 0x67C8
+	idTagName       = 0x45A3
+	idTagString     = 0x4487
+	idTrackUID      = 0x73C5
+	idFlagDefault   = 0x88
+	idFlagForced    = 0x55AA
+	idCodecPrivate  = 0x63A2
+	idBlockAddMap   = 0x41E4
+	idBlockAddType  = 0x41E7
+	idBlockAddExtra = 0x41ED
+	idDisplayWidth  = 0x54B0
+	idDisplayHeight = 0x54BA
+	idDisplayUnit   = 0x54B2
+	idColour        = 0x55B0
+	idBitsPerChan   = 0x55B2
+	idChromaHorz    = 0x55B3
+	idChromaVert    = 0x55B4
+	idRange         = 0x55B9
+	idTransfer      = 0x55BA
+	idPrimaries     = 0x55BB
+	idMaxCLL        = 0x55BC
+	idMaxFALL       = 0x55BD
+	idBitDepth      = 0x6264
+
+	maxExtra = 1 << 20 // the largest Chapters or Tags read: they are small
 )
 
 type element struct {
@@ -123,6 +167,9 @@ func readMatroska(r interface {
 	}
 	scale := uint64(1000000) // the default: milliseconds
 	var duration float64
+	uids := map[uint64]int{} // TrackUID: its place in info.Streams
+	seeks := map[uint32]int64{}
+	read := map[uint32]bool{}
 	for off := seg.start; off < seg.end; {
 		e, err := next(rd, off, seg.end)
 		if err != nil {
@@ -142,6 +189,7 @@ func readMatroska(r interface {
 					duration = floatOf(body, c)
 				}
 			}
+			mkvInfo(body, info)
 		case idTracks:
 			body, err := body(rd, e)
 			if err != nil {
@@ -150,10 +198,19 @@ func readMatroska(r interface {
 			for _, t := range children(body) {
 				if t.id == idTrackEntry && len(info.Streams) < maxTracks {
 					if s, ok := mkvTrack(body, t); ok {
+						if uid := mkvTrackUID(body, t); uid != 0 {
+							uids[uid] = len(info.Streams)
+						}
 						info.Streams = append(info.Streams, s)
 					}
 				}
 			}
+		case idSeekHead:
+			if body, err := body(rd, e); err == nil {
+				mkvSeeks(body, seeks)
+			}
+		case idChapters, idTags:
+			read[e.id] = mkvExtra(rd, e, info, uids)
 		case idCluster:
 			off = seg.end // the film itself: nothing more to learn
 			continue
@@ -166,7 +223,147 @@ func readMatroska(r interface {
 	if duration > 0 && scale > 0 {
 		info.Duration = duration * float64(scale) / 1e9
 	}
+	// Chapters and tags behind the film: where the SeekHead says.
+	for _, id := range []uint32{idChapters, idTags} {
+		if pos, ok := seeks[id]; ok && !read[id] && pos >= 0 && seg.start+pos < seg.end {
+			if e, err := next(rd, seg.start+pos, seg.end); err == nil && e.id == id {
+				mkvExtra(rd, e, info, uids)
+			}
+		}
+	}
+	for i := range info.Streams {
+		s := &info.Streams[i]
+		if s.Type == "video" && s.FPS == 0 && s.Frames > 0 && info.Duration > 0 {
+			s.FPS = fps(float64(s.Frames) / info.Duration)
+		}
+	}
 	return nil
+}
+
+// mkvInfo reads the title, the programs and the date of Segment/Info.
+func mkvInfo(b []byte, info *Info) {
+	var writing, muxing string
+	for _, c := range children(b) {
+		switch c.id {
+		case idTitle:
+			info.Title = stringOf(b, c)
+		case idWritingApp:
+			writing = stringOf(b, c)
+		case idMuxingApp:
+			muxing = stringOf(b, c)
+		case idDateUTC:
+			if c.end-c.start == 8 {
+				ns := int64(binary.BigEndian.Uint64(b[c.start:c.end]))
+				info.Created = stamp(time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(ns)))
+			}
+		}
+	}
+	info.App = writing
+	if info.App == "" {
+		info.App = muxing
+	}
+}
+
+// mkvSeeks reads the SeekHead: where the top elements are, from the start
+// of the segment.
+func mkvSeeks(b []byte, seeks map[uint32]int64) {
+	for _, s := range children(b) {
+		if s.id != idSeek {
+			continue
+		}
+		var id uint32
+		pos := int64(-1)
+		for _, c := range children(b, s) {
+			switch c.id {
+			case idSeekID:
+				id = uint32(uintOf(b, c))
+			case idSeekPosition:
+				pos = int64(uintOf(b, c))
+			}
+		}
+		if _, seen := seeks[id]; id != 0 && pos >= 0 && !seen {
+			seeks[id] = pos
+		}
+	}
+}
+
+// mkvExtra reads Chapters (how many in the first edition) or Tags (the
+// statistics mkvmerge writes per track: BPS, NUMBER_OF_FRAMES).
+func mkvExtra(rd *reader, e element, info *Info, uids map[uint64]int) bool {
+	if e.end-e.start > maxExtra {
+		return false
+	}
+	b, err := body(rd, e)
+	if err != nil {
+		return false
+	}
+	if e.id == idChapters {
+		for _, ed := range children(b) {
+			if ed.id != idEdition {
+				continue
+			}
+			n := 0
+			for _, c := range children(b, ed) {
+				if c.id == idChapterAtom {
+					n++
+				}
+			}
+			if n > 0 {
+				info.Chapters = n
+				break
+			}
+		}
+		return true
+	}
+	for _, tag := range children(b) {
+		if tag.id != idTag {
+			continue
+		}
+		var uid uint64
+		for _, c := range children(b, tag) {
+			if c.id == idTargets {
+				for _, t := range children(b, c) {
+					if t.id == idTagTrackUID {
+						uid = uintOf(b, t)
+					}
+				}
+			}
+		}
+		i, ok := uids[uid]
+		for _, c := range children(b, tag) {
+			if c.id != idSimpleTag {
+				continue
+			}
+			var name, value string
+			for _, t := range children(b, c) {
+				switch t.id {
+				case idTagName:
+					name = stringOf(b, t)
+				case idTagString:
+					value = stringOf(b, t)
+				}
+			}
+			n, _ := strconv.ParseInt(value, 10, 64) // a value that is no number stays 0
+			switch {
+			case ok && name == "BPS" && n > 0:
+				info.Streams[i].Bitrate = n
+			case ok && name == "NUMBER_OF_FRAMES" && n > 0 && info.Streams[i].Type == "video":
+				info.Streams[i].Frames = n
+			case uid == 0 && name == "ENCODER" && info.App == "":
+				info.App = value
+			}
+		}
+	}
+	return true
+}
+
+func mkvTrackUID(b []byte, t element) uint64 {
+	for _, c := range children(b, t) {
+		if c.id == idTrackUID {
+			return uintOf(b, c)
+		}
+	}
+	return 0
 }
 
 // body reads an element whole, into memory, not too large.
@@ -222,7 +419,9 @@ func stringOf(b []byte, e element) string {
 func mkvTrack(b []byte, t element) (Stream, bool) {
 	var s Stream
 	var codec string
-	lang := "eng" // Matroska's default language
+	var private []byte
+	lang := "eng"    // Matroska's default language
+	s.Default = true // Matroska's default
 	for _, c := range children(b, t) {
 		switch c.id {
 		case idTrackType:
@@ -247,12 +446,27 @@ func mkvTrack(b []byte, t element) (Stream, bool) {
 				s.FPS = math.Round(1e9/float64(ns)*1000) / 1000
 			}
 		case idVideo:
+			var dw, dh, unit uint64
 			for _, v := range children(b, c) {
 				switch v.id {
 				case idPixelWidth:
 					s.Width = int(uintOf(b, v))
 				case idPixelHeight:
 					s.Height = int(uintOf(b, v))
+				case idDisplayWidth:
+					dw = uintOf(b, v)
+				case idDisplayHeight:
+					dh = uintOf(b, v)
+				case idDisplayUnit:
+					unit = uintOf(b, v)
+				case idColour:
+					mkvColour(b, v, &s)
+				}
+			}
+			if (unit == 0 || unit == 3) && dw > 0 && dh > 0 && s.Width > 0 && s.Height > 0 && dw < 1<<20 && dh < 1<<20 {
+				shown := float64(dw) / float64(dh)
+				if math.Abs(shown/(float64(s.Width)/float64(s.Height))-1) > 0.01 {
+					s.DisplayWidth, s.DisplayHeight = int(math.Round(float64(s.Height)*shown)), s.Height
 				}
 			}
 		case idAudio:
@@ -262,7 +476,29 @@ func mkvTrack(b []byte, t element) (Stream, bool) {
 					s.SampleRate = int(floatOf(b, a))
 				case idChannels:
 					s.Channels = int(uintOf(b, a))
+				case idBitDepth:
+					s.BitDepth = int(uintOf(b, a))
 				}
+			}
+		case idFlagDefault:
+			s.Default = uintOf(b, c) != 0
+		case idFlagForced:
+			s.Forced = uintOf(b, c) != 0
+		case idCodecPrivate:
+			private = b[c.start:c.end]
+		case idBlockAddMap:
+			var typ uint64
+			var extra []byte
+			for _, m := range children(b, c) {
+				switch m.id {
+				case idBlockAddType:
+					typ = uintOf(b, m)
+				case idBlockAddExtra:
+					extra = b[m.start:m.end]
+				}
+			}
+			if typ == 0x64766343 || typ == 0x64767643 || typ == 0x64767743 { // dvcC, dvvC, dvwC
+				doviConfig(extra, &s)
 			}
 		}
 	}
@@ -276,7 +512,92 @@ func mkvTrack(b []byte, t element) (Stream, bool) {
 		s.Lang = lang
 	}
 	s.Codec = mkvCodec(codec)
+	if s.Type == "audio" && s.Codec != "pcm" && s.Codec != "flac" && s.Codec != "alac" && s.Codec != "truehd" {
+		s.BitDepth = 0 // what a muxer writes there for lossy sound means nothing
+	}
+	switch s.Codec {
+	case "h264":
+		avcConfig(private, &s)
+	case "hevc":
+		hevcConfig(private, &s)
+	case "av1":
+		av1Config(private, &s)
+	case "vp9":
+		mkvVP9(private, &s)
+	case "aac":
+		s.Profile = aacProfile(private)
+		switch {
+		case s.Profile != "":
+		case strings.HasSuffix(codec, "/SBR"):
+			s.Profile = "HE-AAC"
+		case strings.HasSuffix(codec, "/LC"):
+			s.Profile = "LC"
+		case strings.HasSuffix(codec, "/MAIN"):
+			s.Profile = "Main"
+		}
+	}
 	return s, true
+}
+
+// mkvColour reads Video/Colour: bit depth, chroma, range, colours, light.
+func mkvColour(b []byte, e element, s *Stream) {
+	var primaries, transfer int
+	horz, vert := -1, -1
+	for _, c := range children(b, e) {
+		v := uintOf(b, c)
+		if v > 1<<16 {
+			continue
+		}
+		switch c.id {
+		case idBitsPerChan:
+			if s.BitDepth == 0 && v > 0 {
+				s.BitDepth = int(v)
+			}
+		case idChromaHorz:
+			horz = int(v)
+		case idChromaVert:
+			vert = int(v)
+		case idRange:
+			s.FullRange = v == 2
+		case idTransfer:
+			transfer = int(v)
+		case idPrimaries:
+			primaries = int(v)
+		case idMaxCLL:
+			s.MaxCLL = int(v)
+		case idMaxFALL:
+			s.MaxFALL = int(v)
+		}
+	}
+	if s.Chroma == "" && horz >= 0 && vert >= 0 {
+		s.Chroma = map[[2]int]string{{1, 1}: "4:2:0", {1, 0}: "4:2:2", {0, 0}: "4:4:4"}[[2]int{horz, vert}]
+	}
+	colours(primaries, transfer, s)
+}
+
+// mkvVP9 reads the CodecPrivate of VP9 in WebM: IDs with a length and a
+// value: 1 profile, 2 level, 3 bit depth, 4 chroma.
+func mkvVP9(b []byte, s *Stream) {
+	for i := 0; i+2 < len(b); {
+		id, n := b[i], int(b[i+1])
+		if n != 1 || i+3 > len(b) {
+			return
+		}
+		v := b[i+2]
+		switch id {
+		case 1:
+			s.Profile = strconv.Itoa(int(v))
+		case 2:
+			if v > 0 {
+				s.Level = trimLevel(float64(v) / 10)
+			}
+		case 3:
+			s.BitDepth = int(v)
+		case 4:
+			s.Chroma = map[byte]string{0: "4:2:0", 1: "4:2:0", 2: "4:2:2", 3: "4:4:4"}[v]
+		}
+		i += 3
+	}
 }
 
 var mkvCodecs = map[string]string{

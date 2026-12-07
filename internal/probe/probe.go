@@ -32,6 +32,30 @@ type Stream struct {
 	Lang       string  `json:"lang,omitempty"`
 	Title      string  `json:"title,omitempty"`
 	FPS        float64 `json:"fps,omitempty"`
+
+	// The details of "More details" on the page; the jobs of FFmpeg do
+	// not use them. Each is left out when the header does not say it.
+	Profile       string  `json:"profile,omitempty"`   // High, Main 10, LC, HE-AAC
+	Level         string  `json:"level,omitempty"`     // 4.1, 5.1 High tier
+	BitDepth      int     `json:"bit_depth,omitempty"` // 8, 10; of the sound: 16, 24
+	Chroma        string  `json:"chroma,omitempty"`    // 4:2:0
+	Primaries     string  `json:"primaries,omitempty"` // BT.709, BT.2020
+	FullRange     bool    `json:"full_range,omitempty"`
+	HDR           string  `json:"hdr,omitempty"`            // HDR10, HLG, Dolby Vision 8.1
+	DolbyCompat   string  `json:"dv_compat,omitempty"`      // what a player without Dolby Vision shows: HDR10, SDR, HLG
+	MaxCLL        int     `json:"max_cll,omitempty"`        // nits
+	MaxFALL       int     `json:"max_fall,omitempty"`       // nits
+	DisplayWidth  int     `json:"display_width,omitempty"`  // when the pixels are not square
+	DisplayHeight int     `json:"display_height,omitempty"` // (anamorphic)
+	Rotation      int     `json:"rotation,omitempty"`       // degrees, films of phones
+	VFR           bool    `json:"vfr,omitempty"`            // the frame rate changes
+	Frames        int64   `json:"frames,omitempty"`
+	Bitrate       int64   `json:"bitrate,omitempty"`           // bits per second
+	Keyframes     float64 `json:"keyframe_interval,omitempty"` // seconds between key frames, on average
+	Atmos         bool    `json:"atmos,omitempty"`             // Dolby Atmos in E-AC-3
+	Default       bool    `json:"default,omitempty"`
+	Forced        bool    `json:"forced,omitempty"`
+	Chapters      bool    `json:"chapters,omitempty"` // an MP4 text track with the names of chapters, not subtitles
 }
 
 // Info is what a film holds.
@@ -41,6 +65,14 @@ type Info struct {
 	Size      int64    `json:"size"`
 	Streams   []Stream `json:"streams"`
 	Known     bool     `json:"known"` // the tracks could be read
+
+	// For "More details", as with Stream.
+	Title     string `json:"title,omitempty"`
+	App       string `json:"app,omitempty"`     // the program that wrote the file
+	Created   string `json:"created,omitempty"` // RFC 3339, as the file says
+	Brand     string `json:"brand,omitempty"`   // MP4: isom, mp42, M4V, qt
+	Chapters  int    `json:"chapters,omitempty"`
+	Faststart *bool  `json:"faststart,omitempty"` // MP4: the header before the film, so it plays while it loads
 }
 
 // ErrDamaged: the header could not be read as it says it is.

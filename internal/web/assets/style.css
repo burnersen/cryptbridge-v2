@@ -652,6 +652,18 @@ body:has(#select-bar:not([hidden])) .content { padding-bottom: 170px; }
 .pdetails dt { color: var(--muted); }
 .pdetails dd { margin: 0; user-select: text; }
 .viewer-info.bad .pdetails dd { color: var(--fg); }
+/* All details, open (player.js): the rows as before, then the groups; a
+   long list scrolls in itself, so the film keeps its room. */
+.pinfo { max-height: 42vh; overflow: auto; overscroll-behavior: contain; margin-top: 2px; }
+.pgroups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); column-gap: 28px; align-items: start; }
+.pgroup { margin-top: 10px; }
+.pgroup .pdetails { grid-template-columns: 10.5em 1fr; }
+.pgroup-title { font-weight: 650; color: var(--fg); padding-bottom: 2px; border-bottom: 1px solid var(--border); }
+.pgroup .pdetails { margin-top: 4px; }
+.pgroup .pdetails dt { overflow-wrap: anywhere; }
+.pgroup .pdetails dd { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.pcopy { margin: 10px 0 4px; }
+.offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }
 
 /* A drive that waits for its stick or connects again by itself. */
 .drive-chip.wait { border-color: transparent; background: var(--amber-soft); color: var(--warn); }

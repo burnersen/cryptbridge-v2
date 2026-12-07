@@ -214,17 +214,73 @@ const Player = (() => {
     const j = PlayCheck.judge(res);
     c.check = j;
     const shown = PlayerBar.store.get("details") === "1";
-    const table = h("dl", { class: "pdetails", hidden: !shown }, j.rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })]));
+    const pairs = (rows) => rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })]);
+    // Open: the rows as before, then everything the header says in groups
+    // (playcheck.js), what the browser does right now, and Copy.
+    const table = h("dl", { class: "pdetails" }, pairs(j.rows));
+    const groups = PlayCheck.groups(res);
+    const live = c.media ? PlayCheck.live(c.media, res) : null;
+    const group = (title, dl) => h("div", { class: "pgroup" }, h("div", { class: "pgroup-title", text: title }), dl);
+    const copy = h("button", { type: "button", class: "link", text: T("Copy all details"), onclick: () => copyDetails(c, j, groups, live, all) });
+    const all = h("div", { class: "pinfo", hidden: !shown }, table,
+      h("div", { class: "pgroups" }, groups.map((g) => group(g.title, h("dl", { class: "pdetails" }, pairs(g.rows)))),
+        live ? group(live.title, live.dl) : null), h("div", { class: "pcopy" }, copy));
     const toggle = h("button", { type: "button", class: "link", text: shown ? T("Fewer details") : T("More details") });
     toggle.addEventListener("click", () => {
-      table.hidden = !table.hidden;
-      PlayerBar.store.set("details", table.hidden ? "0" : "1");
-      toggle.textContent = table.hidden ? T("More details") : T("Fewer details");
+      all.hidden = !all.hidden;
+      PlayerBar.store.set("details", all.hidden ? "0" : "1");
+      toggle.textContent = all.hidden ? T("More details") : T("Fewer details");
+      if (!all.hidden && live) live.update();
     });
+    if (live) {
+      const timer = setInterval(() => {
+        if (!c.alive()) clearInterval(timer);
+        else if (!all.hidden) live.update();
+      }, 1000);
+      if (shown) live.update();
+    }
     const offer = convertLine(c, j);
-    box.replaceChildren(...j.lines.map((l) => h("div", { text: l })), ...(offer ? [offer] : []), h("div", {}, toggle), table);
+    box.replaceChildren(...j.lines.map((l) => h("div", { text: l })), ...(offer ? [offer] : []), h("div", {}, toggle), all);
     box.classList.toggle("bad", j.bad);
     box.hidden = false;
+  }
+
+  // copyDetails puts all details as text into the clipboard. Without the
+  // clipboard of the browser (plain HTTP in the home network) through a
+  // hidden text field; failing that the details are selected.
+  async function copyDetails(c, j, groups, live, all) {
+    const lines = [c.entry.name, ...j.rows.map(([k, v]) => k + ": " + v)];
+    for (const g of groups) lines.push("", g.title, ...g.rows.map(([k, v]) => "  " + k + ": " + v));
+    if (live) {
+      lines.push("", live.title);
+      const cells = [...live.dl.children];
+      for (let i = 0; i + 1 < cells.length; i += 2) if (!cells[i].hidden) lines.push("  " + cells[i].textContent + ": " + cells[i + 1].textContent);
+    }
+    const text = lines.join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(T("Copied."));
+      return;
+    } catch (err) {
+      // no clipboard here: the old way
+    }
+    const area = h("textarea", { class: "offscreen", readonly: true });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    let done = false;
+    try { done = document.execCommand("copy"); } catch (err) { done = false; }
+    area.remove();
+    if (done) {
+      toast(T("Copied."));
+      return;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(all);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    toast(T("Selected. Copy it with Ctrl+C."), true);
   }
 
   // convertLine offers an MP4 of the film (convert.js), unless the picture
