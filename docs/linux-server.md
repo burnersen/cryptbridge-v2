@@ -314,8 +314,9 @@ CryptBridge?*. Its user and host name become the answers. Then:
    renewing the certificate by itself. Web servers it had paused stay paused, and come back with the
    uninstall of CryptBridge-v2.
 6. Its cache `/var/cache/cryptbridge` goes once nothing waits in it. `/etc/cryptbridge` holds the
-   cloud sign-ins and keys in rclone's form: the setup asks before deleting it (the default); kept, it
-   is renamed to `/etc/cryptbridge.taken-over`.
+   cloud sign-ins and keys in rclone's form: the setup asks before deleting it (the default when every
+   vault connected; if one did not, the default is to keep it); kept, it is renamed to
+   `/etc/cryptbridge.taken-over`.
 
 Nothing in the clouds is touched. **Video players** such as Infuse: the streaming account of the first
 CryptBridge does not come along. Make an account on the page ([Accounts](#infuse-and-other-video-players))

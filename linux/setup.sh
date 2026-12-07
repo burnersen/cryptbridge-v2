@@ -1006,7 +1006,10 @@ take_over() {
 	for id in $ids; do
 		[[ "$(old_vault "$id" CB_VAULT_STATE)" == off ]] && continue
 		name="$(old_vault "$id" CB_VAULT_NAME)"
-		[[ -n "$ROOT" ]] || "$BIN" vault on "$name" || warn "$name did not connect: switch it on later with  cryptbridge-v2 vault on \"$name\""
+		[[ -n "$ROOT" ]] || "$BIN" vault on "$name" || {
+			warn "$name did not connect: switch it on later with  cryptbridge-v2 vault on \"$name\""
+			NOT_CONNECTED=$((NOT_CONNECTED + 1))
+		}
 	done
 	# 5. Its Caddyfile, its paused web servers.
 	release_old_caddyfile
@@ -1115,6 +1118,8 @@ take_old_paused_web_servers() {
 	rm -f "$OLD_CONF_DIR/paused-web-servers"
 }
 
+NOT_CONNECTED=0 # vaults of the first CryptBridge that did not connect here
+
 # forget_old_cryptbridge IDS: its cache, once nothing waits in there, and
 # after asking its folder with the cloud sign-ins and keys (it holds them
 # in plain rclone form). Kept, it is renamed: the setup does not take it
@@ -1129,7 +1134,13 @@ forget_old_cryptbridge() {
 	fi
 	info "$OLD_CONF_DIR holds the cloud sign-ins and vault keys of the first CryptBridge, readable for root."
 	info "CryptBridge-v2 keeps its own copy in its keyring, protected by the master password."
-	if confirm "Delete $OLD_CONF_DIR?" y; then
+	# Enter deletes only when every vault connected here; else Enter keeps.
+	local default=y
+	if ((NOT_CONNECTED > 0)); then
+		default=n
+		warn "A vault did not connect: better keep $OLD_CONF_DIR until it does."
+	fi
+	if confirm "Delete $OLD_CONF_DIR?" "$default"; then
 		rm -rf "${OLD_CONF_DIR:?}"
 		ok "Deleted"
 	else
