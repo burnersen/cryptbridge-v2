@@ -213,7 +213,9 @@ const Player = (() => {
     }
     const j = PlayCheck.judge(res);
     c.check = j;
-    const shown = PlayerBar.store.get("details") === "1";
+    // Always closed when a film opens (0.26.2): the details are there on a
+    // click, they are not kept open from one film to the next.
+    const shown = false;
     const pairs = (rows) => rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })]);
     // Open: the rows as before, then everything the header says in groups
     // (playcheck.js), what the browser does right now, and Copy.
@@ -228,7 +230,6 @@ const Player = (() => {
     const toggle = h("button", { type: "button", class: "link", text: shown ? T("Fewer details") : T("More details") });
     toggle.addEventListener("click", () => {
       all.hidden = !all.hidden;
-      PlayerBar.store.set("details", all.hidden ? "0" : "1");
       toggle.textContent = all.hidden ? T("More details") : T("Fewer details");
       if (!all.hidden && live) live.update();
     });
