@@ -32,6 +32,7 @@ import (
 
 	"golang.org/x/crypto/argon2"
 
+	"github.com/burnersen/cryptbridge-v2/internal/access"
 	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
 	"github.com/burnersen/cryptbridge-v2/internal/folderid"
 	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
@@ -105,6 +106,8 @@ type Data struct {
 	// Labels are the names of their own the user gave cloud connections,
 	// by the name of the connection ("pCloud of the family").
 	Labels map[string]string `json:"labels,omitempty"`
+	// Accounts of people who use the page from other devices.
+	Accounts []access.Account `json:"accounts,omitempty"`
 }
 
 // Clone returns a deep copy, so callers never change the keyring by
@@ -122,6 +125,10 @@ func (d Data) Clone() Data {
 		for k, v := range d.Labels {
 			out.Labels[k] = v
 		}
+	}
+	for _, a := range d.Accounts {
+		a.Rules = append([]access.Rule(nil), a.Rules...)
+		out.Accounts = append(out.Accounts, a)
 	}
 	for _, v := range d.Vaults {
 		if v.Custom != nil {

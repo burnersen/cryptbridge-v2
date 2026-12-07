@@ -306,6 +306,9 @@ func (a *App) RemoveVault(id string) error {
 		for i, v := range d.Vaults {
 			if v.ID == id {
 				d.Vaults = append(d.Vaults[:i], d.Vaults[i+1:]...)
+				for j := range d.Accounts {
+					d.Accounts[j].ForgetVault(id)
+				}
 				return nil
 			}
 		}
