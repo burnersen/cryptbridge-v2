@@ -250,10 +250,12 @@ check "takeover again: only the rest" "import - Fixed" "$(cat "$CB2_TEST_ROOT/pr
 # A vault that did not connect: Enter keeps the keys of the first CryptBridge.
 mkdir -p "$old"
 confirm() { [[ "$2" == y ]]; }
+# shellcheck disable=SC2034 # read by setup.sh
 NOT_CONNECTED=1
 forget_old_cryptbridge "" >/dev/null 2>&1
 check "takeover: a vault not connected, the old keys kept on Enter" "no yes" "$(yes_no test -e "$old") $(yes_no test -d "$old.taken-over")"
 rm -rf "$old.taken-over"
+# shellcheck disable=SC2034 # read by setup.sh
 NOT_CONNECTED=0
 confirm() { return 0; }
 # Without the takeover, the old host name is refused.
