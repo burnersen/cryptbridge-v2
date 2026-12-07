@@ -17,6 +17,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rclone/rclone/fs"
@@ -33,7 +34,14 @@ var ErrBadPath = errors.New("invalid path")
 type Drive struct {
 	vfs    *vfs.VFS
 	opened time.Time
+	// sending counts the uploads of the page (Upload) on their way into
+	// the vault now. They do not go through the VFS, so its cache does
+	// not count them; the status adds them (the tray, the end, the update).
+	sending atomic.Int32
 }
+
+// Sending is the number of uploads of the page on their way into the vault.
+func (d *Drive) Sending() int { return int(d.sending.Load()) }
 
 // Open puts a VFS on the vault f. ctx must live as long as the drive.
 func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {

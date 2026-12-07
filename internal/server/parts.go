@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
@@ -30,7 +31,7 @@ import (
 // much is here and goes on from there: a file is known by its vault, path,
 // size and time, so choosing the same file again finds its parts.
 //
-//	GET  /api/upload/part?vault=&path=&size=&modified=          {have, exists}
+//	GET  /api/upload/part?vault=&path=&size=&modified=          {have, exists, sent}
 //	PUT  /api/upload/part?vault=&path=&size=&modified=&offset=  a piece; {have}
 //	POST /api/upload/finish  {vault, path, size, modified, mode} into the vault
 //	POST /api/upload/forget  {vault, path, size, modified}      drop the parts
@@ -42,14 +43,40 @@ const (
 
 // parts are the files on their way in pieces. busy keeps two requests of
 // one file apart (a piece still arriving while the page already asks).
+// sent counts, while a file goes from here into the vault (finish), how
+// much of it went: the page shows it, the cloud can take long for a film.
 type parts struct {
 	dir  string
 	mu   sync.Mutex
 	busy map[string]bool
+	sent map[string]*atomic.Int64
 }
 
 func newParts(dataDir string) *parts {
-	return &parts{dir: filepath.Join(dataDir, partsFolder), busy: map[string]bool{}}
+	return &parts{dir: filepath.Join(dataDir, partsFolder), busy: map[string]bool{}, sent: map[string]*atomic.Int64{}}
+}
+
+// sending gives how much of the file name went into the vault; false when
+// it is not on its way there.
+func (ps *parts) sending(name string) (int64, bool) {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	if n, ok := ps.sent[name]; ok {
+		return n.Load(), true
+	}
+	return 0, false
+}
+
+// countReader counts what is read through it.
+type countReader struct {
+	r io.Reader
+	n *atomic.Int64
+}
+
+func (c countReader) Read(b []byte) (int, error) {
+	n, err := c.r.Read(b)
+	c.n.Add(int64(n))
+	return n, err
 }
 
 // sweep removes parts older than partsKeep. Called at the start.
@@ -159,7 +186,12 @@ func (s *Server) apiPartState(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, map[string]any{"have": have(k.file(s.parts)), "exists": exists})
+	file := k.file(s.parts)
+	out := map[string]any{"have": have(file), "exists": exists}
+	if n, ok := s.parts.sending(file); ok {
+		out["sent"] = n
+	}
+	writeJSON(w, out)
 }
 
 // apiPartPut takes one piece. It must start where the parts end; what
@@ -265,7 +297,14 @@ func (s *Server) apiPartFinish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errPartKeep(err))
 		return
 	}
-	p, err := d.Upload(r.Context(), k.Path, f, k.Size, time.UnixMilli(k.Modified), mode)
+	sent := new(atomic.Int64)
+	s.parts.mu.Lock()
+	s.parts.sent[name] = sent
+	s.parts.mu.Unlock()
+	p, err := d.Upload(r.Context(), k.Path, countReader{f, sent}, k.Size, time.UnixMilli(k.Modified), mode)
+	s.parts.mu.Lock()
+	delete(s.parts.sent, name)
+	s.parts.mu.Unlock()
 	_ = f.Close() // ignore: only read
 	if err != nil {
 		s.fail(w, r, fileErr(err))

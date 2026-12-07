@@ -173,6 +173,7 @@ func (a *App) Status() Status {
 		if d, ok := open[v.ID]; ok {
 			vs.Open = true
 			vs.Uploads = uploadsOf(d.VFS().Stats())
+			vs.Uploads.Writing += d.Sending() // uploads of the page, past the VFS
 			f := fs.ConfigString(d.VFS().Fs())
 			if list, ok := ups[f]; ok {
 				vs.Transfers = list
@@ -224,7 +225,7 @@ func (a *App) PendingUploads() int {
 	a.mu.Unlock()
 	n := 0
 	for _, d := range open {
-		n += uploadsOf(d.VFS().Stats()).Pending()
+		n += uploadsOf(d.VFS().Stats()).Pending() + d.Sending()
 	}
 	return n
 }

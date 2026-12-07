@@ -66,6 +66,7 @@ const I18N = (() => {
     "goes on at {percent} %": "geht bei {percent} % weiter",
     "connection lost, trying again …": "Verbindung weg, neuer Versuch …",
     "into the vault …": "kommt in den Tresor …",
+    "into the vault: {percent} %": "kommt in den Tresor: {percent} %",
     "The upload was interrupted.": "Der Upload wurde unterbrochen.",
     "A piece of this file is still arriving.": "Ein Stück dieser Datei kommt gerade noch an.",
     "Wait a moment: the upload goes on by itself.": "Warte einen Moment: Der Upload geht von selbst weiter.",

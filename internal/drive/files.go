@@ -507,6 +507,8 @@ func (d *Drive) Upload(ctx context.Context, p string, body io.Reader, size int64
 			return "", ErrBadName
 		}
 	}
+	d.sending.Add(1)
+	defer d.sending.Add(-1)
 	f := d.Fs()
 	dir := parentOf(p)
 	if dir != "" {

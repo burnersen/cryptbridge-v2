@@ -316,3 +316,29 @@ func TestZip(t *testing.T) {
 		t.Fatalf("zip has %v, want %s (no trash, no check file)", got, want)
 	}
 }
+
+// An upload of the page counts as on its way while it goes into the vault
+// (the tray turns busy, ending warns), and no longer once it is there.
+func TestUploadCountsAsSending(t *testing.T) {
+	d := testDrive(t, nil)
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		_, err := d.Upload(context.Background(), "film.mp4", pr, 5, time.Now(), UploadRefuse)
+		done <- err
+	}()
+	if _, err := pw.Write([]byte("ab")); err != nil { // the upload is reading now
+		t.Fatal(err)
+	}
+	if n := d.Sending(); n != 1 {
+		t.Fatalf("sending while it goes: %d", n)
+	}
+	pw.Write([]byte("cde"))
+	pw.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if n := d.Sending(); n != 0 {
+		t.Fatalf("sending after it arrived: %d", n)
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -152,5 +153,22 @@ func TestOldPartsAreSwept(t *testing.T) {
 	}
 	if _, err := os.Stat(fresh); err != nil {
 		t.Error("fresh parts removed")
+	}
+}
+
+// While a file goes from its parts into the vault, the state says how
+// much of it went; the page shows it as "into the vault: N %".
+func TestPartsTellHowMuchWentIntoTheVault(t *testing.T) {
+	ps := newParts(t.TempDir())
+	if _, ok := ps.sending("x"); ok {
+		t.Fatal("sending without a finish")
+	}
+	n := new(atomic.Int64)
+	ps.sent["x"] = n
+	r := countReader{strings.NewReader("hello"), n}
+	buf := make([]byte, 3)
+	r.Read(buf)
+	if got, ok := ps.sending("x"); !ok || got != 3 {
+		t.Fatalf("sent: %d %v", got, ok)
 	}
 }

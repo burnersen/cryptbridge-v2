@@ -674,9 +674,29 @@ const Files = (() => {
         u.sent = before + have;
         renderPanel();
       }
+      // The program now puts the whole file into the vault, into the cloud
+      // that can take long: how far it is, asked every 2 seconds.
       u.note = T("into the vault …");
       renderPanel();
-      return await post("/api/upload/finish", Object.assign({ mode }, key));
+      let asking = true;
+      (async () => {
+        while (asking) {
+          await wait(2000);
+          if (!asking) break;
+          try {
+            const st = await get("/api/upload/part", query());
+            if (asking && st.sent >= 0) {
+              u.note = T("into the vault: {percent} %", { percent: Math.min(100, Math.floor((100 * st.sent) / file.size)) });
+              renderPanel();
+            }
+          } catch (e) { /* asked again in 2 seconds */ }
+        }
+      })();
+      try {
+        return await post("/api/upload/finish", Object.assign({ mode }, key));
+      } finally {
+        asking = false; // a last answer on its way is not shown
+      }
     } catch (err) {
       // Stopped on purpose: the pieces are of no use any more.
       if (u.stopped) { try { await post("/api/upload/forget", key); } catch (e) { /* removed after a week anyway */ } }
