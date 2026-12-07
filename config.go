@@ -26,6 +26,7 @@ type config struct {
 	RemoteAddress string   // "" no access from other devices
 	RemoteHosts   []string // host names the access answers to
 	TrustProxy    bool
+	OwnerRemote   bool // the owner signs in from other devices too (over HTTPS only)
 }
 
 // setting is one key of the INI file. This table is the only place a key is
@@ -94,6 +95,16 @@ var settings = []setting{
 		comment: "true: a reverse proxy on this computer (Caddy) passes the requests on and tells whether they came over HTTPS.",
 		apply: func(c *config, v string) (err error) {
 			c.TrustProxy, err = parseBool(v)
+			return err
+		},
+	},
+	{
+		key: "ownerFromOtherDevices",
+		def: "false",
+		comment: "true: the owner signs in with the master password from other devices too, to manage vaults, clouds and accounts " +
+			"of a server without a screen. Only over HTTPS (trustProxy=true behind Caddy).",
+		apply: func(c *config, v string) (err error) {
+			c.OwnerRemote, err = parseBool(v)
 			return err
 		},
 	},

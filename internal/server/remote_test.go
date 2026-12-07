@@ -329,3 +329,94 @@ func TestHomeNetworkSwitch(t *testing.T) {
 		t.Fatalf("fixed: %d", code)
 	}
 }
+
+func TestOwnerOverHTTPSOnly(t *testing.T) {
+	p, id := vaultPage(t)
+	ts := httptest.NewServer(p.srv.RemoteHandler(RemoteOptions{Hosts: []string{"vault.example.org"}, TrustProxy: true, Owner: true}))
+	t.Cleanup(ts.Close)
+	send := func(method, path string, body any, https bool, cookie string) (*http.Response, string) {
+		t.Helper()
+		var r io.Reader
+		if body != nil {
+			raw, _ := json.Marshal(body)
+			r = bytes.NewReader(raw)
+		}
+		req, _ := http.NewRequest(method, ts.URL+path, r)
+		req.Host = "vault.example.org"
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if https {
+			// Caddy on the same machine says the device spoke HTTPS.
+			req.Header.Set("X-Forwarded-Proto", "https")
+			req.Header.Set("X-Forwarded-For", "203.0.113.7")
+			req.Header.Set("Origin", "https://vault.example.org")
+		} else {
+			req.Header.Set("Origin", "http://vault.example.org")
+		}
+		if cookie != "" {
+			req.Header.Set("Cookie", cookie)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out, _ := io.ReadAll(resp.Body)
+		return resp, string(out)
+	}
+	if _, body := send(http.MethodGet, "/api/state", nil, true, ""); !strings.Contains(body, `"owner":true`) {
+		t.Fatalf("state over https: %s", body)
+	}
+	if _, body := send(http.MethodGet, "/api/state", nil, false, ""); !strings.Contains(body, `"owner":false`) {
+		t.Fatalf("state over http: %s", body)
+	}
+	if resp, _ := send(http.MethodPost, "/api/owner/unlock", map[string]string{"password": master}, false, ""); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("over http: %d", resp.StatusCode)
+	}
+	if resp, _ := send(http.MethodPost, "/api/owner/unlock", map[string]string{"password": "not the master"}, true, ""); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong password: %d", resp.StatusCode)
+	}
+	resp, body := send(http.MethodPost, "/api/owner/unlock", map[string]string{"password": master}, true, "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("unlock: %d %s", resp.StatusCode, body)
+	}
+	var cookie string
+	for _, c := range resp.Cookies() {
+		if c.Name == sessionCookie {
+			if !c.Secure || !c.HttpOnly {
+				t.Fatalf("cookie not Secure and HttpOnly: %+v", c)
+			}
+			cookie = c.Name + "=" + c.Value
+		}
+	}
+	// The owner gets the whole page: vaults with their places, settings.
+	if resp, body := send(http.MethodGet, "/api/vaults", nil, true, cookie); resp.StatusCode != http.StatusOK || !strings.Contains(body, `"location"`) {
+		t.Fatalf("owner vaults: %d %s", resp.StatusCode, body)
+	}
+	if resp, _ := send(http.MethodGet, "/api/settings", nil, true, cookie); resp.StatusCode != http.StatusOK {
+		t.Fatalf("settings: %d", resp.StatusCode)
+	}
+	// The same cookie over plain HTTP, or from another site, is nothing.
+	if resp, _ := send(http.MethodGet, "/api/settings", nil, false, cookie); resp.StatusCode == http.StatusOK {
+		t.Fatal("owner page over http")
+	}
+	if resp, _ := send(http.MethodPost, "/api/files/mkdir", map[string]string{"vault": id, "dir": "", "name": "X"}, true, cookie); resp.StatusCode != http.StatusOK {
+		t.Fatalf("mkdir by the owner: %d", resp.StatusCode)
+	}
+	// Without the setting nobody signs in as the owner.
+	plain := httptest.NewServer(p.srv.RemoteHandler(RemoteOptions{TrustProxy: true}))
+	t.Cleanup(plain.Close)
+	req, _ := http.NewRequest(http.MethodPost, plain.URL+"/api/owner/unlock", strings.NewReader(`{"password":"`+master+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-Proto", "https")
+	req.Header.Set("Origin", "https://"+strings.TrimPrefix(plain.URL, "http://"))
+	r2, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2.Body.Close()
+	if r2.StatusCode == http.StatusOK {
+		t.Fatal("owner sign-in without the setting")
+	}
+}

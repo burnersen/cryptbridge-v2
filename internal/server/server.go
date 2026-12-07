@@ -207,6 +207,12 @@ func (s *Server) savePrefs(p prefs) error {
 
 // Handler is the whole page behind the guard.
 func (s *Server) Handler() http.Handler {
+	return s.guard.wrap(s.ownerMux(), s.door)
+}
+
+// ownerMux is the owner's page: behind the guard on this computer, and
+// over HTTPS for a signed-in owner on a server (owner.go).
+func (s *Server) ownerMux() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.servePage)
 	mux.HandleFunc("GET /assets/{file}", s.serveAsset)
@@ -293,7 +299,7 @@ func (s *Server) Handler() http.Handler {
 	} {
 		mux.HandleFunc(pattern, s.needSession(h))
 	}
-	return s.guard.wrap(securityHeaders(mux), s.door)
+	return securityHeaders(mux)
 }
 
 // needSession lets a request through only with a live session and an open

@@ -21,6 +21,7 @@
   let searchTimer = 0;
   let searchRun = 0;
   let installPrompt = null;
+  let asOwner = false;     // on another device: the owner signs in with the master password
 
   // ---------- icons (inline SVG, no files, no fonts) ----------
 
@@ -97,25 +98,31 @@
     el("lock-password").focus();
   }
 
-  // The sign-in on another device: name and password of an account.
+  // The sign-in on another device: name and password of an account, or
+  // (a server that allows it, over HTTPS) the owner's master password.
   function showSignIn() {
     el("lock-view").hidden = false;
     el("main-view").hidden = true;
     el("menu").hidden = true;
     if (UI.dialogOpen()) UI.closeDialog();
-    el("lock-lead").textContent = state.running
-      ? T("Sign in with the name and password you got from the owner of CryptBridge-v2.")
-      : T("The program is locked on its computer. Ask its owner to unlock it.");
-    el("lock-name-field").hidden = false;
-    el("lock-name").required = true;
-    el("lock-password-label").textContent = T("Password");
+    if (!state.owner) asOwner = false;
+    el("lock-lead").textContent = asOwner
+      ? T("Sign in as the owner with the master password.")
+      : state.running
+        ? T("Sign in with the name and password you got from the owner of CryptBridge-v2.")
+        : T("The program is locked on its computer. Ask its owner to unlock it.");
+    el("lock-owner").hidden = !state.owner;
+    el("lock-owner").textContent = asOwner ? T("Sign in with an account") : T("Sign in as the owner (master password)");
+    el("lock-name-field").hidden = asOwner;
+    el("lock-name").required = !asOwner;
+    el("lock-password-label").textContent = asOwner ? T("Master password") : T("Password");
     el("lock-repeat-field").hidden = true;
     el("lock-autostart-field").hidden = true;
     el("lock-repeat").required = false;
     el("lock-forgot").hidden = true;
     el("lock-submit").textContent = T("Sign in");
     el("lock-password").value = "";
-    (el("lock-name").value ? el("lock-password") : el("lock-name")).focus();
+    (asOwner || el("lock-name").value ? el("lock-password") : el("lock-name")).focus();
   }
 
   async function submitSignIn() {
@@ -123,7 +130,8 @@
     showError(box, null);
     await UI.busy(el("lock-submit"), T("Checking …"), async () => {
       try {
-        await post("/api/account/signin", { name: el("lock-name").value.trim(), password: el("lock-password").value });
+        if (asOwner) await post("/api/owner/unlock", { password: el("lock-password").value });
+        else await post("/api/account/signin", { name: el("lock-name").value.trim(), password: el("lock-password").value });
         state = await get("/api/state");
         el("lock-password").value = "";
         vaults = [];
@@ -173,11 +181,19 @@
   }
 
   // Called by UI when the program answers 401: the page was locked.
-  function locked() {
+  async function locked() {
     if (el("lock-view").hidden) {
       state = Object.assign({}, state, { unlocked: false, setup: false, signedIn: false });
+      await restate();
       showLock();
     }
+  }
+
+  // restate asks again who this page is: the owner who locked on another
+  // device gets the sign-in of other devices back.
+  async function restate() {
+    try { state = await get("/api/state"); } catch (err) { /* keep what is known */ }
+    applyMode();
   }
 
   // The program locks the page after the set idle time; this notices it
@@ -200,6 +216,7 @@
   async function lockNow() {
     try { await post("/api/lock"); } catch (err) { /* locked anyway */ }
     state = Object.assign({}, state, { unlocked: false, setup: false });
+    await restate();
     showLock();
   }
 
@@ -515,6 +532,7 @@
     el("view-select").value = view;
 
     el("lock-form").addEventListener("submit", submitLock);
+    el("lock-owner").addEventListener("click", () => { asOwner = !asOwner; showSignIn(); });
     el("lock-forgot").addEventListener("click", () => Dialogs.forgot(async () => {
       state = await get("/api/state");
       showLock();

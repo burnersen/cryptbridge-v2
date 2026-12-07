@@ -42,7 +42,7 @@ func hashToken(t string) string {
 }
 
 // start makes a session and sets its cookie.
-func (s *sessions) start(w http.ResponseWriter) error {
+func (s *sessions) start(w http.ResponseWriter, secure bool) error {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return err
@@ -51,7 +51,7 @@ func (s *sessions) start(w http.ResponseWriter) error {
 	s.mu.Lock()
 	s.byHash[hashToken(token)] = s.now()
 	s.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode})
 	return nil
 }
 

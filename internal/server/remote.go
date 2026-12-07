@@ -62,6 +62,9 @@ type RemoteOptions struct {
 	// reverse proxy (Caddy); its X-Forwarded-Proto and X-Forwarded-For
 	// tell the scheme and the address of the device.
 	TrustProxy bool
+	// Owner: the owner signs in with the master password here too and gets
+	// the whole page, but only over HTTPS (a server without a screen).
+	Owner bool
 }
 
 // who is who sent a request: the owner (the page on this computer, with
@@ -206,6 +209,7 @@ type remote struct {
 	opt      RemoteOptions
 	sessions *accountSessions
 	brakes   remoteBrakes
+	owner    http.Handler      // the owner's page, with Owner (owner.go)
 	davAuth  *davAuth          // WebDAV sign-ins checked a moment ago (dav.go)
 	locks    webdav.LockSystem // WebDAV locks of file apps
 }
@@ -286,6 +290,10 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 	s.remote = rm
 	s.mu.Unlock()
 	mux := http.NewServeMux()
+	if opt.Owner {
+		rm.owner = s.ownerMux()
+		mux.HandleFunc("POST /api/owner/unlock", requireJSON(rm.apiOwnerUnlock))
+	}
 	mux.HandleFunc("GET /{$}", s.servePage)
 	mux.HandleFunc("GET /assets/{file}", s.serveAsset)
 	mux.HandleFunc("GET /manifest.webmanifest", s.serveAsset)
@@ -354,6 +362,10 @@ func (rm *remote) wrap(next http.Handler) http.Handler {
 			http.Error(w, "Forbidden: not sent by this page.", http.StatusForbidden)
 			return
 		}
+		if rm.ownerHere(r) && !dav {
+			rm.owner.ServeHTTP(w, r)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -380,7 +392,8 @@ func (rm *remote) needAccount(admin bool, next http.HandlerFunc) http.HandlerFun
 }
 
 func (rm *remote) apiState(w http.ResponseWriter, r *http.Request) {
-	out := map[string]any{"version": rm.s.opt.Version, "remote": true, "running": rm.s.app.Unlocked(), "signedIn": false}
+	out := map[string]any{"version": rm.s.opt.Version, "remote": true, "running": rm.s.app.Unlocked(), "signedIn": false,
+		"owner": rm.opt.Owner && rm.secure(r)}
 	if rm.s.app.Unlocked() {
 		if acc, ok := rm.sessions.find(r, rm.s.app.Account); ok {
 			out["signedIn"], out["name"], out["admin"] = true, acc.Name, acc.Admin

@@ -79,7 +79,7 @@ func TestUnknownKeyWarns(t *testing.T) {
 }
 
 func TestMissingKeysGoToTheirPlaceWithBackup(t *testing.T) {
-	rest := "remoteAddress=\r\nremoteHosts=\r\ntrustProxy=false\r\n"
+	rest := "remoteAddress=\r\nremoteHosts=\r\ntrustProxy=false\r\nownerFromOtherDevices=false\r\n"
 	// openBrowser comes before cacheMaxGB in the table, so it must land above
 	// the comment of cacheMaxGB, not at the end. Everything else stays.
 	old := "\ufeff# mine\r\nport=50000\r\n\r\n# my note on the size\r\ncacheMaxGB=5\r\n" + rest

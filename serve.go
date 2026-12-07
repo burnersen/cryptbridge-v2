@@ -107,7 +107,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	served := make(chan error, 1)
 	go func() { served <- hs.Serve(ln) }()
 
-	remote.handler = srv.RemoteHandler(server.RemoteOptions{Hosts: cfg.RemoteHosts, TrustProxy: cfg.TrustProxy})
+	remote.handler = srv.RemoteHandler(server.RemoteOptions{Hosts: cfg.RemoteHosts, TrustProxy: cfg.TrustProxy, Owner: cfg.OwnerRemote})
 	if addr, err := srv.StartRemote(); err != nil {
 		if cfg.RemoteAddress != "" {
 			_ = hs.Close() // ignore: the program ends anyway

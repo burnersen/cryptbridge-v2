@@ -63,7 +63,7 @@ func (s *Server) door(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.brake.succeeded()
-	if err := s.sessions.start(w); err != nil {
+	if err := s.sessions.start(w, false); err != nil {
 		s.log.Error("door: session", "err", err)
 		doorPage(w, r, true, pick(de, "Something went wrong. The log has the details.", "Etwas ist schiefgegangen. Details stehen im Log."))
 		return

@@ -794,6 +794,12 @@ const I18N = (() => {
     "Accounts": "Konten",
     "Master password changed. This server still opens itself with the old one after a restart.": "Masterpasswort geändert. Dieser Server schließt sich nach einem Neustart noch mit dem alten auf.",
     "On the server, run: sudo cryptbridge-v2-setup master": "Führe auf dem Server aus: sudo cryptbridge-v2-setup master",
+    "Open the address with https://.": "Öffne die Adresse mit https://.",
+    "Run the setup on the server first.": "Führe zuerst das Setup auf dem Server aus.",
+    "Sign in as the owner (master password)": "Als Besitzer anmelden (Masterpasswort)",
+    "Sign in as the owner with the master password.": "Melde dich als Besitzer mit dem Masterpasswort an.",
+    "Sign in with an account": "Mit einem Konto anmelden",
+    "The owner signs in only over HTTPS.": "Der Besitzer meldet sich nur über HTTPS an.",
   };
   /* german end */
 
