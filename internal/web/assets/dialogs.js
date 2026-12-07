@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The dialogs: add or create a vault, choose a folder, a vault's settings
-// and emergency sheet, cloud connections, settings, forgotten master
-// password.
+// and emergency sheet, cloud connections, accounts for other devices,
+// settings, forgotten master password.
 "use strict";
 
 const Dialogs = (() => {
@@ -690,6 +690,171 @@ const Dialogs = (() => {
       buttons(cancel(), save)));
   }
 
+  // ---------- accounts for other devices ----------
+
+  // The accounts other devices (TV, phone, another PC) sign in with: who
+  // only watches, who also changes files, and per account the folders it
+  // sees, ticked one folder at a time as in vault-player.
+  async function accounts() {
+    let res;
+    try { res = await get("/api/accounts"); } catch (err) { toast(T(err.msg, err.args), true); return; }
+    const where = res.remote
+      ? h("div", { class: "note" },
+        h("p", { text: T("Other devices open one of these addresses in their browser and sign in with an account:") }),
+        ...(res.links || []).map((l) => h("p", { class: "mono selectable", text: l })),
+        (res.links || []).length ? null : h("p", { class: "hint", text: T("Listening at {address}.", { address: res.address }) }))
+      : h("div", { class: "note" },
+        h("p", { text: T("Other devices cannot reach the program yet.") }),
+        h("p", { class: "hint", text: T("To switch it on, set remoteAddress in the settings file CryptBridge-v2.ini (on Linux cryptbridge-v2.ini), for example remoteAddress = 0.0.0.0:47824 for the home network, then start the program again.") }));
+    const list = h("ul", { class: "list" }, res.accounts.map((a) => h("li", {},
+      h("span", { class: "grow" }, h("span", { text: a.name }),
+        h("span", { class: "hint", text: a.admin ? T("Administrator: sees everything and changes files") : a.vaults === 1 ? T("Watches only: sees something in 1 vault") : T("Watches only: sees something in {n} vaults", { n: a.vaults }) })),
+      h("button", { type: "button", class: "link", text: T("Open"), onclick: () => accountPage(a.id) }))));
+    if (!res.accounts.length) list.replaceChildren(h("li", {}, h("span", { class: "muted", text: T("No account yet.") })));
+    openDialog([
+      h("h2", { text: T("Accounts for other devices") }),
+      where,
+      list,
+      buttons(cancel(T("Close")), h("button", { type: "button", class: "primary", text: T("New account"), onclick: newAccount })),
+    ]);
+  }
+
+  // A password field that shows what is typed: the owner passes it on.
+  const shownPassword = () => h("input", { type: "text", autocomplete: "off", spellcheck: "false", autocapitalize: "none", class: "mono" });
+
+  function newAccount() {
+    const name = h("input", { type: "text", autocomplete: "off", spellcheck: "false", placeholder: T("for example Living room") });
+    const pw = shownPassword();
+    const admin = h("input", { type: "checkbox" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const ok = h("button", { type: "submit", class: "primary", text: T("Create") });
+    openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(ok, T("Saving …"), async () => {
+      showError(errBox, null);
+      try {
+        const r = await post("/api/accounts/add", { name: name.value.trim(), password: pw.value, admin: admin.checked });
+        accountPage(r.account.id, ["note", T("Created. Now tick what it may see.")]);
+      } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("New account") }),
+      field(T("Name"), name, T("A person or a device, for example Anna or Living room TV.")),
+      field(T("Password"), pw, T("At least 8 characters. Easy to type on a TV remote: for example four short words.")),
+      h("label", { class: "check" }, admin, h("span", { text: T("Administrator: sees everything and may change files") })),
+      errBox,
+      buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: accounts }), ok)));
+  }
+
+  async function accountPage(id, notice) {
+    let acc, vaults;
+    try {
+      const [res, vs] = await Promise.all([get("/api/accounts"), get("/api/vaults")]);
+      acc = res.accounts.find((a) => a.id === id);
+      vaults = vs.vaults.slice().sort((a, b) => UI.compare(a.name, b.name));
+    } catch (err) { toast(T(err.msg, err.args), true); return; }
+    if (!acc) { accounts(); return; }
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const send = async (what, body) => {
+      showError(errBox, null);
+      try {
+        await post("/api/accounts/change", Object.assign({ id, what }, body));
+        toast(T("Saved."));
+        if (what !== "password") accountPage(id);
+        return true;
+      } catch (err) { showError(errBox, err); return false; }
+    };
+    const change = (what, body, button) => busy(button, T("Saving …"), () => send(what, body));
+    const name = h("input", { type: "text", value: acc.name, autocomplete: "off", spellcheck: "false" });
+    const saveName = h("button", { type: "button", class: "ghost", text: T("Rename") });
+    saveName.addEventListener("click", () => change("name", { name: name.value.trim() }, saveName));
+    const pw = shownPassword();
+    const savePw = h("button", { type: "button", class: "ghost", text: T("Set") });
+    savePw.addEventListener("click", () => change("password", { password: pw.value }, savePw).then((ok) => { if (ok) pw.value = ""; }));
+    const role = h("select", {}, option("watch", T("Watches only"), !acc.admin), option("admin", T("Administrator: also changes files"), acc.admin));
+    role.addEventListener("change", async () => {
+      role.disabled = true;
+      if (!await send("admin", { admin: role.value === "admin" })) { role.disabled = false; role.value = acc.admin ? "admin" : "watch"; }
+    });
+    const remove = h("button", { type: "button", class: "ghost danger-text", text: T("Remove account") });
+    remove.addEventListener("click", async () => {
+      if (!await confirmDialog(T("Remove the account {name}?", { name: acc.name }), T("Devices signed in with it are signed out. Its places in films are deleted. The vaults are not touched."), T("Remove"), true)) { accountPage(id); return; }
+      try { await post("/api/accounts/remove", { id }); toast(T("Removed.")); } catch (err) { toast(T(err.msg, err.args), true); }
+      accounts();
+    });
+    openDialog([
+      h("h2", { text: acc.name }),
+      notice ? h("p", { class: notice[0], text: notice[1] }) : null,
+      field(T("Name"), h("div", { class: "copyrow" }, name, saveName)),
+      field(T("New password"), h("div", { class: "copyrow" }, pw, savePw), T("At least 8 characters. Devices signed in with the old one are signed out.")),
+      field(T("May"), role),
+      errBox,
+      acc.admin
+        ? h("p", { class: "note", text: T("Administrators see all vaults and everything in them.") })
+        : ticks(acc, vaults),
+      buttons(remove, h("button", { type: "button", class: "ghost", text: T("Back"), onclick: accounts }), h("button", { type: "button", class: "primary", text: T("Done"), onclick: closeDialog })),
+    ]);
+  }
+
+  const stateText = (s) => (s === "shared" ? T("Shared") : s === "partly" ? T("Partly") : T("Hidden"));
+
+  // ticks: what the account sees, one folder of one vault at a time. A tick
+  // shares a folder with all it holds; a box half filled means something
+  // inside is ticked or left out.
+  function ticks(acc, vaults) {
+    const wrap = h("div", { class: "ticks-box" });
+    if (!vaults.length) { wrap.append(h("p", { class: "muted", text: T("No vault yet.") })); return wrap; }
+    const vaultSel = h("select", {}, vaults.map((v) => option(v.id, v.name)));
+    const crumbs = h("nav", { class: "crumbs" });
+    const top = h("label", { class: "check" });
+    const listBox = h("ul", { class: "ticks" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    let vault = vaults[0].id, dir = "", run = 0;
+
+    const box = (state, onTick) => {
+      const b = h("input", { type: "checkbox" });
+      b.checked = state === "shared";
+      b.indeterminate = state === "partly";
+      b.addEventListener("change", () => onTick(state !== "shared", b));
+      return b;
+    };
+    async function tick(p, allow, b) {
+      b.disabled = true;
+      showError(errBox, null);
+      try { await post("/api/accounts/tick", { account: acc.id, vault, path: p, allow }); } catch (err) { showError(errBox, err); }
+      load();
+    }
+    async function load() {
+      const mine = ++run;
+      let res;
+      try {
+        res = await get("/api/accounts/ticks", { account: acc.id, vault, path: dir });
+      } catch (err) {
+        if (mine === run) showError(errBox, err);
+        return;
+      }
+      if (mine !== run) return;
+      showError(errBox, null);
+      const parts = dir ? dir.split("/") : [];
+      const crumb = (text, p) => h("button", { type: "button", text, onclick: () => { dir = p; load(); } });
+      crumbs.replaceChildren(crumb(vaults.find((v) => v.id === vault).name, ""),
+        ...parts.flatMap((part, i) => [h("span", { class: "sep", text: "›" }), crumb(part, parts.slice(0, i + 1).join("/"))]));
+      top.replaceChildren(box(res.state, (allow, b) => tick(dir, allow, b)),
+        h("span", { text: dir ? T("Everything in this folder") : T("The whole vault") }),
+        h("span", { class: "pill " + res.state, text: stateText(res.state) }));
+      const entries = res.entries.slice().sort((a, b) => (a.dir === b.dir ? UI.compare(a.name, b.name) : a.dir ? -1 : 1));
+      listBox.replaceChildren(...entries.map((e) => h("li", {},
+        h("label", { class: "tick", title: T("Share") }, box(e.state, (allow, b) => tick(e.path, allow, b))),
+        h("button", { type: "button", class: "go", disabled: !e.dir || undefined, title: e.dir ? T("Open") : "", onclick: () => { if (e.dir) { dir = e.path; load(); } } },
+          h("span", { text: (e.dir ? "📁 " : "") + e.name })),
+        h("span", { class: "pill " + e.state, text: stateText(e.state) }))));
+      if (!entries.length) listBox.replaceChildren(h("li", {}, h("span", { class: "muted", style: "padding-left: 12px", text: T("This folder is empty.") })));
+    }
+    vaultSel.addEventListener("change", () => { vault = vaultSel.value; dir = ""; load(); });
+    wrap.append(h("h3", { text: T("What it sees") }),
+      h("p", { class: "hint", text: T("Tick a folder to share it with everything in it. Tap a folder's name to tick only some of what it holds. Nothing is shared until it is ticked.") }),
+      field(T("Vault"), vaultSel), crumbs, top, listBox, errBox);
+    load();
+    return wrap;
+  }
+
   // ---------- forgotten master password ----------
 
   async function forgot(onDone) {
@@ -707,5 +872,5 @@ const Dialogs = (() => {
       field(T("Type RESET to confirm."), word), errBox, buttons(cancel(), go)));
   }
 
-  return { addVault, vaultSettings, clouds, settings, forgot, sheet };
+  return { addVault, vaultSettings, clouds, accounts, settings, forgot, sheet };
 })();

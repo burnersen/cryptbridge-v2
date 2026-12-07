@@ -4,7 +4,9 @@
 //
 // The page: lock screen and first start, start page with the vaults and
 // "continue watching", folders with search, menu, keys. The address keeps
-// where you are (#v=<vault>&p=<path>), so back and reload work.
+// where you are (#v=<vault>&p=<path>), so back and reload work. On another
+// device (state.remote) the lock screen asks for an account instead, and
+// the page shows only what the account may see and do.
 "use strict";
 
 (() => {
@@ -54,11 +56,27 @@
       showError(el("lock-error"), err);
       return;
     }
-    if (state.unlocked) showMain();
+    applyMode();
+    if (pageOpen()) showMain();
     else showLock();
   }
 
+  const remote = () => !!(state && state.remote);
+  const pageOpen = () => (remote() ? state.running && state.signedIn : state.unlocked);
+
+  // applyMode shows what this page may do: everything on this computer;
+  // on another device an account, and only an administrator changes files.
+  function applyMode() {
+    UI.setMode(remote(), !remote() || !!state.admin);
+    if (remote() && el("lock-user")) el("lock-user").remove(); // the name field is the user name there
+  }
+
+  function brandTag() {
+    return remote() && state.name ? T("Signed in as {name}", { name: state.name }) : T("Your vaults, everywhere");
+  }
+
   function showLock() {
+    if (remote()) { showSignIn(); return; }
     const setup = !state || state.setup;
     el("lock-view").hidden = false;
     el("main-view").hidden = true;
@@ -78,8 +96,48 @@
     el("lock-password").focus();
   }
 
+  // The sign-in on another device: name and password of an account.
+  function showSignIn() {
+    el("lock-view").hidden = false;
+    el("main-view").hidden = true;
+    el("menu").hidden = true;
+    if (UI.dialogOpen()) UI.closeDialog();
+    el("lock-lead").textContent = state.running
+      ? T("Sign in with the name and password you got from the owner of CryptBridge-v2.")
+      : T("The program is locked on its computer. Ask its owner to unlock it.");
+    el("lock-name-field").hidden = false;
+    el("lock-name").required = true;
+    el("lock-password-label").textContent = T("Password");
+    el("lock-repeat-field").hidden = true;
+    el("lock-autostart-field").hidden = true;
+    el("lock-repeat").required = false;
+    el("lock-forgot").hidden = true;
+    el("lock-submit").textContent = T("Sign in");
+    el("lock-password").value = "";
+    (el("lock-name").value ? el("lock-password") : el("lock-name")).focus();
+  }
+
+  async function submitSignIn() {
+    const box = el("lock-error");
+    showError(box, null);
+    await UI.busy(el("lock-submit"), T("Checking …"), async () => {
+      try {
+        await post("/api/account/signin", { name: el("lock-name").value.trim(), password: el("lock-password").value });
+        state = await get("/api/state");
+        el("lock-password").value = "";
+        vaults = [];
+        applyMode();
+        showMain();
+      } catch (err) {
+        showError(box, err);
+        el("lock-password").select();
+      }
+    });
+  }
+
   async function submitLock(e) {
     e.preventDefault();
+    if (remote()) { submitSignIn(); return; }
     const setup = state && state.setup;
     const box = el("lock-error");
     showError(box, null);
@@ -107,16 +165,16 @@
   function showMain() {
     el("lock-view").hidden = true;
     el("main-view").hidden = false;
-    el("brand-tag").textContent = T("Your vaults, everywhere");
+    el("brand-tag").textContent = brandTag();
     route = readRoute();
     render();
-    Files.watchJobs(); // jobs that run on from before the lock or a reload
+    if (UI.mode.change) Files.watchJobs(); // jobs that run on from before the lock or a reload
   }
 
   // Called by UI when the program answers 401: the page was locked.
   function locked() {
     if (el("lock-view").hidden) {
-      state = Object.assign({}, state, { unlocked: false, setup: false });
+      state = Object.assign({}, state, { unlocked: false, setup: false, signedIn: false });
       showLock();
     }
   }
@@ -127,8 +185,15 @@
     if (el("lock-view").hidden === false || document.visibilityState !== "visible") return;
     try {
       const s = await get("/api/state");
-      if (!s.unlocked) locked();
+      if (remote() ? !(s.running && s.signedIn) : !s.unlocked) { state = s; locked(); }
     } catch (err) { /* the program is gone; the next click says so */ }
+  }
+
+  async function signOut() {
+    try { await post("/api/account/signout"); } catch (err) { /* signed out anyway: the cookie ends with the session */ }
+    state = Object.assign({}, state, { signedIn: false });
+    vaults = [];
+    showLock();
   }
 
   async function lockNow() {
@@ -171,8 +236,11 @@
     list.replaceChildren(...vaults.map(vaultCard));
     Status.paint();
     el("no-vaults").hidden = vaults.length > 0;
+    el("no-vaults").textContent = remote()
+      ? T("Nothing is shared with this account yet. Ask the owner of CryptBridge-v2 to tick folders for it.")
+      : T("No vault yet. Add one with \"Add vault\": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.");
     loadContinue();
-    if (!driveChecks) watchDrives();
+    if (!driveChecks && !remote()) watchDrives();
   }
 
   async function loadVaults() {
@@ -185,6 +253,12 @@
   }
 
   function vaultCard(v) {
+    if (remote()) {
+      // Another device learns only the name of a vault.
+      const card = h("li", { class: "card vault-card", tabindex: "0", onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.target === card && e.key === "Enter") go(v.id, ""); } },
+        h("div", { class: "title" }, icon("vault"), h("span", { text: v.name })));
+      return card;
+    }
     const more = h("button", { type: "button", class: "more", "aria-label": T("Vault settings"), text: "⋯", onclick: (e) => {
       e.stopPropagation();
       Dialogs.vaultSettings(v, render);
@@ -419,7 +493,7 @@
     UI.showTheme();
     Files.relabel();
     if (!el("lock-view").hidden) showLock();
-    else { el("brand-tag").textContent = T("Your vaults, everywhere"); render(); }
+    else { el("brand-tag").textContent = brandTag(); render(); }
   }
 
   function init() {
@@ -428,7 +502,7 @@
     UI.showTheme();
     UI.onLocked = locked;
     Player.init({ vaultName });
-    Status.init({ home: () => { if (Player.isOpen()) Player.close(); go("", ""); }, active: () => !el("main-view").hidden && el("lock-view").hidden });
+    Status.init({ home: () => { if (Player.isOpen()) Player.close(); go("", ""); }, active: () => !remote() && !el("main-view").hidden && el("lock-view").hidden });
     document.addEventListener("program-ended", ended);
     Files.init({
       route: () => route,
@@ -454,7 +528,9 @@
     const menu = (id, fn) => el(id).addEventListener("click", () => { el("menu").hidden = true; fn(); });
     menu("menu-clouds", Dialogs.clouds);
     menu("menu-settings", Dialogs.settings);
+    menu("menu-accounts", Dialogs.accounts);
     menu("menu-lock", lockNow);
+    menu("menu-signout", signOut);
     menu("menu-quit", quit);
     menu("menu-install", async () => {
       if (!installPrompt) return;

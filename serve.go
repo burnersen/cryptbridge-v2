@@ -116,7 +116,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		}
 		go func() { served <- remote.Serve(rln) }()
 		logger.Info("access from other devices ready", "address", cfg.RemoteAddress, "hosts", len(cfg.RemoteHosts), "proxy", cfg.TrustProxy)
-		out.Info("Other devices sign in with an account at http://" + cfg.RemoteAddress + "/ (accounts: Menu > Accounts)")
+		out.Info("Other devices sign in with an account at http://" + cfg.RemoteAddress + "/ (accounts: Menu > Accounts for other devices)")
 	}
 
 	logger.Info("page ready", "port", cfg.Port)

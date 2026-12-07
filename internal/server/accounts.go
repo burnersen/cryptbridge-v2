@@ -5,6 +5,7 @@
 package server
 
 import (
+	"net"
 	"net/http"
 
 	"github.com/burnersen/cryptbridge-v2/internal/access"
@@ -29,8 +30,50 @@ func (s *Server) apiAccounts(w http.ResponseWriter, r *http.Request) {
 		out["remote"] = true
 		out["address"] = s.opt.RemoteAddress
 		out["hosts"] = rm.opt.Hosts
+		out["links"] = remoteLinks(s.opt.RemoteAddress, rm.opt, interfaceAddrs)
 	}
 	writeJSON(w, out)
+}
+
+// interfaceAddrs lists the addresses of this computer's network cards.
+var interfaceAddrs = net.InterfaceAddrs
+
+// remoteLinks are the addresses other devices type into their browser:
+// the host names (https behind a proxy), and with an address of every
+// card the IP addresses in the home network.
+func remoteLinks(listen string, opt RemoteOptions, addrs func() ([]net.Addr, error)) []string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return nil
+	}
+	links := []string{}
+	for _, name := range opt.Hosts {
+		if opt.TrustProxy {
+			links = append(links, "https://"+name+"/")
+		} else {
+			links = append(links, "http://"+net.JoinHostPort(name, port)+"/")
+		}
+	}
+	ip := net.ParseIP(host)
+	switch {
+	case ip != nil && ip.IsLoopback():
+		// Only a proxy on this computer reaches it: the host names say it.
+	case host == "" || (ip != nil && ip.IsUnspecified()):
+		list, err := addrs()
+		if err != nil {
+			break
+		}
+		for _, a := range list {
+			n, ok := a.(*net.IPNet)
+			if !ok || n.IP.IsLoopback() || n.IP.IsLinkLocalUnicast() || n.IP.To4() == nil {
+				continue // IPv6 and link-local addresses are hard to type on a TV
+			}
+			links = append(links, "http://"+net.JoinHostPort(n.IP.String(), port)+"/")
+		}
+	default:
+		links = append(links, "http://"+net.JoinHostPort(host, port)+"/")
+	}
+	return links
 }
 
 type accountRequest struct {

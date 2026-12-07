@@ -365,7 +365,7 @@ const Player = (() => {
   }
   function arm() {
     const c = current, b = el("viewer-delete");
-    if (!c || b.disabled) return;
+    if (!c || b.disabled || !UI.mode.change) return;
     if (Date.now() < armedUntil) {
       disarm();
       deleteNow(c);

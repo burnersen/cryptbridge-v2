@@ -78,6 +78,7 @@ const Files = (() => {
   // Click on a row: with Ctrl or Cmd, Shift or while selecting it selects;
   // else it opens. Returns true when it selected.
   function rowClick(ev, e) {
+    if (!UI.mode.change) return false;
     const i = shown.indexOf(e);
     if (ev.shiftKey && anchor >= 0) {
       const [a, b] = anchor < i ? [anchor, i] : [i, anchor];
@@ -96,6 +97,7 @@ const Files = (() => {
 
   function decorate(li, e) {
     li.dataset.path = e.path;
+    if (!UI.mode.change) return; // an account that only watches: no boxes, no menu, no dragging
     const box = h("input", { type: "checkbox", class: "pick-box", "aria-label": T("Select"), tabindex: "-1" });
     box.addEventListener("click", (ev) => {
       ev.stopPropagation();
@@ -139,6 +141,7 @@ const Files = (() => {
   }
 
   async function dropped(ev, dir) {
+    if (!UI.mode.change) return;
     const raw = ev.dataTransfer.getData(DRAG_TYPE);
     if (raw) {
       let what;
@@ -652,6 +655,7 @@ const Files = (() => {
   // ---------- keys ----------
 
   function key(ev) {
+    if (!UI.mode.change) return false;
     if (!el("row-menu").hidden && ev.key === "Escape") { hideRowMenu(); menuEntry = null; return true; }
     if (ev.key === "Escape" && (selected.size || selecting)) { clear(); return true; }
     if (ev.key === "Delete" && selected.size) { remove(ev.shiftKey); return true; }
@@ -705,6 +709,7 @@ const Files = (() => {
     const view = el("folder-view");
     let depth = 0;
     view.addEventListener("dragenter", (ev) => {
+      if (!UI.mode.change) return;
       if (![...ev.dataTransfer.types].includes("Files")) return;
       depth++;
       el("drop-hint").hidden = false;

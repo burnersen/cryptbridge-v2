@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -255,5 +256,31 @@ func TestOwnerManagesAccounts(t *testing.T) {
 	p.mustPost("/api/accounts/remove", map[string]string{"id": acc})
 	if _, body = p.get("/api/accounts"); strings.Contains(string(body), "Family") {
 		t.Fatalf("removed: %s", body)
+	}
+}
+
+func TestRemoteLinks(t *testing.T) {
+	cards := func() ([]net.Addr, error) {
+		return []net.Addr{
+			&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)},
+			&net.IPNet{IP: net.ParseIP("192.168.1.20"), Mask: net.CIDRMask(24, 32)},
+			&net.IPNet{IP: net.ParseIP("169.254.3.4"), Mask: net.CIDRMask(16, 32)},
+			&net.IPNet{IP: net.ParseIP("fd00::1"), Mask: net.CIDRMask(64, 128)},
+		}, nil
+	}
+	for _, c := range []struct {
+		listen string
+		opt    RemoteOptions
+		want   string
+	}{
+		{"0.0.0.0:47824", RemoteOptions{}, "http://192.168.1.20:47824/"},
+		{":47824", RemoteOptions{Hosts: []string{"vault.example.org"}}, "http://vault.example.org:47824/ http://192.168.1.20:47824/"},
+		{"127.0.0.1:47824", RemoteOptions{Hosts: []string{"vault.example.org"}, TrustProxy: true}, "https://vault.example.org/"},
+		{"192.168.1.20:47824", RemoteOptions{}, "http://192.168.1.20:47824/"},
+		{"bad", RemoteOptions{}, ""},
+	} {
+		if got := strings.Join(remoteLinks(c.listen, c.opt, cards), " "); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.listen, got, c.want)
+		}
 	}
 }

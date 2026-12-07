@@ -58,7 +58,7 @@ const UI = (() => {
     try { data = await resp.json(); } catch (err) { data = null; }
     if (!resp.ok) {
       const e = new ApiError(resp.status, data);
-      if (resp.status === 401 && path !== "/api/unlock" && path !== "/api/setup" && path !== "/api/vaults/sheet" && path !== "/api/master/change") onLocked();
+      if (resp.status === 401 && path !== "/api/unlock" && path !== "/api/setup" && path !== "/api/vaults/sheet" && path !== "/api/master/change" && path !== "/api/account/signin") onLocked();
       throw e;
     }
     return data;
@@ -92,7 +92,7 @@ const UI = (() => {
   let dialogClose = null;
   function openDialog(build, onClose) {
     const d = el("dialog");
-    d.replaceChildren(...[].concat(build));
+    d.replaceChildren(...[].concat(build).filter((x) => x !== null && x !== undefined && x !== false));
     el("overlay").hidden = false;
     dialogClose = onClose || null;
     const first = d.querySelector("input:not([hidden]), select, textarea, button.primary");
@@ -187,7 +187,19 @@ const UI = (() => {
   const compare = (a, b) => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
   function setCollatorLang(lang) { collator = new Intl.Collator(lang, { numeric: true, sensitivity: "base" }); }
 
+  // What this page may do: the owner on this computer everything; on
+  // another device an account sees only what is ticked for it, and only
+  // an administrator changes files. The page sets it after /api/state.
+  const mode = { remote: false, change: true };
+  function setMode(remote, change) {
+    mode.remote = remote;
+    mode.change = change;
+    document.body.classList.toggle("remote", remote);
+    document.body.classList.toggle("watch-only", !change);
+  }
+
   return {
+    mode, setMode,
     el, h, call, get, post, ApiError, showError, errorBox, toast, openDialog, closeDialog, dialogOpen,
     confirmDialog, busy, size, date, clock, remember, recall, setTheme, showTheme, nextTheme, themeNow,
     compare, setCollatorLang, set onLocked(fn) { onLocked = fn; },

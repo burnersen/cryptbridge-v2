@@ -97,6 +97,8 @@ code { font-size: 12.5px; overflow-wrap: anywhere; }
 .wide { width: 100%; }
 .selectable { user-select: text; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
+/* Another device: only what an account may do (UI.setMode). */
+body.remote [data-owner], body:not(.remote) [data-remote], body.watch-only [data-change] { display: none !important; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
 /* Buttons: one primary action per view, everything else ghost or link. */
@@ -514,3 +516,16 @@ body:has(#select-bar:not([hidden])) .content { padding-bottom: 170px; }
 .drive-chip.wait .dot { background: var(--warn); animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .drive-chip.wait .dot { animation: none; } }
+
+/* Accounts for other devices: the ticks of one folder */
+.ticks { list-style: none; margin: 8px 0; padding: 0; max-height: 46vh; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+.ticks li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 2px 10px 2px 0; border-bottom: 1px solid var(--border); }
+.ticks li:last-child { border-bottom: 0; }
+.ticks .tick { display: flex; align-items: center; justify-content: center; width: 50px; align-self: stretch; cursor: pointer; flex: none; }
+.ticks .tick input { width: 20px; height: 20px; cursor: pointer; }
+.ticks .go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; background: none; border: 0; color: inherit; padding: 6px 0; font: inherit; cursor: pointer; }
+.ticks .go:disabled { cursor: default; }
+.ticks .go span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; flex: none; border: 1px solid var(--border); color: var(--muted); }
+.pill.shared { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+.pill.partly { border-style: dashed; }
