@@ -698,14 +698,7 @@ const Dialogs = (() => {
   async function accounts() {
     let res;
     try { res = await get("/api/accounts"); } catch (err) { toast(T(err.msg, err.args), true); return; }
-    const where = res.remote
-      ? h("div", { class: "note" },
-        h("p", { text: T("Other devices open one of these addresses in their browser and sign in with an account:") }),
-        ...(res.links || []).map((l) => h("p", { class: "mono selectable", text: l })),
-        (res.links || []).length ? null : h("p", { class: "hint", text: T("Listening at {address}.", { address: res.address }) }))
-      : h("div", { class: "note" },
-        h("p", { text: T("Other devices cannot reach the program yet.") }),
-        h("p", { class: "hint", text: T("To switch it on, set remoteAddress in the settings file CryptBridge-v2.ini (on Linux cryptbridge-v2.ini), for example remoteAddress = 0.0.0.0:47824 for the home network, then start the program again.") }));
+    const where = network(res);
     const list = h("ul", { class: "list" }, res.accounts.map((a) => h("li", {},
       h("span", { class: "grow" }, h("span", { text: a.name }),
         h("span", { class: "hint", text: a.admin ? T("Administrator: sees everything and changes files") : a.vaults === 1 ? T("Watches only: sees something in 1 vault") : T("Watches only: sees something in {n} vaults", { n: a.vaults }) })),
@@ -713,10 +706,84 @@ const Dialogs = (() => {
     if (!res.accounts.length) list.replaceChildren(h("li", {}, h("span", { class: "muted", text: T("No account yet.") })));
     openDialog([
       h("h2", { text: T("Accounts for other devices") }),
+      h("h3", { text: T("Home network") }),
       where,
+      h("h3", { text: T("Accounts") }),
       list,
       buttons(cancel(T("Close")), h("button", { type: "button", class: "primary", text: T("New account"), onclick: newAccount })),
     ]);
+  }
+
+  // The access from other devices: the switch for the home network, the
+  // addresses for browsers and video players, the Windows firewall.
+  function network(res, note) {
+    const box = h("div", { class: "network" });
+    const on = h("input", { type: "checkbox", checked: res.remote || undefined, disabled: res.fixed || !res.offered || undefined });
+    const port = h("input", { type: "number", min: "1024", max: "65535", step: "1", value: String(res.port), class: "port", disabled: res.fixed || undefined });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const apply = h("button", { type: "button", class: "ghost", text: T("Apply") });
+    const send = (wantOn) => busy(apply, T("Saving …"), async () => {
+      showError(errBox, null);
+      on.disabled = true;
+      try {
+        const r = await post("/api/network", { on: wantOn, port: parseInt(port.value, 10) || 0 });
+        box.replaceWith(network(Object.assign({}, res, r), r.note));
+      } catch (err) {
+        showError(errBox, err);
+        on.checked = res.remote;
+        on.disabled = false;
+      }
+    });
+    on.addEventListener("change", () => send(on.checked));
+    apply.addEventListener("click", () => send(true));
+    const add = (...nodes) => box.append(...nodes.filter((n) => n)); // append writes null as text
+    const links = res.links || [];
+    const dav = links.map((l) => l + "dav/");
+    add(
+      res.fixed
+        ? h("p", { class: "hint", text: T("Set in the settings file (remoteAddress): {address}.", { address: res.address }) })
+        : h("div", { class: "row" },
+          h("label", { class: "check grow" }, on, h("span", { text: T("Devices in the home network may sign in (TV, phone, another PC)") })),
+          h("label", { class: "row", title: T("Port") }, h("span", { class: "hint", text: T("Port") }), port),
+          res.remote ? apply : null),
+      errBox,
+      note === "declined" ? h("p", { class: "warn-box", text: T("Windows did not change its firewall (the question was answered with No). Devices may not get in: use Allow in the firewall below.") }) : null,
+      note === "failed" ? h("p", { class: "warn-box", text: T("The Windows firewall could not be changed. The log has the details.") }) : null);
+    if (res.remote) {
+      add(
+        h("p", { text: T("In a browser of the other device:") }),
+        ...links.map((l) => h("p", { class: "mono selectable", text: l })),
+        links.length ? null : h("p", { class: "hint", text: T("Listening at {address}.", { address: res.address }) }),
+        h("p", { text: T("In a video player such as Infuse, Kodi or VLC: a WebDAV share with the name and password of an account.") }),
+        ...dav.map((l) => h("p", { class: "mono selectable", text: l })),
+        links.length ? h("p", { class: "hint", text: T("In Infuse: Settings > Shares > Add share > WebDAV. Address {host}, port {port}, path /dav, then the name and password of an account.", { host: new URL(links[links.length - 1]).hostname, port: new URL(links[links.length - 1]).port || "80" }) }) : null,
+        h("p", { class: "hint", text: T("At home the files travel unlocked, protected by the password only. Switch it on only in your own network, never in a hotel or café, and never open the port on your router.") }));
+      firewall(box);
+    }
+    return box;
+  }
+
+  // firewall shows what the Windows firewall does with the port (only on
+  // Windows; reading it takes a moment).
+  async function firewall(box) {
+    let res;
+    try { res = await get("/api/firewall"); } catch (err) { return; }
+    const st = res.firewall;
+    if (!st.supported) return;
+    const line = h("div", { class: res.ok && !st.public ? "ok-box" : "warn-box" });
+    const allow = h("button", { type: "button", class: "ghost", text: T("Allow in the firewall") });
+    allow.addEventListener("click", () => busy(allow, T("Waiting for Windows …"), async () => {
+      try { await post("/api/firewall/allow", {}); line.remove(); firewall(box); toast(T("Saved.")); } catch (err) { toast(T(err.msg, err.args), true); }
+    }));
+    const says = [];
+    if (res.ok) says.push(T("Windows firewall: devices of a private home network get in at port {port}, nothing more.", { port: res.port }));
+    if (!st.rule) says.push(T("Windows firewall: no rule for the home network yet."));
+    if (st.blocked) says.push(T("A rule of the Windows firewall blocks this program (made when its question was cancelled)."));
+    if (st.wide) says.push(T("A rule of the Windows firewall lets this program in from public networks too."));
+    if (st.public) says.push(T("Windows counts a network of this computer as public: devices there cannot get in. Change it in Windows Settings > Network & internet > your connection > Network profile type."));
+    says.forEach((t) => line.append(h("p", { text: t })));
+    if (!res.ok) line.append(h("p", { class: "hint", text: T("Allow in the firewall makes one rule: this program, port {port}, private networks, the local subnet only. Other rules of this program are removed. Windows asks for permission.", { port: res.port }) }), allow);
+    box.append(line);
   }
 
   // A password field that shows what is typed: the owner passes it on.

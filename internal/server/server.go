@@ -35,9 +35,13 @@ type Options struct {
 	Port    int
 	DataDir string
 	Version string
-	// RemoteAddress is where other devices sign in ("" off), for the page.
+	// RemoteAddress is the access from other devices set in the settings
+	// file; "" leaves it to the switch on the page.
 	RemoteAddress string
-	Quit          func() // ends the program
+	// SetRemote opens the access from other devices at addr, or closes it
+	// with ""; nil: not offered.
+	SetRemote func(addr string) error
+	Quit      func() // ends the program
 
 	// Autostart switches the start with the computer; nil: not offered.
 	Autostart Autostart
@@ -63,6 +67,9 @@ type Server struct {
 	mu       sync.Mutex
 	prefs    prefs
 	remote   *remote // remote.go: the access from other devices, nil without
+	// liveRemote is the address the access from other devices listens on,
+	// "" while it is off (network.go).
+	liveRemote string
 
 	// Ending while uploads run (status.go).
 	quitAsked bool // the tray asked; the page shows the question
@@ -78,6 +85,9 @@ type prefs struct {
 	UploadMaxMBps   float64 `json:"uploadMaxMBps"`   // MB/s; 0: no limit
 	// The browser the program opens the page in; "": the default one.
 	Browser string `json:"browser"`
+	// The access from other devices in the home network (network.go).
+	HomeNetwork bool `json:"homeNetwork"`
+	HomePort    int  `json:"homePort"` // 0: the default
 }
 
 const (
@@ -165,6 +175,10 @@ func (s *Server) loadPrefs() prefs {
 	if app.CheckUploadLimits(p.UploadsParallel, 0) != nil {
 		s.log.Warn("settings.json: uploadsParallel is invalid, using the default", "value", p.UploadsParallel)
 		p.UploadsParallel = def.UploadsParallel
+	}
+	if p.HomePort != 0 && (p.HomePort < 1024 || p.HomePort > 65535) {
+		s.log.Warn("settings.json: homePort is invalid, using the default", "value", p.HomePort)
+		p.HomePort = 0
 	}
 	if app.CheckUploadLimits(1, p.UploadMaxMBps) != nil {
 		s.log.Warn("settings.json: uploadMaxMBps is invalid, using no limit", "value", p.UploadMaxMBps)
@@ -266,6 +280,9 @@ func (s *Server) Handler() http.Handler {
 		"POST /api/accounts/remove":   requireJSON(s.apiRemoveAccount),
 		"GET /api/accounts/ticks":     s.apiTicks,
 		"POST /api/accounts/tick":     requireJSON(s.apiTick),
+		"POST /api/network":           requireJSON(s.apiNetwork),
+		"GET /api/firewall":           s.apiFirewall,
+		"POST /api/firewall/allow":    requireJSON(s.apiAllowFirewall),
 		"GET /api/jobs":               s.apiJobs,
 		"POST /api/jobs/cancel":       requireJSON(s.apiCancelJob),
 		"POST /api/jobs/clear":        requireJSON(s.apiClearJobs),

@@ -530,3 +530,7 @@ body:has(#select-bar:not([hidden])) .content { padding-bottom: 170px; }
 .pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; flex: none; border: 1px solid var(--border); color: var(--muted); }
 .pill.shared { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
 .pill.partly { border-style: dashed; }
+.network { display: grid; gap: 6px; margin: 8px 0 12px; }
+.network p { margin: 0; }
+.network .port { width: 90px; }
+.network .row { gap: 8px; align-items: center; }

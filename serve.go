@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rclone/rclone/fs"
@@ -68,7 +69,13 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 
 	a := app.New(ctx, app.Options{DataDir: paths.DataDir, CacheMax: int64(cfg.CacheMaxGB) << 30, MountDir: paths.MountDir}, logger)
 	defer a.Close()
-	opt := server.Options{Port: cfg.Port, DataDir: paths.DataDir, Version: version, Quit: quit, RemoteAddress: cfg.RemoteAddress}
+	// The access from other devices (remote.go of the server) opens and
+	// closes while the program runs: from the settings file or the switch
+	// on the page.
+	remote := &remoteListener{ctx: ctx, log: logger}
+	defer remote.close()
+	opt := server.Options{Port: cfg.Port, DataDir: paths.DataDir, Version: version, Quit: quit,
+		RemoteAddress: cfg.RemoteAddress, SetRemote: remote.set}
 	if autostartCtl != nil {
 		opt.Autostart = autostartCtl
 	}
@@ -96,27 +103,21 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
-	served := make(chan error, 2)
+	served := make(chan error, 1)
 	go func() { served <- hs.Serve(ln) }()
 
-	// The access from other devices, with the accounts (remote.go of the
-	// server); off without remoteAddress.
-	var remote *http.Server
-	if cfg.RemoteAddress != "" {
-		rln, err := net.Listen("tcp", cfg.RemoteAddress)
-		if err != nil {
+	remote.handler = srv.RemoteHandler(server.RemoteOptions{Hosts: cfg.RemoteHosts, TrustProxy: cfg.TrustProxy})
+	if addr, err := srv.StartRemote(); err != nil {
+		if cfg.RemoteAddress != "" {
 			_ = hs.Close() // ignore: the program ends anyway
 			return userError(err, "The address for other devices ("+cfg.RemoteAddress+") cannot be used",
 				"Another program may use its port. Choose another one in "+paths.ConfigFile+" (setting remoteAddress).")
 		}
-		remote = &http.Server{
-			Handler:           srv.RemoteHandler(server.RemoteOptions{Hosts: cfg.RemoteHosts, TrustProxy: cfg.TrustProxy}),
-			ReadHeaderTimeout: 10 * time.Second,
-			BaseContext:       func(net.Listener) context.Context { return ctx },
-		}
-		go func() { served <- remote.Serve(rln) }()
-		logger.Info("access from other devices ready", "address", cfg.RemoteAddress, "hosts", len(cfg.RemoteHosts), "proxy", cfg.TrustProxy)
-		out.Info("Other devices sign in with an account at http://" + cfg.RemoteAddress + "/ (accounts: Menu > Accounts for other devices)")
+		logger.Warn("access from other devices could not start", "address", addr, "err", err)
+		out.Warn("Other devices cannot get in: the port of " + addr + " is used by another program. Choose another one in Menu > Accounts for other devices.")
+	} else if addr != "" {
+		logger.Info("access from other devices ready", "address", addr, "hosts", len(cfg.RemoteHosts), "proxy", cfg.TrustProxy)
+		out.Info("Other devices sign in with an account at port " + addr[strings.LastIndex(addr, ":")+1:] + " (Menu > Accounts for other devices); video players use WebDAV at /dav/")
 	}
 
 	logger.Info("page ready", "port", cfg.Port)
@@ -142,11 +143,6 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	defer cancel()
 	if err := hs.Shutdown(shutdown); err != nil {
 		logger.Warn("shutdown", "err", err)
-	}
-	if remote != nil {
-		if err := remote.Shutdown(shutdown); err != nil {
-			logger.Warn("shutdown of the access from other devices", "err", err)
-		}
 	}
 	srv.Close()
 	return nil
@@ -187,3 +183,64 @@ func (m minLevel) WithAttrs(a []slog.Attr) slog.Handler {
 	return minLevel{min: m.min, h: m.h.WithAttrs(a)}
 }
 func (m minLevel) WithGroup(n string) slog.Handler { return minLevel{min: m.min, h: m.h.WithGroup(n)} }
+
+// remoteListener is the access from other devices: it listens while it is
+// switched on, at the address it was given.
+type remoteListener struct {
+	ctx     context.Context
+	log     *slog.Logger
+	handler http.Handler
+
+	mu   sync.Mutex
+	srv  *http.Server
+	addr string
+}
+
+// set listens at addr, or nowhere with "". A new address closes the old
+// one first.
+func (l *remoteListener) set(addr string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if addr == l.addr {
+		return nil
+	}
+	l.stop()
+	if addr == "" {
+		return nil
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Handler:           l.handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return l.ctx },
+	}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			l.log.Warn("access from other devices stopped", "err", err)
+		}
+	}()
+	l.srv, l.addr = srv, addr
+	return nil
+}
+
+// stop closes the listener; l.mu is held.
+func (l *remoteListener) stop() {
+	if l.srv == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := l.srv.Shutdown(ctx); err != nil {
+		l.log.Warn("shutdown of the access from other devices", "err", err)
+	}
+	l.srv, l.addr = nil, ""
+}
+
+func (l *remoteListener) close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.stop()
+}

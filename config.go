@@ -70,9 +70,9 @@ var settings = []setting{
 	{
 		key: "remoteAddress",
 		def: "",
-		comment: "Access from other devices (TV, phone, another PC) with the accounts made in the program. " +
-			"Empty: off. In the home network: 0.0.0.0:47824. Behind a reverse proxy such as Caddy on this computer: " +
-			"127.0.0.1:47824 (and trustProxy=true).",
+		comment: "Access from other devices (browsers, video players over WebDAV) with the accounts made in the program. " +
+			"Empty: switched on the page (Menu > Accounts for other devices). Set here it wins over the page, for example " +
+			"behind a reverse proxy such as Caddy on this computer: 127.0.0.1:47824 (and trustProxy=true).",
 		apply: func(c *config, v string) (err error) {
 			c.RemoteAddress, err = parseListenAddress(v)
 			return err

@@ -7,6 +7,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -282,5 +283,49 @@ func TestRemoteLinks(t *testing.T) {
 		if got := strings.Join(remoteLinks(c.listen, c.opt, cards), " "); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.listen, got, c.want)
 		}
+	}
+}
+
+func TestHomeNetworkSwitch(t *testing.T) {
+	p, _ := vaultPage(t)
+	var got []string
+	p.srv.opt.SetRemote = func(addr string) error {
+		if addr == ":47999" {
+			return errors.New("address already in use")
+		}
+		got = append(got, addr)
+		return nil
+	}
+	_, body := p.get("/api/accounts")
+	if !strings.Contains(string(body), `"offered":true`) || !strings.Contains(string(body), `"remote":false`) || !strings.Contains(string(body), `"port":47824`) {
+		t.Fatalf("off: %s", body)
+	}
+	out := p.mustPost("/api/network", map[string]any{"on": true, "port": 47830})
+	if out["remote"] != true || out["address"] != ":47830" || strings.Join(got, " ") != ":47830" {
+		t.Fatalf("on: %v %v", out, got)
+	}
+	if code, _ := p.post("/api/network", map[string]any{"on": true, "port": 80}); code != http.StatusBadRequest {
+		t.Fatalf("port 80: %d", code)
+	}
+	if code, _ := p.post("/api/network", map[string]any{"on": true, "port": 47999}); code != http.StatusConflict {
+		t.Fatalf("taken port: %d", code)
+	}
+	if pr := p.srv.loadPrefs(); !pr.HomeNetwork || pr.HomePort != 47830 {
+		t.Fatalf("saved: %+v", pr)
+	}
+	// After a restart it opens by itself.
+	got = nil
+	p.srv.liveRemote = ""
+	if addr, err := p.srv.StartRemote(); err != nil || addr != ":47830" || strings.Join(got, " ") != ":47830" {
+		t.Fatalf("start: %q %v %v", addr, err, got)
+	}
+	out = p.mustPost("/api/network", map[string]any{"on": false, "port": 47830})
+	if out["remote"] != false || got[len(got)-1] != "" {
+		t.Fatalf("off: %v %v", out, got)
+	}
+	// Set in the settings file, the switch is not offered.
+	p.srv.opt.RemoteAddress = "127.0.0.1:47831"
+	if code, _ := p.post("/api/network", map[string]any{"on": true, "port": 47830}); code != http.StatusConflict {
+		t.Fatalf("fixed: %d", code)
 	}
 }

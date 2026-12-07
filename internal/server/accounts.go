@@ -22,16 +22,8 @@ func (s *Server) apiAccounts(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"accounts": list, "remote": false}
-	s.mu.Lock()
-	rm := s.remote
-	s.mu.Unlock()
-	if rm != nil {
-		out["remote"] = true
-		out["address"] = s.opt.RemoteAddress
-		out["hosts"] = rm.opt.Hosts
-		out["links"] = remoteLinks(s.opt.RemoteAddress, rm.opt, interfaceAddrs)
-	}
+	out := s.networkView()
+	out["accounts"] = list
 	writeJSON(w, out)
 }
 
