@@ -45,6 +45,7 @@
 - **Comfort in the player, all optional** (*Options* in the bar): play the next file of the folder by itself (with 8 seconds to cancel), a double tap on the left or right of the film skips 10 seconds on phones and tablets, after a pause of more than a minute the film goes on 3 seconds earlier, and a sleep timer pauses after 15 to 90 minutes or at the end of the file. Lock screen, headphones and media keys show the file and pause and skip.
 - **Checks a film before it plays:** the program reads which picture and which sound an MP4, MOV, MKV or WebM holds, the browser says which of them it knows, and the player tells you before the film stays black or silent (for example Dolby Digital sound in Chrome or Brave, H.265 where the graphics card cannot). *More details* shows picture, sound tracks, languages and subtitles of the file.
 - **Any browser:** choose which browser the program opens (*Menu > Settings > Open the page in*, or *Open in* in the tray menu); browsers know different formats. Any other browser on the computer opens the page too: type the address (`http://127.0.0.1:47823/`) and enter the master password once.
+- **Other devices with accounts of their own:** the TV, a phone, the PC of the family sign in with a name and password you give them (*Menu > Accounts for other devices*). An account that *watches only* sees just the folders you ticked for it, vault by vault and folder by folder (a tick shares a folder with all it holds); an *administrator* sees everything and may change files. Every account keeps its own places in films. Switched on with `remoteAddress` in the settings file; other devices never learn the keys, the paths or the cloud connections, only the names of the vaults they may see.
 - **Throw out what is bad, right in the player:** *Delete* twice (or the Delete key twice) moves the file into the trash and the next one starts. On the iPhone and iPad the player says plainly when a file cannot play there (MKV, AVI).
 - **A file manager:** new folder, rename, move and copy (also into another vault), upload files and whole folders, download folders and several files as one ZIP. Select with a click on the box, Ctrl or Shift; drag files onto a folder or the path to move them (with Ctrl or Alt: copy), drop files from your computer into the window to upload them.
 - **A trash in every vault:** deleting moves into a hidden trash inside the vault (encrypted like everything else), from where you restore it for 30 days. The same trash as CryptBridge's web player. *Delete for good* skips it.
@@ -95,6 +96,9 @@ Most settings are on the page (*Menu > Settings*, and ⋯ on every vault). A few
 | `port` | `47823` | Port of the page on this computer. The installed app is bound to it. |
 | `openBrowser` | `true` | Open the page in the browser on start |
 | `cacheMaxGB` | `10` | Largest cache for vaults read directly from a cloud |
+| `remoteAddress` | empty | Access from other devices with the accounts. Empty: off. In the home network: `0.0.0.0:47824`, then open `http://IP-OF-THIS-PC:47824/` on the other device (*Menu > Accounts for other devices* shows the addresses). Windows asks once about its firewall: allow private networks only. |
+| `remoteHosts` | empty | Host names other devices may use besides IP addresses, separated by commas (for example the name of your own server behind Caddy) |
+| `trustProxy` | `false` | `true` when a reverse proxy on this computer (Caddy) passes the requests on and adds HTTPS |
 
 **How much is read ahead** depends on the use of a vault: *Films and large files*, *Mixed*, *Documents and small files* (the same profiles as in CryptBridge) or your own values.
 
@@ -116,6 +120,7 @@ Most settings are on the page (*Menu > Settings*, and ⋯ on every vault). A few
 - The page is only reachable from this computer (`127.0.0.1`), with a random key that the program hands to your browser; other web pages cannot use it. A browser without the key gets a small page that asks for the master password; it accepts the form only from itself, and wrong tries slow down.
 - The master password is never stored. The keyring is encrypted with a key derived from it (Argon2id, 64 MiB, 3 passes); a copy of the previous state is kept as `.bak`.
 - Wrong master passwords slow down: from the fifth wrong try, every try waits longer.
+- Other devices (only with `remoteAddress` set) sign in with an account. Passwords of accounts are stored as Argon2id hashes in the keyring; wrong tries slow down per name and per device; the session cookie is only for this page (HttpOnly, SameSite Strict, over HTTPS also Secure) and ends after 30 days without use, when the program ends, and at once when the password changes or the account is removed. An account reaches only what is ticked for it, checked by the program on every request, not only hidden on the page. In the home network the connection is plain HTTP: use the access from the internet only behind a reverse proxy with HTTPS (Caddy).
 - Nothing is sent anywhere except to the clouds you connect. No telemetry, no account, no ads.
 
 ## 💻 Requirements

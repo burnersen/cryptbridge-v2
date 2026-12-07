@@ -97,8 +97,6 @@ code { font-size: 12.5px; overflow-wrap: anywhere; }
 .wide { width: 100%; }
 .selectable { user-select: text; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
-/* Another device: only what an account may do (UI.setMode). */
-body.remote [data-owner], body:not(.remote) [data-remote], body.watch-only [data-change] { display: none !important; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
 /* Buttons: one primary action per view, everything else ghost or link. */
@@ -194,6 +192,9 @@ textarea { resize: vertical; min-height: 90px; }
   .search { order: 3; max-width: none; flex-basis: 100%; }
 }
 /* == house style end == */
+
+/* Another device: only what an account may do (UI.setMode). */
+body.remote [data-owner], body:not(.remote) [data-remote], body.watch-only [data-change] { display: none !important; }
 
 /* ---------- CryptBridge-v2: own rules, colours only as variables ---------- */
 
