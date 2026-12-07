@@ -21,7 +21,9 @@
 
 </div>
 
-> 🚧 **Early version.** CryptBridge-v2 is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) in the making. It plays and shows the files of your vaults, manages them like a file manager and shows them as a drive; the other features of CryptBridge follow step by step. Until then, keep using CryptBridge for everything else: both work with the same vaults.
+<p align="center"><img src="docs/screenshots/player-en.webp" alt="A film from a vault playing in the browser, with subtitles and the bar of the player" width="880"></p>
+
+> 🚧 **Nearly there.** CryptBridge-v2 is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) and of its web player vault-player, and it can do everything the two can: player, file manager, drives, accounts for other devices, WebDAV for Infuse, your own Linux server. It is still being tested on real hardware (a server with vaults in all five clouds, Windows on ARM). Both programs work with the same vaults, so you can switch back at any time.
 
 > ⚠️ **Keep your keys.** Without the password and the salt of a vault, nobody can open it again, not even you. Print the emergency sheet of every vault (vault menu ⋯ > *Emergency sheet*).
 
@@ -32,6 +34,29 @@
 1. Download the file for your system from the [latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest): `cryptbridge-v2.exe` for Windows, `cryptbridge-v2-linux-x86_64` for Linux.
 2. Start it. Your browser opens the page of the program.
 3. Choose a master password, then *Add vault*: pick the folder of your vault and enter its password and salt. Done.
+
+## 📸 A look inside
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/home-en.webp" alt="The start page: continue watching and the vaults"><br><sub><b>Start page:</b> your vaults, and the films you stopped in the middle.</sub></td>
+<td width="50%"><img src="docs/screenshots/folder-en.webp" alt="A folder of a vault in the compact table"><br><sub><b>A file manager:</b> sort, search, upload, move, a trash in every vault.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/search-en.webp" alt="A search through all vaults"><br><sub><b>Search</b> through all vaults at once, every hit with its vault and folder.</sub></td>
+<td><img src="docs/screenshots/check-en.webp" alt="The player warns that the sound of a film will not play"><br><sub><b>Checks a film before it plays:</b> Dolby Digital sound in Chrome? One click makes an MP4 that plays.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/cut-en.webp" alt="Cutting a film: green parts stay, red parts go"><br><sub><b>Cut films without loss:</b> mark the parts, green stays, red goes.</sub></td>
+<td><img src="docs/screenshots/accounts-en.webp" alt="An account for another device, with the folders it may see"><br><sub><b>Accounts for other devices:</b> each one sees only the folders you ticked.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/appearance-en.webp" alt="Appearance: accent colour, dark look, size of the page"><br><sub><b>Appearance:</b> accent colour, light, dark or black, the size of the page.</sub></td>
+<td><img src="docs/screenshots/phone-list-en.webp" alt="The page on a phone" width="49%"> <img src="docs/screenshots/phone-player-en.webp" alt="The player on a phone" width="49%"><br><sub><b>On the phone</b> the same page, as an app on the home screen.</sub></td>
+</tr>
+</table>
+
+<sub>All names and files in the pictures are made up for them.</sub>
 
 ## 📦 Installation
 
@@ -123,8 +148,8 @@ Your keyring, vaults and settings are in the data folder, not next to the progra
 - **Cloud connections as in CryptBridge:** MEGA signs in with e-mail address, password and the two-factor code of your authenticator app; the program keeps only the session MEGA gives it, never your password. A OneDrive account with several drives (business, SharePoint) asks which one to use. Every connection shows the used and free space of its account and can get a name of your own ("pCloud of the family").
 - **Vaults as drives:** *Connect as drive* on a vault shows it as a drive letter in Explorer (Windows) or as a folder (Linux, by default `~/CryptBridge-v2/NAME`), so every program opens its files, decrypted on the fly. Several vaults at once; *Connect when the program is unlocked* brings them back after every start. The drive and the page share the same files and one cache. Windows needs [WinFsp](https://winfsp.dev): the program downloads the tested version and starts its installer on a click.
 - **Drives that look after themselves, as in CryptBridge:** a drive that is lost (the drive system gave up, the cloud did not answer at the start) connects again by itself, with growing pauses up to a minute. A vault on a USB stick waits for the stick and connects when it is plugged in, and closes at once when it is pulled, so nothing is written where the folder was. The program remembers the folder a vault was opened in: a copy of the vault on another stick under the same drive letter is not opened until you choose *Use this folder*, so two copies do not drift apart unnoticed.
-- **Uploads in the background, with the state in view:** what a program writes into a drive goes into the vault in the background. The vault card shows the files on their way with their progress, the free space of the cloud or disk and, on a click, the size of the vault; a chip at the top shows uploads on every page. Ending the program while files are on their way asks first: keep running, end once they are done, or end now (they go on at the next start). In the settings: how many files go up at the same time (4) and a speed limit for uploads into a cloud.
-- **Plays and shows:** films and music, pictures, text files and PDFs. A big bar under the film: time line, 10 seconds back and ahead, previous and next file of the folder, sound, volume, speed, subtitles (`Film.srt`, `Film.de.srt` next to the film), picture in picture, full screen. On the desktop the keys too: Space, ← →, ↑ ↓, M, F, C, < >, N and P, and 1 to 9 jump to 10 to 90 % of the film. A tap on the time shows the time left or the time the film ends. Volume, speed and the subtitle language stay on the device. In the picture viewer a swipe goes to the picture before or after.
+- **Uploads in the background, with the state in view:** what a program writes into a drive goes into the vault in the background. A big file uploaded on the page shows how far it is twice: while it comes to the program in pieces, then while it goes into the cloud ("into the vault: 42 %"). The vault card shows the files on their way with their progress, the free space of the cloud or disk and, on a click, the size of the vault; a chip at the top shows uploads on every page. Ending the program while files are on their way asks first: keep running, end once they are done, or end now (they go on at the next start). In the settings: how many files go up at the same time (4) and a speed limit for uploads into a cloud.
+- **Plays and shows:** films and music, pictures, text files and PDFs. A big bar under the film: time line, 10 seconds back and ahead, previous and next file of the folder, sound, volume, speed, subtitles (`Film.srt`, `Film.de.srt` next to the film), picture in picture, full screen. In full screen the film fills the whole screen and the bar lies over it; it goes away with the mouse pointer while the film plays and comes back with a move of the mouse, a tap or a key. On the desktop the keys too: Space, ← →, ↑ ↓, M, F, C, < >, N and P, and 1 to 9 jump to 10 to 90 % of the film. A tap on the time shows the time left or the time the film ends. Volume, speed and the subtitle language stay on the device. In the picture viewer a swipe goes to the picture before or after.
 - **Comfort in the player, all optional** (*Options* in the bar): play the next file of the folder by itself (with 8 seconds to cancel), a double tap on the left or right of the film skips 10 seconds on phones and tablets, after a pause of more than a minute the film goes on 3 seconds earlier, and a sleep timer pauses after 15 to 90 minutes or at the end of the file. Lock screen, headphones and media keys show the file and pause and skip.
 - **Checks a film before it plays:** the program reads which picture and which sound an MP4, MOV, MKV or WebM holds, the browser says which of them it knows, and the player tells you before the film stays black or silent (for example Dolby Digital sound in Chrome or Brave, H.265 where the graphics card cannot). *More details* shows picture, sound tracks, languages and subtitles of the file.
 - **MP4 in one click, as in vault-player:** *Convert to MP4* (in the menu of a film, and in the player when its sound does not play) turns an MKV, AVI or MOV, or an MP4 with Dolby Digital or DTS sound, into an MP4 that browsers and the iPhone play. The picture is copied as it is, without loss and in seconds to minutes; sound the browsers cannot play becomes AAC, text subtitles stay. The MP4 goes next to the original (never over a file); tick it, and the original goes into the trash once the MP4 is there. It runs on in the program with the page closed, and if anything goes wrong, nothing is left behind. The program uses [FFmpeg](https://ffmpeg.org) for it, which it downloads the first time after asking (once, about 150 to 260 MB, checked by its SHA-256).
@@ -149,7 +174,7 @@ Your keyring, vaults and settings are in the data folder, not next to the progra
 - **Never destroys a vault:** a new vault is only created in an empty or new folder. A folder with anything in it, even a single hidden file, is refused, and nothing is written.
 - **Compatible:** the same vaults as [CryptBridge](https://github.com/burnersen/CryptBridge) and plain rclone, with the same settings and the same check file (`.cryptbridge-vault`).
 - **Locked with a master password:** the keys of your vaults and the logins of your clouds are kept only in an encrypted keyring (Argon2id and AES-256-GCM). After 15 minutes without use the page locks itself; films that play go on playing.
-- **Waits in the tray and starts with the computer:** an icon in the notification area (Windows) or the tray of the desktop (Linux) opens the page, locks it or ends the program. A dot on the icon shows the state: green while drives are connected, amber while files are on their way (leave the computer on), red when something needs a look. *Start with the computer* (in the tray menu or the settings) brings it back after every restart, waiting locked in the tray.
+- **Waits in the tray and starts with the computer:** an icon in the notification area (Windows) or the tray of the desktop (Linux) opens the page, locks it or ends the program. A dot on the icon shows the state: green while drives are connected, amber while files are on their way (leave the computer on; this counts the uploads of the page from their first piece too), red when something needs a look. *Start with the computer* (in the tray menu or the settings) brings it back after every restart, waiting locked in the tray.
 - **Installs as an app:** in Chrome or Edge, *Menu > Install as app* puts it on your desktop and start menu.
 - **German and English, light, dark and black** (pure black for OLED screens).
 - **The look is yours:** *Menu > Appearance*, for the owner and for every account: the size of the whole page with a slider (70 to 150 %, kept per device, because screens differ), an accent colour (eight to click or any colour of your own), the top bar in the accent colour or dark, round or square corners, the size of the tiles. The look is kept with your sign-in, so every device you sign in on looks the same; a device can also keep a look of its own. The page no longer zooms by accident on a phone (a quick double tap on *10 s ahead*).
@@ -242,7 +267,7 @@ Most settings are on the page (*Menu > Settings*, and ⋯ on every vault). A few
 
 ## 💻 Requirements
 
-Windows 10 or 11 (x64 or ARM64), or Linux (x86_64 or ARM64), and a current browser (Chrome, Edge, Firefox, Safari). Nothing else.
+Windows 10 or 11 (x64 or ARM64), or Linux (x86_64 or ARM64), and a current browser (Chrome, Edge, Firefox, Safari). Nothing else: [rclone](https://rclone.org) (1.76) is built into the program.
 
 **For drives:** on Windows [WinFsp](https://winfsp.dev) (the drive dialog installs it on a click; Windows asks for permission once), on Linux FUSE 3 (`sudo apt install fuse3`, most desktops have it already).
 

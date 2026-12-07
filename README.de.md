@@ -6,6 +6,13 @@
 
 **CryptBridge-v2** öffnet [rclone-crypt](https://rclone.org/crypt/)-Tresore auf deinem PC, im Ordner einer Cloud-App (pCloud Drive, MEGA, Netzlaufwerk) oder direkt in einer Cloud, und zeigt dir deine Filme, Musik und Bilder im Browser. Ein Programm für Windows und Linux, ohne Installation.
 
+[![CI](https://github.com/burnersen/cryptbridge-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/burnersen/cryptbridge-v2/actions/workflows/ci.yml)
+[![Windows x64 | ARM64](https://img.shields.io/badge/Windows-10%2F11%20x64%20%7C%20ARM64-0078D6?logo=windows)](#-voraussetzungen)
+[![Linux](https://img.shields.io/badge/Linux-x86__64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)](#-voraussetzungen)
+[![Made with Go](https://img.shields.io/badge/Made%20with-Go-00ADD8?logo=go)](#-selbst-bauen)
+[![Lizenz: GPLv3](https://img.shields.io/badge/Lizenz-GPLv3-blue)](#-lizenz)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/burnersen)
+
 **[⬇️ Neueste Version herunterladen](https://github.com/burnersen/cryptbridge-v2/releases/latest)** · **[☕ Spendier mir einen Kaffee](https://ko-fi.com/burnersen)**
 
 <sub>🇬🇧 In English: [README.md](README.md)</sub>
@@ -14,7 +21,9 @@
 
 </div>
 
-> 🚧 **Frühe Version.** CryptBridge-v2 wird der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge). Es spielt und zeigt die Dateien deiner Tresore, verwaltet sie wie ein Dateimanager und bindet sie als Laufwerk ein; die anderen Funktionen von CryptBridge kommen nach und nach dazu. Bis dahin nimm für alles andere weiter CryptBridge: beide arbeiten mit denselben Tresoren.
+<p align="center"><img src="docs/screenshots/player-de.webp" alt="Ein Film aus einem Tresor läuft im Browser, mit Untertiteln und der Leiste des Players" width="880"></p>
+
+> 🚧 **Fast am Ziel.** CryptBridge-v2 ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und seinem Web-Player vault-player und kann alles, was die beiden können: Player, Dateimanager, Laufwerke, Konten für andere Geräte, WebDAV für Infuse, dein eigener Linux-Server. Es wird gerade noch auf echter Hardware getestet (ein Server mit Tresoren in allen fünf Clouds, Windows auf ARM). Beide Programme arbeiten mit denselben Tresoren, du kannst also jederzeit zurück.
 
 > ⚠️ **Heb deine Schlüssel auf.** Ohne Passwort und Salt eines Tresors kann ihn niemand mehr öffnen, auch du nicht. Druck für jeden Tresor das Notfallblatt aus (Tresor-Menü ⋯ > *Notfallblatt*).
 
@@ -25,6 +34,63 @@
 1. Lade die Datei für dein System aus der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest): `cryptbridge-v2.exe` für Windows, `cryptbridge-v2-linux-x86_64` für Linux.
 2. Starte sie. Dein Browser öffnet die Seite des Programms.
 3. Wähl ein Masterpasswort, dann *Tresor hinzufügen*: Ordner des Tresors aussuchen, Passwort und Salt eingeben. Fertig.
+
+## 📸 Ein Blick hinein
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/home-de.webp" alt="Die Startseite: Weiterschauen und die Tresore"><br><sub><b>Startseite:</b> deine Tresore und die Filme, die du mittendrin angehalten hast.</sub></td>
+<td width="50%"><img src="docs/screenshots/folder-de.webp" alt="Ein Ordner eines Tresors in der kompakten Tabelle"><br><sub><b>Ein Dateimanager:</b> sortieren, suchen, hochladen, verschieben, ein Papierkorb in jedem Tresor.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/search-de.webp" alt="Eine Suche durch alle Tresore"><br><sub><b>Suche</b> durch alle Tresore auf einmal, jeder Treffer mit Tresor und Ordner.</sub></td>
+<td><img src="docs/screenshots/check-de.webp" alt="Der Player warnt, dass der Ton eines Films nicht läuft"><br><sub><b>Prüft einen Film vor dem Abspielen:</b> Dolby-Digital-Ton in Chrome? Ein Klick macht eine MP4, die läuft.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/cut-de.webp" alt="Einen Film schneiden: grüne Teile bleiben, rote fallen weg"><br><sub><b>Filme verlustfrei schneiden:</b> Teile markieren, Grün bleibt, Rot fällt weg.</sub></td>
+<td><img src="docs/screenshots/accounts-de.webp" alt="Ein Konto für ein anderes Gerät, mit den Ordnern, die es sehen darf"><br><sub><b>Konten für andere Geräte:</b> jedes sieht nur die Ordner, die du angehakt hast.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/appearance-de.webp" alt="Darstellung: Akzentfarbe, dunkles Aussehen, Größe der Seite"><br><sub><b>Darstellung:</b> Akzentfarbe, hell, dunkel oder schwarz, die Größe der Seite.</sub></td>
+<td><img src="docs/screenshots/phone-list-de.webp" alt="Die Seite auf dem Handy" width="49%"> <img src="docs/screenshots/phone-player-de.webp" alt="Der Player auf dem Handy" width="49%"><br><sub><b>Auf dem Handy</b> dieselbe Seite, als App auf dem Home-Bildschirm.</sub></td>
+</tr>
+</table>
+
+<sub>Alle Namen und Dateien auf den Bildern sind dafür ausgedacht.</sub>
+
+## 📦 Installation
+
+Es gibt kein Installationsprogramm: das Programm ist eine einzige Datei, den Rest macht seine Seite im Browser. Alle Dateien liegen auf der Seite der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest).
+
+### Windows
+
+1. Lade [`cryptbridge-v2.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2.exe) (auf einem Windows-PC mit ARM-Prozessor: [`cryptbridge-v2-arm64.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-arm64.exe)) und leg sie dorthin, wo sie bleiben darf, zum Beispiel in einen Ordner `CryptBridge-v2` in deinen Dokumenten.
+2. Doppelklick. Wenn [SmartScreen warnt](#smartscreen): *Weitere Informationen*, dann *Trotzdem ausführen*. Dein Browser öffnet die Seite.
+3. Wähl ein Masterpasswort und füg deinen ersten Tresor hinzu.
+
+Gut zu wissen: *Menü > Einstellungen > Mit dem Computer starten* holt es nach jedem Neustart zurück, wartend im Tray. *Als Laufwerk verbinden* an einem Tresor installiert beim ersten Mal WinFsp auf einen Klick. Zum Entfernen *Mit dem Computer starten* ausschalten, das Programm beenden und die Datei löschen; Einstellungen und Schlüsselbund liegen im [Datenordner](#-wo-die-dateien-liegen).
+
+### Linux (Desktop)
+
+```bash
+# Herunterladen, startbar machen, starten (ARM64: cryptbridge-v2-linux-aarch64)
+curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-x86_64
+chmod +x cryptbridge-v2-linux-x86_64
+./cryptbridge-v2-linux-x86_64
+```
+
+Dein Browser öffnet die Seite: Masterpasswort wählen und den ersten Tresor hinzufügen. Für Tresore als Ordner (*Als Laufwerk verbinden*) braucht das System FUSE 3: `sudo apt install fuse3`. Rückgängig: Programm beenden und die Datei löschen.
+
+### Linux-Server (Ubuntu oder Debian)
+
+Ein Befehl richtet alles ein: das Programm als Dienst, HTTPS unter einem eigenen Hostnamen (Caddy), die Firewall und fail2ban. Du brauchst einen Hostnamen, der auf den Server zeigt.
+
+```bash
+curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
+sudo bash cryptbridge-v2-setup.sh
+```
+
+Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort) und endet mit der Adresse deiner Seite. Öffne sie im Browser deines PCs, melde dich mit dem Masterpasswort an und füg dort deine Tresore und Clouds hinzu. Ein erneuter Lauf des Setups ändert oder aktualisiert und behält alles; `sudo cryptbridge-v2-setup uninstall` entfernt es wieder (Tresore und Schlüsselbund bleiben). Schritt für Schritt: [Linux-Server](docs/linux-server.md) (Englisch).
 
 ## ⬆️ Umsteigen und aktualisieren
 
@@ -73,7 +139,7 @@ Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem
   ```
 
   (ARM64: `cryptbridge-v2-linux-aarch64`.)
-- **Linux-Server:** `sudo cryptbridge-v2-setup update` lädt das neueste Programm und startet den Dienst neu.
+- **Linux-Server:** *Menü > Updates* auf der Seite, als Besitzer angemeldet, oder `sudo cryptbridge-v2-setup update` im Terminal des Servers. Ein Server, der mit 0.22 oder älter eingerichtet wurde, bekommt das neue Setup-Skript einmal von Hand, danach kann es die Seite: `curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh && sudo bash cryptbridge-v2-setup.sh update`.
 
 ## ✨ Was es kann
 
@@ -82,8 +148,8 @@ Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem
 - **Cloud-Verbindungen wie bei CryptBridge:** MEGA meldet sich mit E-Mail-Adresse, Passwort und dem Zwei-Faktor-Code deiner Authenticator-App an; das Programm behält nur die Sitzung, die MEGA ihm gibt, nie dein Passwort. Ein OneDrive-Konto mit mehreren Laufwerken (Business, SharePoint) fragt, welches es nehmen soll. Jede Verbindung zeigt den belegten und freien Speicher ihres Kontos und kann einen eigenen Namen bekommen („pCloud der Familie“).
 - **Tresore als Laufwerk:** *Als Laufwerk verbinden* an einem Tresor zeigt ihn als Laufwerksbuchstaben im Explorer (Windows) oder als Ordner (Linux, normal `~/CryptBridge-v2/NAME`), so öffnet jedes Programm seine Dateien, entschlüsselt im Moment des Lesens. Mehrere Tresore gleichzeitig; *Verbinden, sobald das Programm entsperrt ist* holt sie nach jedem Start zurück. Laufwerk und Seite teilen sich dieselben Dateien und einen Cache. Windows braucht [WinFsp](https://winfsp.dev): das Programm lädt die geprüfte Version und startet die Installation auf einen Klick.
 - **Laufwerke, die auf sich selbst aufpassen, wie bei CryptBridge:** ein Laufwerk, das wegfällt (das Laufwerksystem gibt auf, die Cloud antwortet beim Start nicht), verbindet sich von selbst neu, mit wachsenden Pausen bis zu einer Minute. Ein Tresor auf einem USB-Stick wartet auf den Stick und verbindet sich, sobald er steckt, und schließt sich sofort, wenn er gezogen wird, damit nichts dorthin geschrieben wird, wo der Ordner war. Das Programm merkt sich den Ordner, in dem ein Tresor geöffnet war: eine Kopie des Tresors auf einem anderen Stick unter demselben Laufwerksbuchstaben wird erst geöffnet, wenn du *Diesen Ordner nehmen* wählst, damit zwei Kopien nicht unbemerkt auseinanderlaufen.
-- **Uploads im Hintergrund, mit dem Stand im Blick:** was ein Programm in ein Laufwerk schreibt, geht im Hintergrund in den Tresor. Die Karte des Tresors zeigt die Dateien auf dem Weg mit ihrem Fortschritt, den freien Speicher der Cloud oder Platte und auf einen Klick die Größe des Tresors; ein Chip oben zeigt Uploads auf jeder Seite. Wer das Programm beendet, während Dateien unterwegs sind, wird erst gefragt: weiterlaufen lassen, beenden, sobald sie fertig sind, oder jetzt beenden (sie gehen beim nächsten Start weiter). In den Einstellungen: wie viele Dateien gleichzeitig hochgehen (4) und ein Tempolimit für Uploads in eine Cloud.
-- **Spielt ab und zeigt an:** Filme und Musik, Bilder, Textdateien und PDFs. Eine große Leiste unter dem Film: Zeitleiste, 10 Sekunden zurück und vor, vorige und nächste Datei des Ordners, Ton, Lautstärke, Tempo, Untertitel (`Film.srt`, `Film.de.srt` neben dem Film), Bild im Bild, Vollbild. Am Computer auch die Tasten: Leertaste, ← →, ↑ ↓, M, F, C, < >, N und P, und 1 bis 9 springen auf 10 bis 90 % des Films. Ein Tipp auf die Zeit zeigt die Restzeit oder die Uhrzeit, zu der der Film endet. Lautstärke, Tempo und die Untertitelsprache bleiben auf dem Gerät. Bei Bildern geht ein Wischen zum Bild davor oder danach.
+- **Uploads im Hintergrund, mit dem Stand im Blick:** was ein Programm in ein Laufwerk schreibt, geht im Hintergrund in den Tresor. Eine große Datei, die du auf der Seite hochlädst, zeigt ihren Stand zweimal: während sie in Stücken beim Programm ankommt und während sie in die Cloud geht („kommt in den Tresor: 42 %“). Die Karte des Tresors zeigt die Dateien auf dem Weg mit ihrem Fortschritt, den freien Speicher der Cloud oder Platte und auf einen Klick die Größe des Tresors; ein Chip oben zeigt Uploads auf jeder Seite. Wer das Programm beendet, während Dateien unterwegs sind, wird erst gefragt: weiterlaufen lassen, beenden, sobald sie fertig sind, oder jetzt beenden (sie gehen beim nächsten Start weiter). In den Einstellungen: wie viele Dateien gleichzeitig hochgehen (4) und ein Tempolimit für Uploads in eine Cloud.
+- **Spielt ab und zeigt an:** Filme und Musik, Bilder, Textdateien und PDFs. Eine große Leiste unter dem Film: Zeitleiste, 10 Sekunden zurück und vor, vorige und nächste Datei des Ordners, Ton, Lautstärke, Tempo, Untertitel (`Film.srt`, `Film.de.srt` neben dem Film), Bild im Bild, Vollbild. Im Vollbild füllt der Film den ganzen Bildschirm und die Leiste liegt darüber; sie verschwindet mit dem Mauszeiger, solange der Film läuft, und kommt mit einer Mausbewegung, einem Tipp oder einer Taste zurück. Am Computer auch die Tasten: Leertaste, ← →, ↑ ↓, M, F, C, < >, N und P, und 1 bis 9 springen auf 10 bis 90 % des Films. Ein Tipp auf die Zeit zeigt die Restzeit oder die Uhrzeit, zu der der Film endet. Lautstärke, Tempo und die Untertitelsprache bleiben auf dem Gerät. Bei Bildern geht ein Wischen zum Bild davor oder danach.
 - **Komfort im Player, alles freiwillig** (*Optionen* in der Leiste): die nächste Datei des Ordners von selbst abspielen (mit 8 Sekunden zum Abbrechen), Doppeltippen links oder rechts im Film springt auf Handy und Tablet 10 Sekunden, nach einer Pause von über einer Minute geht der Film 3 Sekunden früher weiter, und ein Schlaftimer hält nach 15 bis 90 Minuten oder am Ende der Datei an. Sperrbildschirm, Kopfhörer und Medientasten zeigen die Datei und halten an und springen.
 - **Prüft einen Film vor dem Abspielen:** das Programm liest, welches Bild und welchen Ton eine MP4, MOV, MKV oder WebM enthält, der Browser sagt, welche er davon kennt, und der Player sagt es dir, bevor der Film schwarz oder stumm bleibt (zum Beispiel Dolby-Digital-Ton in Chrome oder Brave, H.265, wo die Grafikkarte es nicht kann). *Mehr Details* zeigt Bild, Tonspuren, Sprachen und Untertitel der Datei.
 - **MP4 mit einem Klick, wie in vault-player:** *In MP4 umwandeln* (im Menü eines Films und im Player, wenn sein Ton nicht läuft) macht aus einer MKV, AVI oder MOV, oder einer MP4 mit Dolby-Digital- oder DTS-Ton, eine MP4, die Browser und das iPhone abspielen. Das Bild wird kopiert, wie es ist, ohne Verlust und in Sekunden bis Minuten; Ton, den Browser nicht abspielen, wird zu AAC, Text-Untertitel bleiben. Die MP4 kommt neben das Original (nie über eine Datei); mit Haken wandert das Original in den Papierkorb, sobald die MP4 da ist. Das läuft im Programm weiter, auch mit geschlossener Seite, und wenn etwas schiefgeht, bleibt nichts liegen. Das Programm nimmt dafür [FFmpeg](https://ffmpeg.org), das es beim ersten Mal nach einer Frage herunterlädt (einmalig, etwa 150 bis 260 MB, geprüft mit seiner SHA-256).
@@ -91,7 +157,7 @@ Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem
 - **Videos aus dem Internet laden, wie in vault-player:** *Aus dem Internet laden* in einem Ordner nimmt die Adresse einer Videodatei oder der Seite eines Videoportals; das Programm lädt sie und legt sie in den Ordner, auch mit geschlossener Seite (*Übertragungen* zeigt den Stand). Nur ein echtes Video ab 5 MB kommt an; scheitert das Laden, bleibt nichts liegen. Für Seiten nutzt es [yt-dlp](https://github.com/yt-dlp/yt-dlp), das neu sein muss, um zu funktionieren: das Programm lädt die neueste Version selbst und hält sie aktuell, aber nur, wenn ihre Prüfsummenliste eine gültige Signatur des im Programm eingebauten yt-dlp-Schlüssels trägt. Für Videos, die du nur angemeldet siehst, speichere die Cookies des Portals unter *Menü > Portal-Logins* (eine cookies.txt; die Browser-Erweiterung von der Release-Seite macht sie mit einem Klick). Sie liegen im Schlüsselbund hinter dem Masterpasswort. Adressen in deinem eigenen Netz werden nie geladen.
 - **Mehrere Server auf einer Seite:** unter *Menü > Andere Server* trägst du die anderen Orte ein, an denen dein CryptBridge-v2 läuft (ein Server, der PC zu Hause). Sie stehen dann oben im Menü, für dich und für jedes Konto dieser Seite, und ein Klick wechselt auf die Seite dort. Jeder Server behält seine eigene Anmeldung und seine eigenen Konten; vom anderen Server wird hier nichts gespeichert außer Name und Adresse.
 - **Eine Rettungsdatei:** *Rettungsdatei speichern* auf dem Notfallblatt eines Tresors gibt dir eine einzelne HTML-Datei, die die Dateien eines Tresors in jedem Browser öffnet, ohne dieses Programm und ohne Internet, nur mit Passwort und Salt vom Blatt. Heb sie beim Notfallblatt auf (dieselbe Datei liegt jeder Veröffentlichung als `CryptBridge-Rescue.html` bei).
-- **Updates nur auf Klick:** das Programm sucht nie von selbst nach Updates. *Menü > Updates > Nach Updates suchen* fragt nach der neuesten Veröffentlichung, *Installieren* lädt sie, prüft sie gegen die Prüfsummen der Veröffentlichung, startet sie einmal zur Probe, hebt die alte Version auf und startet neu. *Vorherige Version zurückholen* tauscht die beiden wieder. Solange Aufgaben oder Uploads laufen, wird nichts aktualisiert. Auf einem Server macht das das Setup (`sudo cryptbridge-v2-setup update`).
+- **Updates nur auf Klick:** das Programm sucht nie von selbst nach Updates. *Menü > Updates > Nach Updates suchen* fragt nach der neuesten Veröffentlichung, *Installieren* lädt sie, prüft sie gegen die Prüfsummen der Veröffentlichung, startet sie einmal zur Probe, hebt die alte Version auf und startet neu. *Vorherige Version zurückholen* tauscht die beiden wieder. Solange Aufgaben oder Uploads laufen, wird nichts aktualisiert. Auf einem Server macht die Seite des Besitzers dasselbe: das Programm bittet das Setup des Servers, das die neue Version als root lädt und prüft, die alte aufhebt und den Dienst neu startet (das Programm selbst darf dort seine eigene Datei nicht ändern). `sudo cryptbridge-v2-setup update` und `back` im Terminal machen dasselbe.
 - **Umstieg von der ersten CryptBridge:** auf dem Windows-Computer, auf dem die erste CryptBridge lief, übernimmt *Menü > Cloud-Verbindungen > Aus der ersten CryptBridge* ihre Cloud-Anmeldungen und ihre Tresore samt Schlüsseln (mit ihrem App-Passwort, falls sie eins hat). Vorher werden die Schlüssel jedes Tresors geprüft, die erste CryptBridge und ihre Einstellungen bleiben unberührt.
 - **Andere Geräte mit eigenen Konten:** der Fernseher, ein Handy, der PC der Familie melden sich mit Namen und Passwort an, die du ihnen gibst. *Menü > Konten für andere Geräte* schaltet den Zugang fürs Heimnetz ein (mit eigenem Port, 47824) und legt die Konten an. Ein Konto, das *nur schaut*, sieht nur die Ordner, die du dafür angehakt hast, Tresor für Tresor und Ordner für Ordner (ein Haken teilt einen Ordner mit allem darin); ein *Administrator* sieht alles und darf Dateien ändern. Jedes Konto hat seine eigenen Stellen in Filmen. Andere Geräte erfahren nie die Schlüssel, die Pfade oder die Cloud-Verbindungen, nur die Namen der Tresore, die sie sehen dürfen.
 - **Infuse, Kodi und VLC im Heimnetz, wie bei CryptBridge:** Videoplayer und Datei-Apps öffnen die Tresore über **WebDAV** (`http://IP-DIESES-PCS:47824/dav/`) mit Name und Passwort eines Kontos und sehen dasselbe wie im Browser: jeder Tresor ein Ordner, darin nur das Angehakte. Administratoren dürfen dort auch hochladen, umbenennen, verschieben und löschen (gelöschte Dateien landen im Papierkorb des Tresors). Unter Windows legt das Programm eine Firewall-Regel an, nur für private Netzwerke und das lokale Subnetz, und warnt, wenn Windows das Netz für öffentlich hält. Schritt für Schritt: [Heimnetz und Infuse](docs/home-network.md) (Englisch).
@@ -102,15 +168,16 @@ Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem
 - **Downloads auf iPhone und iPad:** in der App auf dem Home-Bildschirm kann iOS nicht fragen, wo eine Datei hin soll. Dort gibt *Herunterladen* die Datei an Safari weiter, das fragt und sie in Dateien > Downloads legt, oder gibt dir den Link zum Kopieren. Der Link öffnet nur diese eine Datei (oder diese eine ZIP) und gilt 30 Minuten. In Safari selbst und überall sonst ist der Download wie immer.
 - **Ein Papierkorb in jedem Tresor:** Löschen verschiebt in einen versteckten Papierkorb im Tresor (verschlüsselt wie alles andere), aus dem du es 30 Tage lang wiederherstellst. Derselbe Papierkorb wie beim Web-Player von CryptBridge. *Endgültig löschen* geht an ihm vorbei.
 - **Weiterschauen:** Filme gehen da weiter, wo du aufgehört hast, auch nach einem Neustart.
-- **Suche:** Teile eines Namens reichen, in der Reihenfolge, in der du sie tippst; Groß- und Kleinschreibung, Akzente und Punkte sind egal (`break bad` findet `Breaking.Bad.S01E01.mkv`). Im aktuellen Ordner, im ganzen Tresor oder auf der Startseite in allen Tresoren auf einmal, jeder Treffer mit Tresor und Ordner.
-- **Deine Ordner, wie du sie magst:** Liste, kompakte Tabelle oder große Kacheln, sortiert nach Name, Datum, Größe oder Typ; Ordner bleiben oben und „Folge 2“ kommt vor „Folge 10“. Jede Zeile zeigt die Größe sowie Tag und Uhrzeit der letzten Änderung; in der Tabelle sortiert ein Klick auf einen Spaltenkopf danach. Jedes Gerät merkt sich deine Wahl. Eine Zeile *Hoch zu …* steht über den Dateien und bleibt beim Scrollen sichtbar (Dateien darauf ziehen verschiebt sie einen Ordner hoch). Am Computer die Tasten eines Dateimanagers: Pfeiltasten durch die Liste (durch die Kacheln Reihe für Reihe), Enter öffnet, Rücktaste oder Alt+↑ geht einen Ordner hoch und zurück zu dem Ordner, aus dem du kamst, `/` springt in die Suche.
+- **Suche:** Teile eines Namens reichen, in der Reihenfolge, in der du sie tippst; Groß- und Kleinschreibung, Akzente und Punkte sind egal (`break bad` findet `Breaking.Bad.S01E01.mkv`). In einem Ordner sucht sie auch in seinen Unterordnern (der Schalter *Auch Unterordner* neben der Sortierung schaltet das ab, jedes Gerät merkt sich deine Wahl); auf der Startseite geht sie durch alle Tresore auf einmal, jeder Treffer mit Tresor und Ordner.
+- **Deine Ordner, wie du sie magst:** eine kompakte Tabelle (der Standard), eine Liste oder große Kacheln, sortiert nach Name, Datum, Größe oder Typ; Ordner bleiben oben und „Folge 2“ kommt vor „Folge 10“. Jede Zeile zeigt die Größe sowie Tag und Uhrzeit der letzten Änderung; in der Tabelle sortiert ein Klick auf einen Spaltenkopf danach. Jedes Gerät merkt sich deine Wahl. Eine Zeile *Hoch zu …* steht über den Dateien und bleibt beim Scrollen sichtbar (Dateien darauf ziehen verschiebt sie einen Ordner hoch). Am Computer die Tasten eines Dateimanagers: Pfeiltasten durch die Liste (durch die Kacheln Reihe für Reihe), Enter öffnet, Rücktaste oder Alt+↑ geht einen Ordner hoch und zurück zu dem Ordner, aus dem du kamst, `/` springt in die Suche.
 - **Prüft, bevor es vertraut:** Passwort und Salt werden am Tresor getestet, bevor er hinzukommt. Ein falscher Schlüssel zeigt nie einen leeren Tresor, als wäre alles richtig.
 - **Zerstört nie einen Tresor:** ein neuer Tresor wird nur in einem leeren oder neuen Ordner angelegt. Ein Ordner, in dem irgendetwas liegt, auch nur eine versteckte Datei, wird abgelehnt, und es wird nichts geschrieben.
 - **Kompatibel:** dieselben Tresore wie [CryptBridge](https://github.com/burnersen/CryptBridge) und rclone, mit denselben Einstellungen und derselben Prüfdatei (`.cryptbridge-vault`).
 - **Geschützt mit Masterpasswort:** die Schlüssel deiner Tresore und die Anmeldungen deiner Clouds liegen nur in einem verschlüsselten Schlüsselbund (Argon2id und AES-256-GCM). Nach 15 Minuten ohne Benutzung sperrt sich die Seite von selbst; laufende Filme spielen weiter.
-- **Wartet im Tray und startet mit dem Computer:** ein Symbol im Infobereich (Windows) oder im Tray des Desktops (Linux) öffnet die Seite, sperrt sie oder beendet das Programm. Ein Punkt am Symbol zeigt den Zustand: grün, solange Laufwerke verbunden sind, gelb, solange Dateien unterwegs sind (Computer anlassen), rot, wenn etwas einen Blick braucht. *Mit dem Computer starten* (im Tray-Menü oder in den Einstellungen) holt es nach jedem Neustart zurück, gesperrt im Tray wartend.
+- **Wartet im Tray und startet mit dem Computer:** ein Symbol im Infobereich (Windows) oder im Tray des Desktops (Linux) öffnet die Seite, sperrt sie oder beendet das Programm. Ein Punkt am Symbol zeigt den Zustand: grün, solange Laufwerke verbunden sind, orange, solange Dateien unterwegs sind (Computer anlassen; das zählt auch die Uploads der Seite ab ihrem ersten Stück), rot, wenn etwas einen Blick braucht. *Mit dem Computer starten* (im Tray-Menü oder in den Einstellungen) holt es nach jedem Neustart zurück, gesperrt im Tray wartend.
 - **Als App installierbar:** in Chrome oder Edge legt *Menü > Als App installieren* es auf Desktop und Startmenü.
 - **Deutsch und Englisch, hell, dunkel und schwarz** (reines Schwarz für OLED-Bildschirme).
+- **Das Aussehen gehört dir:** *Menü > Darstellung*, für den Besitzer und für jedes Konto: die Größe der ganzen Seite mit einem Schieber (70 bis 150 %, pro Gerät, weil Bildschirme verschieden sind), eine Akzentfarbe (acht zum Anklicken oder jede eigene Farbe), die obere Leiste in der Akzentfarbe oder dunkel, runde oder eckige Ecken, die Größe der Kacheln. Das Aussehen hängt an deiner Anmeldung, jedes Gerät, auf dem du dich anmeldest, sieht also gleich aus; ein Gerät kann auch ein eigenes behalten. Die Seite zoomt auf dem Handy nicht mehr aus Versehen (schnelles Doppeltippen auf *10 s vor*).
 
 ## 🚀 Aufruf
 
@@ -141,6 +208,7 @@ Das Programm läuft, bis du im Tray-Menü *Beenden* oder auf der Seite *Menü > 
 | `cryptbridge-v2 open` | Die Seite im Browser |
 | `cryptbridge-v2 tray` | Das Tray-Symbol auf dem Desktop eines Servers |
 | `cryptbridge-v2 uploads` | Wartet, bis jede Datei in ihren Tresor hochgeladen ist |
+| `cryptbridge-v2 report` | Speichert einen Problembericht für den Entwickler (siehe Rückmeldung) |
 | `cryptbridge-v2 import DATEI` | Die Clouds und Tresore einer rclone-Konfiguration (`-` liest sie von der Eingabe) |
 
 Das Menü spricht Deutsch, wenn das System Deutsch spricht (`LANG=de_…`). Unter Windows hat es kein eigenes Fenster; aus einem Terminal gestartet schreibt es dorthin, und ein Fehler beim Start erscheint in einem Meldungsfenster.
@@ -176,7 +244,7 @@ Die meisten Einstellungen sind auf der Seite (*Menü > Einstellungen* und ⋯ an
 | FFmpeg (nach dem ersten *In MP4 umwandeln* oder *Schneiden*) | `%LOCALAPPDATA%\CryptBridge-v2\ffmpeg\` | `~/.local/state/cryptbridge-v2/ffmpeg/` |
 | yt-dlp (nach der ersten Seite eines Videoportals) | `%LOCALAPPDATA%\CryptBridge-v2\yt-dlp\` | `~/.local/state/cryptbridge-v2/yt-dlp/` |
 
-**Portabel:** leg eine leere Datei `portable.txt` neben das Programm, dann bleibt alles in diesem Ordner.
+**Portabel:** leg eine leere Datei `portable.txt` neben das Programm, dann bleibt alles in diesem Ordner. Das Log wird nie größer als 2 MB; drei ältere Teile bleiben aufgehoben.
 
 **Masterpasswort vergessen?** *Masterpasswort vergessen?* auf dem Sperrbildschirm legt den alten Schlüsselbund beiseite (er wird umbenannt, nie gelöscht) und du fängst neu an. Deine Tresore bleiben unberührt; füg sie mit Passwort und Salt vom Notfallblatt wieder hinzu.
 
@@ -191,17 +259,27 @@ Die meisten Einstellungen sind auf der Seite (*Menü > Einstellungen* und ⋯ an
 
 ## 💻 Voraussetzungen
 
-Windows 10 oder 11 (x64 oder ARM64) oder Linux (x86_64 oder ARM64) und ein aktueller Browser.
+Windows 10 oder 11 (x64 oder ARM64) oder Linux (x86_64 oder ARM64) und ein aktueller Browser (Chrome, Edge, Firefox, Safari). Sonst nichts: [rclone](https://rclone.org) (1.76) ist im Programm eingebaut.
 
 **Für Laufwerke:** unter Windows [WinFsp](https://winfsp.dev) (der Laufwerk-Dialog installiert es auf einen Klick, Windows fragt einmal um Erlaubnis), unter Linux FUSE 3 (`sudo apt install fuse3`, die meisten Desktops haben es schon).
 
+<a id="smartscreen"></a>
 **Windows SmartScreen** kann warnen, weil die Dateien noch nicht digital signiert sind. Wähl „Weitere Informationen", dann „Trotzdem ausführen". Jede Version wird von GitHub Actions aus diesem Repository gebaut, nie auf einem privaten PC, und `SHA256SUMS.txt` in der Version listet die Prüfsumme jeder Datei.
 
 **Filme:** der Browser spielt MP4 (H.264, H.265 in Safari und Edge), WebM sowie MP3, AAC, FLAC. MKV mit AC-3- oder DTS-Ton läuft oft ohne Ton oder gar nicht: *In MP4 umwandeln* macht daraus eine MP4, die läuft (unter Windows und unter Linux mit x86_64 oder ARM64).
 
 ## 🔧 Selbst bauen
 
-Du brauchst Go (die Version aus [`go.mod`](go.mod)): `go test ./...`, dann `go build -tags cmount -o cryptbridge-v2.exe .` (das Tag `cmount` bringt unter Windows die Laufwerksbuchstaben über WinFsp mit; bau ohne cgo, also mit `set CGO_ENABLED=0`, sonst will es die Header von WinFsp; Linux braucht kein Tag).
+Du brauchst Go (die Version aus [`go.mod`](go.mod)).
+
+```
+go test ./...
+go build -tags cmount -o cryptbridge-v2.exe .
+```
+
+Unter Windows bringt das Tag `cmount` die Laufwerksbuchstaben über WinFsp mit. Bau ohne cgo (`set CGO_ENABLED=0`, der Standard, wenn kein C-Compiler installiert ist), sonst will es die Header von WinFsp. Linux braucht kein Tag.
+
+Ein eigener Build nennt sich Version `dev`; die Veröffentlichungen bekommen ihre Version vom Tag. Die Programme anderer Projekte, die es enthält, stehen in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## 📜 Lizenz
 
@@ -209,4 +287,4 @@ GPL-3.0-only, siehe [LICENSE](LICENSE). Frei nutzbar, privat und im Beruf.
 
 ## 💬 Rückmeldung
 
-Fehler gefunden oder eine Idee? [Schreib ein Issue](https://github.com/burnersen/cryptbridge-v2/issues). Häng bitte die Logdatei an und schreib, was du gemacht hast und was passiert ist.
+Fehler gefunden oder eine Idee? [Schreib ein Issue](https://github.com/burnersen/cryptbridge-v2/issues) und sag, was du gemacht hast und was passiert ist. Häng bitte einen Problembericht an: *Menü > Updates > Fehlerbericht speichern* oder `cryptbridge-v2 report` im Terminal eines Servers. Er enthält die Version, das Ende des Logs und worauf jeder Teil des Programms gerade wartet (das zeigt, wo es hängt); Namen von Dateien, Ordnern, Clouds und Konten, Adressen und Pfade sind herausgenommen. Lies ihn, bevor du ihn schickst; das Programm schickt selbst nichts.
