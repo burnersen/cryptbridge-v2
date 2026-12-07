@@ -338,6 +338,12 @@ back >/dev/null 2>&1
 check "back twice: as it was" "new old" "$("$BIN") $("$BIN.bak")"
 rm -f "$BIN.bak"
 check "back without a version of before" no "$( (back >/dev/null 2>&1) && echo yes || echo no)"
+# An update renews the unit of an older setup.
+sed -i 's/^Restart=always$/Restart=on-failure/' "$UNIT"
+install_update_helper() { :; }
+finish_update >/dev/null 2>&1
+check "update: the service comes back after any end" yes "$(yes_no grep -qx 'Restart=always' "$UNIT")"
+unset -f install_update_helper
 rm -f "$BIN"
 unset -f load_user
 

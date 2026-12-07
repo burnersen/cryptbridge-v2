@@ -695,7 +695,7 @@ write_unit() {
 	step "Service"
 	cat >"$UNIT" <<EOF
 $MARKER
-# The program of $CB2_USER, started at boot and again after a crash. It
+# The program of $CB2_USER, started at boot and again after any end. It
 # opens its vaults with the master password systemd hands over.
 [Unit]
 Description=CryptBridge-v2 (rclone crypt vaults)
@@ -1630,6 +1630,8 @@ finish_update() {
 	load_settings
 	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  sudo cryptbridge-v2-setup"
 	load_user
+	# The unit of an older setup (Restart=on-failure before 0.23.2).
+	write_unit
 	install_update_helper
 	restart_program
 }
