@@ -28,6 +28,24 @@ func TestCleanTakesOutWhatIsPrivate(t *testing.T) {
 	}
 }
 
+// Lines of a real server (0.24.0): rclone printed its cache items whole,
+// the vault line named the cloud and its folder.
+func TestCleanRcloneStructs(t *testing.T) {
+	for _, line := range []string{
+		`time=2026-12-07T14:13:11.814+01:00 level=ERROR msg="Exiting even though 0 writers active and 1 cache items in use after 5s" "x": &{c:0x3154f8edef00 name:Holiday-2026.PNG opens:0 downloaders:<nil> info:{Size:226679 Dirty:false}} from=vfs`,
+		`time=2026-12-07T10:48:52.759+01:00 level=INFO msg="vault opened" vault=v1 where=pcloud:Holiday`,
+		`time=2026-12-07T10:48:52.767+01:00 level=INFO msg="drive connected" vault=v1 at=Holiday`,
+	} {
+		if got := Clean(line); strings.Contains(got, "Holiday") {
+			t.Errorf("a name is still in %s", got)
+		}
+	}
+	long := strings.Repeat("x", 5000)
+	if got := Clean(long); len(got) > maxLine+20 {
+		t.Errorf("a long line stays %d bytes", len(got))
+	}
+}
+
 func TestReportHasLogAndDump(t *testing.T) {
 	dir := t.TempDir()
 	log := filepath.Join(dir, "x.log")

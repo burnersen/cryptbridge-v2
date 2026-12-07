@@ -23,8 +23,12 @@ import (
 	"time"
 )
 
-// logLines is how much of the end of the log goes in.
-const logLines = 400
+// logLines is how much of the end of the log goes in; maxLine cuts the
+// long lines in which rclone prints whole structures.
+const (
+	logLines = 400
+	maxLine  = 1000
+)
 
 // Info is what the program knows about itself.
 type Info struct {
@@ -105,7 +109,10 @@ func readLines(path string) ([]string, error) {
 var (
 	// Values of keys that name something of the user (log/slog text format:
 	// key=value or key="quoted value").
-	namedValue = regexp.MustCompile(`\b(name|path|paths|url|remote|account|user|dir|from|to|address|title|client|folder|file|host|hosts|email|mail|label|vault|q|query|target|origin|referer)=("(?:[^"\\]|\\.)*"|\S+)`)
+	namedValue = regexp.MustCompile(`\b(name|path|paths|url|remote|account|user|dir|from|to|address|title|client|folder|file|host|hosts|email|mail|label|vault|q|query|target|origin|referer|where|at|object|src|dst|mount|mountpoint)=("(?:[^"\\]|\\.)*"|\S+)`)
+	// Fields of Go structs printed whole (%+v), as rclone does in some
+	// errors: name:Holiday.mkv.
+	structField = regexp.MustCompile(`\b(name|Name|path|Path|remote|Remote|root|Root|dir|Dir|file|File|leaf|Leaf):[^\s{}]+`)
 	// The start of a path inside other values (an error of the system);
 	// cutPaths finds its end.
 	pathStart = regexp.MustCompile(`[^\s"'=<>]*[/\\]`)
@@ -121,11 +128,15 @@ var (
 // Clean takes names, paths and addresses out of a line of the log.
 func Clean(line string) string {
 	line = namedValue.ReplaceAllString(line, "$1=…")
+	line = structField.ReplaceAllString(line, "$1:…")
 	line = emailLike.ReplaceAllString(line, "<mail>")
 	line = urlLike.ReplaceAllString(line, "<address>")
 	line = cutPaths(line)
 	line = ipv4.ReplaceAllString(line, "<ip>")
 	line = ipv6.ReplaceAllString(line, "<ip>")
+	if len(line) > maxLine {
+		line = strings.ToValidUTF8(line[:maxLine], "") + " …(cut)"
+	}
 	return line
 }
 
