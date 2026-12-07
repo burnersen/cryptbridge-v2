@@ -83,7 +83,7 @@ CB2_WEB=caddy
 write_unit >/dev/null
 unit="$(cat "$UNIT")"
 check "service user" yes "$(yes_no grep -qx 'User=me' <<<"$unit")"
-check "service start" yes "$(yes_no grep -qx "ExecStart=$BIN -no-browser -no-tray" <<<"$unit")"
+check "service start" yes "$(yes_no grep -qx "ExecStart=/usr/local/bin/cryptbridge-v2 -no-browser -no-tray" <<<"$unit")"
 check "service credential" yes "$(yes_no grep -qx "LoadCredentialEncrypted=master:$CREDENTIAL" <<<"$unit")"
 check "service comes back" yes "$(yes_no grep -qx 'Restart=on-failure' <<<"$unit")"
 
@@ -130,6 +130,50 @@ fi
 for msg in "WebDAV sign-in refused" "sign-in from another device refused" "owner sign-in from another device refused"; do
 	check "the program logs: $msg" yes "$(yes_no grep -rqF "\"$msg\"" "$here/../../internal/server")"
 done
+
+# --- the desktop: icons, bookmark, thumbnails, tray icon -------------------
+USER_MOUNT_DIR="$CB2_HOME/CryptBridge-v2"
+TRAY_AUTOSTART="$CB2_TEST_ROOT$CB2_HOME/.config/autostart/$TRAY_AUTOSTART_NAME"
+BOOKMARKS="$CB2_TEST_ROOT$CB2_HOME/.config/gtk-3.0/bookmarks"
+TUMBLER_RC="$CB2_TEST_ROOT$CB2_HOME/.config/tumbler/tumbler.rc"
+out="$(setup_desktop)"
+check "no desktop: nothing made" "no no" "$(yes_no test -e "$TRAY_AUTOSTART") $(yes_no test -e "$CB2_TEST_ROOT$CB2_HOME/Desktop")"
+mkdir -p "$CB2_TEST_ROOT/usr/share/xsessions" "$CB2_TEST_ROOT/etc/xdg/tumbler"
+: >"$CB2_TEST_ROOT/usr/share/xsessions/xfce.desktop"
+printf '[JPEGThumbnailer]\nExcludes=\n[FfmpegThumbnailer]\nDisabled=false\nExcludes=\n[GstThumbnailer]\nExcludes=/media;\n' \
+	>"$CB2_TEST_ROOT/etc/xdg/tumbler/tumbler.rc"
+mkdir -p "$(dirname "$BOOKMARKS")"
+echo "file:///home/me/Music Music" >"$BOOKMARKS"
+setup_desktop >/dev/null
+setup_desktop >/dev/null # a second run changes nothing
+desk="$CB2_TEST_ROOT$CB2_HOME/Desktop"
+check "three icons, runnable" "yes yes yes" \
+	"$(yes_no test -x "$desk/cryptbridge-v2-page.desktop") $(yes_no test -x "$desk/cryptbridge-v2-vaults.desktop") $(yes_no test -x "$desk/cryptbridge-v2-menu.desktop")"
+check "page icon opens the page" yes "$(yes_no grep -qx 'Exec=/usr/local/bin/cryptbridge-v2 open' "$desk/cryptbridge-v2-page.desktop")"
+check "menu icon in a terminal" "yes yes" \
+	"$(yes_no grep -qx 'Exec=/usr/local/bin/cryptbridge-v2 menu' "$desk/cryptbridge-v2-menu.desktop") $(yes_no grep -qx 'Terminal=true' "$desk/cryptbridge-v2-menu.desktop")"
+check "folder of the drives made" yes "$(yes_no test -d "$CB2_TEST_ROOT$USER_MOUNT_DIR")"
+check "bookmark once, own ones kept" "file:///home/me/Music Music
+file:///home/me/CryptBridge-v2 CryptBridge-v2" "$(cat "$BOOKMARKS")"
+check "no thumbnails of films, once" "[JPEGThumbnailer]
+Excludes=
+[FfmpegThumbnailer]
+Disabled=false
+Excludes=/home/me/CryptBridge-v2;
+[GstThumbnailer]
+Excludes=/home/me/CryptBridge-v2;/media;" "$(cat "$TUMBLER_RC")"
+check "tray icon with the desktop" yes "$(yes_no grep -qx 'Exec=/usr/local/bin/cryptbridge-v2 tray' "$TRAY_AUTOSTART")"
+# Switched off in the desktop's settings, it stays off.
+printf '[Desktop Entry]\nHidden=true\n' >"$TRAY_AUTOSTART"
+setup_desktop >/dev/null
+check "tray icon switched off stays off" yes "$(yes_no grep -qx 'Hidden=true' "$TRAY_AUTOSTART")"
+remove_desktop
+check "icons and tray icon gone" "no no no no" \
+	"$(yes_no test -e "$desk/cryptbridge-v2-page.desktop") $(yes_no test -e "$desk/cryptbridge-v2-vaults.desktop") $(yes_no test -e "$desk/cryptbridge-v2-menu.desktop") $(yes_no test -e "$TRAY_AUTOSTART")"
+check "bookmark gone, own ones kept" "file:///home/me/Music Music" "$(cat "$BOOKMARKS")"
+check "thumbnails as before" "Excludes=
+Excludes=
+Excludes=/media;" "$(grep '^Excludes=' "$TUMBLER_RC")"
 
 # --- the uninstall leaves a Caddyfile of one's own as it was -----------------
 confirm() { [[ "$1" == "Uninstall CryptBridge-v2?" ]]; }

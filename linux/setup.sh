@@ -20,6 +20,9 @@
 #   sudo cryptbridge-v2-setup status      what runs
 #   sudo cryptbridge-v2-setup uninstall   remove the service (vaults and clouds stay untouched)
 #
+#   cryptbridge-v2                        the menu of the running program: status, traffic,
+#                                         vaults on and off, streaming, setup (commands.go)
+#
 # Tested: Ubuntu 24.04 and 26.04, Debian 12 and 13, with or without a desktop.
 
 set -Eeuo pipefail
@@ -35,7 +38,8 @@ readonly SETTINGS_FILE="$CONF_DIR/settings"
 readonly CREDENTIAL="$CONF_DIR/master.cred"
 readonly PAUSED_WEB_SERVERS="$CONF_DIR/paused-web-servers"
 readonly PROXY_EXAMPLE_DIR="$CONF_DIR/examples"
-readonly BIN="$ROOT/usr/local/bin/cryptbridge-v2"
+readonly BIN_PATH="/usr/local/bin/cryptbridge-v2" # as written into units and launchers
+readonly BIN="$ROOT$BIN_PATH"
 readonly SELF_INSTALLED="$ROOT/usr/local/sbin/cryptbridge-v2-setup"
 readonly UNIT_NAME="cryptbridge-v2.service"
 readonly UNIT="$ROOT/etc/systemd/system/$UNIT_NAME"
@@ -48,6 +52,12 @@ readonly LOG_FILE="$ROOT/var/log/cryptbridge-v2-setup.log"
 # The server of the first CryptBridge (its own setup.sh).
 readonly OLD_CONF_DIR="$ROOT/etc/cryptbridge"
 readonly MARKER="# Managed by CryptBridge-v2"
+# The desktop of the program's user (only on a server with a desktop).
+readonly LAUNCHERS="cryptbridge-v2-page.desktop cryptbridge-v2-vaults.desktop cryptbridge-v2-menu.desktop"
+readonly TRAY_AUTOSTART_NAME="cryptbridge-v2-tray.desktop"
+readonly BOOKMARK_NAME="CryptBridge-v2"
+# Panels of desktops whose environment the tray icon is started with.
+readonly DESKTOP_PANELS="xfce4-panel plasmashell gnome-shell cinnamon mate-panel lxqt-panel"
 
 # --- The program ---------------------------------------------------------
 readonly RELEASE="${CB2_RELEASE:-https://github.com/burnersen/cryptbridge-v2/releases/latest/download}"
@@ -226,6 +236,17 @@ load_user() {
 	USER_LOG="$ROOT$CB2_HOME/.local/state/cryptbridge-v2/cryptbridge-v2.log"
 	USER_KEYRING="$ROOT$CB2_HOME/.local/state/cryptbridge-v2/keyring.json"
 	USER_AUTOSTART="$ROOT$CB2_HOME/.config/autostart/cryptbridge-v2.desktop"
+	# The folder of the drives, as the program makes it (paths.go).
+	USER_MOUNT_DIR="$CB2_HOME/CryptBridge-v2"
+	TRAY_AUTOSTART="$ROOT$CB2_HOME/.config/autostart/$TRAY_AUTOSTART_NAME"
+	BOOKMARKS="$ROOT$CB2_HOME/.config/gtk-3.0/bookmarks"
+	TUMBLER_RC="$ROOT$CB2_HOME/.config/tumbler/tumbler.rc"
+}
+
+# give_user FILE...: the files belong to the user of the program (not in
+# the tests, whose user does not exist).
+give_user() {
+	[[ -n "$ROOT" ]] || chown "$CB2_USER:$CB2_GROUP" "$@"
 }
 
 # as_user command...: runs as the user of the program
@@ -553,7 +574,7 @@ After=network-online.target
 Type=simple
 User=$CB2_USER
 Group=$CB2_GROUP
-ExecStart=$BIN -no-browser -no-tray
+ExecStart=$BIN_PATH -no-browser -no-tray
 LoadCredentialEncrypted=master:$CREDENTIAL
 Restart=on-failure
 RestartSec=5
@@ -816,7 +837,216 @@ next_steps() {
 	info "There: add your vaults and clouds, make accounts for other devices and video players"
 	info "(Infuse: WebDAV, https, port 443, path /dav, with an account)."
 	info "Vaults as folders for $CB2_USER: Connect as drive, they appear in ~/CryptBridge-v2/."
+	info "In a terminal (as $CB2_USER or with sudo): cryptbridge-v2 opens the menu with the status,"
+	info "the traffic, vaults on and off and streaming on and off."
 	info "Later: sudo cryptbridge-v2-setup (change), update, master, status, uninstall."
+}
+
+# ==========================================================================
+# Desktop: icons, bookmark, no thumbnails of films, the tray icon
+# ==========================================================================
+
+# has_desktop: this server has a graphical desktop (XFCE over remote
+# desktop, say): it lists the sessions one can sign in to.
+has_desktop() {
+	compgen -G "$ROOT/usr/share/xsessions/*.desktop" >/dev/null ||
+		compgen -G "$ROOT/usr/share/wayland-sessions/*.desktop" >/dev/null
+}
+
+# desktop_dir: the desktop folder of the user (as the desktop names it).
+desktop_dir() {
+	local dir=""
+	[[ -z "$ROOT" ]] && dir="$(runuser -u "$CB2_USER" -- xdg-user-dir DESKTOP 2>/dev/null || true)"
+	[[ -z "$dir" || "$dir" == "$CB2_HOME" ]] && dir="$CB2_HOME/Desktop"
+	printf '%s' "$ROOT$dir"
+}
+
+# write_launcher FILE NAME COMMENT EXEC ICON TERMINAL
+write_launcher() {
+	cat >"$1" <<EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=$2
+Comment=$3
+Exec=$4
+Icon=$5
+Terminal=$6
+Categories=Utility;
+EOF
+	give_user "$1"
+	chmod 0755 "$1"
+}
+
+setup_desktop() {
+	if ! has_desktop; then
+		info "No desktop on this server: no icons and no tray icon. The menu: cryptbridge-v2 in a terminal."
+		return 0
+	fi
+	step "Desktop"
+	local desktop
+	desktop="$(desktop_dir)"
+	install -d -m 0755 "$desktop"
+	give_user "$desktop"
+	# The folder of the drives, before the program makes it: the icon and
+	# the bookmark point to it.
+	install -d -m 0700 "$ROOT$USER_MOUNT_DIR"
+	give_user "$ROOT$USER_MOUNT_DIR"
+	write_launcher "$desktop/cryptbridge-v2-page.desktop" "CryptBridge-v2" \
+		"Your vaults in the browser: player, files, clouds, accounts" "$BIN_PATH open" "security-high" false
+	write_launcher "$desktop/cryptbridge-v2-vaults.desktop" "CryptBridge-v2 vaults" \
+		"Your vaults, a folder each (switched on as drives)" "xdg-open $USER_MOUNT_DIR" "drive-harddisk-encrypted" false
+	write_launcher "$desktop/cryptbridge-v2-menu.desktop" "CryptBridge-v2 menu" \
+		"Status, traffic, vaults on and off, streaming, setup" "$BIN_PATH menu" "utilities-terminal" true
+	trust_launchers "$desktop"
+	add_bookmark
+	exclude_from_thumbnails
+	ok "Icons on the desktop, a bookmark in the file manager, no thumbnails of films in $USER_MOUNT_DIR"
+	setup_tray
+}
+
+# trust_launchers DIR: XFCE runs a launcher of the desktop without asking
+# only if it is marked as trusted with the SHA-256 of its content (XFCE
+# 4.18 and later). That needs the user's session bus; else XFCE asks once.
+trust_launchers() {
+	[[ -z "$ROOT" ]] || return 0
+	local bus file name
+	bus="/run/user/$(id -u "$CB2_USER")/bus"
+	if [[ ! -S "$bus" ]] || ! command -v gio >/dev/null; then
+		info "Not signed in to the desktop right now: XFCE asks once whether to trust the new icons."
+		return 0
+	fi
+	for name in $LAUNCHERS; do
+		file="$1/$name"
+		runuser -u "$CB2_USER" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
+			gio set -t string "$file" metadata::xfce-exe-checksum "$(sha256sum "$file" | cut -c1-64)" >>"$LOG_FILE" 2>&1 || true
+	done
+}
+
+# add_bookmark: the folder of the drives in the side bar of the file
+# manager (GTK: Thunar, Nautilus, Nemo, Caja), once.
+add_bookmark() {
+	install -d -m 0755 "$(dirname "$BOOKMARKS")"
+	give_user "$(dirname "$BOOKMARKS")"
+	if ! grep -qs "^file://$USER_MOUNT_DIR " "$BOOKMARKS"; then
+		echo "file://$USER_MOUNT_DIR $BOOKMARK_NAME" >>"$BOOKMARKS"
+		give_user "$BOOKMARKS"
+	fi
+}
+
+remove_bookmark() {
+	[[ -f "$BOOKMARKS" ]] || return 0
+	local tmp
+	tmp="$(mktemp)"
+	grep -vx "file://$USER_MOUNT_DIR $BOOKMARK_NAME" "$BOOKMARKS" >"$tmp" || true
+	cat "$tmp" >"$BOOKMARKS"
+	rm -f "$tmp"
+}
+
+# exclude_from_thumbnails: a thumbnail of a film reads part of every film
+# whenever a folder is opened, from the cloud. The video thumbnailers of
+# XFCE (tumbler) skip the folder of the drives.
+exclude_from_thumbnails() {
+	local system_rc="$ROOT/etc/xdg/tumbler/tumbler.rc"
+	[[ -r "$system_rc" ]] || return 0
+	install -d -m 0755 "$(dirname "$TUMBLER_RC")"
+	give_user "$(dirname "$TUMBLER_RC")"
+	if [[ ! -f "$TUMBLER_RC" ]]; then
+		install -m 0644 "$system_rc" "$TUMBLER_RC"
+		give_user "$TUMBLER_RC"
+	fi
+	# In the video sections, add the folder to "Excludes=" once.
+	local tmp
+	tmp="$(mktemp)"
+	awk -v dir="$USER_MOUNT_DIR" '
+		/^\[/ { video = ($0 == "[FfmpegThumbnailer]" || $0 == "[GstThumbnailer]") }
+		video && /^Excludes=/ && index($0, dir ";") == 0 { sub(/^Excludes=/, "Excludes=" dir ";") }
+		{ print }' "$TUMBLER_RC" >"$tmp"
+	cat "$tmp" >"$TUMBLER_RC"
+	rm -f "$tmp"
+}
+
+# include_in_thumbnails: undoes exclude_from_thumbnails (uninstall).
+include_in_thumbnails() {
+	[[ -f "$TUMBLER_RC" ]] || return 0
+	local tmp
+	tmp="$(mktemp)"
+	awk -v dir="$USER_MOUNT_DIR;" '
+		/^Excludes=/ { i = index($0, dir); if (i) $0 = substr($0, 1, i - 1) substr($0, i + length(dir)) }
+		{ print }' "$TUMBLER_RC" >"$tmp"
+	cat "$tmp" >"$TUMBLER_RC"
+	rm -f "$tmp"
+}
+
+# setup_tray: the tray icon starts with every desktop session of the user
+# (on the screen, over remote desktop). Switched off in the desktop's
+# autostart settings (Hidden=true), it stays off.
+setup_tray() {
+	if grep -qsx 'Hidden=true' "$TRAY_AUTOSTART"; then
+		info "Tray icon: switched off in the desktop's autostart settings, it stays off."
+		return 0
+	fi
+	install -d -m 0755 "$(dirname "$TRAY_AUTOSTART")"
+	give_user "$(dirname "$TRAY_AUTOSTART")"
+	cat >"$TRAY_AUTOSTART" <<EOF
+[Desktop Entry]
+Type=Application
+Name=CryptBridge-v2 tray icon
+Comment=The state of the vaults: uploads, drives, problems
+Exec=$BIN_PATH tray
+Icon=security-high
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF
+	give_user "$TRAY_AUTOSTART"
+	chmod 0644 "$TRAY_AUTOSTART"
+	start_tray_in_sessions
+	ok "Tray icon: starts with the desktop, its colour shows the state of the vaults"
+}
+
+stop_tray() {
+	[[ -z "$ROOT" ]] || return 0
+	pkill -u "$CB2_USER" -xf "$BIN_PATH tray" 2>/dev/null || true
+}
+
+# start_tray_in_sessions: the icon in the desktop sessions that run now,
+# with the environment of their panel (the new program after an update).
+start_tray_in_sessions() {
+	[[ -z "$ROOT" ]] || return 0
+	stop_tray
+	local panel pid name value display wayland xauthority bus runtime
+	for panel in $DESKTOP_PANELS; do
+		for pid in $(pgrep -u "$CB2_USER" -x "$panel" 2>/dev/null || true); do
+			[[ -r "/proc/$pid/environ" ]] || continue
+			display="" wayland="" xauthority="" bus="" runtime=""
+			while IFS='=' read -r -d '' name value; do
+				case "$name" in
+				DISPLAY) display="$value" ;;
+				WAYLAND_DISPLAY) wayland="$value" ;;
+				XAUTHORITY) xauthority="$value" ;;
+				DBUS_SESSION_BUS_ADDRESS) bus="$value" ;;
+				XDG_RUNTIME_DIR) runtime="$value" ;;
+				esac
+			done <"/proc/$pid/environ"
+			[[ -n "$display$wayland" ]] || continue
+			runuser -u "$CB2_USER" -- env HOME="$CB2_HOME" DISPLAY="$display" WAYLAND_DISPLAY="$wayland" \
+				XAUTHORITY="$xauthority" DBUS_SESSION_BUS_ADDRESS="$bus" XDG_RUNTIME_DIR="$runtime" LANG="${LANG:-}" \
+				setsid -f "$BIN_PATH" tray >/dev/null 2>&1 </dev/null || true
+		done
+	done
+}
+
+# remove_desktop: the icons, the bookmark, the tray icon (uninstall).
+remove_desktop() {
+	local desktop name
+	stop_tray
+	desktop="$(desktop_dir)"
+	for name in $LAUNCHERS; do
+		rm -f "${desktop:?}/${name:?}"
+	done
+	rm -f "${TRAY_AUTOSTART:?}"
+	remove_bookmark
+	include_in_thumbnails
 }
 
 # ==========================================================================
@@ -851,6 +1081,7 @@ setup() {
 	nginx | apache) write_proxy_example "$CB2_WEB" ;;
 	esac
 	setup_firewall
+	setup_desktop
 	check_https
 	next_steps
 }
@@ -864,6 +1095,10 @@ update() {
 	install_self
 	systemctl restart "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || die "The service did not start. See: journalctl -u $UNIT_NAME"
 	ok "Restarted"
+	# The tray icons run the old program: start them anew.
+	if [[ -f "$TRAY_AUTOSTART" ]] && ! grep -qsx 'Hidden=true' "$TRAY_AUTOSTART"; then
+		start_tray_in_sessions
+	fi
 }
 
 master() {
@@ -901,6 +1136,10 @@ uninstall() {
 	info "Stays: your vaults in the clouds and on disk, and the keyring, settings and log of the program"
 	info "in the home of ${CB2_USER:-its user} (~/.config/cryptbridge-v2, ~/.local/state/cryptbridge-v2)."
 	confirm "Uninstall CryptBridge-v2?" n || exit 0
+	if [[ -n "$CB2_USER" ]] && id "$CB2_USER" >/dev/null 2>&1; then
+		load_user
+		remove_desktop
+	fi
 	systemctl disable --now "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || true
 	rm -f "$UNIT"
 	systemctl daemon-reload || true

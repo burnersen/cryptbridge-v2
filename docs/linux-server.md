@@ -17,6 +17,9 @@ ARM64. Not tested on a real server yet: reports are welcome.
 - [Vaults and clouds](#vaults-and-clouds)
 - [Infuse and other video players](#infuse-and-other-video-players)
 - [After a reboot](#after-a-reboot)
+- [The command `cryptbridge-v2`](#the-command-cryptbridge-v2)
+- [What goes up and down: the traffic view](#what-goes-up-and-down-the-traffic-view)
+- [The desktop of the server](#the-desktop-of-the-server)
 - [Ports 80 and 443 for a website](#ports-80-and-443-for-a-website)
 - [The command `cryptbridge-v2-setup`](#the-command-cryptbridge-v2-setup)
 - [Next to the first CryptBridge](#next-to-the-first-cryptbridge)
@@ -121,6 +124,110 @@ After changing the master password on the page, tell the server the new one:
 sudo cryptbridge-v2-setup master
 ```
 
+## The command `cryptbridge-v2`
+
+Type `cryptbridge-v2` in a terminal of the server (over SSH or on its desktop, as the user of the
+program or with `sudo`): it opens a menu with the state of everything, in German when the server speaks
+German.
+
+```text
+CryptBridge-v2 0.12.0, runs as a service, unlocked
+Page:      https://vault.example.org/  (on this computer: http://127.0.0.1:47823/)
+Streaming: on, WebDAV for video players at https://vault.example.org/dav
+Traffic:   ↑ 4.2 MB/s, 2 files on the way, 3 waiting   ↓ 18.0 MB/s
+
+Vaults:
+  Films                         on   ~/CryptBridge-v2/Films   (pcloud:Films, 1.2 TB free)
+  Backup                        off   (gdrive:Backup, 812.4 GB free)
+Add vaults and clouds on the page.
+
+  1) Traffic, live
+  2) Switch a vault on or off
+  3) Remove a vault from this computer
+  4) Switch streaming off
+  5) Run the setup again (change, repair)
+  6) Update the program
+  7) Uninstall
+  0) End
+```
+
+- **Traffic:** in one line what goes up into the clouds (speed, files on the way, files waiting in the
+  cache) and what comes down (a film playing). The live view is [below](#what-goes-up-and-down-the-traffic-view).
+- **A vault on or off:** *on* connects its folder `~/CryptBridge-v2/NAME` and connects it again after
+  every start; *off* disconnects it and keeps it off. Files still on their way go on uploading. The
+  vault itself stays on the page either way.
+- **Remove a vault:** takes it off this server (its key, its folder, its ticks in the accounts). The vault
+  in the cloud and its files are not touched; adding it again needs its keys. While files of it still
+  wait for their upload, the menu says how many and asks once more.
+- **Streaming off:** the page for accounts and WebDAV for video players are closed, also after a restart,
+  until you switch streaming on again. The vault folders and the page on the server itself keep working.
+  Caddy keeps ports 80 and 443 (to free them for a website, see
+  [Ports 80 and 443 for a website](#ports-80-and-443-for-a-website)).
+- **Add vaults and clouds** on the page: the sign-in of a cloud and the keys belong there.
+
+The same as single commands, for scripts:
+
+| Command | What it does |
+|---|---|
+| `cryptbridge-v2` or `cryptbridge-v2 menu` | the menu |
+| `cryptbridge-v2 status` | the status, once |
+| `cryptbridge-v2 traffic` | the traffic, live |
+| `cryptbridge-v2 vault on NAME` / `off NAME` | a vault's folder on or off (a name with spaces in quotes) |
+| `cryptbridge-v2 vault remove NAME` | remove a vault from this server |
+| `cryptbridge-v2 streaming on` / `off` | streaming on or off |
+| `cryptbridge-v2 open` | the page in the browser of the desktop |
+| `cryptbridge-v2 tray` | the tray icon in this desktop session |
+| `cryptbridge-v2 setup` / `uninstall` | the same as `sudo cryptbridge-v2-setup` (`uninstall`) |
+
+How it works: the program listens for these commands on a socket in its data folder
+(`~/.local/state/cryptbridge-v2/control.sock`), which only its user and root may open. So it needs no
+password and no network port, and it never hands out a key or the content of a file.
+
+## What goes up and down: the traffic view
+
+Choose *Traffic, live* in the menu, or run `cryptbridge-v2 traffic`. The view draws itself anew every
+two seconds; any key takes you back.
+
+```text
+CryptBridge-v2: traffic with the clouds   14:02:11
+
+In total now:  ↑ up 4.2 MB/s   ↓ down 18.0 MB/s
+
+Films (pcloud:Films)
+  ↑ Uploading  4.2 MB/s   2 files, 3 waiting
+      ↑ Holiday 2026.mkv              41 %     1.0 GB of     2.4 GB   3.1 MB/s
+      ↑ Notes.pdf                     68 %     2.2 MB of     3.1 MB   1.1 MB/s
+  ↓ Downloading  18.0 MB/s   1 file
+      ↓ The big film.mkv              12 %     2.9 GB of    24.1 GB   18.0 MB/s
+
+Backup (gdrive:Backup)
+  not open (switched off or not used since the start)
+```
+
+The names are the real names of your files: the view only runs on the server, for the program's user and
+root.
+
+## The desktop of the server
+
+On a server with a desktop (XFCE over remote desktop, say) the setup adds, for the program's user:
+
+- **Three icons on the desktop:** *CryptBridge-v2* opens the page in the browser of the desktop (it asks
+  for the master password), *CryptBridge-v2 vaults* opens the folder `~/CryptBridge-v2`, *CryptBridge-v2
+  menu* opens the menu in a terminal. XFCE trusts them at once when you are signed in to the desktop
+  while the setup runs; else it asks once.
+- **A bookmark** *CryptBridge-v2* in the side bar of the file manager.
+- **No thumbnails of films** in `~/CryptBridge-v2`: a thumbnail reads part of every film from the cloud
+  whenever a folder opens. The video thumbnailers of XFCE skip the folder (`~/.config/tumbler/tumbler.rc`).
+- **The tray icon,** started with every desktop session of the user (on the screen and over remote
+  desktop), and at once in the sessions that run while the setup runs. Its dot shows the state of the
+  vaults as on a PC: green while folders are connected, amber while files are on their way, red when
+  something needs a look (or the service does not answer). Hover for the traffic line; its menu opens the
+  page, the menu in a terminal or the folder of the vaults. To switch it off for good, untick
+  *CryptBridge-v2 tray icon* in the desktop's autostart settings (XFCE: *Settings > Session and Startup >
+  Application Autostart*); a new setup run keeps it off.
+
+On a server without a desktop the setup skips all of this.
+
 ## Ports 80 and 443 for a website
 
 If nginx or Apache already serves a website, the setup offers:
@@ -141,7 +248,7 @@ If nginx or Apache already serves a website, the setup offers:
 | `sudo cryptbridge-v2-setup update` | the newest program, then a restart |
 | `sudo cryptbridge-v2-setup master` | a new master password for the start after a reboot |
 | `sudo cryptbridge-v2-setup status` | the version, the service, Caddy, addresses blocked by fail2ban |
-| `sudo cryptbridge-v2-setup uninstall` | removes the service, the program, its Caddy site, fail2ban rule and kept master password; your vaults and the keyring in the user's home stay |
+| `sudo cryptbridge-v2-setup uninstall` | removes the service, the program, its Caddy site, fail2ban rule, kept master password, icons, bookmark and tray icon; your vaults and the keyring in the user's home stay |
 
 The log of the program is in `~/.local/state/cryptbridge-v2/cryptbridge-v2.log` of its user, the log of
 the setup in `/var/log/cryptbridge-v2-setup.log`. `journalctl -u cryptbridge-v2` shows what the service
@@ -173,5 +280,8 @@ and keys) comes with a later version.
   and the ports of SSH and remote desktop (xrdp, VNC) found on the server stay open.
 - **fail2ban:** 8 refused sign-ins (accounts, WebDAV, master password) within 10 minutes block an
   address for one hour. A video player asking without a password first never counts.
+- **Desktop** (only with one): three icons, a bookmark, no film thumbnails in `~/CryptBridge-v2`, the
+  tray icon (`~/.config/autostart/cryptbridge-v2-tray.desktop`); see
+  [The desktop of the server](#the-desktop-of-the-server).
 - **Settings of the setup:** `/etc/cryptbridge-v2/settings` (the user, the host name and who serves the
   ports; no secrets).
