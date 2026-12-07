@@ -311,7 +311,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .viewer-bar .ghost.armed { background: var(--danger); border-color: var(--danger); color: #fff; }
 .viewer-body { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; background: var(--stage); overflow: auto; }
 .viewer-body video, .viewer-body img { max-width: 100%; max-height: 100%; display: block; }
-.viewer-body video { width: 100%; height: 100%; cursor: pointer; }
+.viewer-body video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; cursor: pointer; }
 .viewer-body.song { cursor: pointer; }
 .viewer-body .psong { color: #fff; font-size: clamp(18px, 4vw, 30px); font-weight: 650; text-align: center; padding: 20px; overflow-wrap: anywhere; }
 .viewer-body pre { align-self: stretch; justify-self: stretch; margin: 0; padding: 18px; background: var(--card); color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 var(--mono); }
@@ -388,6 +388,16 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .pnext { position: absolute; right: 16px; bottom: 16px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: calc(100% - 32px); padding: 10px 14px; border-radius: var(--radius-s); background: rgba(0, 0, 0, .78); color: #fff; font-weight: 600; cursor: default; }
 /* Full screen holds the film and its bar, not the top bar. */
 .viewer:fullscreen .viewer-bar, .viewer:fullscreen .viewer-info, .viewer:fullscreen .pkeys { display: none; }
+/* Full screen as a player: the film fills the screen, the bar lies over it
+   and goes, with the pointer, after a moment without the mouse (playerbar.js: idle). */
+.viewer:fullscreen #viewer-under { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; transition: opacity .3s; }
+.viewer:fullscreen .pctl, .viewer:fullscreen .popts { background: rgba(8, 12, 20, .72); color: #fff; border-top: 0; }
+.viewer:fullscreen .pbtn { background: rgba(255, 255, 255, .12); color: #fff; }
+.viewer:fullscreen .pbtn:hover:not(:disabled), .viewer:fullscreen .ptime:hover { background: rgba(255, 255, 255, .24); }
+.viewer:fullscreen .pbtn.on, .viewer:fullscreen .pbtn.on:hover:not(:disabled) { background: var(--amber); color: #1c3f78; }
+.viewer:fullscreen .pnext { bottom: 120px; }
+.viewer.idle:fullscreen #viewer-under { opacity: 0; pointer-events: none; }
+.viewer.idle:fullscreen, .viewer.idle:fullscreen * { cursor: none; }
 @media (max-width: 600px) {
   .viewer-bar .title { flex-basis: calc(100% - 140px); }
   .viewer-tools { order: 3; width: 100%; }

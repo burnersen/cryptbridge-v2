@@ -113,6 +113,49 @@ const PlayerBar = (() => {
     }
   }
 
+  // In full screen the bar lies over the film (style.css) and goes, with
+  // the pointer, after IDLE_MS without the mouse while the film plays. A
+  // move, a tap or a key brings it back; it stays while the pointer is on
+  // it, the options are open or the film is paused. A tap of a finger that
+  // only brings the bar back does not also pause the film.
+  const IDLE_MS = 2500;
+  const idle = { media: null, timer: 0, wokeByTap: 0, ready: false };
+  const viewerEl = () => document.getElementById("viewer");
+  const inFullscreen = () => {
+    const v = viewerEl();
+    return !!v && (document.fullscreenElement || document.webkitFullscreenElement) === v;
+  };
+  function wake() {
+    const v = viewerEl();
+    if (!v) return;
+    v.classList.remove("idle");
+    clearTimeout(idle.timer);
+    if (inFullscreen()) idle.timer = setTimeout(rest, IDLE_MS);
+  }
+  function rest() {
+    const m = idle.media, under = document.getElementById("viewer-under");
+    const busy = !m || m.tagName !== "VIDEO" || m.paused || m.ended || !inFullscreen()
+      || (under && (under.matches(":hover") || under.querySelector(".popts:not([hidden])")));
+    if (busy) { wake(); return; }
+    viewerEl().classList.add("idle");
+  }
+  function watchIdle(media) {
+    idle.media = media;
+    ["play", "pause", "ended"].forEach((ev) => media.addEventListener(ev, wake));
+    wake();
+    if (idle.ready) return;
+    idle.ready = true;
+    const v = viewerEl();
+    v.addEventListener("pointermove", (ev) => { if (ev.pointerType === "mouse") wake(); });
+    v.addEventListener("pointerdown", (ev) => {
+      if (ev.pointerType !== "mouse" && v.classList.contains("idle") && inFullscreen()) idle.wokeByTap = Date.now();
+      wake();
+    }, true);
+    v.addEventListener("keydown", wake, true);
+    document.addEventListener("fullscreenchange", wake);
+    document.addEventListener("webkitfullscreenchange", wake);
+  }
+
   // build makes the bar for c (player.js: media, stage, under, before,
   // after, go(entry), alive()) and gives the functions the keys use.
   function build(c) {
@@ -226,6 +269,7 @@ const PlayerBar = (() => {
     });
     surface.addEventListener("click", (ev) => {
       if (ev.target.closest && ev.target.closest(".pnext")) return;
+      if (Date.now() - idle.wokeByTap < 600) return; // the tap only brought the bar back
       clearTimeout(clickTimer);
       if (Date.now() - skippedAt < 400) return;
       clickTimer = setTimeout(play, tap.side ? 350 : 220);
@@ -314,6 +358,7 @@ const PlayerBar = (() => {
       }
     });
     sync();
+    watchIdle(media);
     return { play, jump, jumpTo, volume, mute, speed, subtitles, osd, fullscreen: () => fullscreen(media) };
   }
 
