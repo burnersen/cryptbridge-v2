@@ -95,6 +95,7 @@ type Server struct {
 	// An update or the way back runs (update.go); updateShare is how far
 	// its download is (0 to 1).
 	updating    bool
+	helperAsked int64 // when the page asked the setup of a server for an update, 0: not
 	updateShare float64
 }
 

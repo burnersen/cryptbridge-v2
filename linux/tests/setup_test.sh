@@ -305,6 +305,42 @@ check "move: the master password asked anew" no "$(yes_no test -e "$CREDENTIAL")
 MOVE_FILE=""
 unset -f stop_tray load_user
 
+# --- the update from the page: the helper, and the way back ------------------
+CB2_USER=me
+install_update_helper >/dev/null 2>&1
+check "helper: path and service for update and back" "yes yes yes yes" \
+	"$(for u in cryptbridge-v2-update.path cryptbridge-v2-update.service cryptbridge-v2-back.path cryptbridge-v2-back.service; do yes_no test -s "$UNIT_DIR/$u"; done | tr '\n' ' ' | sed 's/ $//')"
+check "helper: the path unit watches the request of the program" "PathExists=/var/lib/cryptbridge-v2/requests/update" \
+	"$(grep '^PathExists=' "$UNIT_DIR/cryptbridge-v2-update.path")"
+check "helper: the service runs only this script, as update" "ExecStart=/usr/local/sbin/cryptbridge-v2-setup helper update" \
+	"$(grep '^ExecStart=' "$UNIT_DIR/cryptbridge-v2-update.service")"
+check "helper: a folder for the requests, for the user only" "700" "$(stat -c %a "$HELPER_REQUESTS")"
+# A request is taken away before the work; the outcome is kept for the page.
+fake="$CB2_TEST_ROOT/fake-setup"
+printf '#!/bin/sh\nif [ "$1" = back ]; then printf "  \\033[31m✗ There is no version from before an update.\\033[0m\\n" >&2; exit 1; fi\necho updated\n' >"$fake"
+chmod 0755 "$fake"
+: >"$HELPER_REQUESTS/update"
+HELPER_SELF="$fake" helper update >/dev/null 2>&1
+check "helper: request gone, outcome ok" "no ok" "$(yes_no test -e "$HELPER_REQUESTS/update") $(cut -d' ' -f2 "$HELPER_RESULT")"
+: >"$HELPER_REQUESTS/back"
+(HELPER_SELF="$fake" helper back >/dev/null 2>&1) || true
+check "helper: a failure with its reason, without colours" "failed There is no version from before an update." "$(cut -d' ' -f2- "$HELPER_RESULT")"
+check "helper: only update and back" no "$( (helper uninstall >/dev/null 2>&1) && echo yes || echo no)"
+# back swaps the program and the one of before; twice is where it began.
+mkdir -p "$(dirname "$BIN")"
+printf '#!/bin/sh\necho new\n' >"$BIN"
+printf '#!/bin/sh\necho old\n' >"$BIN.bak"
+chmod 0755 "$BIN" "$BIN.bak"
+load_user() { :; }
+back >/dev/null 2>&1
+check "back: the version of before runs, this one is kept" "old new" "$("$BIN") $("$BIN.bak")"
+back >/dev/null 2>&1
+check "back twice: as it was" "new old" "$("$BIN") $("$BIN.bak")"
+rm -f "$BIN.bak"
+check "back without a version of before" no "$( (back >/dev/null 2>&1) && echo yes || echo no)"
+rm -f "$BIN"
+unset -f load_user
+
 # --- the uninstall leaves a Caddyfile of one's own as it was -----------------
 confirm() { [[ "$1" == "Uninstall CryptBridge-v2?" ]]; }
 systemctl() { :; }
@@ -317,8 +353,8 @@ check "own Caddyfile after uninstall" "www.example.org {
 }
 " "$(cat "$CADDYFILE")
 "
-check "everything of the setup gone" "no no no no no" \
-	"$(yes_no test -e "$CADDY_SITE") $(yes_no test -e "$UNIT") $(yes_no test -e "$F2B_JAIL") $(yes_no test -e "$F2B_FILTER") $(yes_no test -e "$CONF_DIR")"
+check "everything of the setup gone" "no no no no no no no" \
+	"$(yes_no test -e "$CADDY_SITE") $(yes_no test -e "$UNIT") $(yes_no test -e "$F2B_JAIL") $(yes_no test -e "$F2B_FILTER") $(yes_no test -e "$CONF_DIR") $(yes_no test -e "$UNIT_DIR/cryptbridge-v2-update.path") $(yes_no test -e "$HELPER_DIR")"
 
 if ((failures)); then
 	printf '\n%d test(s) failed\n' "$failures"

@@ -16,6 +16,7 @@
 #   sudo bash setup.sh                    set up, or change and update (keeps every answer)
 #   sudo cryptbridge-v2-setup             the same once installed
 #   sudo cryptbridge-v2-setup update      only the newest program, then a restart
+#   sudo cryptbridge-v2-setup back        the program of before the last update again
 #   sudo cryptbridge-v2-setup master      a new master password for the start after a reboot
 #   sudo cryptbridge-v2-setup status      what runs
 #   sudo cryptbridge-v2-setup uninstall   remove the service (vaults and clouds stay untouched)
@@ -52,6 +53,14 @@ readonly F2B_FILTER="$ROOT/etc/fail2ban/filter.d/cryptbridge-v2.conf"
 readonly F2B_JAIL="$ROOT/etc/fail2ban/jail.d/cryptbridge-v2.conf"
 readonly LOG_FILE="$ROOT/var/log/cryptbridge-v2-setup.log"
 readonly UNIT_DIR="$ROOT/etc/systemd/system"
+# The update from the page (install_update_helper): the program asks by
+# putting a file into REQUESTS, systemd starts this script as root.
+readonly HELPER_PATH="/var/lib/cryptbridge-v2" # as written into the units, and known to the program
+readonly HELPER_DIR="$ROOT$HELPER_PATH"
+readonly HELPER_REQUESTS="$HELPER_DIR/requests"
+readonly HELPER_RESULT="$HELPER_DIR/result"
+readonly HELPER_UNITS="cryptbridge-v2-update cryptbridge-v2-back"
+readonly SELF_NAME="cryptbridge-v2-setup.sh" # the name of this script in a release
 readonly MARKER="# Managed by CryptBridge-v2"
 # The server of the first CryptBridge (its own setup.sh), for the takeover.
 readonly OLD_CONF_DIR="$ROOT/etc/cryptbridge"
@@ -486,6 +495,10 @@ install_program() {
 	"$tmp/$name" -version >/dev/null 2>&1 || die "The program does not start on this server."
 	local old=""
 	[[ -x "$BIN" ]] && old="$("$BIN" -version 2>/dev/null || true)"
+	# The program of before stays for "back" (not when it is the same file again).
+	if [[ -f "$BIN" ]] && ! cmp -s "$tmp/$name" "$BIN"; then
+		cp -p "$BIN" "$BIN.bak"
+	fi
 	install -D -m 0755 "$tmp/$name" "$BIN"
 	rm -rf "$tmp"
 	local new
@@ -504,6 +517,102 @@ install_self() {
 	if [[ -f "$self" && "$self" != "$SELF_INSTALLED" ]]; then
 		install -D -m 0755 "$self" "$SELF_INSTALLED"
 	fi
+}
+
+# refresh_self: the installed copy of this script becomes the one of the
+# newest release (checked like the program), so an update brings the new
+# setup too. Started from a downloaded file, that file is installed.
+refresh_self() {
+	local self tmp want got
+	self="$(readlink -f "$0" 2>/dev/null || true)"
+	if [[ -f "$self" && "$self" != "$SELF_INSTALLED" ]] || [[ -n "${CB2_BINARY:-}" ]]; then
+		install_self
+		return 0
+	fi
+	tmp="$(mktemp -d)"
+	if ! curl -fsSL --retry 3 -o "$tmp/$SELF_NAME" "$RELEASE/$SELF_NAME" || ! curl -fsSL --retry 3 -o "$tmp/SHA256SUMS.txt" "$RELEASE/SHA256SUMS.txt"; then
+		rm -rf "$tmp"
+		warn "The newest setup script could not be downloaded: this one stays."
+		return 0
+	fi
+	want="$(awk -v n="$SELF_NAME" '$2 == n || $2 == "*" n { print $1 }' "$tmp/SHA256SUMS.txt")"
+	got="$(sha256sum "$tmp/$SELF_NAME" | awk '{print $1}')"
+	if [[ -z "$want" || "$want" != "$got" ]] || ! bash -n "$tmp/$SELF_NAME"; then
+		rm -rf "$tmp"
+		die "The newest setup script does not match the checksum of the release. The program is updated, the setup script stays."
+	fi
+	install -D -m 0755 "$tmp/$SELF_NAME" "$SELF_INSTALLED"
+	rm -rf "$tmp"
+}
+
+# ==========================================================================
+# The update from the page
+# ==========================================================================
+#
+# The program runs as a normal user and its file belongs to root, so it
+# cannot replace itself. The owner's page may still update it: the program
+# puts an empty file "update" or "back" into REQUESTS (the one folder there
+# that belongs to its user), a systemd path unit sees it and starts this
+# script as root with "helper update" or "helper back". The file says only
+# that it is there: nothing in it is read, so the program can ask for
+# these two things and nothing else. The outcome goes into RESULT.
+
+install_update_helper() {
+	local name what
+	install -d -m 0755 "$HELPER_DIR" "$UNIT_DIR"
+	install -d -m 0700 "$HELPER_REQUESTS"
+	[[ -n "$ROOT" ]] || chown "$CB2_USER:$CB2_GROUP" "$HELPER_REQUESTS"
+	for name in $HELPER_UNITS; do
+		what="${name#cryptbridge-v2-}"
+		cat >"$UNIT_DIR/$name.path" <<EOF
+$MARKER
+# The page of the program asks for "$what" by putting this file there.
+[Unit]
+Description=CryptBridge-v2: $what asked for on the page
+
+[Path]
+PathExists=$HELPER_PATH/requests/$what
+Unit=$name.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+		cat >"$UNIT_DIR/$name.service" <<EOF
+$MARKER
+[Unit]
+Description=CryptBridge-v2: $what, asked for on the page
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cryptbridge-v2-setup helper $what
+EOF
+	done
+	[[ -n "$ROOT" ]] && return 0
+	systemctl daemon-reload
+	for name in $HELPER_UNITS; do
+		systemctl enable --now "$name.path" >>"$LOG_FILE" 2>&1 || warn "$name.path did not start: the update from the page stays off (sudo cryptbridge-v2-setup update works)."
+	done
+}
+
+# helper WHAT: started by systemd for the page. The request goes first (the
+# path unit would start this again), then the work runs as a command of
+# its own, and its outcome is kept for the page: "TIME ok" or
+# "TIME failed REASON".
+helper() {
+	local what="${1:-}" out state=ok reason=""
+	[[ "$what" == update || "$what" == back ]] || die "helper: update or back"
+	rm -f "$HELPER_REQUESTS/update" "$HELPER_REQUESTS/back"
+	install -d -m 0755 "$HELPER_DIR"
+	if ! out="$("${HELPER_SELF:-$0}" "$what" 2>&1)"; then
+		state=failed
+		# The line of die, without colours.
+		reason="$(printf '%s\n' "$out" | grep '✗' | tail -n1 | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/^[[:space:]]*✗[[:space:]]*//' | cut -c1-300 || true)"
+	fi
+	printf '%s\n' "$out" >>"$LOG_FILE"
+	printf '%s %s %s\n' "$(date +%s)" "$state" "$reason" >"$HELPER_RESULT.new"
+	chmod 0644 "$HELPER_RESULT.new"
+	mv -f "$HELPER_RESULT.new" "$HELPER_RESULT"
+	[[ "$state" == ok ]] || exit 1
 }
 
 # ==========================================================================
@@ -1489,6 +1598,7 @@ setup() {
 	write_settings_of_program
 	setup_fail2ban
 	write_unit
+	install_update_helper
 	take_over
 	case "$CB2_WEB" in
 	caddy) write_caddy ;;
@@ -1506,7 +1616,42 @@ update() {
 	check_system
 	load_user
 	install_program
-	install_self
+	refresh_self
+	# The rest is done by the setup script that is installed now: a new
+	# release may bring steps this one does not know.
+	if [[ -z "$ROOT" && -x "$SELF_INSTALLED" ]]; then
+		exec "$SELF_INSTALLED" finish-update
+	fi
+	finish_update
+}
+
+# finish_update: after the new program and setup script are in place.
+finish_update() {
+	load_settings
+	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  sudo cryptbridge-v2-setup"
+	load_user
+	install_update_helper
+	restart_program
+}
+
+# back: the program of before the last update again; the one of now is
+# kept in its place, so "back" once more undoes it.
+back() {
+	load_settings
+	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  sudo cryptbridge-v2-setup"
+	load_user
+	[[ -f "$BIN.bak" ]] || die "There is no version from before an update."
+	local old
+	old="$("$BIN.bak" -version 2>/dev/null)" || die "The version from before does not start on this server. Nothing was changed."
+	mv -f "$BIN" "$BIN.swap"
+	mv -f "$BIN.bak" "$BIN"
+	mv -f "$BIN.swap" "$BIN.bak"
+	ok "Back to $old"
+	restart_program
+}
+
+restart_program() {
+	[[ -n "$ROOT" ]] && return 0
 	systemctl restart "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || die "The service did not start. See: journalctl -u $UNIT_NAME"
 	ok "Restarted"
 	# The tray icons run the old program: start them anew.
@@ -1556,6 +1701,12 @@ uninstall() {
 	fi
 	systemctl disable --now "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || true
 	rm -f "$UNIT"
+	local helper_unit
+	for helper_unit in $HELPER_UNITS; do
+		systemctl disable --now "$helper_unit.path" >>"$LOG_FILE" 2>&1 || true
+		rm -f "$UNIT_DIR/$helper_unit.path" "$UNIT_DIR/$helper_unit.service"
+	done
+	rm -rf "${HELPER_DIR:?}"
 	systemctl daemon-reload || true
 	rm -f "$F2B_FILTER" "$F2B_JAIL"
 	systemctl reload-or-restart fail2ban >>"$LOG_FILE" 2>&1 || true
@@ -1585,7 +1736,7 @@ uninstall() {
 		ufw delete allow 443/tcp >>"$LOG_FILE" 2>&1 || true
 	fi
 	rm -rf "$CONF_DIR"
-	rm -f "$BIN" "$SELF_INSTALLED"
+	rm -f "$BIN" "$BIN.bak" "$SELF_INSTALLED"
 	ok "CryptBridge-v2 removed"
 }
 
@@ -1596,7 +1747,8 @@ usage() {
 main() {
 	local command="${1:-setup}"
 	case "$command" in
-	setup | update | master | status | uninstall) ;;
+	setup | update | back | helper | master | status | uninstall) ;;
+	finish-update) command=finish_update ;;
 	export) command=move_out ;;
 	move) command=move_in ;;
 	-h | --help | help)

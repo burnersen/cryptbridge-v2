@@ -14,8 +14,10 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/update"
 )
@@ -131,6 +133,7 @@ func TestUpdateOnlyOnAClick(t *testing.T) {
 // A server's program belongs to root: the page says what is new and
 // changes nothing.
 func TestUpdateOfAServiceIsLeftToTheSetup(t *testing.T) {
+	updateHelperDir = t.TempDir() // a server set up before the helper
 	p, exe, restarts := updatePage(t, true)
 	if code, body := p.get("/api/update"); code != http.StatusOK || !strings.Contains(string(body), `"way":"setup"`) {
 		t.Fatalf("%d %s", code, body)
@@ -140,5 +143,47 @@ func TestUpdateOfAServiceIsLeftToTheSetup(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(exe); string(got) != oldProgram || *restarts != 0 {
 		t.Fatal("the program of a server was touched")
+	}
+}
+
+// A server with the helper of the setup: the page asks with a file, the
+// program itself is not touched, and a failure of the setup reaches the page.
+func TestUpdateOfAServiceAsksTheHelper(t *testing.T) {
+	updateHelperDir = t.TempDir()
+	requests := filepath.Join(updateHelperDir, "requests")
+	if err := os.Mkdir(requests, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p, exe, restarts := updatePage(t, true)
+	if code, body := p.get("/api/update"); code != http.StatusOK || !strings.Contains(string(body), `"way":"helper"`) || !strings.Contains(string(body), `"failed":""`) {
+		t.Fatalf("%d %s", code, body)
+	}
+	// No version of before: nothing to bring back, nothing asked.
+	if code, _ := p.post("/api/update/back", map[string]any{}); code != http.StatusConflict {
+		t.Fatalf("back without a backup: %d", code)
+	}
+	fakeReleases(t, "v1.4.0", map[string]string{update.SumsName: sumOf(newProgram) + "  x\n"})
+	p.mustPost("/api/update/install", map[string]any{})
+	if _, err := os.Stat(filepath.Join(requests, "update")); err != nil {
+		t.Fatalf("the request is missing: %v", err)
+	}
+	if got, _ := os.ReadFile(exe); string(got) != oldProgram || *restarts != 0 {
+		t.Fatal("the program of a server was touched")
+	}
+	// An outcome from before the request does not count; a failure after it does.
+	result := filepath.Join(updateHelperDir, "result")
+	os.WriteFile(result, []byte("100 failed old story\n"), 0o644)
+	if _, body := p.get("/api/update"); !strings.Contains(string(body), `"failed":""`) {
+		t.Fatalf("an old outcome counted: %s", body)
+	}
+	os.WriteFile(result, []byte(strconv.FormatInt(time.Now().Unix()+1, 10)+" failed Could not download the program\n"), 0o644)
+	if _, body := p.get("/api/update"); !strings.Contains(string(body), `"failed":"Could not download the program"`) {
+		t.Fatalf("the failure did not reach the page: %s", body)
+	}
+	// With a version of before, the way back is asked for the same way.
+	os.WriteFile(exe+".bak", []byte("before"), 0o755)
+	p.mustPost("/api/update/back", map[string]any{})
+	if _, err := os.Stat(filepath.Join(requests, "back")); err != nil {
+		t.Fatalf("the request for the way back is missing: %v", err)
 	}
 }

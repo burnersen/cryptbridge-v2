@@ -5,13 +5,16 @@
 // The update, only on a click (Menu > Updates): the program never looks by
 // itself. "Look for updates" asks for the newest release; "Install" loads
 // it, checks it, keeps the old version and starts the new one; "Bring back
-// the version before" swaps the two again. A server's program is updated
-// by its setup, so there the window only says what is new.
+// the version before" swaps the two again. On a server the program asks
+// its setup to do the same (way "helper"); a server set up before that
+// only says what is new and names the command for its terminal.
 "use strict";
 
 const Update = (() => {
   const { h, get, post, openDialog, closeDialog, showError, busy } = UI;
   const releases = "https://github.com/burnersen/cryptbridge-v2/releases/latest";
+  // An older setup script does not renew itself: the new one once, by hand.
+  const setupCommand = "curl -fsSLO " + releases + "/download/cryptbridge-v2-setup.sh && sudo bash cryptbridge-v2-setup.sh update";
 
   function open() {
     const errBox = h("p", { class: "error", hidden: true });
@@ -22,18 +25,26 @@ const Update = (() => {
     const back = h("button", { type: "button", class: "link", hidden: true, text: T("Bring back the version before") });
     const have = h("p", { class: "muted" });
     let way = "hand";
+    let started = ""; // tells this run of the program from the next
 
     function say(text) { result.textContent = text; result.hidden = false; }
 
     // The program ends and the new one starts: wait until it answers, then
     // load the page anew (it asks for the master password again).
+    // On a server the setup loads and checks first, so the program of now
+    // answers a while longer: only another run of the program is the new
+    // one. If the setup gives up, it says why.
     function comeBack() {
       look.hidden = install.hidden = back.hidden = true;
       how.hidden = true;
+      const since = Date.now();
+      const stop = (err) => { clearInterval(timer); result.hidden = true; look.hidden = false; showError(errBox, err); };
       const timer = setInterval(async () => {
-        try { await get("/api/update"); } catch (err) { return; }
-        clearInterval(timer);
-        location.reload();
+        let st;
+        try { st = await get("/api/update"); } catch (err) { return; }
+        if (st.failed) { stop({ msg: "The update did not work. The version of before runs on.", hint: st.failed === "unknown" ? "On the server, the log of the setup has the details: /var/log/cryptbridge-v2-setup.log" : st.failed }); return; }
+        if (st.started !== started) { clearInterval(timer); location.reload(); return; }
+        if (Date.now() - since > 15 * 60 * 1000) stop({ msg: "The update takes longer than it should.", hint: "On the server, the log of the setup has the details: /var/log/cryptbridge-v2-setup.log" });
       }, 2000);
     }
 
@@ -70,12 +81,12 @@ const Update = (() => {
         if (r.state === "newest") return say(T("You have the newest version ({version}).", { version: r.latest }));
         if (r.state === "noversion") return say(T("This build has no version number, so it is not updated. The newest release is {version}.", { version: r.latest }));
         say(T("Version {version} is available.", { version: r.latest }));
-        if (way === "self") {
+        if (way === "self" || way === "helper") {
           install.textContent = T("Install version {version}", { version: r.latest });
           install.hidden = false;
           how.textContent = T("The download is checked against the checksums of the release, the old version is kept. Vaults close for the restart; nothing may be running.");
         } else if (way === "setup") {
-          how.textContent = T("On a server the setup updates the program. In its terminal: sudo cryptbridge-v2-setup update");
+          how.textContent = T("This server was set up before updates from the page. Once, in its terminal: {command}. After that, this window installs them.", { command: setupCommand });
         } else {
           how.replaceChildren(T("This copy of the program cannot replace its own file. Download the new version and put it in place of the old one:") + " ",
             h("a", { href: releases, target: "_blank", rel: "noopener", text: T("the releases page") }));
@@ -92,7 +103,8 @@ const Update = (() => {
     get("/api/update").then((st) => {
       have.textContent = T("You have version {version}.", { version: st.version });
       way = st.way;
-      back.hidden = !(st.backup && st.way === "self");
+      started = st.started;
+      back.hidden = !(st.backup && (st.way === "self" || st.way === "helper"));
     }).catch((err) => showError(errBox, err));
   }
 

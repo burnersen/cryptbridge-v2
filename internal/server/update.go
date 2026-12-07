@@ -7,13 +7,20 @@ package server
 // The update on request (kit S13, package update): the program never looks
 // by itself. The owner's page asks with a click, installs with a second
 // one, and can bring the version before back. A server's program belongs
-// to root: there the page only says what is new, and names the command.
+// to root: there the page asks the helper of the setup (linux/setup.sh,
+// install_update_helper) by putting an empty file into the one folder it
+// may write to; systemd then runs the setup as root, which loads, checks
+// and swaps the program and restarts the service. A server set up before
+// that helper only says what is new, and names the command.
 
 import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/update"
@@ -26,11 +33,29 @@ var updateReleases = update.Releases
 // updateClient has time limits for a program of some dozen megabytes.
 var updateClient = &http.Client{Timeout: 15 * time.Minute}
 
+// updateHelperDir is where the setup of a server keeps the folder for
+// requests and the outcome of the last one (a test puts its own here).
+var updateHelperDir = "/var/lib/cryptbridge-v2"
+
+// started tells one run of the program from the next: the page waits for
+// another number after an update.
+var started = time.Now().UnixNano()
+
+// helperReady reports whether the setup of this server installed the
+// helper: its folder for requests is there.
+func helperReady() bool {
+	st, err := os.Stat(filepath.Join(updateHelperDir, "requests"))
+	return err == nil && st.IsDir()
+}
+
 // updateWay says how this copy of the program gets a new version: "self"
-// (the page installs it), "setup" (a server: sudo cryptbridge-v2-setup
-// update) or "hand" (the file cannot be replaced: download it).
+// (the page installs it), "helper" (a server: the page asks the setup),
+// "setup" (a server without the helper: its terminal) or "hand" (the
+// file cannot be replaced: download it).
 func (s *Server) updateWay() string {
 	switch {
+	case s.opt.Service && helperReady():
+		return "helper"
 	case s.opt.Service:
 		return "setup"
 	case s.opt.Exe == "" || s.opt.Restart == nil || update.AssetName(runtime.GOOS, runtime.GOARCH) == "" || !update.Writable(s.opt.Exe):
@@ -46,7 +71,7 @@ func (s *Server) apiUpdate(w http.ResponseWriter, r *http.Request) {
 	busy, share := s.updating, s.updateShare
 	s.mu.Unlock()
 	writeJSON(w, map[string]any{"version": s.opt.Version, "way": s.updateWay(), "busy": busy, "share": share,
-		"backup": s.opt.Exe != "" && update.HasBackup(s.opt.Exe)})
+		"backup": s.opt.Exe != "" && update.HasBackup(s.opt.Exe), "started": strconv.FormatInt(started, 10), "failed": s.helperFailed()})
 }
 
 // apiUpdateCheck: POST /api/update/check asks for the newest release.
@@ -90,9 +115,72 @@ func (s *Server) updateEnd() {
 	s.mu.Unlock()
 }
 
+// askHelper asks the setup of the server for what ("update" or "back").
+// The file says only that it is there; the answer to the page comes at
+// once, the restart follows when the setup is done.
+func (s *Server) askHelper(w http.ResponseWriter, r *http.Request, what, version string) {
+	if err := s.updateFree(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	asked := time.Now().Unix()
+	f, err := os.OpenFile(filepath.Join(updateHelperDir, "requests", what), os.O_WRONLY|os.O_CREATE, 0o600)
+	if err == nil {
+		err = f.Close()
+	}
+	if err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The setup of this server could not be asked.", "In its terminal: sudo cryptbridge-v2-setup update"))
+		return
+	}
+	s.mu.Lock()
+	s.helperAsked = asked
+	s.mu.Unlock()
+	s.log.Info("asked the setup of the server", "for", what, "from", s.opt.Version)
+	writeJSON(w, map[string]any{"ok": true, "version": version})
+}
+
+// helperFailed is the reason the setup gave when what the page asked for
+// did not work, "" while it works or after it did (then the program is
+// started anew, and this run ends).
+func (s *Server) helperFailed() string {
+	s.mu.Lock()
+	asked := s.helperAsked
+	s.mu.Unlock()
+	if asked == 0 {
+		return ""
+	}
+	raw, err := os.ReadFile(filepath.Join(updateHelperDir, "result"))
+	if err != nil {
+		return ""
+	}
+	// "TIME ok" or "TIME failed REASON", written by the setup.
+	parts := strings.SplitN(strings.TrimSpace(string(raw)), " ", 3)
+	at, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || at < asked || len(parts) < 2 || parts[1] != "failed" {
+		return ""
+	}
+	if len(parts) == 3 && parts[2] != "" {
+		return parts[2]
+	}
+	return "unknown" // the page then points to the log of the setup
+}
+
 // apiUpdateInstall: POST /api/update/install loads the newest release,
 // checks it, puts it in place (the old one stays as .bak) and starts it.
 func (s *Server) apiUpdateInstall(w http.ResponseWriter, r *http.Request) {
+	if s.updateWay() == "helper" {
+		rel, err := update.Newest(r.Context(), updateClient, updateReleases)
+		if err != nil {
+			s.fail(w, r, userr.Wrap(err, http.StatusBadGateway, "The newest version could not be asked for.", "Check the internet connection and try again. Nothing was changed."))
+			return
+		}
+		if update.Decide(s.opt.Version, rel.Tag) != update.Available {
+			s.fail(w, r, userr.New(http.StatusConflict, "There is no newer version.", "Nothing was changed."))
+			return
+		}
+		s.askHelper(w, r, "update", rel.Version())
+		return
+	}
 	if err := s.updateBegin(); err != nil {
 		s.fail(w, r, err)
 		return
@@ -141,6 +229,14 @@ func (s *Server) apiUpdateInstall(w http.ResponseWriter, r *http.Request) {
 // apiUpdateBack: POST /api/update/back brings the version before back (and
 // keeps this one as the backup, so the same click undoes it).
 func (s *Server) apiUpdateBack(w http.ResponseWriter, r *http.Request) {
+	if s.updateWay() == "helper" {
+		if !update.HasBackup(s.opt.Exe) {
+			s.fail(w, r, userr.New(http.StatusConflict, "There is no version from before an update.", "Nothing was changed."))
+			return
+		}
+		s.askHelper(w, r, "back", "")
+		return
+	}
 	if err := s.updateBegin(); err != nil {
 		s.fail(w, r, err)
 		return
