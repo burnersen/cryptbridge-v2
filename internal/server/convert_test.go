@@ -97,3 +97,49 @@ func TestMP4RefusesBadPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestCutNextToTheOriginal(t *testing.T) {
+	p, id := vaultPage(t)
+	fakeFFmpeg(t, p, writesMP4)
+	p.upload(id, "Films/Film.mkv", "film", "")
+	parts := []map[string]float64{{"start": 1, "end": 5}, {"start": 8, "end": 9}}
+	out := p.mustPost("/api/files/cut", map[string]any{"vault": id, "path": "Films/Film.mkv", "parts": parts, "join": true})
+	if j := p.waitJob(out["job"].(string)); j["state"] != "done" || j["kind"] != "cut" {
+		t.Fatalf("job %v", j)
+	}
+	out = p.mustPost("/api/files/cut", map[string]any{"vault": id, "path": "Films/Film.mkv", "parts": parts, "format": "mp4", "trash": true})
+	if j := p.waitJob(out["job"].(string)); j["state"] != "done" {
+		t.Fatalf("job %v", j)
+	}
+	if got := p.list(id, "Films"); got != "Film-cut.mkv Film-cut1.mp4 Film-cut2.mp4" {
+		t.Fatalf("folder: %s", got)
+	}
+	if left, _ := os.ReadDir(p.srv.workDir()); len(left) != 0 {
+		t.Errorf("left in the work folder: %v", left)
+	}
+}
+
+func TestCutRefuses(t *testing.T) {
+	p, id := vaultPage(t)
+	fakeFFmpeg(t, p, "exit 1\n")
+	p.upload(id, "Film.mkv", "film", "")
+	bad := [][]map[string]float64{nil, {{"start": 5, "end": 5.2}}, {{"start": 1, "end": 5}, {"start": 4, "end": 9}}, {{"start": -1, "end": 3}}}
+	for _, parts := range bad {
+		if code, _ := p.post("/api/files/cut", map[string]any{"vault": id, "path": "Film.mkv", "parts": parts}); code != http.StatusBadRequest {
+			t.Errorf("%v: %d", parts, code)
+		}
+	}
+	ok := []map[string]float64{{"start": 0, "end": 5}}
+	if code, _ := p.post("/api/files/cut", map[string]any{"vault": id, "path": "Film.mkv", "parts": ok, "format": "avi"}); code != http.StatusBadRequest {
+		t.Errorf("format avi: %d", code)
+	}
+	out := p.mustPost("/api/files/cut", map[string]any{"vault": id, "path": "Film.mkv", "parts": ok, "trash": true})
+	j := p.waitJob(out["job"].(string))
+	e, _ := j["error"].(map[string]any)
+	if j["state"] != "failed" || e == nil || e["msg"] != "FFmpeg could not cut this film." {
+		t.Fatalf("job %v", j)
+	}
+	if got := p.list(id, ""); got != "Film.mkv" {
+		t.Fatalf("vault: %s", got)
+	}
+}

@@ -27,6 +27,7 @@
   <script src="/assets/browse.js" defer></script>
   <script src="/assets/files.js" defer></script>
   <script src="/assets/convert.js" defer></script>
+  <script src="/assets/cut.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -131,6 +132,7 @@
         <button type="button" class="ghost" id="viewer-prev" aria-label="Previous file">‹</button>
         <button type="button" class="ghost" id="viewer-next" aria-label="Next file">›</button>
         <button type="button" class="ghost" id="viewer-folder" data-t hidden>Open the folder</button>
+        <button type="button" class="ghost" id="viewer-cut" data-change data-t hidden>Cut</button>
         <a class="ghost" id="viewer-download" href="#" data-t>Download</a>
         <button type="button" class="ghost danger" id="viewer-delete" data-change data-t>Delete</button>
       </div>
@@ -141,6 +143,7 @@
     <div id="viewer-info" class="viewer-info" hidden></div>
     <div id="viewer-check" class="viewer-info" hidden></div>
     <div id="viewer-under"></div>
+    <div id="viewer-cut-panel" class="cut" hidden></div>
   </div>
 
   <div id="overlay" class="overlay" hidden><div class="dialog" id="dialog" role="dialog" aria-modal="true"></div></div>

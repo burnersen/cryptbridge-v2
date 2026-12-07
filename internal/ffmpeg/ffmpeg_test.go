@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -291,23 +292,8 @@ func TestServe(t *testing.T) {
 // films: H.264 with AC-3 sound and SRT subtitles in an MKV, and H.265 with
 // AAC.
 func TestLiveRemux(t *testing.T) {
-	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_FFMPEG")
-	if exe == "" {
-		t.Skip("CRYPTBRIDGE_V2_TEST_FFMPEG not set")
-	}
+	exe := liveFFmpeg(t)
 	dir := t.TempDir()
-	if exe == "original" {
-		tool := New(filepath.Join(dir, "ffmpeg"))
-		if !tool.ok {
-			t.Fatalf("no build for %s", Platform())
-		}
-		tool.build.URLs = tool.build.URLs[len(tool.build.URLs)-1:]
-		var err error
-		if exe, err = tool.Install(context.Background(), nil); err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("installed %s from %s", exe, tool.build.URLs[0])
-	}
 	srt := filepath.Join(dir, "subs.srt")
 	if err := os.WriteFile(srt, []byte("1\n00:00:00,500 --> 00:00:02,000\nHello\n\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -379,4 +365,115 @@ func probeFile(t *testing.T, name string) probe.Info {
 		t.Fatalf("%s: %v %+v", name, err, info)
 	}
 	return info
+}
+
+func TestCutArgs(t *testing.T) {
+	hevc := probe.Info{Known: true, Streams: []probe.Stream{{Type: "video", Codec: "hevc"}}}
+	part := Part{Start: 1.5, End: 61}
+	got := strings.Join(cutArgs(hevc, "SRC", part, "DST", "mkv"), " ")
+	if !strings.Contains(got, "-ss 1.500 -to 61.000 -i SRC -map 0 -c copy -avoid_negative_ts make_zero") || !strings.HasSuffix(got, "-f matroska DST") || strings.Contains(got, "hvc1") {
+		t.Errorf("mkv: %s", got)
+	}
+	got = strings.Join(cutArgs(hevc, "SRC", part, "DST", "mp4"), " ")
+	if !strings.Contains(got, "-map 0:v:0 -map 0:a? -c copy -tag:v hvc1 -movflags +faststart") || !strings.HasSuffix(got, "-f mp4 DST") {
+		t.Errorf("mp4: %s", got)
+	}
+	if strings.Index(got, "-ss") > strings.Index(got, "-i SRC") {
+		t.Errorf("-ss must come before -i: %s", got)
+	}
+	if got := concatList([]string{"/w/a'b.mkv"}); got != "file '/w/a'\\''b.mkv'\n" {
+		t.Errorf("list: %q", got)
+	}
+}
+
+func TestCutNames(t *testing.T) {
+	for name, want := range map[string]string{"Film.mkv": "mkv", "a.MP4": "mp4", "b.m4v": "mp4", "c.mov": "mov", "d.webm": "webm", "e.avi": "mkv", "f": "mkv"} {
+		if got := CutFormat(name); got != want {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	if got := CutNames("My.Film.avi", "mkv", 1); len(got) != 1 || got[0] != "My.Film-cut.mkv" {
+		t.Errorf("one: %v", got)
+	}
+	if got := CutNames("Film.mp4", "mp4", 2); strings.Join(got, " ") != "Film-cut1.mp4 Film-cut2.mp4" {
+		t.Errorf("two: %v", got)
+	}
+}
+
+// TestLiveCut cuts with the real FFmpeg (see TestLiveRemux): two parts of
+// a film of 12 seconds, joined and apart, as MKV and as MP4.
+func TestLiveCut(t *testing.T) {
+	exe := liveFFmpeg(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "film.mkv")
+	var stderr bytes.Buffer
+	err := runChild(context.Background(), childOptions{Stderr: &stderr}, exe, "-hide_banner", "-v", "error", "-y",
+		"-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=12", "-f", "lavfi", "-i", "sine=frequency=440:duration=12",
+		"-c:v", "libx264", "-g", "25", "-c:a", "aac", src)
+	if err != nil {
+		t.Fatalf("%v: %s", err, stderr.String())
+	}
+	tool := &Tool{fixed: exe}
+	info := probeFile(t, src)
+	open := func() (io.ReadSeekCloser, error) { return os.Open(src) }
+	parts := []Part{{Start: 1, End: 4}, {Start: 7, End: 9}}
+	for _, c := range []struct {
+		format string
+		join   bool
+		files  int
+		length float64
+	}{{"mkv", true, 1, 5}, {"mp4", true, 1, 5}, {"mp4", false, 2, 3}} {
+		work := t.TempDir()
+		seen := map[string]bool{}
+		files, err := tool.Cut(context.Background(), open, time.Now(), info, parts, c.join, c.format, work, func(s string, _ float64) { seen[s] = true })
+		if err != nil {
+			t.Fatalf("%+v: %v", c, err)
+		}
+		if len(files) != c.files || !seen["cut"] || seen["join"] != (c.join) {
+			t.Fatalf("%+v: files %v, steps %v", c, files, seen)
+		}
+		got := probeFile(t, files[0])
+		// Every part starts at the key frame before its start: up to a second early here.
+		if got.Duration < c.length-0.5 || got.Duration > c.length+2.6 || len(got.Streams) != 2 {
+			t.Errorf("%+v: %+v", c, got)
+		}
+	}
+}
+
+var live struct {
+	once sync.Once
+	exe  string
+	err  error
+}
+
+// liveFFmpeg is the real FFmpeg of the live tests, installed once for all
+// of them when CRYPTBRIDGE_V2_TEST_FFMPEG is "original".
+func liveFFmpeg(t *testing.T) string {
+	t.Helper()
+	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_FFMPEG")
+	if exe == "" {
+		t.Skip("CRYPTBRIDGE_V2_TEST_FFMPEG not set")
+	}
+	if exe != "original" {
+		return exe
+	}
+	live.once.Do(func() {
+		dir, err := os.MkdirTemp("", "cb2-ffmpeg-")
+		if err != nil {
+			live.err = err
+			return
+		}
+		tool := New(dir)
+		if !tool.ok {
+			live.err = errors.New("no build for " + Platform())
+			return
+		}
+		tool.build.URLs = tool.build.URLs[len(tool.build.URLs)-1:]
+		live.exe, live.err = tool.Install(context.Background(), nil)
+		t.Logf("installed %s from %s", live.exe, tool.build.URLs[0])
+	})
+	if live.err != nil {
+		t.Fatal(live.err)
+	}
+	return live.exe
 }

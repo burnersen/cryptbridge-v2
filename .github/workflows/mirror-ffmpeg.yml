@@ -51,7 +51,7 @@ jobs:
       - name: download, unpack and convert with the real FFmpeg
         env:
           CRYPTBRIDGE_V2_TEST_FFMPEG: original
-        run: go test -count=1 -timeout 30m -v -run 'TestLiveRemux|TestRuntimeJSON' ./internal/ffmpeg
+        run: go test -count=1 -timeout 30m -v -run 'TestLiveRemux|TestLiveCut|TestRuntimeJSON' ./internal/ffmpeg
 
   publish:
     needs: test

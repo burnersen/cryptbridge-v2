@@ -35,7 +35,7 @@ const (
 // Job is what the page sees of a job.
 type Job struct {
 	ID     string `json:"id"`
-	Kind   string `json:"kind"` // move, copy, trash, delete, restore, purge, empty, mp4
+	Kind   string `json:"kind"` // move, copy, trash, delete, restore, purge, empty, mp4, cut
 	Vault  string `json:"vault"`
 	Target string `json:"target,omitempty"` // vault the files go to
 	Dir    string `json:"dir,omitempty"`    // folder they go to

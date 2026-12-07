@@ -81,40 +81,81 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"job": id})
 }
 
-// makeMP4 is the job. One FFmpeg at a time: a second job waits.
-func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p string, trash bool, label string, steps jobs.Steps) error {
+// ffmpegReady downloads FFmpeg when it is not there yet and waits for its
+// turn: one FFmpeg at a time, a second job waits. The caller calls done.
+func (s *Server) ffmpegReady(ctx context.Context, steps jobs.Steps) (done func(), err error) {
 	if _, ok := s.ffmpeg.Path(); !ok {
 		steps("download", 0)
 		_, err := s.ffmpeg.Install(ctx, func(done, total int64) { steps("download", float64(done)/float64(total)) })
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return nil, ctx.Err()
 			}
-			return userr.Wrap(err, http.StatusBadGateway, "FFmpeg could not be downloaded.", "Check the internet connection and try again. The log has the details.")
+			return nil, userr.Wrap(err, http.StatusBadGateway, "FFmpeg could not be downloaded.", "Check the internet connection and try again. The log has the details.")
 		}
 	}
 	steps("wait", -1)
 	select {
 	case s.convertSlot <- struct{}{}:
-		defer func() { <-s.convertSlot }()
+		return func() { <-s.convertSlot }, nil
 	case <-ctx.Done():
-		return ctx.Err()
+		return nil, ctx.Err()
 	}
+}
 
+// probeFilm reads what is inside the film at p; a header that cannot be
+// read gives a film whose tracks are unknown.
+func (s *Server) probeFilm(d *drive.Drive, p string) (probe.Info, os.FileInfo, error) {
 	f, fi, err := d.OpenFile(p)
 	if err != nil {
-		return err // fileErr explains it
+		return probe.Info{}, nil, err // fileErr explains it
 	}
 	film, err := probe.File(f, fi.Size(), p)
 	_ = f.Close() // ignore: read only
 	if err != nil {
-		s.log.Info("mp4: header not readable, converting all sound", "err", err)
+		s.log.Info("film: header not readable", "err", err)
 		film.Known = false
 	}
+	return film, fi, nil
+}
+
+// newWork makes a folder of its own in the work folder.
+func (s *Server) newWork(prefix string) (string, error) {
 	if err := os.MkdirAll(s.workDir(), 0o700); err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(s.workDir(), prefix)
+}
+
+// saveWork puts the finished file of the work folder into the vault as
+// target (a taken name gets a free one).
+func (s *Server) saveWork(ctx context.Context, d *drive.Drive, file, target string, steps jobs.Steps) error {
+	f, err := os.Open(file)
+	if err != nil {
 		return err
 	}
-	work, err := os.MkdirTemp(s.workDir(), "mp4-")
+	defer f.Close() // read only
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	body := &counting{r: f, size: st.Size(), steps: steps}
+	_, err = d.Upload(ctx, target, body, st.Size(), time.Now(), drive.UploadKeep)
+	return err
+}
+
+// makeMP4 is the job.
+func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p string, trash bool, label string, steps jobs.Steps) error {
+	done, err := s.ffmpegReady(ctx, steps)
+	if err != nil {
+		return err
+	}
+	defer done()
+	film, fi, err := s.probeFilm(d, p)
+	if err != nil {
+		return err
+	}
+	work, err := s.newWork("mp4-")
 	if err != nil {
 		return err
 	}
@@ -138,17 +179,7 @@ func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p string, trash bo
 	}
 
 	steps("save", 0)
-	mp4, err := os.Open(out)
-	if err != nil {
-		return err
-	}
-	defer mp4.Close() // read only
-	st, err := mp4.Stat()
-	if err != nil {
-		return err
-	}
-	body := &counting{r: mp4, size: st.Size(), steps: steps}
-	if _, err := d.Upload(ctx, path.Join(path.Dir(p), ffmpeg.MP4Name(path.Base(p))), body, st.Size(), time.Now(), drive.UploadKeep); err != nil {
+	if err := s.saveWork(ctx, d, out, path.Join(path.Dir(p), ffmpeg.MP4Name(path.Base(p))), steps); err != nil {
 		return err
 	}
 	if trash {

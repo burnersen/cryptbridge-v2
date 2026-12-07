@@ -69,6 +69,7 @@ const Player = (() => {
     prev.title = c.before ? T("Before: {name}", { name: c.before.name }) : "";
     next.title = c.after ? T("Next: {name}", { name: c.after.name }) : "";
     el("viewer-folder").hidden = !c.opts.folder;
+    el("viewer-cut").hidden = true; // shown once a film is there (showMedia)
     disarm();
     el("viewer").focus({ preventScroll: true });
 
@@ -188,6 +189,7 @@ const Player = (() => {
     m.src = res.url;
     c.checking = checkFilm(c);
     if (video) addSubtitles(c);
+    el("viewer-cut").hidden = !video;
     m.play().catch(() => { /* autoplay refused: the user presses play */ });
   }
 
@@ -336,6 +338,7 @@ const Player = (() => {
     const c = current;
     if (!c) return;
     savePosition(c);
+    Cut.close();
     current = null;
     c.closed = true;
     if (c.stopNext) c.stopNext();
@@ -434,6 +437,7 @@ const Player = (() => {
     if (t && t.matches && t.matches("textarea, select, input:not([type=range]):not([type=checkbox])")) return false;
     if (e.altKey || e.ctrlKey || e.metaKey || !c) return false;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (Cut.key(k)) return true;
     if (k === "PageDown" || k === "n") { step(1); return true; }
     if (k === "PageUp" || k === "p") { step(-1); return true; }
     if (k === "Delete") { arm(); return true; }
@@ -467,6 +471,7 @@ const Player = (() => {
     el("viewer-prev").addEventListener("click", () => step(-1));
     el("viewer-next").addEventListener("click", () => step(1));
     el("viewer-delete").addEventListener("click", arm);
+    el("viewer-cut").addEventListener("click", () => Cut.toggle(current));
     el("viewer-download").addEventListener("click", (e) => viaSafari(e, current));
     el("viewer-folder").addEventListener("click", () => {
       const c = current;

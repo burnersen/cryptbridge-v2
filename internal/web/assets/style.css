@@ -312,6 +312,43 @@ body { min-height: 100vh; padding-bottom: env(safe-area-inset-bottom); }
 .viewer-info { padding: 8px 14px; font-size: 13px; background: var(--card); border-top: 1px solid var(--border); }
 .viewer-info.bad { background: var(--danger-soft); color: var(--danger); }
 .viewer-info .link { padding: 0 2px; }
+/* The cut panel (cut.js): the whole film as a bar, green stays, red goes, handles to drag, a line where the film is. */
+.viewer .cut { padding: 0 max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: var(--card); color: var(--fg); border-top: 1px solid var(--border); max-height: 45vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.viewer .cut[hidden] { display: none; }
+.viewer:fullscreen .cut { display: none; }
+.cut-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cut-row.between { justify-content: space-between; }
+.cut-row .check { margin: 0; }
+.cut select { width: auto; max-width: 100%; }
+.cut-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.cut-list:empty { display: none; }
+.cut-list .time { width: 96px; font-family: var(--mono); padding: 4px 8px; }
+.cut-bar { position: sticky; top: 0; z-index: 2; background: var(--card); padding: 14px 0 4px; }
+.cut-track { position: relative; height: 40px; border-radius: 8px; background: var(--border); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cut-track:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+.cut-track.has-parts { background: repeating-linear-gradient(135deg, rgba(179, 38, 30, .7) 0 7px, rgba(179, 38, 30, .4) 7px 14px); }
+.cut-layer { position: absolute; inset: 0; pointer-events: none; }
+.cut-kept { position: absolute; top: 0; bottom: 0; background: var(--ok); border-radius: 6px; }
+.cut-mark { position: absolute; top: -3px; bottom: -3px; border: 2px solid var(--navy); border-radius: 7px; }
+.cut-handle { position: absolute; top: -5px; bottom: -5px; width: 16px; margin-left: -8px; padding: 0; background: var(--amber); border: 2px solid #1c3f78; border-radius: 6px; cursor: ew-resize; pointer-events: auto; touch-action: none; }
+.cut-handle.start { left: 0; }
+.cut-handle.end { left: 100%; }
+.cut-handle.dragging, .cut-handle:focus-visible { outline: 3px solid var(--navy-2); outline-offset: 1px; }
+.cut-pending { position: absolute; top: 0; bottom: 0; background: rgba(255, 196, 0, .45); border-right: 3px solid var(--amber); pointer-events: none; }
+.cut-pending.from-start { border-right: 0; border-left: 3px solid var(--amber); }
+.cut-pending[hidden], .cut-tip[hidden] { display: none; }
+.cut-playhead { position: absolute; top: -7px; bottom: -7px; width: 3px; margin-left: -1.5px; background: var(--fg); border-radius: 2px; pointer-events: none; }
+.cut-tip { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); background: #1b2333; color: #fff; font: 600 12px var(--mono); padding: 3px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+.cut-scale { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; font: 12px var(--mono); color: var(--muted); }
+.cut-now { color: var(--fg); font-weight: 700; }
+.cut-legend { flex: 1; text-align: center; font-family: var(--font); }
+@media (max-width: 640px) {
+  .cut-track { height: 48px; }
+  .cut-handle { width: 24px; margin-left: -12px; }
+  .cut-scale { flex-wrap: wrap; }
+  .cut-now { flex: 1; text-align: center; }
+  .cut-legend { order: 4; flex-basis: 100%; text-align: left; }
+}
 #viewer-under > :last-child { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 /* The bar under a film (playerbar.js) */
 .pctl { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 14px; padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); background: var(--card); border-top: 1px solid var(--border); }

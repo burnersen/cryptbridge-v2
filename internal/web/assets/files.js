@@ -460,6 +460,7 @@ const Files = (() => {
       case "purge": return T("Deleting from the trash");
       case "empty": return T("Emptying the trash");
       case "mp4": return T("MP4 of {name}", { name });
+      case "cut": return T("Cut of {name}", { name });
       default: return T("Working");
     }
   }
@@ -490,7 +491,7 @@ const Files = (() => {
 
   // stepRow: a job of several steps (mp4) shows the step and its share.
   function stepRow(j) {
-    const what = { download: T("Downloading FFmpeg"), wait: T("Waiting for the conversion before it"), convert: T("Converting"),
+    const what = { download: T("Downloading FFmpeg"), wait: T("Waiting for the conversion before it"), convert: T("Converting"), cut: T("Cutting"), join: T("Joining the parts"),
       save: T("Saving into the vault"), trash: T("The original into the trash") }[j.step] || T("Working");
     const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(j.share, 1))) });
     if (j.share < 0) bar.removeAttribute("value");
@@ -547,6 +548,7 @@ const Files = (() => {
         if (j.vault === r.vault || j.target === r.vault) changed = true;
         if (j.state === "done" && j.kind === "trash") toast(T("Into the trash. Restore it there if you need it again."));
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
+        if (j.state === "done" && j.kind === "cut") toast(T("The cut is ready, next to the original."));
       }
       knownJobs.set(j.id, j.state);
     }
