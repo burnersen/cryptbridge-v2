@@ -333,44 +333,70 @@ func (s *Server) apiRefresh(w http.ResponseWriter, r *http.Request) {
 
 // apiOpen gives the stream address of a file, and its position.
 func (s *Server) apiOpen(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Vault string `json:"vault"`
-		Path  string `json:"path"`
-	}
-	if err := readJSON(r, &req); err != nil {
-		s.fail(w, r, err)
+	vault, p, ok := s.readFile(w, r)
+	if !ok {
 		return
 	}
-	p, err := drive.Clean(req.Path)
-	if err != nil || p == "" {
-		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
-		return
-	}
-	if !whoOf(r).sees(req.Vault, p) {
-		s.fail(w, r, errNotShared())
-		return
-	}
-	d, err := s.app.Drive(req.Vault)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if _, err := d.Stat(p); err != nil {
-		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This file was not found.", "It may have been moved or deleted. Read the folder afresh."))
-		return
-	}
-	url, err := s.streams.url(req.Vault, p)
+	url, err := s.streams.url(vault, p)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	var position float64
 	if lib, err := s.app.LibraryOf(whoOf(r).accountID()); err == nil {
-		if it, ok := lib.Get(req.Vault, p); ok && !it.Seen {
+		if it, ok := lib.Get(vault, p); ok && !it.Seen {
 			position = it.Position
 		}
 	}
 	writeJSON(w, map[string]any{"url": url, "position": position})
+}
+
+// apiLink gives a link of one file that leaves the page: the home screen
+// app of an iPhone hands it to Safari, which asks where to save. Short
+// and for this file only (stream.go).
+func (s *Server) apiLink(w http.ResponseWriter, r *http.Request) {
+	vault, p, ok := s.readFile(w, r)
+	if !ok {
+		return
+	}
+	url, err := s.streams.linkURL(vault, p)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, map[string]any{"url": url, "minutes": int(linkLife / time.Minute)})
+}
+
+// readFile reads {vault, path} of a file the asker may see and that is
+// there.
+func (s *Server) readFile(w http.ResponseWriter, r *http.Request) (string, string, bool) {
+	var req struct {
+		Vault string `json:"vault"`
+		Path  string `json:"path"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return "", "", false
+	}
+	p, err := drive.Clean(req.Path)
+	if err != nil || p == "" {
+		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
+		return "", "", false
+	}
+	if !whoOf(r).sees(req.Vault, p) {
+		s.fail(w, r, errNotShared())
+		return "", "", false
+	}
+	d, err := s.app.Drive(req.Vault)
+	if err != nil {
+		s.fail(w, r, err)
+		return "", "", false
+	}
+	if _, err := d.Stat(p); err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This file was not found.", "It may have been moved or deleted. Read the folder afresh."))
+		return "", "", false
+	}
+	return req.Vault, p, true
 }
 
 // apiProbe says what is inside a film: picture and sound and their

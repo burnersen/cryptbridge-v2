@@ -205,6 +205,7 @@ func (s *Server) apiTransfer(w http.ResponseWriter, r *http.Request) {
 type pathsRequest struct {
 	Vault string   `json:"vault"`
 	Paths []string `json:"paths"`
+	Link  bool     `json:"link"` // apiZip: a link that leaves the page (stream.go)
 }
 
 func (s *Server) readPaths(w http.ResponseWriter, r *http.Request) (*drive.Drive, pathsRequest, bool) {
@@ -416,7 +417,8 @@ func (s *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiZip gives the address of a ZIP file of folders and files. The
-// address is a stream address, so the browser downloads it by itself.
+// address is a stream address, so the browser downloads it by itself;
+// with "link" a short one that leaves the page (stream.go).
 func (s *Server) apiZip(w http.ResponseWriter, r *http.Request) {
 	_, req, ok := s.readPaths(w, r)
 	if !ok {
@@ -428,10 +430,14 @@ func (s *Server) apiZip(w http.ResponseWriter, r *http.Request) {
 	} else if v := s.vaultLabel(req.Vault); v != "" {
 		name = v
 	}
-	url, err := s.streams.zipURL(req.Vault, req.Paths, name+".zip")
+	url, err := s.streams.zipURL(req.Vault, req.Paths, name+".zip", req.Link)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, map[string]string{"url": url})
+	out := map[string]any{"url": url}
+	if req.Link {
+		out["minutes"] = int(linkLife / time.Minute)
+	}
+	writeJSON(w, out)
 }

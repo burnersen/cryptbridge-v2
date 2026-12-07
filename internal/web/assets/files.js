@@ -352,24 +352,22 @@ const Files = (() => {
     load(vault, dir);
   }
 
-  // download: one file as it is, folders and several files as one ZIP.
-  async function download() {
+  // download: one file as it is, folders and several files as one ZIP
+  // (UI.download: in the iPhone's home screen app through Safari).
+  function download() {
     const list = targets();
     if (!list.length) return;
     const r = route();
-    try {
-      let url;
-      if (list.length === 1 && !list[0].dir) {
-        url = (await post("/api/open", { vault: r.vault, path: list[0].path })).url + "?dl=1";
-      } else {
-        url = (await post("/api/files/zip", { vault: r.vault, paths: list.map((e) => e.path) })).url;
-        toast(T("The ZIP file is made while it downloads."));
-      }
-      const a = h("a", { href: url, download: "" });
-      document.body.append(a);
-      a.click();
-      a.remove();
-    } catch (err) { toast(err2text(err), true); }
+    if (list.length === 1 && !list[0].dir) {
+      const body = { vault: r.vault, path: list[0].path };
+      UI.download(async () => (await post("/api/open", body)).url + "?dl=1", () => post("/api/link", body), list[0].name);
+      return;
+    }
+    const body = { vault: r.vault, paths: list.map((e) => e.path) };
+    const zipped = (res) => { toast(T("The ZIP file is made while it downloads.")); return res; };
+    UI.download(async () => zipped(await post("/api/files/zip", body)).url,
+      async () => zipped(await post("/api/files/zip", Object.assign({ link: true }, body))),
+      list.length === 1 ? list[0].name + ".zip" : T("{n} items as ZIP", { n: list.length }));
   }
 
   // ---------- trash ----------

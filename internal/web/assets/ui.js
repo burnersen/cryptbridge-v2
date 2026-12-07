@@ -4,7 +4,7 @@
 //
 // Small tools every part of the page uses: building elements (text only
 // through textContent, kit 13 G8), calling the program, errors, toasts,
-// dialogs, theme, sizes and times.
+// dialogs, downloads, theme, sizes and times.
 "use strict";
 
 const UI = (() => {
@@ -131,6 +131,69 @@ const UI = (() => {
     try { return await fn(); } finally { button.disabled = false; button.textContent = old; }
   }
 
+  // ---------- downloads ----------
+  //
+  // The home screen app of an iPhone or iPad saves a download without
+  // asking, or not at all (kit 12, iOS downloads). There a small window
+  // hands a short link to Safari, which asks and puts the file into Files
+  // > Downloads, or offers the link to copy. Everywhere else, Safari's tab
+  // included, the browser downloads as always.
+  const APPLE = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const appleApp = () => APPLE && (navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches);
+
+  // download(plain, link, name): plain() gives the usual address, link()
+  // the answer of /api/link or of a ZIP with "link" (one file, short
+  // life). Both are called only when needed; errors go to a toast.
+  async function download(plain, link, name) {
+    const app = appleApp();
+    let res;
+    try {
+      res = app ? await link() : { url: await plain() };
+    } catch (err) {
+      toast(T(err.msg || "Something went wrong.", err.args), true);
+      return;
+    }
+    if (!app) {
+      const a = h("a", { href: res.url, download: "" });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      return;
+    }
+    // The address is there before the window opens, so the tap uses it at once.
+    const url = new URL(res.url, location.href).href;
+    const n = res.minutes || 30;
+    const copy = h("button", { type: "button", class: "ghost", text: T("Copy link") });
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        closeDialog();
+        toast(T("Link copied. Paste it into Safari; it is valid for {n} minutes.", { n }));
+      } catch (err) {
+        // No clipboard: the link to copy by hand.
+        const field = h("textarea", { class: "selectable mono", readonly: true, rows: "4" });
+        field.value = url;
+        copy.replaceWith(field);
+        field.focus();
+        field.select();
+      }
+    });
+    openDialog([
+      h("h2", { text: T("Download") }),
+      h("p", { class: "selectable", text: name }),
+      h("p", { class: "hint", text: T("In the app iOS cannot ask where to save a file. Safari can: it asks and puts the file into Files > Downloads.") }),
+      h("p", { class: "hint", text: T("The link opens only this file and is valid for {n} minutes. Do not pass it on.", { n }) }),
+      h("div", { class: "dialog-buttons" },
+        h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Cancel") }),
+        copy,
+        h("button", {
+          type: "button", class: "primary", text: T("Download in Safari"),
+          // Safari's own way in, from iOS 17 on: x-safari-https://… (or http in the home network).
+          onclick: () => { closeDialog(); location.href = "x-safari-" + url; },
+        })),
+    ]);
+  }
+
   function size(bytes) {
     if (!(bytes >= 0)) return "";
     const units = ["B", "KB", "MB", "GB", "TB"];
@@ -201,7 +264,7 @@ const UI = (() => {
   return {
     mode, setMode,
     el, h, call, get, post, ApiError, showError, errorBox, toast, openDialog, closeDialog, dialogOpen,
-    confirmDialog, busy, size, date, clock, remember, recall, setTheme, showTheme, nextTheme, themeNow,
+    confirmDialog, busy, download, appleApp, size, date, clock, remember, recall, setTheme, showTheme, nextTheme, themeNow,
     compare, setCollatorLang, set onLocked(fn) { onLocked = fn; },
   };
 })();

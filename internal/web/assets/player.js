@@ -92,8 +92,17 @@ const Player = (() => {
         body.classList.add("light");
         body.replaceChildren(h("div", { class: "message" },
           h("p", { text: T("This kind of file cannot be shown here.") }),
-          h("a", { class: "primary", href: res.url + "?dl=1", download: entry.name, text: T("Download") })));
+          h("a", { class: "primary", href: res.url + "?dl=1", download: entry.name, text: T("Download"), onclick: (e) => viaSafari(e, c) })));
     }
+  }
+
+  // A download link of the viewer: in the home screen app of an iPhone a
+  // short link for Safari instead (UI.download), everywhere else the link
+  // as it is.
+  function viaSafari(e, c) {
+    if (!UI.appleApp() || !c) return;
+    e.preventDefault();
+    UI.download(null, () => post("/api/link", { vault: c.vault, path: c.entry.path }), c.entry.name);
   }
 
   // The line under the stage: notes and warnings about the file.
@@ -443,6 +452,7 @@ const Player = (() => {
     el("viewer-prev").addEventListener("click", () => step(-1));
     el("viewer-next").addEventListener("click", () => step(1));
     el("viewer-delete").addEventListener("click", arm);
+    el("viewer-download").addEventListener("click", (e) => viaSafari(e, current));
     el("viewer-folder").addEventListener("click", () => {
       const c = current;
       if (!c || !c.opts.folder) return;

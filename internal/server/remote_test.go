@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // device is a browser on another device, at the access for other devices.
@@ -147,6 +148,7 @@ func TestOtherDevicesSeeOnlyWhatIsTicked(t *testing.T) {
 	if code, _ := d.post("/api/open", map[string]string{"vault": id, "path": "Private/C.txt"}); code != http.StatusNotFound {
 		t.Fatalf("open hidden: %d", code)
 	}
+	downloadLink(t, p, d, id)
 	if code, _ := d.get("/api/text" + q("Private/C.txt")); code != http.StatusNotFound {
 		t.Fatalf("text hidden: %d", code)
 	}
@@ -418,5 +420,71 @@ func TestOwnerOverHTTPSOnly(t *testing.T) {
 	r2.Body.Close()
 	if r2.StatusCode == http.StatusOK {
 		t.Fatal("owner sign-in without the setting")
+	}
+}
+
+// downloadLink: the link the home screen app of an iPhone hands to Safari
+// opens one ticked file without the session, as a download, for 30
+// minutes; the player's address of the same file lives on.
+func downloadLink(t *testing.T, p *page, d *device, id string) {
+	t.Helper()
+	code, body := d.post("/api/link", map[string]string{"vault": id, "path": "Films/A.mp4"})
+	var link struct {
+		URL     string `json:"url"`
+		Minutes int    `json:"minutes"`
+	}
+	if code != http.StatusOK || json.Unmarshal(body, &link) != nil || !strings.HasPrefix(link.URL, "/stream/") || link.Minutes != 30 {
+		t.Fatalf("link: %d %s", code, body)
+	}
+	if code, _ := d.post("/api/link", map[string]string{"vault": id, "path": "Films/Horror/B.mp4"}); code != http.StatusNotFound {
+		t.Fatalf("link of an unticked file: %d", code)
+	}
+	_, opened := d.post("/api/open", map[string]string{"vault": id, "path": "Films/A.mp4"})
+	var player struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(opened, &player); err != nil {
+		t.Fatal(err)
+	}
+
+	// Safari: no cookie of the app.
+	safari := func(u string) *http.Response {
+		t.Helper()
+		resp, err := http.Get(d.base + u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	resp := safari(link.URL)
+	got, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || string(got) != "content of Films/A.mp4" {
+		t.Fatalf("link in Safari: %d %q", resp.StatusCode, got)
+	}
+	if cd := resp.Header.Get("Content-Disposition"); !strings.HasPrefix(cd, "attachment") || !strings.Contains(cd, "A.mp4") {
+		t.Fatalf("link is no download: %q", cd)
+	}
+	if resp.Header.Get("Cache-Control") != "no-store" || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("link headers: %v", resp.Header)
+	}
+
+	p.srv.streams.mu.Lock()
+	p.srv.streams.now = func() time.Time { return time.Now().Add(31 * time.Minute) }
+	p.srv.streams.mu.Unlock()
+	defer func() {
+		p.srv.streams.mu.Lock()
+		p.srv.streams.now = time.Now
+		p.srv.streams.mu.Unlock()
+	}()
+	resp = safari(link.URL)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("link after 31 minutes: %d", resp.StatusCode)
+	}
+	resp = safari(player.URL)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("the player's address after 31 minutes: %d", resp.StatusCode)
 	}
 }

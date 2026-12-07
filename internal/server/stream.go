@@ -22,16 +22,25 @@ import (
 // So the page gets an address per file with a token of its own, made
 // while it was unlocked and valid for streamTokenLife. The guard (key
 // cookie) still checks every request.
+//
+// A link that leaves the page (the home screen app of an iPhone hands a
+// download to Safari, or the user copies it) is a key of its own: one
+// file or one ZIP, valid for linkLife, always a download (kit 12, iOS
+// downloads). The page never hands out its long stream addresses for it.
 
 const (
 	// streamTokenLife covers a long film paused for a while.
 	streamTokenLife = 12 * time.Hour
+	// linkLife is long enough to switch to Safari, short enough that a
+	// link someone saw is worth little.
+	linkLife        = 30 * time.Minute
 	maxStreamTokens = 5000
 )
 
 type streamTarget struct {
 	vault, path string
 	zip         []string // a ZIP file of these paths instead of one file
+	link        bool     // a link that leaves the page: always a download
 	expires     time.Time
 }
 
@@ -51,9 +60,14 @@ func (s *streams) url(vault, p string) (string, error) {
 	return s.add(streamTarget{vault: vault, path: p}, path.Base(p))
 }
 
-// zipURL makes the address for a ZIP file of paths.
-func (s *streams) zipURL(vault string, paths []string, name string) (string, error) {
-	return s.add(streamTarget{vault: vault, zip: append([]string(nil), paths...)}, name)
+// linkURL makes a link for one file that leaves the page.
+func (s *streams) linkURL(vault, p string) (string, error) {
+	return s.add(streamTarget{vault: vault, path: p, link: true}, path.Base(p))
+}
+
+// zipURL makes the address for a ZIP file of paths; link as in linkURL.
+func (s *streams) zipURL(vault string, paths []string, name string, link bool) (string, error) {
+	return s.add(streamTarget{vault: vault, zip: append([]string(nil), paths...), link: link}, name)
 }
 
 func (s *streams) add(st streamTarget, name string) (string, error) {
@@ -72,7 +86,11 @@ func (s *streams) add(st streamTarget, name string) (string, error) {
 			}
 		}
 	}
-	st.expires = now.Add(streamTokenLife)
+	life := streamTokenLife
+	if st.link {
+		life = linkLife
+	}
+	st.expires = now.Add(life)
 	s.tokens[token] = st
 	return "/stream/" + token + "/" + escapeName(name), nil
 }
@@ -133,14 +151,19 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", "attachment")
 		ct = "application/octet-stream"
 	}
-	if r.URL.Query().Get("dl") == "1" {
+	if st.link || r.URL.Query().Get("dl") == "1" {
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	}
 	w.Header().Set("Content-Type", ct)
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	if st.link {
+		// Safari keeps nothing of a vault in its cache.
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("Cache-Control", "private, max-age=3600")
+	}
 	// A page of its own must never come from a file of a vault. Chrome
 	// refuses to show a PDF in a sandbox; its viewer isolates PDFs itself.
-	if kind != "pdf" {
+	if kind != "pdf" || st.link {
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; sandbox")
 	} else {
 		// The viewer shows a PDF in a frame of the page.

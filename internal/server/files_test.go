@@ -201,6 +201,26 @@ func TestFileManager(t *testing.T) {
 	if got := strings.Join(names, " "); !strings.Contains(got, "Old/Films/Holiday.mp4") || !strings.Contains(got, "Old/Films/a (2).mp4") {
 		t.Fatalf("zip has %s", got)
 	}
+	// The same as a link that leaves the page: 30 minutes only.
+	linkURL := p.mustPost("/api/files/zip", map[string]any{"vault": id, "paths": []string{"Old"}, "link": true})["url"].(string)
+	if linkURL == zipURL || !strings.HasSuffix(linkURL, "/Old.zip") {
+		t.Fatalf("zip link: %s", linkURL)
+	}
+	if code, raw := p.get(linkURL); code != http.StatusOK || len(raw) == 0 {
+		t.Fatalf("zip link: %d", code)
+	}
+	p.srv.streams.mu.Lock()
+	p.srv.streams.now = func() time.Time { return time.Now().Add(31 * time.Minute) }
+	p.srv.streams.mu.Unlock()
+	if code, _ := p.get(linkURL); code != http.StatusNotFound {
+		t.Fatalf("zip link after 31 minutes: %d", code)
+	}
+	if code, _ := p.get(zipURL); code != http.StatusOK {
+		t.Fatalf("zip after 31 minutes: %d", code)
+	}
+	p.srv.streams.mu.Lock()
+	p.srv.streams.now = time.Now
+	p.srv.streams.mu.Unlock()
 
 	// Delete for good.
 	p.job("/api/files/delete", map[string]any{"vault": id, "paths": []string{"Old"}})
