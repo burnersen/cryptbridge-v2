@@ -336,6 +336,8 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/files/trash":    requireJSON(s.apiTrash),
 		"POST /api/files/delete":   requireJSON(s.apiDelete),
 		"POST /api/files/zip":      requireJSON(s.apiZip),
+		"POST /api/files/mp4":      requireJSON(s.apiMP4),
+		"GET /api/ffmpeg":          s.apiFFmpeg,
 		"PUT /api/upload":          s.apiUpload,
 		"GET /api/upload/part":     s.apiPartState,
 		"PUT /api/upload/part":     s.apiPartPut,

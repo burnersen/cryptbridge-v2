@@ -200,6 +200,7 @@ const Files = (() => {
     m.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - hgt - 8)) + "px";
     m.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + "px";
     m.style.right = "auto";
+    el("row-mp4").hidden = !Convert.useful(e) || selected.size > 1;
     el("row-open").focus();
   }
 
@@ -458,6 +459,7 @@ const Files = (() => {
       case "restore": return T("Restoring from the trash");
       case "purge": return T("Deleting from the trash");
       case "empty": return T("Emptying the trash");
+      case "mp4": return T("MP4 of {name}", { name });
       default: return T("Working");
     }
   }
@@ -466,7 +468,9 @@ const Files = (() => {
     let title = jobTitle(j);
     if (j.count > 1) title += " " + T("and {n} more", { n: j.count - 1 });
     const li = h("li", { class: "transfer " + j.state }, h("span", { class: "name", text: title }));
-    if (j.state === "running") {
+    if (j.state === "running" && j.step) {
+      li.append(...stepRow(j));
+    } else if (j.state === "running") {
       const bar = h("progress", { max: String(Math.max(j.bytes, 1)), value: String(Math.min(j.moved, j.bytes)) });
       if (!j.bytes) bar.removeAttribute("value");
       const stop = h("button", { type: "button", class: "ghost", text: T("Stop") });
@@ -482,6 +486,17 @@ const Files = (() => {
       li.append(box);
     }
     return li;
+  }
+
+  // stepRow: a job of several steps (mp4) shows the step and its share.
+  function stepRow(j) {
+    const what = { download: T("Downloading FFmpeg"), wait: T("Waiting for the conversion before it"), convert: T("Converting"),
+      save: T("Saving into the vault"), trash: T("The original into the trash") }[j.step] || T("Working");
+    const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(j.share, 1))) });
+    if (j.share < 0) bar.removeAttribute("value");
+    const stop = h("button", { type: "button", class: "ghost", text: T("Stop") });
+    stop.addEventListener("click", async () => { try { await post("/api/jobs/cancel", { id: j.id }); } catch (err) { toast(err2text(err), true); } });
+    return [bar, h("small", { class: "muted", text: what + (j.share >= 0 ? " · " + Math.floor(j.share * 100) + " %" : "") }), stop];
   }
 
   function uploadRow(u) {
@@ -531,6 +546,7 @@ const Files = (() => {
       if (before === "running" && j.state !== "running") {
         if (j.vault === r.vault || j.target === r.vault) changed = true;
         if (j.state === "done" && j.kind === "trash") toast(T("Into the trash. Restore it there if you need it again."));
+        if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
       }
       knownJobs.set(j.id, j.state);
     }
@@ -752,6 +768,7 @@ const Files = (() => {
     const menu = (id, fn) => el(id).addEventListener("click", fn);
     menu("row-open", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) app.open(e, shown); });
     menu("row-download", download);
+    menu("row-mp4", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Convert.start(route().vault, e); });
     menu("row-rename", rename);
     menu("row-move", () => moveOrCopy(true));
     menu("row-copy", () => moveOrCopy(false));
@@ -788,5 +805,5 @@ const Files = (() => {
     });
   }
 
-  return { init, setShown, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, relabel: renderPanel };
+  return { init, setShown, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, relabel: renderPanel };
 })();

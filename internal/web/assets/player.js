@@ -201,7 +201,14 @@ const Player = (() => {
     } catch (err) {
       return; // the film may still play; the browser says so if not
     }
-    if (!c.alive() || !res.known) return;
+    if (!c.alive()) return;
+    const box = el("viewer-check");
+    if (!res.known) {
+      // An AVI, for example: what is inside is not known, an MP4 may help.
+      const offer = convertLine(c, null);
+      if (offer) { box.replaceChildren(offer); box.classList.remove("bad"); box.hidden = false; }
+      return;
+    }
     const j = PlayCheck.judge(res);
     c.check = j;
     const shown = PlayerBar.store.get("details") === "1";
@@ -212,10 +219,18 @@ const Player = (() => {
       PlayerBar.store.set("details", table.hidden ? "0" : "1");
       toggle.textContent = table.hidden ? T("More details") : T("Fewer details");
     });
-    const box = el("viewer-check");
-    box.replaceChildren(...j.lines.map((l) => h("div", { text: l })), h("div", {}, toggle), table);
+    const offer = convertLine(c, j);
+    box.replaceChildren(...j.lines.map((l) => h("div", { text: l })), ...(offer ? [offer] : []), h("div", {}, toggle), table);
     box.classList.toggle("bad", j.bad);
     box.hidden = false;
+  }
+
+  // convertLine offers an MP4 of the film (convert.js), unless the picture
+  // is what does not play: an MP4 keeps the picture as it is.
+  function convertLine(c, j) {
+    if (!Convert.useful(c.entry, j) || (j && j.pictureBad)) return null;
+    const text = j && j.soundBad ? T("Make an MP4 whose sound plays here") : T("Convert to MP4");
+    return h("div", {}, Convert.button(c.vault, c.entry, text));
   }
 
   // Subtitles next to a film: Film.srt, Film.vtt, Film.de.srt, Film.en.vtt.

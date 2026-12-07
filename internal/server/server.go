@@ -26,6 +26,7 @@ import (
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
+	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
@@ -69,9 +70,12 @@ type Server struct {
 	parts    *parts // uploads in parts (parts.go)
 	jobs     *jobs.Runner
 	stopJobs context.CancelFunc
-	mu       sync.Mutex
-	prefs    prefs
-	remote   *remote // remote.go: the access from other devices, nil without
+	// ffmpeg converts films (convert.go); convertSlot lets one run at a time.
+	ffmpeg      *ffmpeg.Tool
+	convertSlot chan struct{}
+	mu          sync.Mutex
+	prefs       prefs
+	remote      *remote // remote.go: the access from other devices, nil without
 	// liveRemote is the address the access from other devices listens on,
 	// "" while it is off (network.go).
 	liveRemote string
@@ -116,6 +120,11 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	s.prefs = s.loadPrefs()
 	s.parts = newParts(opt.DataDir)
 	s.parts.sweep(time.Now())
+	s.ffmpeg = ffmpeg.New(filepath.Join(opt.DataDir, "ffmpeg"))
+	s.convertSlot = make(chan struct{}, 1)
+	if err := os.RemoveAll(s.workDir()); err != nil { // what a crash left
+		log.Warn("work folder not emptied", "err", err)
+	}
 	app.SetUploadLimits(s.prefs.UploadsParallel, s.prefs.UploadMaxMBps)
 	s.sessions = newSessions(func() time.Duration {
 		s.mu.Lock()
@@ -288,6 +297,8 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/files/trash":       requireJSON(s.apiTrash),
 		"POST /api/files/delete":      requireJSON(s.apiDelete),
 		"POST /api/files/zip":         requireJSON(s.apiZip),
+		"POST /api/files/mp4":         requireJSON(s.apiMP4),
+		"GET /api/ffmpeg":             s.apiFFmpeg,
 		"PUT /api/upload":             s.apiUpload,
 		"GET /api/upload/part":        s.apiPartState,
 		"PUT /api/upload/part":        s.apiPartPut,

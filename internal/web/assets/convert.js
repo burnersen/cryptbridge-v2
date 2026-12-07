@@ -1,0 +1,66 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// "MP4 in one click", as in vault-player: a film that a browser cannot
+// play (MKV, AVI, AC-3 or DTS sound) becomes an MP4 next to it. The
+// picture stays as it is, without loss; sound the browsers cannot play
+// becomes AAC. The program does it with FFmpeg (internal/ffmpeg), which
+// it downloads the first time after asking here. The job runs on in the
+// program with the page closed; the panel "Transfers" shows it.
+"use strict";
+
+const Convert = (() => {
+  const { h, get, toast, openDialog, closeDialog, busy, size, showError } = UI;
+  const err2text = (err) => T(err.msg || "Something went wrong.", err.args);
+
+  const MP4 = /\.(mp4|m4v)$/i;
+  const mp4Name = (name) => name.replace(/\.[^.]+$/, "") + ".mp4";
+
+  // useful says whether to offer it for entry: a film that is not an MP4
+  // already, or one whose sound this browser cannot play (check, from
+  // PlayCheck.judge). Only who may change files gets it.
+  function useful(entry, check) {
+    if (!UI.mode.change || entry.kind !== "video") return false;
+    return !MP4.test(entry.name) || !!(check && check.soundBad);
+  }
+
+  // start asks, then starts the job. done runs once the job is there.
+  async function start(vault, entry, done) {
+    let ff;
+    try { ff = await get("/api/ffmpeg"); } catch (err) { toast(err2text(err), true); return; }
+    if (!ff.available) { toast(T("There is no FFmpeg for this computer."), true); return; }
+    const trash = h("input", { type: "checkbox" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const go = h("button", { type: "submit", class: "primary", text: T("Convert") });
+    const lines = [
+      h("p", { text: T("The picture stays as it is, without loss. Sound that browsers cannot play becomes AAC, text subtitles stay. The MP4 goes next to the original as {name}.", { name: mp4Name(entry.name) }) }),
+    ];
+    if (!ff.installed) {
+      lines.push(h("p", { class: "muted", text: T("For this the program downloads FFmpeg once ({size}).", { size: size(ff.size) }) }));
+    }
+    const form = h("form", { onsubmit: async (ev) => {
+      ev.preventDefault();
+      await busy(go, null, async () => {
+        showError(errBox, null);
+        try {
+          await Files.startJob("/api/files/mp4", { vault, path: entry.path, trash: trash.checked });
+          closeDialog();
+          toast(T("Converting. It goes on with the page closed."));
+          if (done) done();
+        } catch (err) { showError(errBox, err); }
+      });
+    } }, h("h2", { text: T("Convert to MP4") }), ...lines,
+    h("label", { class: "check" }, trash, h("span", { text: T("Move the original into the trash once the MP4 is there") })), errBox,
+    h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Cancel") }), go));
+    openDialog(form);
+    go.focus();
+  }
+
+  // button is a button that offers it, for the viewer.
+  function button(vault, entry, text) {
+    return h("button", { type: "button", class: "link", text: text || T("Convert to MP4"), onclick: () => start(vault, entry) });
+  }
+
+  return { useful, start, button };
+})();

@@ -55,21 +55,26 @@ const PlayCheck = (() => {
   // judge returns what to tell: lines, whether something will not play
   // (bad), and the rows of "More details".
   function judge(info) {
-    const out = { lines: [], bad: false, rows: [] };
+    // soundBad: a sound track does not play; pictureBad: the picture does
+    // not (an MP4 can help with the first, not with the second).
+    const out = { lines: [], bad: false, soundBad: false, pictureBad: false, rows: [] };
     const video = info.streams.filter((s) => s.type === "video");
     const audio = info.streams.filter((s) => s.type === "audio");
     const subs = info.streams.filter((s) => s.type === "subtitle");
     const v = video[0];
     if (v && !plays("video", v.codec)) {
       out.bad = true;
+      out.pictureBad = true;
       out.lines.push(T("This browser cannot show the picture of this film ({codec}): it stays black.", { codec: name(v.codec) }));
     }
     if (audio.length) {
       const good = audio.filter((a) => plays("audio", a.codec));
       if (!good.length) {
         out.bad = true;
+        out.soundBad = true;
         out.lines.push(T("This browser cannot play the sound of this film ({codec}): it stays silent.", { codec: audio.map((a) => name(a.codec)).join(", ") }));
       } else if (good.length < audio.length) {
+        out.soundBad = true;
         out.lines.push(T("Not every sound track plays in this browser: {list}.", { list: audio.filter((a) => !good.includes(a)).map((a) => name(a.codec) + lang(a)).join(", ") }));
       }
     }

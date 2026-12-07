@@ -34,18 +34,23 @@ const (
 
 // Job is what the page sees of a job.
 type Job struct {
-	ID      string    `json:"id"`
-	Kind    string    `json:"kind"` // move, copy, trash, delete, restore, purge, empty
-	Vault   string    `json:"vault"`
-	Target  string    `json:"target,omitempty"` // vault the files go to
-	Dir     string    `json:"dir,omitempty"`    // folder they go to
-	Title   string    `json:"title"`            // name of the first item
-	Count   int       `json:"count"`            // items asked for
-	State   string    `json:"state"`
-	Files   int64     `json:"files"`
-	Done    int64     `json:"done"`
-	Bytes   int64     `json:"bytes"`
-	Moved   int64     `json:"moved"` // bytes transferred so far
+	ID     string `json:"id"`
+	Kind   string `json:"kind"` // move, copy, trash, delete, restore, purge, empty, mp4
+	Vault  string `json:"vault"`
+	Target string `json:"target,omitempty"` // vault the files go to
+	Dir    string `json:"dir,omitempty"`    // folder they go to
+	Title  string `json:"title"`            // name of the first item
+	Count  int    `json:"count"`            // items asked for
+	State  string `json:"state"`
+	Files  int64  `json:"files"`
+	Done   int64  `json:"done"`
+	Bytes  int64  `json:"bytes"`
+	Moved  int64  `json:"moved"` // bytes transferred so far
+	// Step and Share: a job of several steps (mp4: download, wait,
+	// convert, save) says which one runs and how far it is (0 to 1; -1:
+	// not known).
+	Step    string    `json:"step,omitempty"`
+	Share   float64   `json:"share"`
 	Error   error     `json:"-"`
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended"`
@@ -70,15 +75,28 @@ func New(ctx context.Context) *Runner {
 	return &Runner{ctx: ctx, jobs: map[string]*job{}}
 }
 
+// Steps tells which step of a job runs and how far it is.
+type Steps func(step string, share float64)
+
 // Start runs fn as a new job and returns its id. fn gets the progress to
 // count on; its context ends when the job is stopped.
 func (r *Runner) Start(info Job, fn func(ctx context.Context, prog *drive.Progress) error) string {
+	return r.StartSteps(info, func(ctx context.Context, prog *drive.Progress, _ Steps) error { return fn(ctx, prog) })
+}
+
+// StartSteps is Start for a job that tells its steps.
+func (r *Runner) StartSteps(info Job, fn func(ctx context.Context, prog *drive.Progress, steps Steps) error) string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b) // never fails (Go 1.24 and newer)
 	id := hex.EncodeToString(b)
 	ctx, cancel := context.WithCancel(accounting.WithStatsGroup(r.ctx, "job-"+id))
 	j := &job{Job: info, cancel: cancel}
 	j.ID, j.State, j.Started = id, Running, time.Now()
+	steps := func(step string, share float64) {
+		r.mu.Lock()
+		j.Step, j.Share = step, share
+		r.mu.Unlock()
+	}
 	r.mu.Lock()
 	r.jobs[id] = j
 	r.trim()
@@ -86,7 +104,7 @@ func (r *Runner) Start(info Job, fn func(ctx context.Context, prog *drive.Progre
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
-		err := fn(ctx, &j.prog)
+		err := fn(ctx, &j.prog, steps)
 		moved := accounting.StatsGroup(ctx, "job-"+id).GetBytes()
 		cancel()
 		r.mu.Lock()

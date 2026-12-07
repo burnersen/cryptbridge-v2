@@ -1,0 +1,382 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package ffmpeg
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ulikunitz/xz"
+
+	"github.com/burnersen/cryptbridge-v2/internal/probe"
+)
+
+// kitVersion is FFMPEG_VERSION of the kit's tools/versions.env.
+const kitVersion = "9.0.2"
+
+func TestRuntimeJSON(t *testing.T) {
+	p := Runtime()
+	if p.Version != kitVersion || p.License == "" {
+		t.Fatalf("version %q license %q", p.Version, p.License)
+	}
+	hex64 := regexp.MustCompile(`^[0-9a-f]{64}$`)
+	for _, key := range []string{"windows", "linux-amd64", "linux-arm64"} {
+		b, ok := p.Builds[key]
+		if !ok {
+			t.Errorf("no build for %s", key)
+			continue
+		}
+		if b.Size <= 0 || !hex64.MatchString(b.SHA256) || b.Version == "" || b.Build == "" || b.Source == "" || len(b.URLs) < 2 {
+			t.Errorf("%s: incomplete: %+v", key, b)
+		}
+		mirror := "https://github.com/burnersen/cryptbridge-v2/releases/download/ffmpeg-" + p.Version + "/"
+		if len(b.URLs) > 0 && !strings.HasPrefix(b.URLs[0], mirror) {
+			t.Errorf("%s: the own mirror must come first: %s", key, b.URLs[0])
+		}
+		for _, u := range b.URLs {
+			if path.Base(u) != b.File || strings.Contains(u, "latest") {
+				t.Errorf("%s: %s is not the pinned file %s", key, u, b.File)
+			}
+		}
+		if !strings.Contains(b.Version, p.Version) {
+			t.Errorf("%s: build %s is not FFmpeg %s", key, b.Version, p.Version)
+		}
+	}
+	if platformOf("windows", "arm64") != "windows" || platformOf("linux", "arm64") != "linux-arm64" {
+		t.Error("platforms")
+	}
+}
+
+func TestWanted(t *testing.T) {
+	for name, want := range map[string]string{
+		"ffmpeg-9.0.2-full_build/bin/ffmpeg.exe": "ffmpeg.exe",
+		"ffmpeg-9.0.2-full_build/LICENSE":        "LICENSE.txt",
+		"x/LICENSE.txt":                          "LICENSE.txt",
+		"x/bin/ffprobe.exe":                      "",
+		"x/doc/bin/ffmpeg.exe":                   "",
+		"../../bin/ffmpeg.exe":                   "",
+		"x/bin/../../etc/ffmpeg.exe":             "",
+	} {
+		got, ok := wanted(name, "ffmpeg.exe")
+		if got != want || ok != (want != "") {
+			t.Errorf("%s: %q %v", name, got, ok)
+		}
+	}
+}
+
+// archive makes a zip or tar.xz with an FFmpeg of content.
+func archive(t *testing.T, kind, exe, content string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	files := map[string]string{"top/bin/" + exe: content, "top/bin/ffprobe": "other", "top/LICENSE": "GPL", "top/doc/readme": "x"}
+	if kind == "zip" {
+		z := zip.NewWriter(&buf)
+		for name, body := range files {
+			w, err := z.Create(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = io.WriteString(w, body)
+		}
+		if err := z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	x, err := xz.NewWriter(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := tar.NewWriter(x)
+	for name, body := range files {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.WriteString(tw, body)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func testTool(t *testing.T, kind string, body []byte, served map[string][]byte) *Tool {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, ok := served[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(b)
+	}))
+	t.Cleanup(srv.Close)
+	sum := sha256.Sum256(body)
+	file := "ffmpeg-test." + kind
+	b := Build{File: file, Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:]), Version: "9.0.2",
+		URLs: []string{srv.URL + "/mirror/" + file, srv.URL + "/original/" + file}}
+	return &Tool{dir: filepath.Join(t.TempDir(), "ffmpeg"), build: b, ok: true, exe: exeName()}
+}
+
+func TestInstallFromTheSecondAddress(t *testing.T) {
+	for _, kind := range []string{"zip", "tar.xz"} {
+		t.Run(kind, func(t *testing.T) {
+			body := archive(t, kind, exeName(), "the program")
+			tool := testTool(t, kind, body, map[string][]byte{"/original/ffmpeg-test." + kind: body})
+			if _, ok := tool.Path(); ok {
+				t.Fatal("installed before the install")
+			}
+			var last int64
+			exe, err := tool.Install(context.Background(), func(done, total int64) { last = done })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(exe); err != nil || string(b) != "the program" {
+				t.Fatalf("%q %v", b, err)
+			}
+			if p, ok := tool.Path(); !ok || p != exe || last != int64(len(body)) {
+				t.Fatalf("path %q %v, progress %d", p, ok, last)
+			}
+			entries, _ := os.ReadDir(filepath.Dir(exe))
+			var names []string
+			for _, e := range entries {
+				names = append(names, e.Name())
+			}
+			if want := []string{"LICENSE.txt", exeName(), marker}; !slices.Equal(names, want) && !slices.Equal(names, []string{exeName(), "LICENSE.txt", marker}) {
+				t.Errorf("unpacked %v", names)
+			}
+			top, _ := os.ReadDir(tool.dir)
+			if len(top) != 1 {
+				t.Errorf("left in the folder: %v", top)
+			}
+			if info := tool.Info(); !info.Installed || info.Size != int64(len(body)) {
+				t.Errorf("info %+v", info)
+			}
+		})
+	}
+}
+
+func TestInstallRefusesAnotherFile(t *testing.T) {
+	body := archive(t, "zip", exeName(), "the program")
+	bad := archive(t, "zip", exeName(), "the program, changed")
+	tool := testTool(t, "zip", body, map[string][]byte{"/mirror/ffmpeg-test.zip": bad, "/original/ffmpeg-test.zip": append(append([]byte{}, body...), 'x')})
+	_, err := tool.Install(context.Background(), nil)
+	if err == nil || !strings.Contains(err.Error(), "checksum") {
+		t.Fatalf("got %v", err)
+	}
+	if left, _ := os.ReadDir(tool.dir); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+	if _, ok := tool.Path(); ok {
+		t.Error("counts as installed")
+	}
+}
+
+func TestInstallWithoutBuild(t *testing.T) {
+	tool := &Tool{dir: t.TempDir()}
+	if _, err := tool.Install(context.Background(), nil); !errors.Is(err, ErrNoBuild) {
+		t.Fatal(err)
+	}
+}
+
+func TestMP4Name(t *testing.T) {
+	for in, want := range map[string]string{"Film.mkv": "Film.mp4", "a.b.AVI": "a.b.mp4", "noext": "noext.mp4"} {
+		if got := MP4Name(in); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+}
+
+func TestRemuxArgs(t *testing.T) {
+	info := probe.Info{Known: true, Streams: []probe.Stream{
+		{Type: "video", Codec: "hevc"},
+		{Type: "audio", Codec: "ac3", Channels: 6},
+		{Type: "audio", Codec: "aac", Channels: 2},
+		{Type: "audio", Codec: "dts", Channels: 2},
+		{Type: "subtitle", Codec: "hdmv_pgs_subtitle"},
+		{Type: "subtitle", Codec: "subrip"},
+	}}
+	got := strings.Join(remuxArgs(info, "IN", "OUT"), " ")
+	want := "-hide_banner -nostats -progress pipe:1 -y -i IN -map 0:v:0" +
+		" -map 0:a:0 -c:a:0 aac -b:a:0 384k -map 0:a:1 -c:a:1 copy -map 0:a:2 -c:a:2 aac -b:a:2 192k" +
+		" -map 0:s:1 -c:s:0 mov_text -c:v copy -tag:v hvc1 -max_muxing_queue_size 4096 -movflags +faststart -f mp4 OUT"
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	got = strings.Join(remuxArgs(probe.Info{Container: "avi"}, "IN", "OUT"), " ")
+	want = "-hide_banner -nostats -progress pipe:1 -y -i IN -map 0:v:0 -map 0:a? -c:v copy -c:a aac -b:a 192k -max_muxing_queue_size 4096 -movflags +faststart -f mp4 OUT"
+	if got != want {
+		t.Errorf("unknown: got\n%s", got)
+	}
+}
+
+func TestProgress(t *testing.T) {
+	var seen []float64
+	out := &tail{max: 100}
+	p := &progressWriter{fn: func(f float64) { seen = append(seen, f) }, err: out}
+	_, _ = out.Write([]byte("Input #0, matroska\n  Duration: 00:01:40.00, start: 0.000000\n"))
+	_, _ = p.Write([]byte("frame=1\nout_time_us=25000000\nprog"))
+	_, _ = p.Write([]byte("ress=continue\nout_time_us=N/A\nout_time_us=500000000\nprogress=end\n"))
+	if !slices.Equal(seen, []float64{0.25, 1, 1}) {
+		t.Errorf("progress %v", seen)
+	}
+	for range 50 {
+		_, _ = out.Write([]byte("0123456789"))
+	}
+	if len(out.String()) > 100 || out.duration() != 100 {
+		t.Errorf("tail %d, duration %v", len(out.String()), out.duration())
+	}
+}
+
+type nopCloser struct{ io.ReadSeeker }
+
+func (nopCloser) Close() error { return nil }
+
+func TestServe(t *testing.T) {
+	film := []byte("0123456789abcdef")
+	addr, stop, err := serve(func() (io.ReadSeekCloser, error) { return nopCloser{bytes.NewReader(film)}, nil }, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(addr, "http://127.0.0.1:") {
+		t.Fatal(addr)
+	}
+	req, _ := http.NewRequest(http.MethodGet, addr, nil)
+	req.Header.Set("Range", "bytes=10-")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusPartialContent || string(b) != "abcdef" {
+		t.Fatalf("%d %q", resp.StatusCode, b)
+	}
+	other := addr[:strings.LastIndex(addr, "/")-4] + "/x/film"
+	if resp, err := http.Get(other); err != nil || resp.StatusCode != http.StatusNotFound {
+		t.Errorf("another path: %v %v", resp, err)
+	}
+	stop()
+	if _, err := http.Get(addr); err == nil {
+		t.Error("still served after stop")
+	}
+}
+
+// TestLiveRemux runs the real FFmpeg (kit 06, T5): set
+// CRYPTBRIDGE_V2_TEST_FFMPEG to its program file, or to "original": then
+// the test installs the build of this computer from its original address
+// with the program's own code first. The mirror workflow does that with
+// every build before it goes into the mirror. FFmpeg makes its own test
+// films: H.264 with AC-3 sound and SRT subtitles in an MKV, and H.265 with
+// AAC.
+func TestLiveRemux(t *testing.T) {
+	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_FFMPEG")
+	if exe == "" {
+		t.Skip("CRYPTBRIDGE_V2_TEST_FFMPEG not set")
+	}
+	dir := t.TempDir()
+	if exe == "original" {
+		tool := New(filepath.Join(dir, "ffmpeg"))
+		if !tool.ok {
+			t.Fatalf("no build for %s", Platform())
+		}
+		tool.build.URLs = tool.build.URLs[len(tool.build.URLs)-1:]
+		var err error
+		if exe, err = tool.Install(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("installed %s from %s", exe, tool.build.URLs[0])
+	}
+	srt := filepath.Join(dir, "subs.srt")
+	if err := os.WriteFile(srt, []byte("1\n00:00:00,500 --> 00:00:02,000\nHello\n\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	film := func(name string, args ...string) string {
+		out := filepath.Join(dir, name)
+		args = append([]string{"-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=4",
+			"-f", "lavfi", "-i", "sine=frequency=440:duration=4"}, args...)
+		var stderr bytes.Buffer
+		if err := runChild(context.Background(), childOptions{Stderr: &stderr}, exe, append(args, out)...); err != nil {
+			t.Fatalf("making %s: %v: %s", name, err, stderr.String())
+		}
+		return out
+	}
+	tool := &Tool{fixed: exe}
+	cases := []struct {
+		film  string
+		video string
+		audio string
+		subs  int
+		tag   string
+	}{
+		{film("h264-ac3.mkv", "-i", srt, "-map", "0:v", "-map", "1:a", "-map", "2:s", "-c:v", "libx264", "-c:a", "ac3", "-ac", "6", "-c:s", "srt"), "h264", "aac", 1, ""},
+		{film("hevc-aac.mkv", "-c:v", "libx265", "-c:a", "aac"), "hevc", "aac", 0, "hvc1"},
+	}
+	for _, c := range cases {
+		info := probeFile(t, c.film)
+		dst := filepath.Join(dir, MP4Name(filepath.Base(c.film)))
+		var last float64
+		open := func() (io.ReadSeekCloser, error) { return os.Open(c.film) }
+		if err := tool.Remux(context.Background(), open, time.Now(), info, dst, func(f float64) { last = f }); err != nil {
+			t.Fatalf("%s: %v", c.film, err)
+		}
+		got := probeFile(t, dst)
+		var video, audio string
+		subs := 0
+		for _, s := range got.Streams {
+			switch s.Type {
+			case "video":
+				video = s.Codec
+			case "audio":
+				audio = s.Codec
+			case "subtitle":
+				subs++
+			}
+		}
+		if got.Container != "mp4" || video != c.video || audio != c.audio || subs != c.subs || last != 1 {
+			t.Errorf("%s: %+v, progress %v", c.film, got, last)
+		}
+		if c.tag != "" {
+			b, _ := os.ReadFile(dst)
+			if !bytes.Contains(b, []byte(c.tag)) {
+				t.Errorf("%s: no %s", dst, c.tag)
+			}
+		}
+	}
+}
+
+func probeFile(t *testing.T, name string) probe.Info {
+	t.Helper()
+	f, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	fi, _ := f.Stat()
+	info, err := probe.File(f, fi.Size(), name)
+	if err != nil || !info.Known {
+		t.Fatalf("%s: %v %+v", name, err, info)
+	}
+	return info
+}

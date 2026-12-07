@@ -1,0 +1,229 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package ffmpeg
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/burnersen/cryptbridge-v2/internal/probe"
+)
+
+// The rules of the first CryptBridge and vault-player (kit 12, FFmpeg): the
+// picture is copied as it is; a sound browsers play in an MP4 is copied,
+// any other becomes AAC; text subtitles become mov_text, picture subtitles
+// stay out; H.265 gets the tag hvc1 (Safari plays it only with it); the
+// index goes to the front (+faststart), so playing starts at once.
+
+// browserAudio: sound that browsers play in an MP4.
+var browserAudio = map[string]bool{"aac": true, "mp3": true, "opus": true, "flac": true}
+
+// textSubtitles: subtitles an MP4 can keep as text.
+var textSubtitles = map[string]bool{"subrip": true, "ass": true, "ssa": true, "webvtt": true, "mov_text": true, "text": true}
+
+// MP4Name is the name of the MP4 made of name: the same name, ending .mp4.
+func MP4Name(name string) string {
+	return strings.TrimSuffix(name, path.Ext(name)) + ".mp4"
+}
+
+// remuxArgs are FFmpeg's arguments that turn src into an MP4 at dst. A
+// film whose tracks are unknown (an AVI, for example) keeps its first
+// picture and every sound, the sound as AAC.
+func remuxArgs(info probe.Info, src, dst string) []string {
+	args := []string{"-hide_banner", "-nostats", "-progress", "pipe:1", "-y", "-i", src, "-map", "0:v:0"}
+	if !info.Known {
+		args = append(args, "-map", "0:a?", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k")
+		return append(args, "-max_muxing_queue_size", "4096", "-movflags", "+faststart", "-f", "mp4", dst)
+	}
+	var audio, subs []probe.Stream
+	var video *probe.Stream
+	for i, s := range info.Streams {
+		switch s.Type {
+		case "video":
+			if video == nil {
+				video = &info.Streams[i]
+			}
+		case "audio":
+			audio = append(audio, s)
+		case "subtitle":
+			subs = append(subs, s)
+		}
+	}
+	for i, s := range audio {
+		n := strconv.Itoa(i)
+		args = append(args, "-map", "0:a:"+n)
+		if browserAudio[s.Codec] {
+			args = append(args, "-c:a:"+n, "copy")
+			continue
+		}
+		rate := "192k"
+		if s.Channels > 2 {
+			rate = "384k"
+		}
+		args = append(args, "-c:a:"+n, "aac", "-b:a:"+n, rate)
+	}
+	k := 0
+	for i, s := range subs {
+		if !textSubtitles[s.Codec] {
+			continue
+		}
+		args = append(args, "-map", "0:s:"+strconv.Itoa(i), "-c:s:"+strconv.Itoa(k), "mov_text")
+		k++
+	}
+	args = append(args, "-c:v", "copy")
+	if video != nil && video.Codec == "hevc" {
+		args = append(args, "-tag:v", "hvc1")
+	}
+	return append(args, "-max_muxing_queue_size", "4096", "-movflags", "+faststart", "-f", "mp4", dst)
+}
+
+// ErrNotInstalled: FFmpeg has not been downloaded yet.
+var ErrNotInstalled = errors.New("FFmpeg is not installed")
+
+// Failed is FFmpeg's own error, with the end of what it said.
+type Failed struct {
+	Err    error
+	Output string
+}
+
+func (f *Failed) Error() string {
+	if f.Output == "" {
+		return f.Err.Error()
+	}
+	return f.Err.Error() + ": " + f.Output
+}
+
+func (f *Failed) Unwrap() error { return f.Err }
+
+// silence: FFmpeg reports its progress twice a second; this long without
+// a word means it hangs (a cloud that does not answer, for example).
+const silence = 5 * time.Minute
+
+// Remux turns the film that open reads into an MP4 at dst (kept only when
+// FFmpeg finished it). progress gets the share done, 0 to 1.
+func (t *Tool) Remux(ctx context.Context, open Opener, modTime time.Time, info probe.Info, dst string, progress func(float64)) error {
+	exe, ok := t.Path()
+	if !ok {
+		return ErrNotInstalled
+	}
+	src, stop, err := serve(open, modTime)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	out := &tail{max: 4 << 10}
+	prog := &progressWriter{duration: info.Duration, fn: progress, err: out}
+	err = runChild(ctx, childOptions{Stdout: prog, Stderr: out, Silence: silence, Stop: ffmpegStop, Idle: true}, exe, remuxArgs(info, src, dst)...)
+	if err == nil {
+		if fi, serr := os.Stat(dst); serr != nil || fi.Size() == 0 {
+			err = errors.New("ffmpeg wrote no file")
+		}
+	}
+	if err != nil {
+		_ = os.Remove(dst) // ignore: nothing half done stays; the work folder goes too
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return &Failed{Err: err, Output: out.String()}
+	}
+	return nil
+}
+
+// progressWriter reads FFmpeg's -progress lines (key=value) and its
+// "Duration:" when the header gave none.
+type progressWriter struct {
+	duration float64
+	fn       func(float64)
+	err      *tail
+	line     []byte
+}
+
+func (p *progressWriter) Write(b []byte) (int, error) {
+	p.line = append(p.line, b...)
+	for {
+		i := bytes.IndexByte(p.line, '\n')
+		if i < 0 {
+			break
+		}
+		p.read(strings.TrimSpace(string(p.line[:i])))
+		p.line = p.line[i+1:]
+	}
+	if len(p.line) > 4096 {
+		p.line = p.line[:0]
+	}
+	return len(b), nil
+}
+
+func (p *progressWriter) read(line string) {
+	key, value, ok := strings.Cut(line, "=")
+	if !ok || p.fn == nil {
+		return
+	}
+	dur := p.duration
+	if dur <= 0 && p.err != nil {
+		dur = p.err.duration()
+	}
+	switch key {
+	case "out_time_us", "out_time_ms": // both are microseconds
+		us, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || dur <= 0 || us < 0 {
+			return
+		}
+		p.fn(min(float64(us)/1e6/dur, 1))
+	case "progress":
+		if value == "end" {
+			p.fn(1)
+		}
+	}
+}
+
+// tail keeps the end of what FFmpeg says, for the log, and the duration
+// it names.
+type tail struct {
+	mu  sync.Mutex
+	max int
+	buf []byte
+	dur float64
+}
+
+var durationLine = regexp.MustCompile(`Duration: (\d+):(\d\d):(\d\d(?:\.\d+)?)`)
+
+func (t *tail) Write(b []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.buf = append(t.buf, b...)
+	if t.dur == 0 {
+		if m := durationLine.FindSubmatch(t.buf); m != nil {
+			h, _ := strconv.Atoi(string(m[1]))           // ignore: the pattern has digits only
+			mi, _ := strconv.Atoi(string(m[2]))          // ignore: same
+			s, _ := strconv.ParseFloat(string(m[3]), 64) // ignore: same
+			t.dur = float64(h*3600+mi*60) + s
+		}
+	}
+	if len(t.buf) > t.max {
+		t.buf = t.buf[len(t.buf)-t.max:]
+	}
+	return len(b), nil
+}
+
+func (t *tail) duration() float64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.dur
+}
+
+func (t *tail) String() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.TrimSpace(strings.ReplaceAll(string(t.buf), "\r", ""))
+}

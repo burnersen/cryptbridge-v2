@@ -7,6 +7,7 @@ require (
 	github.com/godbus/dbus/v5 v5.1.0
 	github.com/rclone/rclone v1.75.2
 	github.com/t3rm1n4l/go-mega v0.0.0-20260717075258-c6acd6a5bd04
+	github.com/ulikunitz/xz v0.5.15
 	golang.org/x/crypto v0.57.0
 	golang.org/x/net v0.60.0
 	golang.org/x/sys v0.48.0

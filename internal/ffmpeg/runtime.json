@@ -1,0 +1,45 @@
+{
+  "about": "The one place for the FFmpeg the program downloads (kit 08 S4). The program embeds this file and tries the URLs in order: first the own mirror (release ffmpeg-9.0.2 of this repo, filled by .github/workflows/mirror-ffmpeg.yml), then the original. Only a file of exactly this size and SHA-256 is kept. Windows: the exact release 9.0.2 of gyan.dev, the full build (also on Windows ARM64, through Windows' x64 emulation). Linux: gyan.dev has no Linux builds, so the static GPL builds of BtbN of the month end of October 2026 (branch release/9.0: 9.0.2 with 39 fixes); BtbN keeps its month end builds for good.",
+  "ffmpeg": {
+    "version": "9.0.2",
+    "license": "GPL-3.0-or-later",
+    "builds": {
+      "windows": {
+        "file": "ffmpeg-9.0.2-full_build.zip",
+        "size": 257736868,
+        "sha256": "759d0a9831c436a0eb331ad36f236c06cb04aaa0005da46571f0e9d3d9206f6b",
+        "version": "9.0.2",
+        "build": "https://github.com/GyanD/codexffmpeg/releases/tag/9.0.2",
+        "source": "https://github.com/FFmpeg/FFmpeg/tree/n9.0.2",
+        "urls": [
+          "https://github.com/burnersen/cryptbridge-v2/releases/download/ffmpeg-9.0.2/ffmpeg-9.0.2-full_build.zip",
+          "https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-full_build.zip"
+        ]
+      },
+      "linux-amd64": {
+        "file": "ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-gpl-9.0.tar.xz",
+        "size": 153175100,
+        "sha256": "73e29a56974ae5a651133a04584c7483b21afe941e17dc91d79814a758b608d3",
+        "version": "n9.0.2-39-g7adfbe40dc",
+        "build": "https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-10-31-12-59",
+        "source": "https://github.com/FFmpeg/FFmpeg/tree/7adfbe40dc",
+        "urls": [
+          "https://github.com/burnersen/cryptbridge-v2/releases/download/ffmpeg-9.0.2/ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-gpl-9.0.tar.xz",
+          "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-gpl-9.0.tar.xz"
+        ]
+      },
+      "linux-arm64": {
+        "file": "ffmpeg-n9.0.2-39-g7adfbe40dc-linuxarm64-gpl-9.0.tar.xz",
+        "size": 128664064,
+        "sha256": "6cad88ae5bcec356cfc5d7979a036cc4007128201928a0cf243df3db483276cc",
+        "version": "n9.0.2-39-g7adfbe40dc",
+        "build": "https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-10-31-12-59",
+        "source": "https://github.com/FFmpeg/FFmpeg/tree/7adfbe40dc",
+        "urls": [
+          "https://github.com/burnersen/cryptbridge-v2/releases/download/ffmpeg-9.0.2/ffmpeg-n9.0.2-39-g7adfbe40dc-linuxarm64-gpl-9.0.tar.xz",
+          "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-linuxarm64-gpl-9.0.tar.xz"
+        ]
+      }
+    }
+  }
+}

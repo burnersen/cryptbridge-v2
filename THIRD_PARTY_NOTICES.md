@@ -6,6 +6,8 @@ The icons are by the author of CryptBridge-v2 (from the project vault-player) an
 
 [WinFsp](https://winfsp.dev) (GPL-3.0 with a FLOSS exception, Copyright (C) Bill Zissimopoulos), which shows a vault as a drive on Windows, is not part of the program file: on a click, the program downloads its unchanged installer (version 2.2, checked by its SHA-256) and starts it. On Linux, drives use FUSE of the system (the package fuse3).
 
+[FFmpeg](https://ffmpeg.org) (GPL, Copyright (C) the FFmpeg developers), which turns a film into an MP4, is not part of the program file either: on the first *Convert to MP4*, after asking, the program downloads an unchanged build of version 9.0.2 (checked by its size and SHA-256), from its own mirror (the release `ffmpeg-9.0.2` of this repository, whose text links the exact source of every build) or from the original: on Windows the full build of [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), on Linux the static build of [BtbN](https://github.com/BtbN/FFmpeg-Builds). It keeps the license file of the build next to it.
+
 This list is made from the program files for Windows and Linux with `go version -m`; it changes when the dependencies change.
 
 | Module | Version | License |
@@ -114,6 +116,7 @@ This list is made from the program files for Windows and Linux with `go version 
 | github.com/spf13/cobra | v1.10.2 | Apache-2.0 |
 | github.com/spf13/pflag | v1.0.10 | BSD-3-Clause |
 | github.com/t3rm1n4l/go-mega | v0.0.0-20260717075258-c6acd6a5bd04 | MIT |
+| github.com/ulikunitz/xz | v0.5.15 | BSD-3-Clause |
 | github.com/unknwon/goconfig | v1.0.0 | Apache-2.0 |
 | github.com/winfsp/cgofuse | v1.6.1-0.20260126094232-f2c4fccdb286 | MIT |
 | github.com/wk8/go-ordered-map/v2 | v2.1.8 | Apache-2.0 |

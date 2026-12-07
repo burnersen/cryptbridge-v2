@@ -1,0 +1,99 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package server
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
+)
+
+// fakeFFmpeg is a shell script in FFmpeg's place: it writes the MP4 (its
+// last argument) or fails like FFmpeg. The real one runs in the mirror
+// workflow (internal/ffmpeg, TestLiveRemux).
+func fakeFFmpeg(t *testing.T, p *page, script string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake FFmpeg is a shell script")
+	}
+	exe := filepath.Join(t.TempDir(), "ffmpeg")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"+script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p.srv.ffmpeg = ffmpeg.Fixed(exe)
+}
+
+const writesMP4 = `for a; do last="$a"; done
+echo "out_time_us=1000000"
+echo "progress=end"
+printf 'an mp4' > "$last"
+`
+
+func TestMP4NextToTheOriginal(t *testing.T) {
+	p, id := vaultPage(t)
+	fakeFFmpeg(t, p, writesMP4)
+	for _, f := range []string{"Films/Film.mkv", "Films/Film.mp4", "Films/Other.avi"} {
+		if code, out := p.upload(id, f, "film", ""); code != http.StatusOK {
+			t.Fatalf("upload %s: %d %v", f, code, out)
+		}
+	}
+	if code, body := p.get("/api/ffmpeg"); code != http.StatusOK || !strings.Contains(string(body), `"installed":true`) {
+		t.Fatalf("ffmpeg: %d %s", code, body)
+	}
+	out := p.mustPost("/api/files/mp4", map[string]any{"vault": id, "path": "Films/Film.mkv"})
+	if j := p.waitJob(out["job"].(string)); j["state"] != "done" || j["kind"] != "mp4" || j["title"] != "Film.mkv" {
+		t.Fatalf("job %v", j)
+	}
+	// Film.mp4 is taken: the new one gets a free name, nothing is written over.
+	if got := p.list(id, "Films"); got != "Film (2).mp4 Film.mkv Film.mp4 Other.avi" {
+		t.Fatalf("folder: %s", got)
+	}
+	out = p.mustPost("/api/files/mp4", map[string]any{"vault": id, "path": "Films/Other.avi", "trash": true})
+	if j := p.waitJob(out["job"].(string)); j["state"] != "done" {
+		t.Fatalf("job %v", j)
+	}
+	if got := p.list(id, "Films"); got != "Film (2).mp4 Film.mkv Film.mp4 Other.mp4" {
+		t.Fatalf("folder after trash: %s", got)
+	}
+	if left, _ := os.ReadDir(p.srv.workDir()); len(left) != 0 {
+		t.Errorf("left in the work folder: %v", left)
+	}
+}
+
+func TestMP4FailsCleanly(t *testing.T) {
+	p, id := vaultPage(t)
+	fakeFFmpeg(t, p, `for a; do last="$a"; done
+printf 'half' > "$last"
+echo "Invalid data found when processing input" >&2
+exit 1
+`)
+	p.upload(id, "Film.mkv", "film", "")
+	out := p.mustPost("/api/files/mp4", map[string]any{"vault": id, "path": "Film.mkv", "trash": true})
+	j := p.waitJob(out["job"].(string))
+	e, _ := j["error"].(map[string]any)
+	if j["state"] != "failed" || e == nil || e["msg"] != "FFmpeg could not make an MP4 of this film." {
+		t.Fatalf("job %v", j)
+	}
+	if got := p.list(id, ""); got != "Film.mkv" {
+		t.Fatalf("vault: %s", got)
+	}
+	if left, _ := os.ReadDir(p.srv.workDir()); len(left) != 0 {
+		t.Errorf("left in the work folder: %v", left)
+	}
+}
+
+func TestMP4RefusesBadPaths(t *testing.T) {
+	p, id := vaultPage(t)
+	for _, bad := range []string{"", "../x.mkv"} {
+		if code, _ := p.post("/api/files/mp4", map[string]any{"vault": id, "path": bad}); code != http.StatusBadRequest {
+			t.Errorf("%q: %d", bad, code)
+		}
+	}
+}

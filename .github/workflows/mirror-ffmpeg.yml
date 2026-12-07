@@ -1,0 +1,99 @@
+# CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Fills the own mirror of FFmpeg (kit 08 S4): the release ffmpeg-<version>
+# of this repo, which the program tries first (internal/ffmpeg/runtime.json).
+#
+#   Actions > Mirror FFmpeg > Run workflow
+#
+# First every build is tested on its own kind of computer (Linux x64,
+# Linux ARM64, Windows): the program's own code downloads it from the
+# original address, checks size and SHA-256, unpacks it, and the live test
+# turns test films made by that FFmpeg into MP4s (kit 06, T5). Only then
+# are the files loaded once more from the original, checked again and put
+# into the mirror. The mirror is a pre-release that never becomes "latest"
+# (releases/latest/download keeps pointing at the program). Its text links
+# the exact source of every build (GPL). Running it again replaces the
+# files with the same ones.
+name: Mirror FFmpeg
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Put the files into the mirror (off: only test)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-ffmpeg
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+          - runner: ubuntu-24.04-arm
+          - runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: download, unpack and convert with the real FFmpeg
+        env:
+          CRYPTBRIDGE_V2_TEST_FFMPEG: original
+        run: go test -count=1 -timeout 30m -v -run 'TestLiveRemux|TestRuntimeJSON' ./internal/ffmpeg
+
+  publish:
+    needs: test
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: load, check and mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rj=internal/ffmpeg/runtime.json
+          version=$(jq -r .ffmpeg.version "$rj")
+          license=$(jq -r .ffmpeg.license "$rj")
+          tag="ffmpeg-$version"
+          mkdir -p mirror
+          {
+            echo "The FFmpeg $version that CryptBridge-v2 downloads, unchanged, as a mirror of the original builds."
+            echo "The program checks size and SHA-256 of every file (internal/ffmpeg/runtime.json). License: $license."
+            echo
+            echo "| File | For | Size | SHA-256 | Build | Source code |"
+            echo "|---|---|---|---|---|---|"
+          } > notes.md
+          for key in $(jq -r '.ffmpeg.builds | keys[]' "$rj"); do
+            file=$(jq -r ".ffmpeg.builds[\"$key\"].file" "$rj")
+            size=$(jq -r ".ffmpeg.builds[\"$key\"].size" "$rj")
+            sha=$(jq -r ".ffmpeg.builds[\"$key\"].sha256" "$rj")
+            url=$(jq -r ".ffmpeg.builds[\"$key\"].urls[-1]" "$rj")
+            build=$(jq -r ".ffmpeg.builds[\"$key\"].build" "$rj")
+            source=$(jq -r ".ffmpeg.builds[\"$key\"].source" "$rj")
+            curl -fsSL --retry 3 -o "mirror/$file" "$url"
+            got_size=$(stat -c %s "mirror/$file")
+            got_sha=$(sha256sum "mirror/$file" | cut -d' ' -f1)
+            if [ "$got_size" != "$size" ] || [ "$got_sha" != "$sha" ]; then
+              echo "::error::$file: size $got_size and SHA-256 $got_sha, pinned $size and $sha"; exit 1
+            fi
+            echo "| \`$file\` | $key | $size | \`$sha\` | $build | $source |" >> notes.md
+          done
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "FFmpeg $version (mirror)" --notes-file notes.md --prerelease --latest=false
+          fi
+          gh release upload "$tag" mirror/* --clobber
