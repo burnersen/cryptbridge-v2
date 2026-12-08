@@ -81,6 +81,8 @@ type Server struct {
 	// ffmpeg converts films (convert.go); convertSlot lets one run at a time.
 	ffmpeg      *ffmpeg.Tool
 	convertSlot chan struct{}
+	// beforeSave, only in tests, runs when a job of FFmpeg starts saving.
+	beforeSave func()
 	// ytdlp loads videos of portals (fetch.go); fetchSlot lets two load at a time.
 	ytdlp     *ytdlp.Tool
 	fetchSlot chan struct{}

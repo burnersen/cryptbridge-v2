@@ -84,12 +84,16 @@ func (r *Runner) Start(info Job, fn func(ctx context.Context, prog *drive.Progre
 	return r.StartSteps(info, func(ctx context.Context, prog *drive.Progress, _ Steps) error { return fn(ctx, prog) })
 }
 
+// GroupPrefix starts the name of a job's stats group in rclone's
+// accounting; internal/app counts the transfers of these groups too.
+const GroupPrefix = "job-"
+
 // StartSteps is Start for a job that tells its steps.
 func (r *Runner) StartSteps(info Job, fn func(ctx context.Context, prog *drive.Progress, steps Steps) error) string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b) // never fails (Go 1.24 and newer)
 	id := hex.EncodeToString(b)
-	ctx, cancel := context.WithCancel(accounting.WithStatsGroup(r.ctx, "job-"+id))
+	ctx, cancel := context.WithCancel(accounting.WithStatsGroup(r.ctx, GroupPrefix+id))
 	j := &job{Job: info, cancel: cancel}
 	j.ID, j.State, j.Started = id, Running, time.Now()
 	steps := func(step string, share float64) {
@@ -105,7 +109,7 @@ func (r *Runner) StartSteps(info Job, fn func(ctx context.Context, prog *drive.P
 	go func() {
 		defer r.wg.Done()
 		err := fn(ctx, &j.prog, steps)
-		moved := accounting.StatsGroup(ctx, "job-"+id).GetBytes()
+		moved := accounting.StatsGroup(ctx, GroupPrefix+id).GetBytes()
 		cancel()
 		r.mu.Lock()
 		j.Moved = moved
@@ -121,7 +125,7 @@ func (r *Runner) StartSteps(info Job, fn func(ctx context.Context, prog *drive.P
 		r.mu.Unlock()
 		// Only now: a running job's progress reads its group.
 		if call := rc.Calls.Get("core/stats-delete"); call != nil {
-			_, _ = call.Fn(context.Background(), rc.Params{"group": "job-" + id}) // ignore: only frees memory
+			_, _ = call.Fn(context.Background(), rc.Params{"group": GroupPrefix + id}) // ignore: only frees memory
 		}
 	}()
 	return id
@@ -171,7 +175,7 @@ func (r *Runner) snapshot(j *job) Job {
 	out := j.Job
 	out.Done, out.Files, out.Bytes = j.prog.Counts()
 	if j.State == Running {
-		out.Moved = accounting.StatsGroup(r.ctx, "job-"+j.ID).GetBytes()
+		out.Moved = accounting.StatsGroup(r.ctx, GroupPrefix+j.ID).GetBytes()
 	}
 	return out
 }

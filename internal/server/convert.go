@@ -20,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
@@ -83,7 +84,10 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 }
 
 // ffmpegReady downloads FFmpeg when it is not there yet and waits for its
-// turn: one FFmpeg at a time, a second job waits. The caller calls done.
+// turn: one FFmpeg at a time, a second job waits. The caller calls done
+// as soon as FFmpeg has ended, before saving into the vault, so that the
+// next job's FFmpeg runs while this one uploads; done may be called again
+// (deferred for the ways out by an error).
 func (s *Server) ffmpegReady(ctx context.Context, steps jobs.Steps) (done func(), err error) {
 	if _, ok := s.ffmpeg.Path(); !ok {
 		steps("download", 0)
@@ -98,7 +102,8 @@ func (s *Server) ffmpegReady(ctx context.Context, steps jobs.Steps) (done func()
 	steps("wait", -1)
 	select {
 	case s.convertSlot <- struct{}{}:
-		return func() { <-s.convertSlot }, nil
+		var once sync.Once
+		return func() { once.Do(func() { <-s.convertSlot }) }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -131,6 +136,9 @@ func (s *Server) newWork(prefix string) (string, error) {
 // saveWork puts the finished file of the work folder into the vault as
 // target (a taken name gets a free one).
 func (s *Server) saveWork(ctx context.Context, d *drive.Drive, file, target string, steps jobs.Steps) error {
+	if s.beforeSave != nil {
+		s.beforeSave()
+	}
 	f, err := os.Open(file)
 	if err != nil {
 		return err
@@ -168,6 +176,7 @@ func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p string, trash bo
 		return f, err
 	}
 	err = s.ffmpeg.Remux(ctx, open, fi.ModTime(), film, out, func(share float64) { steps("convert", share) })
+	done() // FFmpeg has ended: the next job may start while this one saves
 	if err != nil {
 		var failed *ffmpeg.Failed
 		switch {

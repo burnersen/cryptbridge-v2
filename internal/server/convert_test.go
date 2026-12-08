@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 )
@@ -141,5 +142,37 @@ func TestCutRefuses(t *testing.T) {
 	}
 	if got := p.list(id, ""); got != "Film.mkv" {
 		t.Fatalf("vault: %s", got)
+	}
+}
+
+// The place of FFmpeg is free as soon as FFmpeg has ended: the next cut
+// runs while the one before uploads.
+func TestFFmpegFreeWhileSaving(t *testing.T) {
+	p, id := vaultPage(t)
+	fakeFFmpeg(t, p, writesMP4)
+	p.upload(id, "Films/A.mkv", "film", "")
+	p.upload(id, "Films/B.mkv", "film", "")
+	saving := make(chan struct{}, 2)
+	release := make(chan struct{})
+	p.srv.beforeSave = func() {
+		saving <- struct{}{}
+		<-release
+	}
+	parts := []map[string]float64{{"start": 1, "end": 5}}
+	a := p.mustPost("/api/files/cut", map[string]any{"vault": id, "path": "Films/A.mkv", "parts": parts})
+	b := p.mustPost("/api/files/mp4", map[string]any{"vault": id, "path": "Films/B.mkv"})
+	for i := 0; i < 2; i++ {
+		select {
+		case <-saving:
+		case <-time.After(10 * time.Second):
+			close(release)
+			t.Fatalf("only %d of 2 jobs got to saving: FFmpeg's place stays taken while a job saves", i)
+		}
+	}
+	close(release)
+	for _, out := range []map[string]any{a, b} {
+		if j := p.waitJob(out["job"].(string)); j["state"] != "done" {
+			t.Fatalf("job %v", j)
+		}
 	}
 }

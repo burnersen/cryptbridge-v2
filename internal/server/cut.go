@@ -116,6 +116,7 @@ func (s *Server) cutFilm(ctx context.Context, d *drive.Drive, p string, req cutR
 		return f, err
 	}
 	files, err := s.ffmpeg.Cut(ctx, open, fi.ModTime(), film, req.Parts, req.Join, req.Format, work, steps)
+	done() // FFmpeg has ended: the next job may start while this one saves
 	if err != nil {
 		var failed *ffmpeg.Failed
 		switch {

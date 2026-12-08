@@ -16,6 +16,7 @@ import (
 	"math"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/rclone/rclone/fs/walk"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/keyring"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
@@ -258,11 +260,15 @@ func uploadsOf(stats rc.Params) Uploads {
 // counts as going up into the other.
 func transfersByFs() (ups, downs map[string][]Transfer) {
 	ups, downs = map[string][]Transfer{}, map[string][]Transfer{}
-	stats, err := accounting.GlobalStats().RemoteStats(false)
-	if err != nil {
-		return ups, downs
+	var list []rc.Params
+	for _, st := range transferStats() {
+		stats, err := st.RemoteStats(false)
+		if err != nil {
+			continue
+		}
+		more, _ := stats["transferring"].([]rc.Params) // none: nothing on its way
+		list = append(list, more...)
 	}
-	list, _ := stats["transferring"].([]rc.Params) // none: nothing on its way
 	for _, t := range list {
 		name, _ := t["name"].(string)
 		tr := Transfer{Name: name}
@@ -287,6 +293,28 @@ func transfersByFs() (ups, downs map[string][]Transfer) {
 		}
 	}
 	return ups, downs
+}
+
+// transferStats gives rclone's global stats and those of every job: a job
+// counts its transfers in a group of its own, the global stats do not
+// hold them.
+func transferStats() []*accounting.StatsInfo {
+	out := []*accounting.StatsInfo{accounting.GlobalStats()}
+	call := rc.Calls.Get("core/group-list")
+	if call == nil {
+		return out
+	}
+	res, err := call.Fn(context.Background(), nil)
+	if err != nil {
+		return out
+	}
+	names, _ := res["groups"].([]string) // none: no job ran yet
+	for _, n := range append([]string(nil), names...) {
+		if strings.HasPrefix(n, jobs.GroupPrefix) {
+			out = append(out, accounting.StatsGroup(context.Background(), n))
+		}
+	}
+	return out
 }
 
 // askSpace asks the cloud or the disk of a vault how much space it has.
