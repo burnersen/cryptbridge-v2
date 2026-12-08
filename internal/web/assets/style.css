@@ -310,6 +310,11 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .viewer-bar .ghost { padding: 6px 12px; text-decoration: none; }
 .viewer-bar .ghost.armed { background: var(--danger); border-color: var(--danger); color: #fff; }
 .viewer-body { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; background: var(--stage); overflow: auto; }
+/* The picture keeps at least a third of the player: the panels under it
+   (details, check, cutting) scroll instead of pushing it small (0.28). */
+.viewer-body { min-height: 33%; }
+.viewer > #viewer-info, .viewer > #viewer-check, .viewer > .cut { flex-shrink: 1; min-height: 0; overflow: auto; }
+.viewer:fullscreen .viewer-body { min-height: 0; }
 .viewer-body video, .viewer-body img { max-width: 100%; max-height: 100%; display: block; }
 .viewer-body video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; cursor: pointer; }
 .viewer-body.song { cursor: pointer; }
@@ -542,11 +547,12 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 
 /* The compact table: smaller rows, size and date in columns of their own,
    heads that sort. The head is built like a row, so the columns line up. */
-.entries.compact .entry, .entry-head { grid-template-columns: 28px minmax(0, 1fr) 84px 140px 34px; padding: 4px 14px; font-size: 14px; }
-.entries.compact .entry > .size { grid-column: 3; grid-row: 1; }
+.entries.compact .entry, .entry-head { grid-template-columns: 28px minmax(0, 1fr) auto 140px 84px 34px; padding: 4px 14px; font-size: 14px; }
+.entries.compact .entry > .quick { grid-column: 3; grid-row: 1; }
 .entries.compact .entry > .date { grid-column: 4; grid-row: 1; }
-.entries.compact .entry > .more { grid-column: 5; grid-row: 1; }
-.entries.compact .entry > .in { grid-column: 2 / 6; }
+.entries.compact .entry > .size { grid-column: 5; grid-row: 1; }
+.entries.compact .entry > .more { grid-column: 6; grid-row: 1; }
+.entries.compact .entry > .in { grid-column: 2 / 7; }
 .entries.compact .entry .icon { width: 18px; height: 18px; }
 .entries.compact .size, .entries.compact .date { color: var(--muted); font-size: 12.5px; white-space: nowrap; text-align: right; }
 .entry-head { display: grid; gap: 4px 12px; align-items: center; padding-top: 6px; padding-bottom: 6px; background: var(--card); border-bottom: 1px solid var(--border); }
@@ -554,15 +560,19 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .entry-head .col:hover { background: var(--navy-soft); color: var(--fg); }
 .entry-head .col.on { color: var(--fg); }
 .entry-head .col-name { grid-column: 2; text-align: left; justify-self: start; }
-.entry-head .col-size { grid-column: 3; justify-self: end; }
 .entry-head .col-date { grid-column: 4; justify-self: end; }
+.entry-head .col-size { grid-column: 5; justify-self: end; }
+.entry-head .col-more { grid-column: 6; }
+.entry-head .col-icon { grid-column: 1; display: flex; justify-content: center; }
+.entry-head .head-box { width: 18px; height: 18px; margin: 0; accent-color: var(--navy); }
 .entries.compact .entry-head + .entry { border-top: 0; }
 @media (max-width: 560px) {
   /* Narrow: the date goes under the name, the head sorts by name and size. */
   .entries.compact .entry, .entry-head { grid-template-columns: 24px minmax(0, 1fr) 72px 34px; }
   .entries.compact .entry > .date { grid-column: 2; grid-row: 2; text-align: left; }
+  .entries.compact .entry > .size, .entry-head .col-size { grid-column: 3; }
   .entry-head .col-date { display: none; }
-  .entries.compact .entry > .more { grid-column: 4; grid-row: 1 / 3; }
+  .entries.compact .entry > .more, .entry-head .col-more { grid-column: 4; grid-row: 1 / 3; }
   .entries.compact .entry > .in { grid-column: 2 / 5; }
 }
 
@@ -732,3 +742,32 @@ html { touch-action: pan-x pan-y; }
 .look-picker.on::-webkit-color-swatch { opacity: 1; }
 .look-picker.on::-moz-color-swatch { opacity: 1; }
 .look-swatch.on, .look-picker.on { outline: 3px solid var(--fg); }
+
+/* 0.28, the file view as in a cloud's web page: symbols in the row under the
+   mouse, a bar of actions at the top, icons and keys in the menu. A phone
+   keeps the bar at the bottom and has no row symbols (no mouse over it). */
+.quick { display: none; gap: 2px; align-items: center; }
+.quick-btn, .select-x { border: 0; background: transparent; padding: 4px 6px; border-radius: 7px; color: var(--muted); line-height: 0; cursor: pointer; }
+.quick-btn:hover, .quick-btn:focus-visible, .select-x:hover { background: var(--card-hover); color: var(--fg); }
+.act-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.select-bar .ghost, .menu [role="menuitem"] { display: inline-flex; align-items: center; gap: 7px; }
+.menu [role="menuitem"][hidden], .select-bar .ghost[hidden] { display: none; }
+.menu .menu-key { margin-left: auto; padding-left: 18px; font: inherit; font-size: 12px; color: var(--muted); }
+.select-x { display: none; font-size: 20px; line-height: 1; padding: 2px 8px; }
+.select-bar .wide { display: none; }
+.info-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0 0 8px; }
+.info-list dt { color: var(--muted); }
+.info-list dd { margin: 0; overflow-wrap: anywhere; }
+@media (hover: hover) and (pointer: fine) and (min-width: 701px) {
+  .entries:not(.tiles) .entry:hover > .quick, .entries:not(.tiles) .entry:focus-within > .quick { display: inline-flex; }
+  .entries:not(.compact):not(.tiles) .entry { grid-template-columns: 28px minmax(0, 1fr) auto auto auto; }
+  .entries:not(.compact):not(.tiles) .entry > .quick { grid-column: 3; grid-row: 1; }
+  .entries:not(.compact):not(.tiles) .entry > .meta { grid-column: 4; }
+  .entries:not(.compact):not(.tiles) .entry > .more { grid-column: 5; }
+  .entries:not(.compact):not(.tiles) .entry > .in { grid-column: 2 / 6; }
+  .select-bar { top: max(8px, env(safe-area-inset-top)); bottom: auto; }
+  .select-bar .wide:not([hidden]) { display: inline-flex; }
+  .select-x { display: inline-block; }
+  #select-clear { display: none; }
+  .select-bar:not([hidden]) ~ .transfers { bottom: 12px; }
+}

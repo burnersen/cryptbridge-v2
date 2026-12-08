@@ -228,3 +228,45 @@ func (d *Drive) OpenFile(p string) (File, os.FileInfo, error) {
 // Refresh forgets the cached listings, so the next listing reads the
 // folders afresh (after changes made outside, for example by the cloud app).
 func (d *Drive) Refresh() { d.vfs.FlushDirCache() }
+
+// Count is what a folder holds, counted through all its subfolders.
+type Count struct {
+	Files   int   `json:"files"`
+	Folders int   `json:"folders"`
+	Bytes   int64 `json:"bytes"`
+	// Partial: the time ran out before every subfolder was read.
+	Partial bool `json:"partial"`
+}
+
+// CountDir counts the files, folders and bytes under dir (the window
+// "Info" of the page). It stops when ctx ends and says so in Partial.
+func (d *Drive) CountDir(ctx context.Context, dir string) (Count, error) {
+	var c Count
+	todo := []string{dir}
+	for len(todo) > 0 {
+		if ctx.Err() != nil {
+			c.Partial = true
+			return c, nil
+		}
+		next := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		list, err := d.List(next)
+		if err != nil {
+			if next == dir {
+				return c, err
+			}
+			c.Partial = true
+			continue
+		}
+		for _, e := range list {
+			if e.Dir {
+				c.Folders++
+				todo = append(todo, e.Path)
+			} else {
+				c.Files++
+				c.Bytes += e.Size
+			}
+		}
+	}
+	return c, nil
+}

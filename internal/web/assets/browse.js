@@ -67,11 +67,18 @@ const Browse = (() => {
         onclick: () => { setSort(sort === first ? second : first); redraw(); },
       });
     };
+    // The box in the head selects every row (0.28), only where files change.
+    const first = h("span", { class: "col-icon" });
+    if (UI.mode.change) {
+      const box = h("input", { type: "checkbox", class: "head-box", "aria-label": T("All"), tabindex: "-1" });
+      box.addEventListener("click", (ev) => { ev.stopPropagation(); Files.selectAll(box.checked); });
+      first.append(box);
+    }
     return h("li", { class: "entry-head", "aria-hidden": "true" },
-      h("span", { class: "col-icon" }),
+      first,
       col("name", T("Name"), "name-asc", "name-desc"),
+      col("date", T("Changed"), "date-desc", "date-asc"),
       col("size", T("Size"), "size-desc", "size-asc"),
-      col("date", T("Date"), "date-desc", "date-asc"),
       h("span", { class: "col-more" }));
   }
 

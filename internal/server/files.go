@@ -353,3 +353,26 @@ func (s *Server) apiZip(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, out)
 }
+
+// countTime is how long the window "Info" may count a folder.
+const countTime = 20 * time.Second
+
+// apiInfo counts what one folder holds (files, folders, bytes).
+func (s *Server) apiInfo(w http.ResponseWriter, r *http.Request) {
+	d, req, ok := s.readPaths(w, r)
+	if !ok {
+		return
+	}
+	if len(req.Paths) != 1 {
+		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), countTime)
+	defer cancel()
+	c, err := d.CountDir(ctx, req.Paths[0])
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, c)
+}

@@ -169,21 +169,27 @@
   </div>
   <div id="row-menu" class="menu" role="menu" hidden>
     <button type="button" role="menuitem" id="row-open" data-t>Open</button>
+    <button type="button" role="menuitem" id="row-link" data-t>Copy link</button>
     <button type="button" role="menuitem" id="row-download" data-t>Download</button>
     <button type="button" role="menuitem" id="row-mp4" data-t hidden>Convert to MP4</button>
     <button type="button" role="menuitem" id="row-rename" data-t>Rename</button>
     <button type="button" role="menuitem" id="row-move" data-t>Move</button>
     <button type="button" role="menuitem" id="row-copy" data-t>Copy</button>
+    <button type="button" role="menuitem" id="row-info" data-t>Info</button>
     <button type="button" role="menuitem" id="row-delete" class="danger" data-t>Delete</button>
   </div>
   <div id="select-bar" class="select-bar" hidden>
+    <button type="button" class="select-x" id="select-x">×</button>
     <span id="select-count"></span>
     <div class="row">
       <button type="button" class="ghost" id="select-all" data-t>All</button>
+      <button type="button" class="ghost wide" id="select-open" data-t>Open</button>
+      <button type="button" class="ghost wide" id="select-link" data-t>Copy link</button>
       <button type="button" class="ghost" id="select-download" data-t>Download</button>
       <button type="button" class="ghost" id="select-rename" data-t>Rename</button>
       <button type="button" class="ghost" id="select-move" data-t>Move</button>
       <button type="button" class="ghost" id="select-copy" data-t>Copy</button>
+      <button type="button" class="ghost wide" id="select-info" data-t>Info</button>
       <button type="button" class="ghost danger" id="select-delete" data-t>Delete</button>
       <button type="button" class="ghost" id="select-clear" data-t>Done</button>
     </div>

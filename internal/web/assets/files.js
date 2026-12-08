@@ -70,9 +70,16 @@ const Files = (() => {
       if (box) box.checked = on;
     });
     el("select-bar").hidden = !active;
+    const headBox = el("entries").querySelector(".head-box");
+    if (headBox) { headBox.checked = n > 0 && n === shown.length; headBox.indeterminate = n > 0 && n < shown.length; }
     el("select-count").textContent = n === 1 ? T("1 selected") : T("{n} selected", { n });
-    for (const id of ["select-download", "select-move", "select-copy", "select-delete"]) el(id).disabled = n === 0;
+    for (const id of ["select-download", "select-move", "select-copy", "select-delete", "select-link"]) el(id).disabled = n === 0;
     el("select-rename").disabled = n !== 1;
+    // What fits the selection: a folder opens, one entry has its info.
+    const one = n === 1 ? picked()[0] : null;
+    el("select-open").hidden = !(one && one.dir);
+    el("select-info").hidden = n !== 1;
+    el("select-all").hidden = n > 0 && n === shown.length;
   }
 
   const picked = () => shown.filter((e) => selected.has(e.path));
@@ -95,6 +102,31 @@ const Files = (() => {
     return true;
   }
 
+  // ---------- icons of the actions (0.28) ----------
+
+  const ACT = {
+    open: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+    link: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7",
+    download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
+    move: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 13h7M13 10l3 3-3 3",
+    copy: "M9 9h11v11H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1",
+    rename: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
+    info: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01",
+    delete: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6",
+    mp4: "M4 4h16v16H4zM8 4v16M16 4v16M4 12h16",
+    all: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
+  };
+  function actIcon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "act-icon");
+    svg.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", ACT[name]);
+    svg.append(p);
+    return svg;
+  }
+
   // ---------- rows: box, menu, dragging, dropping ----------
 
   function decorate(li, e) {
@@ -109,8 +141,19 @@ const Files = (() => {
     });
     const more = h("button", { type: "button", class: "more", "aria-label": T("More"), text: "⋯" });
     more.addEventListener("click", (ev) => { ev.stopPropagation(); rowMenu(e, more); });
+    // Shown when the mouse is over the row (style.css: .quick).
+    const quick = h("span", { class: "quick" });
+    const act = (name, label, fn) => {
+      const b = h("button", { type: "button", class: "quick-btn", title: label, "aria-label": label });
+      b.append(actIcon(name));
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); menuEntry = e; fn(); });
+      quick.append(b);
+    };
+    act("link", T("Copy link"), copyLink);
+    act("download", T("Download"), download);
+    act("move", T("Move"), () => moveOrCopy(true));
     li.prepend(box);
-    li.append(more);
+    li.append(quick, more);
     li.addEventListener("contextmenu", (ev) => { ev.preventDefault(); rowMenu(e, null, ev.clientX, ev.clientY); });
     li.draggable = true;
     li.addEventListener("dragstart", (ev) => {
@@ -203,8 +246,11 @@ const Files = (() => {
     m.style.left = Math.max(8, Math.min(right - w, Look.fromView(window.innerWidth) - w - 8)) + "px";
     m.style.right = "auto";
     el("row-mp4").hidden = !Convert.useful(e) || selected.size > 1;
+    el("row-info").hidden = selected.size > 1;
     el("row-open").focus();
   }
+
+  function menu0(id, fn) { el(id).addEventListener("click", fn); }
 
   function hideRowMenu() { el("row-menu").hidden = true; }
 
@@ -362,6 +408,67 @@ const Files = (() => {
     UI.download(async () => zipped(await post("/api/files/zip", body)).url,
       async () => zipped(await post("/api/files/zip", Object.assign({ link: true }, body))),
       list.length === 1 ? list[0].name + ".zip" : T("{n} items as ZIP", { n: list.length }));
+  }
+
+  // copyLink puts a short link (30 minutes) of the file, or of a ZIP of
+  // folders and several entries, on the clipboard.
+  async function copyLink() {
+    const list = targets();
+    if (!list.length) return;
+    const r = route();
+    let res;
+    try {
+      res = list.length === 1 && !list[0].dir
+        ? await post("/api/link", { vault: r.vault, path: list[0].path })
+        : await post("/api/files/zip", { vault: r.vault, paths: list.map((e) => e.path), link: true });
+    } catch (err) {
+      toast(T(err.msg || "Something went wrong.", err.args), true);
+      return;
+    }
+    const url = new URL(res.url, location.href).href, n = res.minutes || 30;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(T("Link copied. It is valid for {n} minutes.", { n }));
+    } catch (err) {
+      // No clipboard (plain HTTP in the home network): the link to copy by hand.
+      const field = h("textarea", { class: "selectable mono", readonly: true, rows: "4" });
+      field.value = url;
+      openDialog(h("div", {}, h("h2", { text: T("Copy link") }), h("p", { text: T("Valid for {n} minutes.", { n }) }), field,
+        h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", onclick: closeDialog, text: T("Close") }))));
+      field.select();
+    }
+  }
+
+  // info shows what is known of one entry; a folder is counted by the server.
+  function info() {
+    const list = targets();
+    if (list.length !== 1) return;
+    const e = list[0], r = route();
+    const vault = (app.vaults().find((v) => v.id === r.vault) || {}).name || "";
+    const where = "/" + (e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "");
+    const rows = h("dl", { class: "info-list" });
+    const row = (k, v) => { const dd = h("dd", { class: "selectable", text: v }); rows.append(h("dt", { text: k }), dd); return dd; };
+    row(T("Name"), e.name);
+    row(T("Vault"), vault);
+    row(T("Folder"), where);
+    row(T("Changed"), UI.dateTime(e.modified));
+    if (e.dir) {
+      const size = row(T("Size"), T("Counting …"));
+      const holds = row(T("Contents"), "");
+      if (UI.mode.change) {
+        post("/api/files/info", { vault: r.vault, paths: [e.path] }).then((c) => {
+          size.textContent = UI.size(c.bytes) + (c.partial ? " +" : "");
+          holds.textContent = T("{files} files, {folders} folders", { files: c.files, folders: c.folders }) + (c.partial ? " +" : "");
+        }).catch((err) => { size.textContent = T(err.msg || "Something went wrong.", err.args); });
+      } else {
+        size.textContent = "–";
+      }
+    } else {
+      row(T("Size"), UI.size(e.size) + " (" + e.size.toLocaleString() + " B)");
+      row(T("Type"), (e.name.includes(".") ? e.name.slice(e.name.lastIndexOf(".") + 1).toUpperCase() : "–"));
+    }
+    openDialog(h("div", {}, h("h2", { text: T("Info") }), rows,
+      h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", onclick: closeDialog, text: T("Close") }))));
   }
 
   // runNow starts a job and waits for its end; a failed job throws.
@@ -708,6 +815,8 @@ const Files = (() => {
     if (ev.key === "Escape" && (selected.size || selecting)) { clear(); return true; }
     if (ev.key === "Delete" && selected.size) { remove(); return true; }
     if (ev.key === "F2" && selected.size === 1) { rename(); return true; }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "m" && selected.size) { moveOrCopy(true); return true; }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "c" && selected.size && !String(window.getSelection())) { moveOrCopy(false); return true; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a" && shown.length) {
       shown.forEach((e) => selected.add(e.path));
       showSelection();
@@ -731,6 +840,19 @@ const Files = (() => {
     });
     el("select-all").addEventListener("click", () => { shown.forEach((e) => selected.add(e.path)); showSelection(); });
     el("select-clear").addEventListener("click", clear);
+    el("select-x").addEventListener("click", clear);
+    el("select-x").setAttribute("aria-label", T("Done"));
+    el("select-open").addEventListener("click", () => { const e = picked()[0]; if (e) { clear(); app.open(e, shown); } });
+    el("select-link").addEventListener("click", copyLink);
+    el("select-info").addEventListener("click", info);
+    menu0("row-link", copyLink);
+    menu0("row-info", info);
+    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", info: "info", delete: "delete", mp4: "mp4", all: "all" };
+    for (const [k, name] of Object.entries(icons)) {
+      for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
+    }
+    const keys = { "row-delete": T("Del"), "row-rename": "F2", "row-move": T("Ctrl+M"), "row-copy": T("Ctrl+C") };
+    for (const [id, k] of Object.entries(keys)) el(id).append(h("kbd", { class: "menu-key", text: k }));
     el("select-download").addEventListener("click", download);
     el("select-rename").addEventListener("click", rename);
     el("select-move").addEventListener("click", () => moveOrCopy(true));
@@ -754,27 +876,36 @@ const Files = (() => {
       watchJobs();
     });
 
-    // Files of the computer dropped anywhere on the folder go into it.
-    const view = el("folder-view");
+    // Files of the computer dropped anywhere on the page go into the open
+    // folder (0.28: the whole window, not only the list).
+    const view = document;
+    const open = () => !el("folder-view").hidden && el("viewer").hidden && el("overlay").hidden;
     let depth = 0;
     view.addEventListener("dragenter", (ev) => {
-      if (!UI.mode.change) return;
+      if (!UI.mode.change || !open()) return;
       if (![...ev.dataTransfer.types].includes("Files")) return;
       depth++;
       el("drop-hint").hidden = false;
     });
+    view.addEventListener("drop", () => { depth = 0; }, true); // also a drop on a folder row
     view.addEventListener("dragleave", () => { depth = Math.max(0, depth - 1); if (!depth) el("drop-hint").hidden = true; });
     view.addEventListener("dragover", (ev) => {
-      if ([...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); ev.dataTransfer.dropEffect = "copy"; }
+      if (UI.mode.change && open() && [...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); ev.dataTransfer.dropEffect = "copy"; }
     });
     view.addEventListener("drop", (ev) => {
       depth = 0;
       el("drop-hint").hidden = true;
-      if (![...ev.dataTransfer.types].includes("Files")) return;
+      if (!UI.mode.change || !open() || ![...ev.dataTransfer.types].includes("Files")) return;
       ev.preventDefault();
       dropped(ev, route().path);
     });
   }
 
-  return { init, setShown, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, showPanel, relabel: renderPanel };
+  // selectAll(on): the box in the head of the table.
+  function selectAll(on) {
+    if (on) shown.forEach((e) => selected.add(e.path)); else selected.clear();
+    showSelection();
+  }
+
+  return { init, setShown, selectAll, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, showPanel, relabel: renderPanel };
 })();

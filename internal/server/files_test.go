@@ -259,3 +259,20 @@ func TestProbeTellsWhatIsInAFilm(t *testing.T) {
 		t.Fatalf("a missing film: %d", code)
 	}
 }
+
+// The window "Info" counts a folder through all its subfolders.
+func TestInfoCountsAFolder(t *testing.T) {
+	p, id := vaultPage(t)
+	for _, f := range []string{"A/one.txt", "A/B/two.txt", "A/B/C/three.txt"} {
+		if code, out := p.upload(id, f, "12345", ""); code != http.StatusOK {
+			t.Fatalf("upload %s: %d %v", f, code, out)
+		}
+	}
+	out := p.mustPost("/api/files/info", map[string]any{"vault": id, "paths": []string{"A"}})
+	if out["files"] != 3.0 || out["folders"] != 2.0 || out["bytes"] != 15.0 || out["partial"] != false {
+		t.Fatalf("info: %v", out)
+	}
+	if code, _ := p.post("/api/files/info", map[string]any{"vault": id, "paths": []string{"A", "A/B"}}); code != http.StatusBadRequest {
+		t.Fatalf("two folders: %d", code)
+	}
+}
