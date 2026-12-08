@@ -26,6 +26,7 @@ type look struct {
 	Corners string `json:"corners"` // "" (round), soft, square
 	Tiles   string `json:"tiles"`   // "" (medium), small, large
 	Actions string `json:"actions"` // "" (bottom), left, right: the bar of a selection (0.28.1)
+	Folders string `json:"folders"` // "" (on top), mixed: among the files (0.28.2)
 }
 
 // ownerLook is the key of the owner's look in prefs.Looks; accounts are
@@ -45,7 +46,7 @@ func (l look) valid() bool {
 		return v == ""
 	}
 	return in(l.Theme, "light", "dark", "black") && (l.Accent == "" || accentColour.MatchString(l.Accent)) &&
-		in(l.Bar, "dark") && in(l.Corners, "soft", "square") && in(l.Tiles, "small", "large") && in(l.Actions, "left", "right")
+		in(l.Bar, "dark") && in(l.Corners, "soft", "square") && in(l.Tiles, "small", "large") && in(l.Actions, "left", "right") && in(l.Folders, "mixed")
 }
 
 // cleanLooks drops what a damaged settings file may hold.

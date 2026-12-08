@@ -493,8 +493,9 @@
   let sizeWant = [];
   function folderSize(e, node, show) {
     if (!UI.mode.change) return;
+    if (e.dirSize !== undefined) { show(size(e.dirSize)); return; } // known: drawn anew after sorting
     if (!sizeWant.length) setTimeout(askSizes, 0); // after the list is on the page
-    sizeWant.push({ vault: route.vault, path: e.path, node, show });
+    sizeWant.push({ vault: route.vault, path: e.path, e, node, show });
   }
   async function askSizes() {
     const want = sizeWant.filter((w) => w.node.isConnected && w.vault === route.vault);
@@ -503,9 +504,11 @@
       const part = want.slice(k, k + 500);
       try {
         const res = await post("/api/files/sizes", { vault: part[0].vault, paths: part.map((w) => w.path) });
-        for (const w of part) { const c = res.sizes[w.path]; if (c && w.node.isConnected) w.show(size(c.bytes)); }
+        for (const w of part) { const c = res.sizes[w.path]; if (c) { w.e.dirSize = c.bytes; if (w.node.isConnected) w.show(size(c.bytes)); } }
       } catch (err) { /* no sizes: the rows stay as they are */ }
     }
+    // Sorted by size: now the folders can take their places.
+    if (want.length && Browse.bySize() && want.some((w) => w.e.dirSize !== undefined)) redraw();
   }
 
   function entryRow(e, list, found) {
@@ -726,6 +729,7 @@
     new ResizeObserver(() => document.documentElement.style.setProperty("--topbar-h", document.querySelector(".topbar").offsetHeight + "px"))
       .observe(document.querySelector(".topbar"));
     el("refresh-button").addEventListener("click", refresh);
+    document.addEventListener("cb2-folders", redraw);
     document.addEventListener("keydown", keys);
     document.addEventListener("vaults-changed", () => { vaults = []; render(); });
     document.addEventListener("viewer-closed", (e) => {

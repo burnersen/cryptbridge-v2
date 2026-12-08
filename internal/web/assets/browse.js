@@ -25,15 +25,21 @@ const Browse = (() => {
   const ext = (e) => (e.dir || e.name.lastIndexOf(".") < 1 ? "" : e.name.slice(e.name.lastIndexOf(".") + 1).toLowerCase());
   const kindAt = (e) => { const i = KINDS.indexOf(e.dir ? "folder" : e.kind); return i < 0 ? KINDS.length : i; };
 
+  // The size of a folder is known once the server counted it (dirSize,
+  // app.js askSizes); until then it sorts as the smallest.
+  const sizeOf = (e) => (e.dir ? (e.dirSize ?? -1) : (e.size || 0));
+  // Folders on top (the standard) or among the files (Appearance, 0.28.2).
+  const foldersMixed = () => document.documentElement.dataset.folders === "mixed";
+  const bySize = () => sort === "size-desc" || sort === "size-asc";
+
   function order(a, b) {
-    if (!!a.dir !== !!b.dir) return a.dir ? -1 : 1;
+    if (!foldersMixed() && !!a.dir !== !!b.dir) return a.dir ? -1 : 1;
     switch (sort) {
       case "name-desc": return byName(b, a);
       case "date-desc": return when(b) - when(a) || byName(a, b);
       case "date-asc": return when(a) - when(b) || byName(a, b);
-      // Folders have no size of their own: among them the name decides.
-      case "size-desc": return (a.dir ? 0 : (b.size || 0) - (a.size || 0)) || byName(a, b);
-      case "size-asc": return (a.dir ? 0 : (a.size || 0) - (b.size || 0)) || byName(a, b);
+      case "size-desc": return sizeOf(b) - sizeOf(a) || byName(a, b);
+      case "size-asc": return sizeOf(a) - sizeOf(b) || byName(a, b);
       case "type": return kindAt(a) - kindAt(b) || compare(ext(a), ext(b)) || byName(a, b);
       default: return byName(a, b);
     }
@@ -108,5 +114,5 @@ const Browse = (() => {
     return true;
   }
 
-  return { sorted, setSort, setView, head, step, sort: () => sort, view: () => view };
+  return { sorted, setSort, setView, head, step, bySize, sort: () => sort, view: () => view };
 })();

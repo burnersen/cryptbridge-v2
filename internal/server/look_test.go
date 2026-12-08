@@ -15,7 +15,7 @@ func TestLook(t *testing.T) {
 	if code, body := p.get("/api/look"); code != http.StatusOK || !strings.Contains(string(body), `"saved":false`) {
 		t.Fatalf("nothing chosen yet: %d %s", code, body)
 	}
-	mine := map[string]string{"theme": "dark", "accent": "#2e7d32", "bar": "dark", "corners": "square", "tiles": "large", "actions": "left"}
+	mine := map[string]string{"theme": "dark", "accent": "#2e7d32", "bar": "dark", "corners": "square", "tiles": "large", "actions": "left", "folders": "mixed"}
 	p.mustPost("/api/look", map[string]any{"look": mine})
 	if _, body := p.get("/api/look"); !strings.Contains(string(body), `"accent":"#2e7d32"`) || !strings.Contains(string(body), `"saved":true`) {
 		t.Fatalf("kept: %s", body)
@@ -26,7 +26,7 @@ func TestLook(t *testing.T) {
 	}
 	for _, bad := range []map[string]string{
 		{"theme": "pink"}, {"accent": "red"}, {"accent": "#2E7D32"}, {"accent": "#12345"}, {"accent": "url(x)"},
-		{"bar": "light"}, {"corners": "round"}, {"tiles": "huge"}, {"actions": "top"},
+		{"bar": "light"}, {"corners": "round"}, {"tiles": "huge"}, {"actions": "top"}, {"folders": "bottom"},
 	} {
 		if code, _ := p.post("/api/look", map[string]any{"look": bad}); code != http.StatusBadRequest {
 			t.Errorf("%v: %d", bad, code)
