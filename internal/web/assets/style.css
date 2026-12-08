@@ -780,3 +780,18 @@ html { touch-action: pan-x pan-y; }
   html[data-actions] .select-bar .row { flex-direction: column; align-items: stretch; }
   html[data-actions="left"] .select-bar:not([hidden]) ~ .transfers, html[data-actions="right"] .select-bar:not([hidden]) ~ .transfers { bottom: 12px; }
 }
+
+/* 0.28.3: the buttons above the list in one even look: the same height
+   everywhere; on a phone in a tidy grid of two columns. */
+.folder-bar select, .folder-bar .ghost, .file-tools .ghost { min-height: 40px; margin: 0; }
+@media (max-width: 700px) {
+  .folder-bar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .folder-bar > .row { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "deep fresh" "sort view"; gap: 8px; align-items: center; }
+  .folder-bar #deep-label { grid-area: deep; margin: 0; }
+  .folder-bar #refresh-button { grid-area: fresh; }
+  .folder-bar #sort-select { grid-area: sort; }
+  .folder-bar #view-select { grid-area: view; }
+  .folder-bar select, .folder-bar .ghost, .file-tools .ghost { width: 100%; min-height: 44px; }
+  .file-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .file-tools #select-button { grid-column: 1 / -1; }
+}
