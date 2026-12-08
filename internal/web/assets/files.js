@@ -5,7 +5,7 @@
 // The file manager of a folder: select (click, Ctrl, Shift, the Select
 // button), new folder, rename, move and copy (also into another vault,
 // also by dragging onto a folder or the path), delete for good (the same on
-// every cloud), the trash of earlier versions, upload (files and folders, also by dropping
+// every cloud, no trash), upload (files and folders, also by dropping
 // them from the computer) and download (folders and several files as ZIP).
 // Long changes run as jobs in the program; the panel "Transfers" shows
 // them and the uploads with their progress.
@@ -364,58 +364,6 @@ const Files = (() => {
       list.length === 1 ? list[0].name + ".zip" : T("{n} items as ZIP", { n: list.length }));
   }
 
-  // ---------- trash ----------
-
-  async function trash() {
-    const r = route();
-    const vault = r.vault;
-    const list = h("ul", { class: "list trash-list" });
-    const errBox = h("div", { class: "error-box", hidden: true });
-    const empty = h("button", { type: "button", class: "ghost danger", text: T("Empty the trash") });
-    const lead = h("p", { class: "muted" });
-
-    async function load() {
-      showError(errBox, null);
-      list.replaceChildren(h("li", {}, h("span", { class: "busy", text: T("Reading …") })));
-      try {
-        const res = await get("/api/trash", { vault });
-        lead.textContent = T("Deleting no longer puts anything here. What earlier versions put here stays until {days} days are over, then it goes for good.", { days: res.days });
-        empty.disabled = res.entries.length === 0;
-        if (!res.entries.length) { list.replaceChildren(h("li", {}, h("span", { class: "muted", text: T("The trash is empty.") }))); return; }
-        list.replaceChildren(...res.entries.map((e) => {
-          const restore = h("button", { type: "button", class: "ghost", text: T("Restore") });
-          const drop = h("button", { type: "button", class: "ghost danger", text: T("Delete") });
-          restore.addEventListener("click", () => busy(restore, null, async () => {
-            try { await runNow("/api/trash/restore", { vault, slots: [e.slot] }); toast(T("Restored: {name}", { name: e.name })); app.reload(); load(); } catch (err) { showError(errBox, err); }
-          }));
-          drop.addEventListener("click", () => busy(drop, null, async () => {
-            try { await runNow("/api/trash/delete", { vault, slots: [e.slot] }); load(); } catch (err) { showError(errBox, err); }
-          }));
-          return h("li", { class: "trash-entry" },
-            h("span", {},
-              h("strong", { text: e.name + (e.dir ? "/" : "") }),
-              h("small", { class: "muted", text: T("from {folder}", { folder: e.from || app.vaultName(vault) }) + " · " + T("deleted {date}", { date: date(e.deleted) }) + (e.dir ? "" : " · " + size(e.size)) })),
-            restore, drop);
-        }));
-      } catch (err) {
-        list.replaceChildren();
-        showError(errBox, err);
-      }
-    }
-    empty.addEventListener("click", async () => {
-      const ok = await confirmDialog(T("Empty the trash?"), T("Everything in the trash of this vault goes for good."), T("Empty the trash"), true);
-      if (!ok) { trash(); return; }
-      try { await runNow("/api/trash/empty", { id: vault }); toast(T("The trash is empty.")); } catch (err) { toast(err2text(err), true); }
-      trash();
-    });
-    openDialog([
-      h("h2", { text: T("Trash of {name}", { name: app.vaultName(vault) }) }),
-      lead, errBox, list,
-      h("div", { class: "dialog-buttons" }, empty, h("button", { type: "button", class: "primary", onclick: closeDialog, text: T("Close") })),
-    ]);
-    load();
-  }
-
   // runNow starts a job and waits for its end; a failed job throws.
   async function runNow(path, body) {
     const id = await startJob(path, body);
@@ -432,6 +380,7 @@ const Files = (() => {
   async function startJob(path, body) {
     const res = await post(path, body);
     knownJobs.set(res.job, "running");
+    dismissed = false;
     el("transfers").hidden = false;
     watchJobs();
     return res.job;
@@ -443,9 +392,6 @@ const Files = (() => {
       case "move": return T("Moving {name}", { name });
       case "copy": return T("Copying {name}", { name });
       case "delete": return T("Deleting {name}", { name });
-      case "restore": return T("Restoring from the trash");
-      case "purge": return T("Deleting from the trash");
-      case "empty": return T("Emptying the trash");
       case "mp4": return T("MP4 of {name}", { name });
       case "cut": return T("Cut of {name}", { name });
       case "fetch": return T("Video from {name}", { name });
@@ -512,16 +458,29 @@ const Files = (() => {
 
   let lastJobs = [];
   let hideTimer = 0;
+  let asked = false; // opened from the menu: stays until it is closed
+  let dismissed = false; // closed by hand: stays away until something new starts or the menu asks
   function renderPanel() {
     const rows = [...uploads.slice().reverse().map(uploadRow), ...lastJobs.map(jobRow)];
+    if (!rows.length && asked) rows.push(h("li", { class: "transfer" }, h("small", { class: "muted", text: T("Nothing is running right now.") })));
     el("transfers-list").replaceChildren(...rows);
     if (!rows.length) el("transfers").hidden = true;
     // When all went well the panel goes away by itself; a failure stays.
     const all = [...uploads, ...lastJobs];
     clearTimeout(hideTimer);
-    if (all.length && all.every((x) => x.state === "done" || x.state === "cancelled")) {
+    if (!asked && all.length && all.every((x) => x.state === "done" || x.state === "cancelled")) {
       hideTimer = setTimeout(() => { el("transfers").hidden = true; }, PANEL_STAYS);
     }
+  }
+
+  // showPanel brings the panel back (the menu: "Running tasks"), also
+  // after it was closed while something runs, and when nothing runs.
+  function showPanel() {
+    asked = true;
+    dismissed = false;
+    el("transfers").hidden = false;
+    renderPanel();
+    watchJobs();
   }
 
   async function watchJobs() {
@@ -541,7 +500,7 @@ const Files = (() => {
       }
       knownJobs.set(j.id, j.state);
     }
-    if (list.some((j) => j.state === "running")) el("transfers").hidden = false;
+    if (!dismissed && list.some((j) => j.state === "running")) el("transfers").hidden = false;
     renderPanel();
     if (changed) app.reload();
     if (list.some((j) => j.state === "running")) jobsTimer = setTimeout(watchJobs, JOBS_EVERY);
@@ -556,6 +515,7 @@ const Files = (() => {
       sent: 0, done: 0, skipped: 0, state: "running", error: null, xhr: null, stopped: false, mode: null };
     uploads.push(u);
     while (uploads.length > 10 && uploads[0].state !== "running") uploads.shift();
+    dismissed = false;
     el("transfers").hidden = false;
     renderPanel();
     if (!uploadRunning) runUploads();
@@ -769,7 +729,6 @@ const Files = (() => {
     el("select-button").addEventListener("click", () => {
       if (selecting || selected.size) clear(); else { selecting = true; showSelection(); }
     });
-    el("trash-button").addEventListener("click", trash);
     el("select-all").addEventListener("click", () => { shown.forEach((e) => selected.add(e.path)); showSelection(); });
     el("select-clear").addEventListener("click", clear);
     el("select-download").addEventListener("click", download);
@@ -788,7 +747,7 @@ const Files = (() => {
     document.addEventListener("click", (ev) => {
       if (!el("row-menu").hidden && !el("row-menu").contains(ev.target)) { hideRowMenu(); menuEntry = null; }
     });
-    el("transfers-hide").addEventListener("click", () => { el("transfers").hidden = true; });
+    el("transfers-hide").addEventListener("click", () => { asked = false; dismissed = true; el("transfers").hidden = true; });
     el("transfers-clear").addEventListener("click", async () => {
       uploads = uploads.filter((u) => u.state === "running");
       try { await post("/api/jobs/clear", {}); } catch (err) { /* shown on the next look */ }
@@ -817,5 +776,5 @@ const Files = (() => {
     });
   }
 
-  return { init, setShown, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, relabel: renderPanel };
+  return { init, setShown, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, showPanel, relabel: renderPanel };
 })();

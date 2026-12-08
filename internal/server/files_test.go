@@ -155,38 +155,16 @@ func TestFileManager(t *testing.T) {
 	if got := p.list(id, ""); got != "Old" {
 		t.Fatalf("after delete: %s", got)
 	}
-	if _, body := p.get("/api/trash?vault=" + id); !strings.Contains(string(body), `"entries":[]`) {
-		t.Fatalf("trash after delete: %s", body)
-	}
-	// What an earlier version put into the trash can still come back.
-	if code, out := p.upload(id, "Holiday.mp4", "AAA", ""); code != http.StatusOK {
-		t.Fatalf("upload: %d %v", code, out)
-	}
+	// The page has no trash any more: nothing went there, its addresses are gone.
 	d, err := p.app.Drive(id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Trash(context.Background(), []string{"Holiday.mp4"}, "Films", nil); err != nil {
-		t.Fatal(err)
+	if list, err := d.TrashList(context.Background()); err != nil || len(list) != 0 {
+		t.Fatalf("trash after delete: %v %v", list, err)
 	}
-	code, body := p.get("/api/trash?vault=" + id)
-	var trash struct {
-		Entries []struct{ Slot, Name, From string }
-		Days    int
-	}
-	if code != http.StatusOK || json.Unmarshal(body, &trash) != nil || len(trash.Entries) != 1 || trash.Entries[0].Name != "Holiday.mp4" || trash.Days != 30 {
-		t.Fatalf("trash: %d %s", code, body)
-	}
-	p.job("/api/trash/restore", map[string]any{"vault": id, "slots": []string{trash.Entries[0].Slot}})
-	if got := p.list(id, ""); got != "Old Holiday.mp4" {
-		t.Fatalf("after restore: %s", got)
-	}
-	if err := d.Trash(context.Background(), []string{"Holiday.mp4"}, "Films", nil); err != nil {
-		t.Fatal(err)
-	}
-	p.job("/api/trash/empty", map[string]string{"id": id})
-	if _, body := p.get("/api/trash?vault=" + id); !strings.Contains(string(body), `"entries":[]`) {
-		t.Fatalf("emptied: %s", body)
+	if code, _ := p.get("/api/trash?vault=" + id); code != http.StatusNotFound {
+		t.Fatalf("the trash address: %d", code)
 	}
 	if code, _ := p.post("/api/files/trash", map[string]any{"vault": id, "paths": []string{}}); code != http.StatusBadRequest {
 		t.Fatalf("no paths: %d", code)

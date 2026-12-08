@@ -29,6 +29,7 @@ import (
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/operations"
 	"github.com/rclone/rclone/fs/walk"
+	"github.com/rclone/rclone/vfs"
 )
 
 const checkFile = ".cryptbridge-vault"
@@ -45,8 +46,6 @@ var (
 	ErrIntoItself = errors.New("folder into itself")
 	// ErrNotFound: the file or folder does not exist (any more).
 	ErrNotFound = errors.New("not found")
-	// ErrStillThere: the cloud took the delete, but still lists the file.
-	ErrStillThere = errors.New("still there after the delete")
 )
 
 // maxNameBytes keeps names short enough for the encrypted name: rclone's
@@ -456,17 +455,17 @@ func sameFs(a, b fs.Fs) bool {
 
 // Delete removes files and folders for good. Deleting never goes through
 // the trash of the vault any more (0.27): a move into .trash failed or did
-// not stick on some clouds (pCloud on a server), so the page said "deleted"
-// while the file stayed. A cloud may still keep it in its own trash.
+// not stick on some clouds (pCloud on a server). A cloud may still keep
+// what was deleted in its own trash.
 //
-// A file goes through the VFS when the VFS knows it: that also drops its
-// copy in the cache and stops an upload of it that still waits, which would
-// otherwise bring it back. A folder is purged in one call; while uploads
-// wait, its files first go one by one through the VFS for the same reason.
-// At the end the cloud is asked again: what is still there is an error, so
-// the page never says "deleted" for a file that stayed.
+// It works as deleting on the drive does, and is as fast (0.27.1): the VFS
+// knows the file from the listing the page shows, deletes it in the cloud
+// with one call, drops its copy in the cache, stops an upload of it that
+// still waits (which would bring it back) and takes it out of its listing.
+// No folder is listed again for it. A folder is purged with one call; only
+// the folder it was in is read afresh. The cloud is asked first only for
+// what the VFS does not know.
 func (d *Drive) Delete(ctx context.Context, paths []string, prog *Progress) error {
-	f := d.Fs()
 	for _, raw := range paths {
 		p, err := Clean(raw)
 		if err != nil {
@@ -475,27 +474,12 @@ func (d *Drive) Delete(ctx context.Context, paths []string, prog *Progress) erro
 		if protected(p) {
 			return ErrProtected
 		}
-		obj, isDir, err := stat(ctx, f, p)
-		switch {
-		case errors.Is(err, ErrNotFound):
-			// Not in the cloud yet: a file written through the drive that
-			// still waits for its upload. Only the VFS knows it.
-			err = d.deleteWaiting(p)
-		case err != nil:
-		case isDir:
-			err = d.deleteDir(ctx, p)
-		default:
-			prog.add(1, 0)
-			err = d.deleteFile(ctx, p, obj)
+		if err := ctx.Err(); err != nil {
+			return err
 		}
+		prog.add(1, 0)
+		err = d.deleteOne(ctx, p)
 		prog.step()
-		d.forget(parentOf(p), true)
-		if isDir {
-			d.forget(p, true)
-		}
-		if err == nil {
-			err = d.checkGone(ctx, p)
-		}
 		if err != nil {
 			return err
 		}
@@ -503,79 +487,54 @@ func (d *Drive) Delete(ctx context.Context, paths []string, prog *Progress) erro
 	return nil
 }
 
-// deleteFile removes one file, through the VFS when it knows the file.
-func (d *Drive) deleteFile(ctx context.Context, p string, obj fs.Object) error {
-	if node, err := d.vfs.Stat(p); err == nil && !node.IsDir() {
-		if err := node.Remove(); err == nil {
-			return nil
+// deleteOne deletes one file or folder.
+func (d *Drive) deleteOne(ctx context.Context, p string) error {
+	node, err := d.vfs.Stat(p)
+	switch {
+	case err != nil:
+		// The VFS does not know it (any more): the cloud decides.
+	case node.IsDir():
+		return d.deleteDir(ctx, p, node)
+	default:
+		if node.Remove() == nil {
+			return nil // gone in the cloud, the cache and the listing
 		}
 		// The VFS may hold an old view of the file: the cloud decides.
 	}
-	err := operations.DeleteFile(ctx, obj)
-	if errors.Is(err, fs.ErrorObjectNotFound) {
-		return nil // gone already, as the VFS removed it
-	}
-	return err
-}
-
-// deleteWaiting removes what only the VFS knows (its upload still waits).
-func (d *Drive) deleteWaiting(p string) error {
-	node, err := d.vfs.Stat(p)
+	obj, isDir, err := stat(ctx, d.Fs(), p)
+	d.forget(parentOf(p), true) // the listing was not right: read afresh
 	if err != nil {
-		return ErrNotFound
+		return err
 	}
-	return node.RemoveAll()
+	if isDir {
+		return d.deleteDir(ctx, p, nil)
+	}
+	return operations.DeleteFile(ctx, obj)
 }
 
-// deleteDir removes a folder with all it holds.
-func (d *Drive) deleteDir(ctx context.Context, p string) error {
-	if d.Waiting() > 0 {
-		if node, err := d.vfs.Stat(p); err == nil && node.IsDir() {
-			// Errors are not final here: the purge below removes the rest.
-			_ = node.RemoveAll() // ignore: the purge and checkGone decide
+// deleteDir removes a folder with all it holds: one call to the cloud.
+// While uploads wait, its files first go one by one through the VFS (node,
+// if the VFS knows the folder), so that none of them comes back.
+func (d *Drive) deleteDir(ctx context.Context, p string, node vfs.Node) error {
+	if node != nil && d.Waiting() > 0 {
+		err := node.RemoveAll()
+		d.forget(parentOf(p), true)
+		if err == nil {
+			return nil
 		}
+		// Not final: the purge removes the rest, if there is any.
 		if _, _, err := stat(ctx, d.Fs(), p); errors.Is(err, ErrNotFound) {
-			return nil // the VFS removed it all already
+			return nil
 		}
 	}
 	err := operations.Purge(ctx, d.Fs(), p)
+	d.forget(p, true)
+	d.forget(parentOf(p), true)
 	if errors.Is(err, fs.ErrorDirNotFound) {
-		return nil // the VFS removed it all already
+		return nil // gone already
 	}
 	return err
 }
-
-// checkGone asks the cloud whether p is really gone, a few times over a
-// few seconds (a cloud may answer a listing before the delete counts).
-func (d *Drive) checkGone(ctx context.Context, p string) error {
-	f := d.Fs()
-	for try := 0; ; try++ {
-		_, _, err := stat(ctx, f, p)
-		switch {
-		case errors.Is(err, ErrNotFound), errors.Is(err, fs.ErrorDirNotFound):
-			return nil
-		case err != nil:
-			return err
-		case try == checkGoneTries-1:
-			d.Refresh()
-			return fmt.Errorf("%s: %w", p, ErrStillThere)
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(checkGonePause):
-		}
-		if dc, ok := f.(fs.DirCacheFlusher); ok {
-			dc.DirCacheFlush() // ask the cloud, not what rclone remembers
-		}
-	}
-}
-
-// How often and how far apart checkGone asks.
-var (
-	checkGoneTries = 4
-	checkGonePause = time.Second
-)
 
 // UploadMode says what an upload does when the name is taken.
 type UploadMode string

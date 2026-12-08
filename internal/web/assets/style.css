@@ -605,10 +605,6 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .transfer .error-box { grid-column: 1 / 3; margin: 0; }
 
 /* Trash */
-.trash-list .trash-entry { flex-wrap: wrap; }
-.trash-entry > span { display: flex; flex-direction: column; gap: 2px; }
-.trash-entry small { font-size: 12px; }
-.trash-entry .ghost { padding: 5px 10px; font-size: 13px; }
 /* The bar of a selection is taller on a phone: the list leaves room for it. */
 body:has(#select-bar:not([hidden])) .content { padding-bottom: 170px; }
 

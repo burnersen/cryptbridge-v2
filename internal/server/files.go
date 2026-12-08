@@ -38,15 +38,11 @@ func fileErr(err error) error {
 	case errors.Is(err, drive.ErrExists):
 		return userr.Wrap(err, http.StatusConflict, "This name is taken in this folder.", "Choose another name.")
 	case errors.Is(err, drive.ErrProtected):
-		return userr.Wrap(err, http.StatusForbidden, "This part of the vault can not be changed.", "The top of the vault, its check file and its trash stay as they are.")
+		return userr.Wrap(err, http.StatusForbidden, "This part of the vault can not be changed.", "The top of the vault and its check file stay as they are.")
 	case errors.Is(err, drive.ErrIntoItself):
 		return userr.Wrap(err, http.StatusBadRequest, "A folder can not go into itself.", "Choose another target folder.")
-	case errors.Is(err, drive.ErrBadSlot):
-		return userr.Wrap(err, http.StatusNotFound, "This trash entry is gone or damaged.", "Open the trash again.")
 	case errors.Is(err, drive.ErrBadPath):
 		return userr.Wrap(err, http.StatusBadRequest, "The request is not valid.", "Reload the page.")
-	case errors.Is(err, drive.ErrStillThere):
-		return userr.Wrap(err, http.StatusBadGateway, "The cloud took the delete, but still shows the file.", "Read the folder afresh in a minute. If it is still there, try again; the log has the details.")
 	case errors.Is(err, drive.ErrNotFound), errors.Is(err, fs.ErrorObjectNotFound), errors.Is(err, fs.ErrorDirNotFound):
 		return userr.Wrap(err, http.StatusNotFound, "This file or folder was not found.", "It may have been moved or deleted. Read the folder afresh.")
 	case errors.Is(err, context.Canceled):
@@ -240,86 +236,6 @@ func (s *Server) apiDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.startJob(w, jobs.Job{Kind: "delete", Vault: req.Vault}, req.Paths, func(ctx context.Context, prog *drive.Progress) error {
 		return d.Delete(ctx, req.Paths, prog)
-	})
-}
-
-// ---------- trash ----------
-
-func (s *Server) apiTrashList(w http.ResponseWriter, r *http.Request) {
-	d, err := s.app.Drive(r.URL.Query().Get("vault"))
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if n, err := d.PurgeTrash(r.Context(), time.Now()); err != nil {
-		s.log.Warn("trash: old entries could not be deleted", "err", err)
-	} else if n > 0 {
-		s.log.Info("trash: old entries deleted", "count", n)
-	}
-	list, err := d.TrashList(r.Context())
-	if err != nil {
-		s.fail(w, r, fileErr(err))
-		return
-	}
-	writeJSON(w, map[string]any{"entries": list, "days": drive.TrashDays})
-}
-
-type slotsRequest struct {
-	Vault string   `json:"vault"`
-	Slots []string `json:"slots"`
-}
-
-func (s *Server) readSlots(w http.ResponseWriter, r *http.Request) (*drive.Drive, slotsRequest, bool) {
-	var req slotsRequest
-	if err := readJSON(r, &req); err != nil {
-		s.fail(w, r, err)
-		return nil, req, false
-	}
-	if len(req.Slots) == 0 || len(req.Slots) > maxBatch {
-		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
-		return nil, req, false
-	}
-	d, err := s.app.Drive(req.Vault)
-	if err != nil {
-		s.fail(w, r, err)
-		return nil, req, false
-	}
-	return d, req, true
-}
-
-func (s *Server) apiRestore(w http.ResponseWriter, r *http.Request) {
-	d, req, ok := s.readSlots(w, r)
-	if !ok {
-		return
-	}
-	s.startJob(w, jobs.Job{Kind: "restore", Vault: req.Vault}, nil, func(ctx context.Context, prog *drive.Progress) error {
-		return d.Restore(ctx, req.Slots, prog)
-	})
-}
-
-func (s *Server) apiPurge(w http.ResponseWriter, r *http.Request) {
-	d, req, ok := s.readSlots(w, r)
-	if !ok {
-		return
-	}
-	s.startJob(w, jobs.Job{Kind: "purge", Vault: req.Vault}, nil, func(ctx context.Context, prog *drive.Progress) error {
-		return d.DeleteFromTrash(ctx, req.Slots, prog)
-	})
-}
-
-func (s *Server) apiEmptyTrash(w http.ResponseWriter, r *http.Request) {
-	var req idRequest
-	if err := readJSON(r, &req); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	d, err := s.app.Drive(req.ID)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	s.startJob(w, jobs.Job{Kind: "empty", Vault: req.ID}, nil, func(ctx context.Context, _ *drive.Progress) error {
-		return d.EmptyTrash(ctx)
 	})
 }
 

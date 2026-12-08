@@ -5,6 +5,7 @@
 package server
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -162,9 +163,10 @@ func TestWebDAVWithAccounts(t *testing.T) {
 		t.Fatalf("New after delete: %q", got)
 	}
 	// Deleted means gone for good, as from the page: nothing in the trash.
-	_, body := p.get("/api/trash?vault=" + id)
-	if !strings.Contains(string(body), `"entries":[]`) {
-		t.Fatalf("trash: %s", body)
+	if d, err := p.app.Drive(id); err != nil {
+		t.Fatal(err)
+	} else if list, err := d.TrashList(context.Background()); err != nil || len(list) != 0 {
+		t.Fatalf("trash: %v %v", list, err)
 	}
 
 	// A new password ends the sign-in kept in memory at once.

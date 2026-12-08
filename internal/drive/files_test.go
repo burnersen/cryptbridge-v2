@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/fs/operations"
 	"github.com/rclone/rclone/vfs/vfscommon"
 )
 
@@ -283,6 +284,30 @@ func TestDeleteIsForGoodAndLeavesNoTrash(t *testing.T) {
 	}
 	if err := d.Delete(ctx, []string{"nothing.txt"}, nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing: %v", err)
+	}
+}
+
+// Deleting a file the page listed is one call to the cloud, as on the
+// drive: no folder is read again for it (0.27.0 listed the folder up to
+// four times, which took long on a cloud). A file put there behind the
+// back of the VFS shows that the listing was not read afresh.
+func TestDeleteDoesNotListTheFolderAgain(t *testing.T) {
+	ctx := context.Background()
+	d := testDrive(t, map[string][]byte{"F/a.txt": []byte("A"), "F/b.txt": []byte("B")})
+	if got := names(t, d, "F"); got != "a.txt b.txt" {
+		t.Fatalf("before: %s", got)
+	}
+	if _, err := operations.Rcat(ctx, d.Fs(), "F/behind.txt", io.NopCloser(strings.NewReader("x")), time.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Delete(ctx, []string{"F/a.txt"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, d, "F"); got != "b.txt" {
+		t.Fatalf("the folder was read again, or the file stayed: %s", got)
+	}
+	if _, _, err := stat(ctx, d.Fs(), "F/a.txt"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("in the vault: %v", err)
 	}
 }
 

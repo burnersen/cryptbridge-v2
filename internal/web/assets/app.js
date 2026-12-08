@@ -670,6 +670,7 @@
     document.addEventListener("click", (e) => { if (!el("menu").hidden && !el("menu").contains(e.target)) el("menu").hidden = true; });
     const menu = (id, fn) => el(id).addEventListener("click", () => { el("menu").hidden = true; fn(); });
     menu("menu-clouds", Dialogs.clouds);
+    menu("menu-tasks", Files.showPanel);
     menu("menu-look", Look.open);
     menu("menu-settings", Dialogs.settings);
     menu("menu-accounts", Dialogs.accounts);
