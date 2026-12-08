@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh workflow run release.yml *)",
+      "Bash(gh api -X POST repos/burnersen/cryptbridge-v2/actions/workflows/release.yml/dispatches *)",
+      "Bash(gh api -X PUT repos/burnersen/cryptbridge-v2/pulls/*/merge *)",
+      "Bash(gh api -X PUT repos/burnersen/dev-starterkit/pulls/*/merge *)",
+      "Bash(git push origin HEAD:main)",
+      "Bash(git push origin v*)",
+      "Bash(git push origin refs/tags/v*)"
+    ]
+  }
+}
