@@ -33,7 +33,7 @@ type cutRequest struct {
 	Parts  []ffmpeg.Part `json:"parts"`  // what stays, in the order of the film
 	Join   bool          `json:"join"`   // one file instead of one per part
 	Format string        `json:"format"` // "", mp4 or mkv; "" is the format of the original
-	Trash  bool          `json:"trash"`  // the original into the trash once the cut is there
+	Trash  bool          `json:"trash"`  // delete the original once the cut is there (the name stays for older pages)
 }
 
 // checkParts refuses parts that are too short, out of order or overlap.
@@ -83,10 +83,9 @@ func (s *Server) apiCut(w http.ResponseWriter, r *http.Request) {
 	if req.Format == "" {
 		req.Format = ffmpeg.CutFormat(p)
 	}
-	label := s.vaultLabel(req.Vault)
 	info := jobs.Job{Kind: "cut", Vault: req.Vault, Count: 1, Title: path.Base(p)}
 	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
-		err := s.cutFilm(ctx, d, p, req, label, steps)
+		err := s.cutFilm(ctx, d, p, req, steps)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", "cut", "err", err)
 		}
@@ -96,7 +95,7 @@ func (s *Server) apiCut(w http.ResponseWriter, r *http.Request) {
 }
 
 // cutFilm is the job.
-func (s *Server) cutFilm(ctx context.Context, d *drive.Drive, p string, req cutRequest, label string, steps jobs.Steps) error {
+func (s *Server) cutFilm(ctx context.Context, d *drive.Drive, p string, req cutRequest, steps jobs.Steps) error {
 	done, err := s.ffmpegReady(ctx, steps)
 	if err != nil {
 		return err
@@ -135,9 +134,9 @@ func (s *Server) cutFilm(ctx context.Context, d *drive.Drive, p string, req cutR
 		}
 	}
 	if req.Trash {
-		steps("trash", -1)
-		if err := d.Trash(ctx, []string{p}, label, nil); err != nil {
-			return userr.Wrap(err, http.StatusBadGateway, "The cut is there, but the original could not go into the trash.", "Move it into the trash yourself.")
+		steps("delete", -1)
+		if err := d.Delete(ctx, []string{p}, nil); err != nil {
+			return userr.Wrap(err, http.StatusBadGateway, "The cut is there, but the original could not be deleted.", "Delete it yourself.")
 		}
 	}
 	return nil

@@ -161,9 +161,9 @@ func TestWebDAVWithAccounts(t *testing.T) {
 	if _, got := ad.listing("/dav/Films/New/"); got != "/dav/Films/New/" {
 		t.Fatalf("New after delete: %q", got)
 	}
-	// Deleted means in the trash of the vault, as from the page.
+	// Deleted means gone for good, as from the page: nothing in the trash.
 	_, body := p.get("/api/trash?vault=" + id)
-	if !strings.Contains(string(body), "E.txt") {
+	if !strings.Contains(string(body), `"entries":[]`) {
 		t.Fatalf("trash: %s", body)
 	}
 

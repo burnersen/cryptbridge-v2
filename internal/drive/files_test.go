@@ -10,10 +10,14 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/vfs/vfscommon"
 )
 
 // names lists dir as "name" and "name/" for folders, sorted.
@@ -242,6 +246,84 @@ func TestDeleteAndEmptyTrash(t *testing.T) {
 	}
 	if _, err := d.Stat(checkFile); err == nil {
 		t.Fatal("the VFS must not show the check file")
+	}
+}
+
+// Deleting is for good and the same on every cloud: nothing goes into the
+// trash, folders and empty folders go too, the trash and the check file
+// stay, and the next listing no longer shows what was deleted.
+func TestDeleteIsForGoodAndLeavesNoTrash(t *testing.T) {
+	ctx := context.Background()
+	d := testDrive(t, map[string][]byte{"a.mp4": []byte("A"), "D/E/b.txt": []byte("B"), "keep.txt": []byte("K")})
+	if err := d.Trash(ctx, []string{"keep.txt"}, "V", nil); err != nil {
+		t.Fatal(err) // an entry an earlier version made
+	}
+	if _, err := d.Mkdir(ctx, "", "Empty"); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, d, ""); got != "D/ Empty/ a.mp4" {
+		t.Fatalf("before: %s", got) // listed once, so the VFS knows them
+	}
+	if _, err := d.Stat("a.mp4"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Delete(ctx, []string{"a.mp4", "D", "Empty"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, d, ""); got != "" {
+		t.Fatalf("left: %s", got)
+	}
+	if list, err := d.TrashList(ctx); err != nil || len(list) != 1 || list[0].Name != "keep.txt" {
+		t.Fatalf("the trash must only hold the old entry: %v %v", list, err)
+	}
+	for _, p := range []string{"", TrashDir, TrashDir + "/x", checkFile} {
+		if err := d.Delete(ctx, []string{p}, nil); !errors.Is(err, ErrProtected) {
+			t.Fatalf("%q: %v", p, err)
+		}
+	}
+	if err := d.Delete(ctx, []string{"nothing.txt"}, nil); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing: %v", err)
+	}
+}
+
+// A file still waiting for its upload in the VFS (written through the
+// drive) must not come back after it was deleted, alone or in a folder.
+func TestDeleteStopsWaitingUploads(t *testing.T) {
+	ctx := context.Background()
+	d := testDriveWith(t, nil, func(o *vfscommon.Options) { o.WriteBack = fs.Duration(300 * time.Millisecond) })
+	write := func(p string) {
+		t.Helper()
+		if dir := parentOf(p); dir != "" {
+			if err := d.VFS().MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		fh, err := d.VFS().OpenFile(p, os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fh.Write([]byte("written through the drive")); err != nil {
+			t.Fatal(err)
+		}
+		if err := fh.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("w.txt")
+	write("F/x.txt")
+	if d.Waiting() == 0 {
+		t.Skip("the uploads went through before the test could delete")
+	}
+	if err := d.Delete(ctx, []string{"w.txt", "F"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second) // longer than the wait before an upload
+	d.Refresh()
+	if got := names(t, d, ""); got != "" {
+		t.Fatalf("came back: %s", got)
+	}
+	if _, _, err := stat(ctx, d.Fs(), "w.txt"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("in the vault: %v", err)
 	}
 }
 

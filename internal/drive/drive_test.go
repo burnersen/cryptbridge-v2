@@ -20,6 +20,7 @@ import (
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config"
 	"github.com/rclone/rclone/fs/operations"
+	"github.com/rclone/rclone/vfs/vfscommon"
 
 	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 	"github.com/burnersen/cryptbridge-v2/internal/vault"
@@ -46,6 +47,12 @@ var testVaults atomic.Int64
 
 func testDrive(t *testing.T, files map[string][]byte) *Drive {
 	t.Helper()
+	return testDriveWith(t, files, nil)
+}
+
+// testDriveWith is testDrive with rclone's VFS options changed by change.
+func testDriveWith(t *testing.T, files map[string][]byte, change func(*vfscommon.Options)) *Drive {
+	t.Helper()
 	ctx := context.Background()
 	loc := vault.Location{Path: filepath.Join(t.TempDir(), "V")}
 	keys := vault.Keys{Password: "pw", Salt: "salt"}
@@ -61,7 +68,11 @@ func testDrive(t *testing.T, files map[string][]byte) *Drive {
 			t.Fatal(err)
 		}
 	}
-	d, err := Open(ctx, f, tuning.Of(tuning.Films, nil).VFS(false, false, 1<<30))
+	opt := tuning.Of(tuning.Films, nil).VFS(false, false, 1<<30)
+	if change != nil {
+		change(&opt)
+	}
+	d, err := Open(ctx, f, opt)
 	if err != nil {
 		t.Fatal(err)
 	}

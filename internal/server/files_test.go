@@ -7,6 +7,7 @@ package server
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -148,10 +149,25 @@ func TestFileManager(t *testing.T) {
 		t.Fatalf("into itself: %v", j)
 	}
 
-	// Trash: out of the folder, into the list, back again.
+	// Deleting is for good, also through the address pages of earlier
+	// versions call (/api/files/trash): nothing goes into the trash.
 	p.job("/api/files/trash", map[string]any{"vault": id, "paths": []string{"Holiday.mp4"}})
 	if got := p.list(id, ""); got != "Old" {
-		t.Fatalf("after trash: %s", got)
+		t.Fatalf("after delete: %s", got)
+	}
+	if _, body := p.get("/api/trash?vault=" + id); !strings.Contains(string(body), `"entries":[]`) {
+		t.Fatalf("trash after delete: %s", body)
+	}
+	// What an earlier version put into the trash can still come back.
+	if code, out := p.upload(id, "Holiday.mp4", "AAA", ""); code != http.StatusOK {
+		t.Fatalf("upload: %d %v", code, out)
+	}
+	d, err := p.app.Drive(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Trash(context.Background(), []string{"Holiday.mp4"}, "Films", nil); err != nil {
+		t.Fatal(err)
 	}
 	code, body := p.get("/api/trash?vault=" + id)
 	var trash struct {
@@ -165,7 +181,9 @@ func TestFileManager(t *testing.T) {
 	if got := p.list(id, ""); got != "Old Holiday.mp4" {
 		t.Fatalf("after restore: %s", got)
 	}
-	p.job("/api/files/trash", map[string]any{"vault": id, "paths": []string{"Holiday.mp4"}})
+	if err := d.Trash(context.Background(), []string{"Holiday.mp4"}, "Films", nil); err != nil {
+		t.Fatal(err)
+	}
 	p.job("/api/trash/empty", map[string]string{"id": id})
 	if _, body := p.get("/api/trash?vault=" + id); !strings.Contains(string(body), `"entries":[]`) {
 		t.Fatalf("emptied: %s", body)

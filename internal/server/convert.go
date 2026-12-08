@@ -41,11 +41,13 @@ func errNoFFmpeg() error {
 }
 
 // apiMP4 starts the job: POST /api/files/mp4 {vault, path, trash}.
+// "trash" (the name stays for pages of earlier versions) deletes the
+// original once the MP4 is there; nothing goes into the trash any more.
 func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Vault string `json:"vault"`
 		Path  string `json:"path"`
-		Trash bool   `json:"trash"` // the original into the trash once the MP4 is there
+		Trash bool   `json:"trash"` // delete the original once the MP4 is there
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -69,10 +71,9 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	label := s.vaultLabel(req.Vault)
 	info := jobs.Job{Kind: "mp4", Vault: req.Vault, Count: 1, Title: path.Base(p)}
 	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
-		err := s.makeMP4(ctx, d, p, req.Trash, label, steps)
+		err := s.makeMP4(ctx, d, p, req.Trash, steps)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", "mp4", "err", err)
 		}
@@ -145,7 +146,7 @@ func (s *Server) saveWork(ctx context.Context, d *drive.Drive, file, target stri
 }
 
 // makeMP4 is the job.
-func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p string, trash bool, label string, steps jobs.Steps) error {
+func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p string, trash bool, steps jobs.Steps) error {
 	done, err := s.ffmpegReady(ctx, steps)
 	if err != nil {
 		return err
@@ -183,9 +184,9 @@ func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p string, trash bo
 		return err
 	}
 	if trash {
-		steps("trash", -1)
-		if err := d.Trash(ctx, []string{p}, label, nil); err != nil {
-			return userr.Wrap(err, http.StatusBadGateway, "The MP4 is there, but the original could not go into the trash.", "Move it into the trash yourself.")
+		steps("delete", -1)
+		if err := d.Delete(ctx, []string{p}, nil); err != nil {
+			return userr.Wrap(err, http.StatusBadGateway, "The MP4 is there, but the original could not be deleted.", "Delete it yourself.")
 		}
 	}
 	return nil

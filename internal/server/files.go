@@ -45,6 +45,8 @@ func fileErr(err error) error {
 		return userr.Wrap(err, http.StatusNotFound, "This trash entry is gone or damaged.", "Open the trash again.")
 	case errors.Is(err, drive.ErrBadPath):
 		return userr.Wrap(err, http.StatusBadRequest, "The request is not valid.", "Reload the page.")
+	case errors.Is(err, drive.ErrStillThere):
+		return userr.Wrap(err, http.StatusBadGateway, "The cloud took the delete, but still shows the file.", "Read the folder afresh in a minute. If it is still there, try again; the log has the details.")
 	case errors.Is(err, drive.ErrNotFound), errors.Is(err, fs.ErrorObjectNotFound), errors.Is(err, fs.ErrorDirNotFound):
 		return userr.Wrap(err, http.StatusNotFound, "This file or folder was not found.", "It may have been moved or deleted. Read the folder afresh.")
 	case errors.Is(err, context.Canceled):
@@ -226,16 +228,10 @@ func (s *Server) readPaths(w http.ResponseWriter, r *http.Request) (*drive.Drive
 	return d, req, true
 }
 
-func (s *Server) apiTrash(w http.ResponseWriter, r *http.Request) {
-	d, req, ok := s.readPaths(w, r)
-	if !ok {
-		return
-	}
-	label := s.vaultLabel(req.Vault)
-	s.startJob(w, jobs.Job{Kind: "trash", Vault: req.Vault}, req.Paths, func(ctx context.Context, prog *drive.Progress) error {
-		return d.Trash(ctx, req.Paths, label, prog)
-	})
-}
+// apiTrash is what pages of earlier versions call to delete: since 0.27
+// nothing goes into the trash any more, it deletes as apiDelete does (a
+// move into the trash did not stick on some clouds, see drive.Delete).
+func (s *Server) apiTrash(w http.ResponseWriter, r *http.Request) { s.apiDelete(w, r) }
 
 func (s *Server) apiDelete(w http.ResponseWriter, r *http.Request) {
 	d, req, ok := s.readPaths(w, r)

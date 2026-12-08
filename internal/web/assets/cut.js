@@ -244,7 +244,7 @@ const Cut = (() => {
     const join = check(T("Join the parts into one file"), cut.join);
     join.label.hidden = stay.length < 2;
     join.input.addEventListener("change", () => { cut.join = join.input.checked; });
-    const trash = check(T("Move the original into the trash once the cut is there"), cut.trash);
+    const trash = check(T("Delete the original once the cut is there"), cut.trash);
     trash.input.addEventListener("change", () => { cut.trash = trash.input.checked; });
     const format = h("select", { "aria-label": T("Format") },
       h("option", { value: "", text: T("Same format as the original") }), h("option", { value: "mp4", text: "MP4" }), h("option", { value: "mkv", text: "MKV" }));

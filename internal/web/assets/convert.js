@@ -51,7 +51,7 @@ const Convert = (() => {
         } catch (err) { showError(errBox, err); }
       });
     } }, h("h2", { text: T("Convert to MP4") }), ...lines,
-    h("label", { class: "check" }, trash, h("span", { text: T("Move the original into the trash once the MP4 is there") })), errBox,
+    h("label", { class: "check" }, trash, h("span", { text: T("Delete the original once the MP4 is there") })), errBox,
     h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Cancel") }), go));
     openDialog(form);
     go.focus();

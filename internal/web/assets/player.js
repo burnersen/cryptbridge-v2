@@ -5,8 +5,8 @@
 // The viewer, after vault-player: films and songs with the bar of
 // playerbar.js, pictures (a swipe goes to the one before or after), text
 // and PDF. Remembers where a film stopped, goes to the file before or
-// after in the folder, finds subtitles next to a film, deletes into the
-// trash with a second tap and goes on with the next file, and says
+// after in the folder, finds subtitles next to a film, deletes for good
+// with a second, deliberate tap and goes on with the next file, and says
 // plainly when a file cannot play in this browser. The back button closes
 // it and leaves the page as it was.
 "use strict";
@@ -435,27 +435,35 @@ const Player = (() => {
     if (other) c.go(other);
   }
 
-  // Delete: twice within 3 seconds (button or the Delete key). The file
-  // goes into the trash of the vault, then the next file opens.
+  // Delete: twice (button or the Delete key), the second time between
+  // armPause and 3 seconds after the first: a quick double tap or a held
+  // key does not count, the second tap must be meant. The file is deleted
+  // for good (no trash), then the next file opens.
+  const armPause = 800;
+  let armedFrom = 0;
   let armedUntil = 0;
   let armTimer = 0;
   function disarm() {
+    armedFrom = 0;
     armedUntil = 0;
     clearTimeout(armTimer);
     const b = el("viewer-delete");
     b.classList.remove("armed");
     b.textContent = T("Delete");
-    b.title = T("Into the trash: tap twice (or press Delete twice).");
+    b.title = T("Delete for good: tap twice, with a short pause (or press Delete twice).");
   }
   function arm() {
     const c = current, b = el("viewer-delete");
     if (!c || b.disabled || !UI.mode.change) return;
-    if (Date.now() < armedUntil) {
+    const now = Date.now();
+    if (now < armedFrom) return; // too quick: a slip, not a second tap
+    if (now < armedUntil) {
       disarm();
       deleteNow(c);
       return;
     }
-    armedUntil = Date.now() + 3000;
+    armedFrom = now + armPause;
+    armedUntil = now + 3000;
     b.classList.add("armed");
     b.textContent = T("Really delete?");
     clearTimeout(armTimer);
@@ -466,9 +474,9 @@ const Player = (() => {
     const then = c.after || c.before;
     const list = c.list.filter((e) => e.path !== c.entry.path);
     b.disabled = true;
-    finish(); // the file is let go before it moves
+    finish(); // the file is let go before it is deleted
     try {
-      await Files.runNow("/api/files/trash", { vault: c.vault, paths: [c.entry.path] });
+      await Files.runNow("/api/files/delete", { vault: c.vault, paths: [c.entry.path] });
     } catch (err) {
       showError(el("viewer-error"), err);
       return;
@@ -476,7 +484,7 @@ const Player = (() => {
       b.disabled = false;
     }
     changed = true;
-    toast(T("Into the trash: {name}", { name: c.entry.name }));
+    toast(T("Deleted: {name}", { name: c.entry.name }));
     if (current) return; // another file was opened meanwhile
     if (then) open(c.vault, then, list, c.opts); else close();
   }
@@ -497,7 +505,7 @@ const Player = (() => {
     if (Cut.key(k)) return true;
     if (k === "PageDown" || k === "n") { step(1); return true; }
     if (k === "PageUp" || k === "p") { step(-1); return true; }
-    if (k === "Delete") { arm(); return true; }
+    if (k === "Delete") { if (!e.repeat) arm(); return true; }
     const ctl = c.controls;
     if (!ctl) {
       if (k === "ArrowLeft") { step(-1); return true; }

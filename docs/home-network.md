@@ -35,7 +35,7 @@ short words). Then tick what it may see: a tick shares a folder with everything 
 name to tick only some of what it holds. Nothing is shared until it is ticked.
 
 - *Watches only*: reads and plays; nothing can be changed or deleted, also not over WebDAV.
-- *Administrator*: sees everything and may change files (upload, rename, move, delete into the trash).
+- *Administrator*: sees everything and may change files (upload, rename, move, delete).
 
 ## 3. Add the share in the video player
 
@@ -73,6 +73,6 @@ your PC running: a [Linux server](linux-server.md) of your own.
   purpose) and then keeps it for ten minutes as a salted hash in memory. A new password or a removed
   account ends the access at once.
 - Wrong passwords slow down per name and per device, as on the page.
-- Deleting over WebDAV moves into the trash of the vault: *Trash* on the page restores it for 30 days.
+- Deleting over WebDAV is for good, as on the page (a cloud may keep it in its own trash for a while).
 - An upload that breaks off (Wi-Fi lost, app closed) leaves nothing behind when the app sent its size;
   file apps that send in chunks may leave a shorter file: check large uploads afterwards.

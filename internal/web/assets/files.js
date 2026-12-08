@@ -4,8 +4,8 @@
 //
 // The file manager of a folder: select (click, Ctrl, Shift, the Select
 // button), new folder, rename, move and copy (also into another vault,
-// also by dragging onto a folder or the path), delete into the trash of the
-// vault, the trash itself, upload (files and folders, also by dropping
+// also by dragging onto a folder or the path), delete for good (the same on
+// every cloud), the trash of earlier versions, upload (files and folders, also by dropping
 // them from the computer) and download (folders and several files as ZIP).
 // Long changes run as jobs in the program; the panel "Transfers" shows
 // them and the uploads with their progress.
@@ -263,32 +263,18 @@ const Files = (() => {
     });
   }
 
-  async function remove(forGood) {
+  // remove deletes for good, after a question (the same on every cloud:
+  // nothing goes into the trash of the vault any more, since 0.27).
+  async function remove() {
     const list = targets();
     if (!list.length) return;
     const r = route();
     const what = list.length === 1 ? list[0].name : T("{n} items", { n: list.length });
-    let choice;
-    if (forGood) {
-      choice = (await confirmDialog(T("Delete {name} for good?", { name: what }), T("This can not be undone. A cloud may still keep it in its own trash for a while."), T("Delete for good"), true)) ? "delete" : "";
-    } else {
-      choice = await new Promise((resolve) => {
-        let answer = "";
-        const done = (v) => { answer = v; closeDialog(); };
-        openDialog([
-          h("h2", { text: T("Delete {name}?", { name: what }) }),
-          h("p", { text: T("It goes into the trash of this vault. From there you can restore it for 30 days.") }),
-          h("div", { class: "dialog-buttons" },
-            h("button", { type: "button", class: "ghost", onclick: () => done(""), text: T("Cancel") }),
-            h("button", { type: "button", class: "ghost danger", onclick: () => done("delete"), text: T("Delete for good") }),
-            h("button", { type: "button", class: "primary", onclick: () => done("trash"), text: T("Into the trash") })),
-        ], () => resolve(answer));
-      });
-    }
-    if (!choice) return;
+    const ok = await confirmDialog(T("Delete {name} for good?", { name: what }), T("This can not be undone. A cloud may still keep it in its own trash for a while."), T("Delete for good"), true);
+    if (!ok) return;
     const paths = list.map((e) => e.path);
     try {
-      await startJob(choice === "trash" ? "/api/files/trash" : "/api/files/delete", { vault: r.vault, paths });
+      await startJob("/api/files/delete", { vault: r.vault, paths });
       clear();
     } catch (err) { toast(err2text(err), true); }
   }
@@ -393,7 +379,7 @@ const Files = (() => {
       list.replaceChildren(h("li", {}, h("span", { class: "busy", text: T("Reading …") })));
       try {
         const res = await get("/api/trash", { vault });
-        lead.textContent = T("Deleted files and folders stay here for {days} days, then they go for good.", { days: res.days });
+        lead.textContent = T("Deleting no longer puts anything here. What earlier versions put here stays until {days} days are over, then it goes for good.", { days: res.days });
         empty.disabled = res.entries.length === 0;
         if (!res.entries.length) { list.replaceChildren(h("li", {}, h("span", { class: "muted", text: T("The trash is empty.") }))); return; }
         list.replaceChildren(...res.entries.map((e) => {
@@ -456,7 +442,6 @@ const Files = (() => {
     switch (j.kind) {
       case "move": return T("Moving {name}", { name });
       case "copy": return T("Copying {name}", { name });
-      case "trash": return T("Into the trash: {name}", { name });
       case "delete": return T("Deleting {name}", { name });
       case "restore": return T("Restoring from the trash");
       case "purge": return T("Deleting from the trash");
@@ -496,7 +481,7 @@ const Files = (() => {
   function stepRow(j) {
     const what = { download: T("Downloading FFmpeg"), wait: T("Waiting for the conversion before it"), convert: T("Converting"), cut: T("Cutting"), join: T("Joining the parts"),
       queue: T("Waiting for the downloads before it"), tool: T("Getting the newest yt-dlp"), load: T("Loading the video"),
-      save: T("Saving into the vault"), trash: T("The original into the trash") }[j.step] || T("Working");
+      save: T("Saving into the vault"), trash: T("Deleting the original"), delete: T("Deleting the original") }[j.step] || T("Working");
     const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(j.share, 1))) });
     if (j.share < 0) bar.removeAttribute("value");
     const stop = h("button", { type: "button", class: "ghost", text: T("Stop") });
@@ -550,7 +535,6 @@ const Files = (() => {
       const before = knownJobs.get(j.id);
       if (before === "running" && j.state !== "running") {
         if (j.vault === r.vault || j.target === r.vault) changed = true;
-        if (j.state === "done" && j.kind === "trash") toast(T("Into the trash. Restore it there if you need it again."));
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
         if (j.state === "done" && j.kind === "cut") toast(T("The cut is ready, next to the original."));
         if (j.state === "done" && j.kind === "fetch") toast(T("The video is loaded and in its folder."));
@@ -762,7 +746,7 @@ const Files = (() => {
     if (!UI.mode.change) return false;
     if (!el("row-menu").hidden && ev.key === "Escape") { hideRowMenu(); menuEntry = null; return true; }
     if (ev.key === "Escape" && (selected.size || selecting)) { clear(); return true; }
-    if (ev.key === "Delete" && selected.size) { remove(ev.shiftKey); return true; }
+    if (ev.key === "Delete" && selected.size) { remove(); return true; }
     if (ev.key === "F2" && selected.size === 1) { rename(); return true; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a" && shown.length) {
       shown.forEach((e) => selected.add(e.path));
@@ -792,7 +776,7 @@ const Files = (() => {
     el("select-rename").addEventListener("click", rename);
     el("select-move").addEventListener("click", () => moveOrCopy(true));
     el("select-copy").addEventListener("click", () => moveOrCopy(false));
-    el("select-delete").addEventListener("click", () => remove(false));
+    el("select-delete").addEventListener("click", () => remove());
     const menu = (id, fn) => el(id).addEventListener("click", fn);
     menu("row-open", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) app.open(e, shown); });
     menu("row-download", download);
@@ -800,7 +784,7 @@ const Files = (() => {
     menu("row-rename", rename);
     menu("row-move", () => moveOrCopy(true));
     menu("row-copy", () => moveOrCopy(false));
-    menu("row-delete", () => remove(false));
+    menu("row-delete", () => remove());
     document.addEventListener("click", (ev) => {
       if (!el("row-menu").hidden && !el("row-menu").contains(ev.target)) { hideRowMenu(); menuEntry = null; }
     });

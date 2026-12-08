@@ -493,8 +493,8 @@ func (f *davFS) remove(w http.ResponseWriter, r *http.Request) {
 		davFail(w, os.ErrNotExist)
 		return
 	}
-	// Into the trash of the vault, as from the page: 30 days to restore.
-	if err := t.d.Trash(r.Context(), []string{t.p}, f.s.vaultLabel(t.vault.id), nil); err != nil {
+	// Deleted for good, as from the page (no trash since 0.27).
+	if err := t.d.Delete(r.Context(), []string{t.p}, nil); err != nil {
 		davFail(w, err)
 		return
 	}
@@ -566,7 +566,7 @@ func (f *davFS) moveOrCopy(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "The destination exists.", http.StatusPreconditionFailed)
 			return
 		}
-		if err := dst.d.Trash(r.Context(), []string{dst.p}, f.s.vaultLabel(dst.vault.id), nil); err != nil {
+		if err := dst.d.Delete(r.Context(), []string{dst.p}, nil); err != nil {
 			davFail(w, err)
 			return
 		}
