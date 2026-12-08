@@ -276,3 +276,26 @@ func TestInfoCountsAFolder(t *testing.T) {
 		t.Fatalf("two folders: %d", code)
 	}
 }
+
+// The sizes of the folders of a list come in one answer; a change through
+// the program drops the kept size of the folders it touches.
+func TestFolderSizesFollowChanges(t *testing.T) {
+	p, id := vaultPage(t)
+	p.upload(id, "A/x.txt", "12345", "")
+	p.upload(id, "B/y.txt", "123", "")
+	sizes := func() map[string]any {
+		return p.mustPost("/api/files/sizes", map[string]any{"vault": id, "paths": []string{"A", "B"}})["sizes"].(map[string]any)
+	}
+	bytes := func(m map[string]any, k string) any { return m[k].(map[string]any)["bytes"] }
+	if m := sizes(); bytes(m, "A") != 5.0 || bytes(m, "B") != 3.0 {
+		t.Fatalf("sizes: %v", m)
+	}
+	p.upload(id, "A/C/z.txt", "1234567", "")
+	if m := sizes(); bytes(m, "A") != 12.0 {
+		t.Fatalf("after an upload: %v", m)
+	}
+	p.job("/api/files/delete", map[string]any{"vault": id, "paths": []string{"A/x.txt"}})
+	if m := sizes(); bytes(m, "A") != 7.0 || bytes(m, "B") != 3.0 {
+		t.Fatalf("after a delete: %v", m)
+	}
+}

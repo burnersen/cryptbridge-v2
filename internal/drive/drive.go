@@ -23,6 +23,7 @@ import (
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/filter"
 	"github.com/rclone/rclone/fs/rc"
+	"github.com/rclone/rclone/fs/walk"
 	"github.com/rclone/rclone/vfs"
 	"github.com/rclone/rclone/vfs/vfscommon"
 )
@@ -38,6 +39,7 @@ type Drive struct {
 	// the vault now. They do not go through the VFS, so its cache does
 	// not count them; the status adds them (the tray, the end, the update).
 	sending atomic.Int32
+	sizes   sizes // counted folder sizes (sizes.go)
 }
 
 // Sending is the number of uploads of the page on their way into the vault.
@@ -227,7 +229,12 @@ func (d *Drive) OpenFile(p string) (File, os.FileInfo, error) {
 
 // Refresh forgets the cached listings, so the next listing reads the
 // folders afresh (after changes made outside, for example by the cloud app).
-func (d *Drive) Refresh() { d.vfs.FlushDirCache() }
+func (d *Drive) Refresh() {
+	d.vfs.FlushDirCache()
+	d.sizes.mu.Lock()
+	d.sizes.m = nil
+	d.sizes.mu.Unlock()
+}
 
 // Count is what a folder holds, counted through all its subfolders.
 type Count struct {
@@ -239,34 +246,35 @@ type Count struct {
 }
 
 // CountDir counts the files, folders and bytes under dir (the window
-// "Info" of the page). It stops when ctx ends and says so in Partial.
+// "Info" and the folder sizes of the page). It asks the cloud for the whole
+// tree in one listing where the cloud can (rclone's ListR: pCloud, Google
+// Drive, OneDrive; one request per folder shown, not one per subfolder),
+// else folder by folder. It stops when ctx ends and says so in Partial.
 func (d *Drive) CountDir(ctx context.Context, dir string) (Count, error) {
 	var c Count
-	todo := []string{dir}
-	for len(todo) > 0 {
+	err := walk.ListR(ctx, d.Fs(), dir, true, -1, walk.ListAll, func(entries fs.DirEntries) error {
+		for _, e := range entries {
+			if Protected(e.Remote()) {
+				continue
+			}
+			switch x := e.(type) {
+			case fs.Directory:
+				c.Folders++
+			case fs.Object:
+				c.Files++
+				if s := x.Size(); s > 0 {
+					c.Bytes += s
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		if ctx.Err() != nil {
 			c.Partial = true
 			return c, nil
 		}
-		next := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		list, err := d.List(next)
-		if err != nil {
-			if next == dir {
-				return c, err
-			}
-			c.Partial = true
-			continue
-		}
-		for _, e := range list {
-			if e.Dir {
-				c.Folders++
-				todo = append(todo, e.Path)
-			} else {
-				c.Files++
-				c.Bytes += e.Size
-			}
-		}
+		return c, err
 	}
 	return c, nil
 }

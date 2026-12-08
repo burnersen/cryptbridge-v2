@@ -754,7 +754,7 @@ html { touch-action: pan-x pan-y; }
 .menu [role="menuitem"][hidden], .select-bar .ghost[hidden] { display: none; }
 .menu .menu-key { margin-left: auto; padding-left: 18px; font: inherit; font-size: 12px; color: var(--muted); }
 .select-x { display: none; font-size: 20px; line-height: 1; padding: 2px 8px; }
-.select-bar .wide { display: none; }
+.select-bar .sel-wide { display: none; }
 .info-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0 0 8px; }
 .info-list dt { color: var(--muted); }
 .info-list dd { margin: 0; overflow-wrap: anywhere; }
@@ -765,9 +765,18 @@ html { touch-action: pan-x pan-y; }
   .entries:not(.compact):not(.tiles) .entry > .meta { grid-column: 4; }
   .entries:not(.compact):not(.tiles) .entry > .more { grid-column: 5; }
   .entries:not(.compact):not(.tiles) .entry > .in { grid-column: 2 / 6; }
-  .select-bar { top: max(8px, env(safe-area-inset-top)); bottom: auto; }
-  .select-bar .wide:not([hidden]) { display: inline-flex; }
+  .select-bar .sel-wide:not([hidden]) { display: inline-flex; }
   .select-x { display: inline-block; }
   #select-clear { display: none; }
-  .select-bar:not([hidden]) ~ .transfers { bottom: 12px; }
+}
+/* Appearance, "Actions of a selection" (0.28.1): left or right in the free
+   margin beside the list, when the window is wide enough; else at the
+   bottom, as on a phone. */
+@media (hover: hover) and (pointer: fine) and (min-width: 1760px) {
+  html[data-actions="left"] .select-bar, html[data-actions="right"] .select-bar {
+    top: calc(var(--topbar-h, 60px) + 20px); bottom: auto; transform: none; flex-direction: column; align-items: stretch; max-width: 200px; }
+  html[data-actions="left"] .select-bar { left: 16px; }
+  html[data-actions="right"] .select-bar { left: auto; right: 16px; }
+  html[data-actions] .select-bar .row { flex-direction: column; align-items: stretch; }
+  html[data-actions="left"] .select-bar:not([hidden]) ~ .transfers, html[data-actions="right"] .select-bar:not([hidden]) ~ .transfers { bottom: 12px; }
 }

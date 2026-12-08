@@ -205,6 +205,8 @@ func freeName(name string, taken map[string]nameKind, dir bool) string {
 
 // Mkdir makes the folder name in dir and returns its path.
 func (d *Drive) Mkdir(ctx context.Context, dir, name string) (string, error) {
+	defer d.forgetSizes(dir)
+
 	dir, err := Clean(dir)
 	if err != nil {
 		return "", err
@@ -233,6 +235,8 @@ func (d *Drive) Mkdir(ctx context.Context, dir, name string) (string, error) {
 
 // Rename gives p a new name in the same folder and returns the new path.
 func (d *Drive) Rename(ctx context.Context, p, name string) (string, error) {
+	defer d.forgetSizes(p)
+
 	p, err := Clean(p)
 	if err != nil {
 		return "", err
@@ -294,6 +298,9 @@ func (d *Drive) Rename(ctx context.Context, p, name string) (string, error) {
 // then stays done. done is called for every file or folder that arrived,
 // with its old and new path (may be nil).
 func (d *Drive) Transfer(ctx context.Context, paths []string, target *Drive, dir string, moving bool, prog *Progress, done func(from, to string)) error {
+	defer d.forgetSizes(paths...)
+	defer func() { target.forgetSizes(dir) }() // dir as cleaned below
+
 	dir, err := Clean(dir)
 	if err != nil {
 		return err
@@ -466,6 +473,8 @@ func sameFs(a, b fs.Fs) bool {
 // the folder it was in is read afresh. The cloud is asked first only for
 // what the VFS does not know.
 func (d *Drive) Delete(ctx context.Context, paths []string, prog *Progress) error {
+	defer d.forgetSizes(paths...)
+
 	for _, raw := range paths {
 		p, err := Clean(raw)
 		if err != nil {
@@ -548,6 +557,8 @@ const (
 // Upload writes the file p (its folders are made) from body with size
 // bytes and returns its path, which differs from p with UploadKeep.
 func (d *Drive) Upload(ctx context.Context, p string, body io.Reader, size int64, modified time.Time, mode UploadMode) (string, error) {
+	defer d.forgetSizes(p)
+
 	p, err := Clean(p)
 	if err != nil {
 		return "", err

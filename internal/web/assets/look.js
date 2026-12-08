@@ -13,7 +13,7 @@
 
 const Look = (() => {
   const root = document.documentElement;
-  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], tiles: ["", "small", "large"] };
+  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], tiles: ["", "small", "large"], actions: ["", "left", "right"] };
   // The accent colours to click; "" is the blue the program comes with.
   const NAVY = "#1c3f78";
   const colours = () => [["", T("Blue")], ["#0f766e", T("Teal")], ["#2e7d32", T("Green")], ["#6d3fc4", T("Violet")], ["#c2185b", T("Pink")], ["#b3261e", T("Red")], ["#c2570c", T("Orange")], ["#4b5563", T("Grey")]];
@@ -25,7 +25,7 @@ const Look = (() => {
   // clean keeps only values this page knows (what another version or a
   // damaged entry may hold counts as the standard).
   function clean(raw) {
-    const l = { theme: "", accent: "", bar: "", corners: "", tiles: "" };
+    const l = { theme: "", accent: "", bar: "", corners: "", tiles: "", actions: "" };
     if (!raw || typeof raw !== "object") return l;
     for (const k of Object.keys(FIELDS)) if (FIELDS[k].includes(raw[k])) l[k] = raw[k];
     if (/^#[0-9a-f]{6}$/.test(raw.accent || "")) l.accent = raw.accent;
@@ -91,6 +91,7 @@ const Look = (() => {
     set("bar", look.bar);
     set("corners", look.corners);
     set("tiles", look.tiles);
+    set("actions", look.actions);
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = (root.dataset.theme === "black" || look.bar === "dark") ? (root.dataset.theme === "black" ? "#000000" : "#161b26") : (vars["--bar-accent"] || "#1c3f78");
   }
@@ -200,11 +201,12 @@ const Look = (() => {
     const bar = select("bar", [T("In the accent colour"), T("Dark")]);
     const corners = select("corners", [T("Round"), T("Slightly round"), T("Square")]);
     const tiles = select("tiles", [T("Medium"), T("Small"), T("Large")]);
+    const actions = select("actions", [T("Bottom"), T("Left"), T("Right")]);
     const all = h("input", { type: "checkbox", checked: !own || undefined });
     all.addEventListener("change", () => setOwn(!all.checked));
     const reset = h("button", { type: "button", class: "ghost", text: T("Back to the standard") });
     reset.addEventListener("click", () => {
-      change({ theme: "", accent: "", bar: "", corners: "", tiles: "" });
+      change({ theme: "", accent: "", bar: "", corners: "", tiles: "", actions: "" });
       setScale(100);
       closeDialog();
       open();
@@ -218,6 +220,7 @@ const Look = (() => {
       h("div", { class: "field" }, T("Accent colour"), swatches),
       h("div", { class: "grid2" }, field(T("Look"), theme), field(T("Top bar"), bar)),
       h("div", { class: "grid2" }, field(T("Corners"), corners), field(T("Size of the tiles"), tiles)),
+      h("div", { class: "grid2" }, field(T("Actions of a selection"), actions)),
       h("label", { class: "check" }, all, h("span", { text: T("Use this look on all my devices") })),
       h("p", { class: "hint", text: T("Kept with your sign-in: every device you sign in on looks the same. Without the tick, this device keeps a look of its own.") }),
       h("div", { class: "dialog-buttons" }, reset, h("button", { type: "button", class: "primary", text: T("Done"), onclick: closeDialog }))));

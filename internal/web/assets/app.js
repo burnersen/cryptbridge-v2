@@ -476,9 +476,36 @@
   const details = (e) => [e.dir ? "" : size(e.size), dateTime(e.modified)].filter(Boolean).join(" · ");
   function metaOf(e) {
     if (Browse.view() === "compact") {
-      return [h("span", { class: "size", text: e.dir ? "" : size(e.size) }), h("span", { class: "date", text: dateTime(e.modified) })];
+      const sz = h("span", { class: "size", text: e.dir ? "" : size(e.size) });
+      if (e.dir) folderSize(e, sz, (text) => { sz.textContent = text; });
+      return [sz, h("span", { class: "date", text: dateTime(e.modified) })];
     }
-    return [h("span", { class: "meta", text: details(e) })];
+    const meta = h("span", { class: "meta", text: details(e) });
+    if (e.dir) folderSize(e, meta, (text) => { meta.textContent = text + " · " + details(e); });
+    return [meta];
+  }
+
+  // The size of a folder in its row (0.28.1): the folders of a list are
+  // asked for in one request after the list is shown (/api/files/sizes).
+  // The server counts a folder once and keeps it until something in it
+  // changes, so a look at a list does not ask the cloud again. Only where
+  // files change: an account that only watches sees what its ticks allow.
+  let sizeWant = [];
+  function folderSize(e, node, show) {
+    if (!UI.mode.change) return;
+    if (!sizeWant.length) setTimeout(askSizes, 0); // after the list is on the page
+    sizeWant.push({ vault: route.vault, path: e.path, node, show });
+  }
+  async function askSizes() {
+    const want = sizeWant.filter((w) => w.node.isConnected && w.vault === route.vault);
+    sizeWant = [];
+    for (let k = 0; k < want.length; k += 500) {
+      const part = want.slice(k, k + 500);
+      try {
+        const res = await post("/api/files/sizes", { vault: part[0].vault, paths: part.map((w) => w.path) });
+        for (const w of part) { const c = res.sizes[w.path]; if (c && w.node.isConnected) w.show(size(c.bytes)); }
+      } catch (err) { /* no sizes: the rows stay as they are */ }
+    }
   }
 
   function entryRow(e, list, found) {

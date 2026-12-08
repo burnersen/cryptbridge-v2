@@ -369,10 +369,33 @@ func (s *Server) apiInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), countTime)
 	defer cancel()
-	c, err := d.CountDir(ctx, req.Paths[0])
+	c, err := d.FolderSize(ctx, req.Paths[0])
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, c)
+}
+
+// apiSizes gives the sizes of the folders of a list in one answer: kept
+// ones at once (drive.FolderSize), the others counted one after the other
+// until the time is up; those left out come with the next look.
+func (s *Server) apiSizes(w http.ResponseWriter, r *http.Request) {
+	d, req, ok := s.readPaths(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), countTime)
+	defer cancel()
+	out := map[string]drive.Count{}
+	for _, p := range req.Paths {
+		if ctx.Err() != nil {
+			break
+		}
+		c, err := d.FolderSize(ctx, p)
+		if err == nil && !c.Partial {
+			out[p] = c
+		}
+	}
+	writeJSON(w, map[string]any{"sizes": out})
 }

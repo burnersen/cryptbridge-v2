@@ -333,6 +333,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/files/delete":      requireJSON(s.apiDelete),
 		"POST /api/files/zip":         requireJSON(s.apiZip),
 		"POST /api/files/info":        requireJSON(s.apiInfo),
+		"POST /api/files/sizes":       requireJSON(s.apiSizes),
 		"POST /api/files/mp4":         requireJSON(s.apiMP4),
 		"POST /api/files/cut":         requireJSON(s.apiCut),
 		"GET /api/ffmpeg":             s.apiFFmpeg,
