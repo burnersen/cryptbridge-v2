@@ -829,6 +829,13 @@ const Files = (() => {
 
   function init(opts) {
     app = opts;
+    // "New": a menu of its own (0.29); a choice or a click elsewhere closes it.
+    const pop = el("new-pop"), newBtn = el("new-button");
+    const showPop = (on) => { pop.hidden = !on; newBtn.setAttribute("aria-expanded", String(on)); };
+    newBtn.addEventListener("click", (ev) => { ev.stopPropagation(); showPop(pop.hidden); });
+    pop.addEventListener("click", () => showPop(false));
+    document.addEventListener("click", (ev) => { if (!pop.hidden && !ev.target.closest(".new-menu")) showPop(false); });
+    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !pop.hidden) { showPop(false); newBtn.focus(); } });
     el("new-folder-button").addEventListener("click", newFolder);
     el("fetch-button").addEventListener("click", () => { const r = route(); Fetch.load(r.vault, r.path); });
     el("upload-button").addEventListener("click", () => el("upload-files").click());

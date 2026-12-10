@@ -31,6 +31,43 @@ const I18N = (() => {
     "Continue watching": "Weiterschauen",
     "Vaults": "Tresore",
     "No vault yet. Add one with \"Add vault\": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.": "Noch kein Tresor. Füge einen mit „Tresor hinzufügen“ hinzu: einen Ordner auf diesem Computer, einen Ordner einer Cloud-App wie pCloud Drive oder MEGA, oder eine Cloud-Verbindung.",
+    "Off": "Aus",
+    "in the subtitles menu": "im Untertitel-Menü",
+    "picture subtitles (PGS, VobSub) cannot be shown, text subtitles in the subtitles menu": "Bild-Untertitel (PGS, VobSub) gehen nicht, Text-Untertitel im Untertitel-Menü",
+    "This needs FFmpeg. Ask the owner to download it once (convert a film to MP4).": "Dafür braucht es FFmpeg. Bitte den Besitzer, es einmal zu laden (einen Film in MP4 umwandeln).",
+    "Download FFmpeg?": "FFmpeg laden?",
+    "The subtitles could not be read.": "Die Untertitel ließen sich nicht lesen.",
+    "New": "Neu",
+    "This browser cannot switch the sound of this film.": "Dieser Browser kann den Ton dieses Films nicht umschalten.",
+    "Play with sound (downloads FFmpeg once, {size})": "Mit Ton abspielen (lädt einmal FFmpeg, {size})",
+    "Reading the subtitles from the film. With a large film this takes a while.": "Die Untertitel werden aus dem Film gelesen. Bei einem großen Film dauert das etwas.",
+    "Timing": "Zeit",
+    "Make an MP4 that shows the picture here": "MP4 machen, das hier das Bild zeigt",
+    "AAC 5.1 only": "Nur AAC 5.1",
+    "AAC stereo only": "Nur AAC Stereo",
+    "AAC 5.1 and AAC stereo (recommended: plays on every player)": "AAC 5.1 und AAC Stereo (empfohlen: läuft auf jedem Player)",
+    "Subtitles too early: later; too late: earlier": "Untertitel zu früh: später, zu spät: früher",
+    "The program plays this film converted while it plays.": "Das Programm wandelt diesen Film beim Abspielen um.",
+    "The program turns the sound into AAC while the film plays, so it plays here.": "Das Programm wandelt den Ton beim Abspielen in AAC um, damit er hier läuft.",
+    "later": "später",
+    "earlier": "früher",
+    "file": "Datei",
+    "The picture stays as it is, without loss. The sound becomes AAC, which every player plays, text subtitles stay. The MP4 goes next to the original as {name}.": "Das Bild bleibt, wie es ist, ohne Verlust. Der Ton wird AAC, das jeder Player abspielt, Text-Untertitel bleiben. Das MP4 kommt als {name} neben das Original.",
+    "Downloading FFmpeg …": "FFmpeg wird geladen …",
+    "iPhone, iPad and Mac show this film without its picture: its H.265 is marked {tag} instead of hvc1. Convert it to MP4: the picture stays as it is and is marked so it plays everywhere.": "iPhone, iPad und Mac zeigen diesen Film ohne Bild: Sein H.265 ist als {tag} statt hvc1 gekennzeichnet. Wandle ihn in MP4 um: Das Bild bleibt, wie es ist, und wird so gekennzeichnet, dass es überall läuft.",
+    "Normal": "Normal",
+    "Very large": "Sehr groß",
+    "White": "Weiß",
+    "Yellow": "Gelb",
+    "Background": "Hintergrund",
+    "Shadow": "Schatten",
+    "Dark box": "Dunkler Kasten",
+    "Plain": "Ohne",
+    "Position": "Höhe",
+    "Very low": "Ganz unten",
+    "Low": "Unten",
+    "Higher": "Etwas höher",
+    "High": "Hoch",
     "Including subfolders": "Auch Unterordner",
     "Appearance": "Darstellung",
     "Size of the page": "Größe der Seite",
@@ -196,7 +233,6 @@ const I18N = (() => {
     "Picture in picture": "Bild im Bild",
     "Picture in picture is not possible here.": "Bild im Bild geht hier nicht.",
     "Sound track": "Tonspur",
-    "Sound: {name}": "Ton: {name}",
     "Full screen (F)": "Vollbild (F)",
     "Space pause · ← → 10 s · ↑ ↓ volume · M sound · F full screen · C subtitles · < > speed · N P next, previous · 1 to 9 jump to 10 to 90 % · Del twice delete": "Leertaste Pause · ← → 10 s · ↑ ↓ Lautstärke · M Ton · F Vollbild · C Untertitel · < > Tempo · N P nächste, vorige · 1 bis 9 springt auf 10 bis 90 % · Entf zweimal löschen",
     "3 seconds back": "3 Sekunden zurück",
@@ -356,7 +392,6 @@ const I18N = (() => {
     "yes": "ja",
     "yes: it plays while it loads": "ja: spielt schon beim Laden",
     "{n} of {total}": "{n} von {total}",
-    "the browser does not show these; .srt or .vtt files next to the film it does": "die zeigt der Browser nicht, .srt- oder .vtt-Dateien neben dem Film schon",
     "The default browser": "Der Standardbrowser",
     "Open the page in": "Seite öffnen in",
     "Browsers play different formats: when a film does not play in one, try another (Firefox, Chrome, Edge, Brave).": "Browser spielen unterschiedliche Formate: Wenn ein Film in einem nicht läuft, probier einen anderen (Firefox, Chrome, Edge, Brave).",
@@ -941,7 +976,6 @@ const I18N = (() => {
     "Convert": "Umwandeln",
     "There is no FFmpeg for this computer.": "Für diesen Computer gibt es kein FFmpeg.",
     "Converting works on Windows and on Linux with x86_64 or ARM64.": "Umwandeln geht unter Windows und unter Linux mit x86_64 oder ARM64.",
-    "The picture stays as it is, without loss. Sound that browsers cannot play becomes AAC, text subtitles stay. The MP4 goes next to the original as {name}.": "Das Bild bleibt, wie es ist, ohne Verlust. Ton, den Browser nicht abspielen, wird zu AAC, Text-Untertitel bleiben. Das MP4 kommt neben das Original, als {name}.",
     "For this the program downloads FFmpeg once ({size}).": "Dafür lädt das Programm einmalig FFmpeg herunter ({size}).",
     "Converting. It goes on with the page closed.": "Wird umgewandelt. Das läuft auch mit geschlossener Seite weiter.",
     "Delete the original once the MP4 is there": "Das Original löschen, sobald das MP4 da ist",
@@ -1181,6 +1215,10 @@ const I18N = (() => {
     document.querySelectorAll("[data-t]").forEach((e) => {
       if (!e.dataset.tSource) e.dataset.tSource = e.textContent.trim();
       e.textContent = T(e.dataset.tSource);
+    });
+    document.querySelectorAll("[data-t-title]").forEach((e) => {
+      e.title = T(e.dataset.tTitle);
+      e.setAttribute("aria-label", e.title);
     });
     document.querySelectorAll("[data-t-placeholder]").forEach((e) => {
       e.placeholder = T(e.dataset.tPlaceholder);

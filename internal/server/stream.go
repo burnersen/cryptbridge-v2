@@ -137,6 +137,9 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 		s.serveZip(w, r, d, st, rest)
 		return
 	}
+	if s.serveLive(w, r, st.vault, d, st.path) {
+		return
+	}
 	f, info, err := d.OpenFile(st.path)
 	if err != nil {
 		s.log.Warn("stream open", "err", err)

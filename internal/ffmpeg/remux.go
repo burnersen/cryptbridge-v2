@@ -21,7 +21,7 @@ import (
 
 // The rules of the first CryptBridge and vault-player (kit 12, FFmpeg): the
 // picture is copied as it is; a sound browsers play in an MP4 is copied,
-// any other becomes AAC; text subtitles become mov_text, picture subtitles
+// any other becomes AAC (since 0.29 every sound becomes AAC, see Sound); text subtitles become mov_text, picture subtitles
 // stay out; H.265 gets the tag hvc1 (Safari plays it only with it); the
 // index goes to the front (+faststart), so playing starts at once.
 
@@ -36,13 +36,33 @@ func MP4Name(name string) string {
 	return strings.TrimSuffix(name, path.Ext(name)) + ".mp4"
 }
 
+// The sound of an MP4 (0.29, asked by the user: an MP4 that every player
+// plays): every sound track becomes AAC, 5.1 or stereo or both, as the
+// user chose. A track that is AAC in the wanted form already is copied.
+const (
+	SoundSurround = "surround" // AAC 5.1 when the film has more than two channels, else stereo
+	SoundStereo   = "stereo"   // AAC stereo
+	SoundBoth     = "both"     // AAC 5.1 and, after it, the same in stereo
+)
+
+// KnownSound reports whether s is one of the choices ("" counts as both).
+func KnownSound(s string) bool {
+	return s == "" || s == SoundSurround || s == SoundStereo || s == SoundBoth
+}
+
 // remuxArgs are FFmpeg's arguments that turn src into an MP4 at dst. A
 // film whose tracks are unknown (an AVI, for example) keeps its first
 // picture and every sound, the sound as AAC.
-func remuxArgs(info probe.Info, src, dst string) []string {
+func remuxArgs(info probe.Info, src, dst, sound string) []string {
+	if sound == "" {
+		sound = SoundBoth
+	}
 	args := []string{"-hide_banner", "-nostats", "-progress", "pipe:1", "-y", "-i", src, "-map", "0:v:0"}
 	if !info.Known {
 		args = append(args, "-map", "0:a?", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k")
+		if sound == SoundStereo {
+			args = append(args, "-ac", "2")
+		}
 		return append(args, "-max_muxing_queue_size", "4096", "-movflags", "+faststart", "-f", "mp4", dst)
 	}
 	var audio, subs []probe.Stream
@@ -59,18 +79,33 @@ func remuxArgs(info probe.Info, src, dst string) []string {
 			subs = append(subs, s)
 		}
 	}
+	o := 0 // the sound tracks of the MP4
 	for i, s := range audio {
-		n := strconv.Itoa(i)
-		args = append(args, "-map", "0:a:"+n)
-		if browserAudio[s.Codec] {
-			args = append(args, "-c:a:"+n, "copy")
-			continue
+		in := "0:a:" + strconv.Itoa(i)
+		many := s.Channels > 2
+		if many && sound != SoundStereo {
+			n := strconv.Itoa(o)
+			args = append(args, "-map", in)
+			if s.Codec == "aac" && s.Channels == 6 {
+				args = append(args, "-c:a:"+n, "copy")
+			} else {
+				args = append(args, "-c:a:"+n, "aac", "-ac:a:"+n, "6", "-b:a:"+n, "384k")
+			}
+			o++
 		}
-		rate := "192k"
-		if s.Channels > 2 {
-			rate = "384k"
+		if !many || sound != SoundSurround {
+			n := strconv.Itoa(o)
+			args = append(args, "-map", in)
+			if s.Codec == "aac" && !many {
+				args = append(args, "-c:a:"+n, "copy")
+			} else {
+				args = append(args, "-c:a:"+n, "aac", "-ac:a:"+n, "2", "-b:a:"+n, "192k")
+			}
+			if many && sound == SoundBoth {
+				args = append(args, "-metadata:s:a:"+n, "title=Stereo")
+			}
+			o++
 		}
-		args = append(args, "-c:a:"+n, "aac", "-b:a:"+n, rate)
 	}
 	k := 0
 	for i, s := range subs {
@@ -111,7 +146,7 @@ const silence = 5 * time.Minute
 
 // Remux turns the film that open reads into an MP4 at dst (kept only when
 // FFmpeg finished it). progress gets the share done, 0 to 1.
-func (t *Tool) Remux(ctx context.Context, open Opener, modTime time.Time, info probe.Info, dst string, progress func(float64)) error {
+func (t *Tool) Remux(ctx context.Context, open Opener, modTime time.Time, info probe.Info, sound, dst string, progress func(float64)) error {
 	exe, ok := t.Path()
 	if !ok {
 		return ErrNotInstalled
@@ -123,7 +158,7 @@ func (t *Tool) Remux(ctx context.Context, open Opener, modTime time.Time, info p
 	defer stop()
 	out := &tail{max: 4 << 10}
 	prog := &progressWriter{duration: info.Duration, fn: progress, err: out}
-	err = runChild(ctx, childOptions{Stdout: prog, Stderr: out, Silence: silence, Stop: ffmpegStop, Idle: true}, exe, remuxArgs(info, src, dst)...)
+	err = runChild(ctx, childOptions{Stdout: prog, Stderr: out, Silence: silence, Stop: ffmpegStop, Idle: true}, exe, remuxArgs(info, src, dst, sound)...)
 	if err == nil {
 		if fi, serr := os.Stat(dst); serr != nil || fi.Size() == 0 {
 			err = errors.New("ffmpeg wrote no file")

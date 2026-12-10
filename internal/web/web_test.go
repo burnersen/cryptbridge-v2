@@ -42,7 +42,7 @@ var (
 	jsMsg     = regexp.MustCompile(`\b(?:msg|hint)\s*:\s*"((?:[^"\\]|\\.)*)"`)
 	jsVerdict = regexp.MustCompile(`\["(?:ok-box|note|error-box|warn-box)",\s*"((?:[^"\\]|\\.)*)"\]`)
 	htmlT     = regexp.MustCompile(`<[a-z0-9]+\b[^>]*\sdata-t(?:\s[^>]*)?>([^<]*)<`)
-	htmlPh    = regexp.MustCompile(`data-t-placeholder="([^"]+)"`)
+	htmlPh    = regexp.MustCompile(`data-t-(?:placeholder|title)="([^"]+)"`)
 	jsID      = regexp.MustCompile(`\bel\("([a-z0-9-]+)"\)`)
 	htmlID    = regexp.MustCompile(`\bid="([a-z0-9-]+)"`)
 )

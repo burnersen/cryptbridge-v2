@@ -23,8 +23,9 @@ import (
 
 // Stream is one track of a film.
 type Stream struct {
-	Type       string  `json:"type"`  // video, audio, subtitle
-	Codec      string  `json:"codec"` // ffprobe's name: h264, hevc, aac, ac3 ...
+	Type       string  `json:"type"`          // video, audio, subtitle
+	Codec      string  `json:"codec"`         // ffprobe's name: h264, hevc, aac, ac3 ...
+	Tag        string  `json:"tag,omitempty"` // the sample entry of an MP4 picture: hvc1 or hev1 (Apple shows only hvc1)
 	Width      int     `json:"width,omitempty"`
 	Height     int     `json:"height,omitempty"`
 	Channels   int     `json:"channels,omitempty"`
