@@ -5,9 +5,7 @@
 package ffmpeg
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"io"
 	"strconv"
 	"time"
@@ -31,38 +29,41 @@ import (
 // subtitle, PGS or VobSub, cannot become WebVTT).
 func SubtitleText(codec string) bool { return textSubtitles[codec] }
 
-// subtitleArgs: the subtitle track n (counted among the subtitles) as
-// WebVTT on stdout.
-func subtitleArgs(src string, n int) []string {
-	return []string{"-hide_banner", "-nostats", "-loglevel", "error", "-i", src,
-		"-map", "0:s:" + strconv.Itoa(n), "-c:s", "webvtt", "-f", "webvtt", "pipe:1"}
+// subtitleArgs: the subtitle track n (counted among the subtitles) from
+// second start on as WebVTT on stdout, every cue as soon as it is read and
+// with the times of the film (-copyts).
+func subtitleArgs(src string, n int, start float64) []string {
+	args := []string{"-hide_banner", "-nostats", "-loglevel", "error"}
+	if start > 0 {
+		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
+	}
+	return append(args, "-i", src, "-copyts", "-map", "0:s:"+strconv.Itoa(n),
+		"-c:s", "webvtt", "-flush_packets", "1", "-f", "webvtt", "pipe:1")
 }
 
-// Subtitle gives the subtitle track n of the film as WebVTT. FFmpeg reads
-// the whole film for it (the subtitles are spread through it).
-func (t *Tool) Subtitle(ctx context.Context, open Opener, modTime time.Time, n int) ([]byte, error) {
+// Subtitle writes the subtitle track n of the film from second start on as
+// WebVTT to w, each cue as soon as FFmpeg has it: the subtitles are spread
+// through the film, and reading all of it from a cloud takes minutes, so
+// the player starts where it is and gets the first cue in seconds.
+func (t *Tool) Subtitle(ctx context.Context, open Opener, modTime time.Time, n int, start float64, w io.Writer) error {
 	exe, ok := t.Path()
 	if !ok {
-		return nil, ErrNotInstalled
+		return ErrNotInstalled
 	}
 	src, stop, err := serve(open, modTime)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer stop()
-	var out bytes.Buffer
 	errs := &tail{max: 4 << 10}
-	err = runChild(ctx, childOptions{Stdout: &out, Stderr: errs, Silence: silence, Idle: true}, exe, subtitleArgs(src, n)...)
+	err = runChild(ctx, childOptions{Stdout: w, Stderr: errs, Silence: silence, Idle: true}, exe, subtitleArgs(src, n, start)...)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return ctx.Err()
 		}
-		return nil, &Failed{Err: err, Output: errs.String()}
+		return &Failed{Err: err, Output: errs.String()}
 	}
-	if out.Len() == 0 {
-		return nil, &Failed{Err: errors.New("ffmpeg gave no subtitles")}
-	}
-	return out.Bytes(), nil
+	return nil
 }
 
 // soundArgs: the first picture and sound track n of info from start on, as

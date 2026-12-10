@@ -16,6 +16,7 @@ package server
 // The token of the stream is the key, as for the film itself.
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -60,7 +61,15 @@ func (s *Server) serveLive(w http.ResponseWriter, r *http.Request, vault string,
 			http.Error(w, "not valid", http.StatusBadRequest)
 			return true
 		}
-		s.serveSubtitle(w, r, vault, d, p, n)
+		start, err := strconv.ParseFloat(q.Get("t"), 64)
+		if q.Get("t") == "" {
+			start, err = 0, nil
+		}
+		if err != nil || start < 0 {
+			http.Error(w, "not valid", http.StatusBadRequest)
+			return true
+		}
+		s.serveSubtitle(w, r, vault, d, p, n, start)
 		return true
 	case q.Get("live") == "1":
 		n, err1 := strconv.Atoi(q.Get("a"))
@@ -109,7 +118,7 @@ func (s *Server) serveSound(w http.ResponseWriter, r *http.Request, d *drive.Dri
 	}
 }
 
-func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request, vault string, d *drive.Drive, p string, n int) {
+func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request, vault string, d *drive.Drive, p string, n int, start float64) {
 	if _, ok := s.ffmpeg.Path(); !ok {
 		http.Error(w, "FFmpeg is not installed", http.StatusServiceUnavailable)
 		return
@@ -120,23 +129,54 @@ func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request, vault str
 		return
 	}
 	_ = f.Close() // ignore: read only, only its size and time were wanted
+	h := w.Header()
+	h.Set("Content-Type", "text/vtt; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	key := subKey{vault: vault, path: p, n: n, size: fi.Size(), mod: fi.ModTime().UnixNano()}
-	vtt, ok := s.subs.get(key)
-	if !ok {
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
-		defer cancel()
-		vtt, err = s.ffmpeg.Subtitle(ctx, s.opener(d, p), fi.ModTime(), n)
-		if err != nil {
-			s.log.Warn("subtitles through FFmpeg", "err", err)
-			http.Error(w, "The subtitles could not be read.", http.StatusUnprocessableEntity)
-			return
-		}
-		s.subs.put(key, vtt)
+	if vtt, ok := s.subs.get(key); ok {
+		h.Set("X-Complete", "1") // the page needs no other part
+		_, _ = w.Write(vtt)      // ignore: the player went on
+		return
 	}
-	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	_, _ = w.Write(vtt) // ignore: the player went on
+	select {
+	case s.liveSlot <- struct{}{}:
+		defer func() { <-s.liveSlot }()
+	default:
+		http.Error(w, "too many films at once", http.StatusServiceUnavailable)
+		return
+	}
+	// Every cue goes out as soon as FFmpeg has it; read from the start, the
+	// whole track is kept for the next time.
+	var all bytes.Buffer
+	out := io.Writer(&flushWriter{w: w, rc: http.NewResponseController(w)})
+	if start == 0 {
+		out = io.MultiWriter(out, &all)
+	}
+	err = s.ffmpeg.Subtitle(r.Context(), s.opener(d, p), fi.ModTime(), n, start, out)
+	if err != nil {
+		if r.Context().Err() == nil {
+			s.log.Warn("subtitles through FFmpeg", "err", err)
+		}
+		return
+	}
+	if start == 0 && all.Len() > 0 {
+		s.subs.put(key, all.Bytes())
+	}
+}
+
+// flushWriter sends every write at once.
+type flushWriter struct {
+	w  io.Writer
+	rc *http.ResponseController
+}
+
+func (f *flushWriter) Write(b []byte) (int, error) {
+	n, err := f.w.Write(b)
+	if err == nil {
+		_ = f.rc.Flush() // ignore: a writer that cannot flush sends at the end
+	}
+	return n, err
 }
 
 // subCache keeps the last subtitles read: FFmpeg reads the whole film for

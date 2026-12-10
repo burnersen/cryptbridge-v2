@@ -10,7 +10,8 @@
 // with FFmpeg (internal/server/live.go: ?sub=N). The page shows them
 // itself, in the middle, with the size, colour, background, distance to
 // the bottom and a time shift chosen in the menu (kept on this device).
-// Only the full screen of the iPhone's own player shows them its way.
+// The iPhone's own full screen, where the page cannot draw, gets the line
+// of now through a track of its own (mirror), also in the middle.
 //
 // Sound: Safari switches the tracks of a film itself. Every other browser
 // gets the film through FFmpeg ("live": ?live=1&a=N&t=SEC): the picture
@@ -42,6 +43,7 @@ const Tracks = (() => {
   };
   const langName = (l) => {
     const k = norm(l);
+    if (!k || k === "und") return "";
     try { return new Intl.DisplayNames([I18N.lang()], { type: "language" }).of(k) || l; } catch (e) { return l; }
   };
 
@@ -118,11 +120,16 @@ const Tracks = (() => {
     m.addEventListener("playing", () => { t.played = true; });
     const draw = () => render(c);
     ["timeupdate", "seeked", "pause", "play"].forEach((e) => m.addEventListener(e, draw));
-    t.timer = setInterval(() => { if (!c.alive()) clearInterval(t.timer); else if (!m.paused) draw(); }, 150);
+    t.timer = setInterval(() => {
+      if (c.alive()) { if (!m.paused) draw(); return; }
+      clearInterval(t.timer);
+      for (const s of t.subs) if (s.ctl) s.ctl.abort(); // the player closed
+    }, 150);
     m.textTracks.addEventListener("addtrack", () => { inBand(c); sync(c); });
     // The iPhone's own full screen shows only tracks it shows itself.
-    m.addEventListener("webkitbeginfullscreen", () => { if (t.sub && t.sub.track) t.sub.track.mode = "showing"; });
-    m.addEventListener("webkitendfullscreen", () => { if (t.sub && t.sub.track) t.sub.track.mode = "hidden"; });
+    m.addEventListener("webkitbeginfullscreen", () => { t.full = true; t.mirrored = null; render(c); });
+    m.addEventListener("webkitendfullscreen", () => { t.full = false; mirror(c, ""); });
+    m.addEventListener("seeked", () => { if (t.sub && t.sub.kind === "film" && t.sub.track) pull(c, t.sub, m.currentTime); });
   }
 
   const loadedEnd = (m) => (m.buffered.length ? m.buffered.end(m.buffered.length - 1) : 0);
@@ -242,16 +249,21 @@ const Tracks = (() => {
     sync(c);
   }
 
+  // readable: a name a browser gives a track, unless it is a jumble of
+  // control signs (Safari shows the bytes of some MP4 files as boxes).
+  const readable = (l) => (l && /^[\p{L}\p{N}\p{Zs}.,:;()'"!?&+\-·_\/]+$/u.test(l) && !/^und$/i.test(l) ? l : "");
+
   // inBand: the subtitles Safari reads from the film itself.
   function inBand(c) {
     const t = c.tracks;
     const own = new Set([...c.media.querySelectorAll("track")].map((e) => e.track));
     for (const tt of c.media.textTracks) {
       if (own.has(tt) || t.subs.some((s) => s.track === tt)) continue;
-      if (tt.kind !== "subtitles" && tt.kind !== "captions") continue;
+      if (tt === t.mirror || (tt.kind !== "subtitles" && tt.kind !== "captions")) continue;
       if (tt.mode === "showing") tt.mode = "disabled";
       t.subs = t.subs.filter((s) => s.kind !== "film"); // the browser has them: no FFmpeg needed
-      t.subs.push({ kind: "native", label: tt.label || langName(tt.language) || T("Subtitles"), lang: norm(tt.language), track: tt });
+      const k = t.subs.filter((x) => x.kind === "native").length + 1;
+      t.subs.push({ kind: "native", label: readable(tt.label) || langName(tt.language) || T("Subtitles {n}", { n: k }), lang: norm(tt.language), track: tt });
     }
   }
 
@@ -260,7 +272,19 @@ const Tracks = (() => {
   function embedded(c) {
     const t = c.tracks;
     inBand(c);
-    if (t.subs.some((s) => s.kind === "native")) return;
+    const native = t.subs.filter((s) => s.kind === "native");
+    if (native.length) {
+      // Named as the program read them, which every browser shows alike.
+      const text = t.film.streams.filter((s) => s.type === "subtitle" && !s.chapters && TEXT.has(s.codec));
+      native.forEach((s, k) => {
+        const f = text[k];
+        if (f && langName(f.lang)) {
+          s.label = [langName(f.lang), f.title, f.forced ? T("forced") : ""].filter(Boolean).join(" · ");
+          s.lang = norm(f.lang);
+        }
+      });
+      return;
+    }
     const subs = t.film.streams.filter((s) => s.type === "subtitle" && !s.chapters);
     subs.forEach((s, n) => {
       if (!TEXT.has(s.codec)) return;
@@ -276,38 +300,86 @@ const Tracks = (() => {
   async function chooseSub(c, s, quiet) {
     const t = c.tracks;
     t.want = s; // the last choice wins, also over subtitles still loading
-    for (const x of t.subs) if (x.track && x !== s) x.track.mode = "disabled";
+    for (const x of t.subs) {
+      if (x === s) continue;
+      if (x.track) x.track.mode = "disabled";
+      if (x.ctl) x.ctl.abort(); // a read of other subtitles stops
+    }
     t.sub = null;
     t.box.hidden = true;
     if (!quiet) store().set("subs", s ? (s.lang || s.label) : "off");
     if (s && !s.track) {
-      if (!(await ensureFFmpeg()) || t.want !== s) { sync(c); return; }
-      if (!s.loading) {
-        toast(T("Reading the subtitles from the film. With a large film this takes a while."));
-        s.loading = fetch(t.base + (t.base.includes("?") ? "&" : "?") + "sub=" + s.n, { credentials: "same-origin" })
-          .then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); })
-          .then((vtt) => {
-            const el = h("track", { kind: "subtitles", label: s.label, src: URL.createObjectURL(new Blob([vtt], { type: "text/vtt" })) });
-            c.media.append(el);
-            el.addEventListener("load", () => render(c));
-            el.track.mode = "disabled";
-            s.track = el.track;
-          });
-      }
-      try { await s.loading; } catch (err) {
-        s.loading = null;
-        toast(T("The subtitles could not be read."), true);
-        sync(c);
-        return;
-      }
-      if (!c.alive() || t.want !== s) return;
+      if (!(await ensureFFmpeg()) || t.want !== s || !c.alive()) { sync(c); return; }
+      s.track = c.media.addTextTrack("subtitles", s.label, s.lang || "");
+      s.track.mode = "disabled";
+      s.ranges = [];
+      s.seen = new Set();
     }
     if (s) {
       s.track.mode = "hidden"; // its cues load, the page shows them
       t.sub = s;
+      if (s.kind === "film") pull(c, s, c.media.currentTime);
     }
     render(c);
     sync(c);
+  }
+
+  // pull reads the subtitles of the film from second at on (FFmpeg on the
+  // server, ?sub=N&t=SEC), every cue as soon as it is read: reading the
+  // whole film from a cloud takes minutes, so it starts where the film is.
+  // What was read stays; a jump to a place not read yet starts anew there.
+  function pull(c, s, at) {
+    if (s.complete || covered(s, at)) return;
+    if (s.ctl) s.ctl.abort();
+    const t = c.tracks;
+    const from = Math.max(0, at - 5);
+    const ctl = new AbortController();
+    const run = { from, upto: from };
+    s.ctl = ctl;
+    s.run = run;
+    s.ranges.push(run);
+    const url = t.base + (t.base.includes("?") ? "&" : "?") + "sub=" + s.n + (from > 0 ? "&t=" + from.toFixed(2) : "");
+    fetch(url, { credentials: "same-origin", signal: ctl.signal }).then(async (r) => {
+      if (!r.ok) throw new Error(r.status);
+      if (r.headers.get("X-Complete") === "1") s.complete = true; // all of it, kept by the server
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const blocks = buf.split(/\r?\n\r?\n/);
+        buf = blocks.pop();
+        for (const b of blocks) addCue(c, s, b, run);
+      }
+      buf += dec.decode();
+      if (buf.trim()) addCue(c, s, buf, run);
+      run.upto = Infinity; // read to the end
+      if (from === 0) s.complete = true;
+    }).catch(() => {
+      if (!ctl.signal.aborted) toast(T("The subtitles could not be read."), true);
+    }).finally(() => { if (s.ctl === ctl) s.ctl = null; });
+  }
+
+  // covered: at was read already, or the running read is about to get there.
+  const covered = (s, at) => s.ranges.some((r) => at >= r.from && at <= (r === s.run && s.ctl ? r.upto + 60 : r.upto));
+
+  const seconds = (v) => v.split(":").reduce((sum, x) => sum * 60 + parseFloat(x), 0);
+
+  // addCue adds one block of WebVTT ("00:01.500 --> 00:03.000" and text).
+  function addCue(c, s, block, run) {
+    const lines = block.split(/\r?\n/);
+    const i = lines.findIndex((l) => l.includes("-->"));
+    const m = i < 0 ? null : lines[i].match(/([\d:.]+)\s*-->\s*([\d:.]+)/);
+    if (!m) return;
+    const start = seconds(m[1]), end = seconds(m[2]), text = lines.slice(i + 1).join("\n");
+    run.upto = Math.max(run.upto, start);
+    const key = start + "|" + text;
+    if (!text.trim() || s.seen.has(key)) return;
+    s.seen.add(key);
+    try { s.track.addCue(new VTTCue(start, end, text)); } catch (e) { return; }
+    if (c.tracks.sub === s) render(c);
   }
 
   // choosePreferredSub: the language chosen last on this device; without a
@@ -338,18 +410,42 @@ const Tracks = (() => {
   // render shows the cues of now.
   function render(c) {
     const t = c.tracks;
-    if (!t || !t.sub || !t.sub.track || !t.sub.track.cues) { if (t) t.box.hidden = true; return; }
+    if (!t || !t.sub || !t.sub.track || !t.sub.track.cues) { if (t) { t.box.hidden = true; mirror(c, ""); } return; }
     const now = c.media.currentTime - delay();
     const lines = [];
     for (const cue of t.sub.track.cues) {
       if (cue.startTime <= now && now < cue.endTime) lines.push(...clean(cue.text).split("\n"));
     }
     const text = lines.join("\n");
+    mirror(c, text);
     if (text === t.shown && !t.box.hidden === !!text) return;
     t.shown = text;
     t.box.replaceChildren(...lines.filter((l) => l.trim()).map((l) => h("div", {}, h("span", { text: l }))));
     t.box.hidden = !text.trim();
   }
+  // mirror shows text in the iPhone's own full screen, where the page cannot
+  // draw: one cue at a time in a track of its own, in the middle. (Showing
+  // the film's own track there put it where the MP4 file says: often right.)
+  function mirror(c, text) {
+    const t = c.tracks;
+    if (!t.mirror) {
+      if (!t.full || !text) return;
+      t.mirror = c.media.addTextTrack("subtitles", "", "");
+    }
+    const tr = t.mirror;
+    tr.mode = t.full ? "showing" : "disabled";
+    if (t.mirrored === text) return;
+    t.mirrored = text;
+    for (const q of [...(tr.cues || [])]) tr.removeCue(q);
+    if (!text || !t.full) return;
+    const now = nativeTime.get.call(c.media); // the element's own time
+    const q = new VTTCue(Math.max(0, now - 0.2), now + 30, text);
+    q.align = "center";
+    q.position = 50;
+    q.size = 100;
+    tr.addCue(q);
+  }
+
   // clean drops the tags of WebVTT and the {\an8} marks of ASS.
   const clean = (s) => s.replace(/<[^>]*>/g, "").replace(/\{\\[^}]*\}/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ");
 
@@ -391,7 +487,8 @@ const Tracks = (() => {
       h("span", { text: T("Timing") }),
       h("button", { type: "button", class: "ghost", text: T("earlier"), onclick: () => shift(-0.5) }), shown,
       h("button", { type: "button", class: "ghost", text: T("later"), onclick: () => shift(0.5) }));
-    return [choices, h("div", { class: "ptrack-look" }, sel("size"), sel("color"), sel("bg"), sel("lift"), timing)];
+    return [choices, h("details", { class: "ptrack-more" }, h("summary", { text: T("Adjust …") }),
+      h("div", { class: "ptrack-look" }, sel("size"), sel("color"), sel("bg"), sel("lift"), timing))];
   }
 
   function audioMenu(c) {

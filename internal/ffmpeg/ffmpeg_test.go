@@ -305,7 +305,7 @@ func TestLiveRemux(t *testing.T) {
 	exe := liveFFmpeg(t)
 	dir := t.TempDir()
 	srt := filepath.Join(dir, "subs.srt")
-	if err := os.WriteFile(srt, []byte("1\n00:00:00,500 --> 00:00:02,000\nHello\n\n"), 0o600); err != nil {
+	if err := os.WriteFile(srt, []byte("1\n00:00:00,500 --> 00:00:02,000\nHello\n\n2\n00:00:04,500 --> 00:00:05,000\nLater\n\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	film := func(name string, args ...string) string {
@@ -495,7 +495,7 @@ func TestLiveSoundAndSubtitle(t *testing.T) {
 	exe := liveFFmpeg(t)
 	dir := t.TempDir()
 	srt := filepath.Join(dir, "subs.srt")
-	if err := os.WriteFile(srt, []byte("1\n00:00:00,500 --> 00:00:02,000\nHello\n\n"), 0o600); err != nil {
+	if err := os.WriteFile(srt, []byte("1\n00:00:00,500 --> 00:00:02,000\nHello\n\n2\n00:00:04,500 --> 00:00:05,000\nLater\n\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	film := filepath.Join(dir, "film.mkv")
@@ -528,12 +528,20 @@ func TestLiveSoundAndSubtitle(t *testing.T) {
 		t.Errorf("live: %+v", got)
 	}
 
-	vtt, err := tool.Subtitle(context.Background(), open, time.Now(), 0)
-	if err != nil {
+	var vtt bytes.Buffer
+	if err := tool.Subtitle(context.Background(), open, time.Now(), 0, 0, &vtt); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.HasPrefix(vtt, []byte("WEBVTT")) || !bytes.Contains(vtt, []byte("Hello")) {
-		t.Errorf("subtitle: %q", vtt)
+	if !bytes.HasPrefix(vtt.Bytes(), []byte("WEBVTT")) || !bytes.Contains(vtt.Bytes(), []byte("Hello")) {
+		t.Errorf("subtitle: %q", vtt.String())
+	}
+	// From second 3 on: only the later cue, in the time of the film.
+	vtt.Reset()
+	if err := tool.Subtitle(context.Background(), open, time.Now(), 0, 3, &vtt); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(vtt.Bytes(), []byte("Hello")) || !bytes.Contains(vtt.Bytes(), []byte("00:04.500 --> 00:05.000\nLater")) {
+		t.Errorf("subtitle from 3 s: %q", vtt.String())
 	}
 }
 
