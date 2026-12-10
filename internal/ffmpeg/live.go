@@ -32,14 +32,19 @@ import (
 func SubtitleText(codec string) bool { return textSubtitles[codec] }
 
 // subtitleArgs: the subtitle track n (counted among the subtitles) from
-// second start on as WebVTT on stdout, every cue as soon as it is read and
+// second start on, for dur seconds (0: to the end), as WebVTT on stdout, every cue as soon as it is read and
 // with the times of the film (-copyts).
-func subtitleArgs(src string, n int, start float64) []string {
+func subtitleArgs(src string, n int, start, dur float64) []string {
 	args := []string{"-hide_banner", "-nostats", "-loglevel", "error"}
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
-	return append(args, "-i", src, "-copyts", "-map", "0:s:"+strconv.Itoa(n),
+	args = append(args, "-i", src, "-copyts")
+	if dur > 0 {
+		// In the film's time (-copyts); FFmpeg stops reading there.
+		args = append(args, "-to", strconv.FormatFloat(start+dur, 'f', 3, 64))
+	}
+	return append(args, "-map", "0:s:"+strconv.Itoa(n),
 		"-c:s", "webvtt", "-flush_packets", "1", "-f", "webvtt", "pipe:1")
 }
 
@@ -47,7 +52,7 @@ func subtitleArgs(src string, n int, start float64) []string {
 // WebVTT to w, each cue as soon as FFmpeg has it: the subtitles are spread
 // through the film, and reading all of it from a cloud takes minutes, so
 // the player starts where it is and gets the first cue in seconds.
-func (t *Tool) Subtitle(ctx context.Context, open Opener, modTime time.Time, n int, start float64, w io.Writer) error {
+func (t *Tool) Subtitle(ctx context.Context, open Opener, modTime time.Time, n int, start, dur float64, w io.Writer) error {
 	exe, ok := t.Path()
 	if !ok {
 		return ErrNotInstalled
@@ -58,7 +63,7 @@ func (t *Tool) Subtitle(ctx context.Context, open Opener, modTime time.Time, n i
 	}
 	defer stop()
 	errs := &tail{max: 4 << 10}
-	err = runChild(ctx, childOptions{Stdout: w, Stderr: errs, Silence: silence, Idle: true}, exe, subtitleArgs(src, n, start)...)
+	err = runChild(ctx, childOptions{Stdout: w, Stderr: errs, Silence: silence, Idle: true}, exe, subtitleArgs(src, n, start, dur)...)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()

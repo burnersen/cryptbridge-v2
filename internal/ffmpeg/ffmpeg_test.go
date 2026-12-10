@@ -221,19 +221,25 @@ func TestRemuxArgs(t *testing.T) {
 	}}
 	got := strings.Join(remuxArgs(info, "IN", "OUT", SoundBoth), " ")
 	want := "-hide_banner -nostats -progress pipe:1 -y -i IN -map 0:v:0" +
-		" -map 0:a:0 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac -ac:a:0 6 -b:a:0 384k -map 0:a:0 -filter:a:1 aresample=async=1:first_pts=0 -c:a:1 aac -ac:a:1 2 -b:a:1 192k -metadata:s:a:1 title=Stereo" +
-		" -map 0:a:1 -c:a:2 copy -map 0:a:2 -filter:a:3 aresample=async=1:first_pts=0 -c:a:3 aac -ac:a:3 2 -b:a:3 192k" +
+		" -map 0:a:0 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac -ac:a:0 6 -b:a:0 384k -disposition:a:0 default -map 0:a:0 -filter:a:1 aresample=async=1:first_pts=0 -c:a:1 aac -ac:a:1 2 -b:a:1 192k -metadata:s:a:1 title=Stereo -disposition:a:1 0" +
+		" -map 0:a:1 -c:a:2 copy -disposition:a:2 0 -map 0:a:2 -filter:a:3 aresample=async=1:first_pts=0 -c:a:3 aac -ac:a:3 2 -b:a:3 192k -disposition:a:3 0" +
 		" -map 0:s:1 -c:s:0 mov_text -c:v copy -tag:v hvc1 -max_muxing_queue_size 4096 -movflags +faststart -f mp4 OUT"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 	got = strings.Join(remuxArgs(info, "IN", "OUT", SoundSurround), " ")
-	if !strings.Contains(got, "-map 0:a:0 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac -ac:a:0 6 -b:a:0 384k -map 0:a:1 -c:a:1 copy") || strings.Contains(got, "Stereo") {
+	if !strings.Contains(got, "-map 0:a:0 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac -ac:a:0 6 -b:a:0 384k -disposition:a:0 default -map 0:a:1 -c:a:1 copy") || strings.Contains(got, "Stereo") {
 		t.Errorf("surround: %s", got)
 	}
 	got = strings.Join(remuxArgs(info, "IN", "OUT", SoundStereo), " ")
-	if !strings.Contains(got, "-map 0:a:0 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac -ac:a:0 2 -b:a:0 192k -map 0:a:1 -c:a:1 copy") || strings.Contains(got, " 6 ") {
+	if !strings.Contains(got, "-map 0:a:0 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac -ac:a:0 2 -b:a:0 192k -disposition:a:0 default -map 0:a:1 -c:a:1 copy") || strings.Contains(got, " 6 ") {
 		t.Errorf("stereo: %s", got)
+	}
+	// The film's default sound marks only the first track made from it.
+	info.Streams[2].Default = true
+	got = strings.Join(remuxArgs(info, "IN", "OUT", SoundBoth), " ")
+	if !strings.Contains(got, "-disposition:a:0 0") || !strings.Contains(got, "-c:a:2 copy -disposition:a:2 default") || strings.Count(got, " default") != 1 {
+		t.Errorf("default: %s", got)
 	}
 	got = strings.Join(remuxArgs(probe.Info{Container: "avi"}, "IN", "OUT", ""), " ")
 	want = "-hide_banner -nostats -progress pipe:1 -y -i IN -map 0:v:0 -map 0:a? -c:v copy -c:a aac -b:a 192k -max_muxing_queue_size 4096 -movflags +faststart -f mp4 OUT"
@@ -529,7 +535,7 @@ func TestLiveSoundAndSubtitle(t *testing.T) {
 	}
 
 	var vtt bytes.Buffer
-	if err := tool.Subtitle(context.Background(), open, time.Now(), 0, 0, &vtt); err != nil {
+	if err := tool.Subtitle(context.Background(), open, time.Now(), 0, 0, 0, &vtt); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.HasPrefix(vtt.Bytes(), []byte("WEBVTT")) || !bytes.Contains(vtt.Bytes(), []byte("Hello")) {
@@ -541,11 +547,19 @@ func TestLiveSoundAndSubtitle(t *testing.T) {
 	}
 	// From second 3 on: only the later cue, in the time of the film.
 	vtt.Reset()
-	if err := tool.Subtitle(context.Background(), open, time.Now(), 0, 3, &vtt); err != nil {
+	if err := tool.Subtitle(context.Background(), open, time.Now(), 0, 3, 0, &vtt); err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Contains(vtt.Bytes(), []byte("Hello")) || !bytes.Contains(vtt.Bytes(), []byte("00:04.500 --> 00:05.000\nLater")) {
 		t.Errorf("subtitle from 3 s: %q", vtt.String())
+	}
+	// Only the first 2 s: the later cue is not read.
+	vtt.Reset()
+	if err := tool.Subtitle(context.Background(), open, time.Now(), 0, 0, 2, &vtt); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(vtt.Bytes(), []byte("Hello")) || bytes.Contains(vtt.Bytes(), []byte("Later")) {
+		t.Errorf("subtitle of 2 s: %q", vtt.String())
 	}
 }
 

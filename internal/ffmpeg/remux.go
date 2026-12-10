@@ -80,6 +80,24 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 		}
 	}
 	o := 0 // the sound tracks of the MP4
+	// One default sound track: the first made from the film's default one
+	// (or from its first). FFmpeg copies the mark to every track made from
+	// it, and two default tracks confused Safari.
+	def := 0
+	for i, s := range audio {
+		if s.Default {
+			def = i
+			break
+		}
+	}
+	marked := false
+	mark := func(n string, i int) {
+		v := "0"
+		if i == def && !marked {
+			v, marked = "default", true
+		}
+		args = append(args, "-disposition:a:"+n, v)
+	}
 	for i, s := range audio {
 		in := "0:a:" + strconv.Itoa(i)
 		many := s.Channels > 2
@@ -92,6 +110,7 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 				args = append(args, "-filter:a:"+n, alignSound, "-c:a:"+n, "aac", "-ac:a:"+n, "6", "-b:a:"+n, "384k")
 			}
 			args = appendLang(args, "a:"+n, s.Lang)
+			mark(n, i)
 			o++
 		}
 		if !many || sound != SoundSurround {
@@ -106,6 +125,7 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 				args = append(args, "-metadata:s:a:"+n, "title=Stereo")
 			}
 			args = appendLang(args, "a:"+n, s.Lang)
+			mark(n, i)
 			o++
 		}
 	}
