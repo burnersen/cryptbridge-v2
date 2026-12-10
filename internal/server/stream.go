@@ -177,10 +177,30 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 		// Read on ahead of the player once this request ends (prefetch.go).
 		tf := &trackedFile{File: f}
 		http.ServeContent(w, r, "", info.ModTime(), tf)
+		if tf.firstWait > time.Second {
+			// For the problem report: a player that waits for the cloud.
+			s.log.Info("stream waited for the cloud", "wait", tf.firstWait.Round(time.Millisecond), "range", r.Header.Get("Range"), "player", playerOf(r))
+		}
 		s.prefetch.after(d, st.vault, st.path, tf.pos, info.Size())
 		return
 	}
 	http.ServeContent(w, r, "", info.ModTime(), f)
+}
+
+// playerOf names the kind of browser, for the log (never more).
+func playerOf(r *http.Request) string {
+	ua := r.UserAgent()
+	switch {
+	case strings.Contains(ua, "Firefox/"):
+		return "firefox"
+	case strings.Contains(ua, "Edg/"):
+		return "edge"
+	case strings.Contains(ua, "Chrome/"):
+		return "chrome"
+	case strings.Contains(ua, "AppleCoreMedia") || strings.Contains(ua, "Safari/") || strings.Contains(ua, "iPhone"):
+		return "safari"
+	}
+	return "other"
 }
 
 // serveZip sends a ZIP file of folders and files as it is made. Its size
