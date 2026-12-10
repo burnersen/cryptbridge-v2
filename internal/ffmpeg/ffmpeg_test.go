@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -218,14 +219,23 @@ func TestRemuxArgs(t *testing.T) {
 		{Type: "subtitle", Codec: "hdmv_pgs_subtitle"},
 		{Type: "subtitle", Codec: "subrip"},
 	}}
-	got := strings.Join(remuxArgs(info, "IN", "OUT"), " ")
+	got := strings.Join(remuxArgs(info, "IN", "OUT", SoundBoth), " ")
 	want := "-hide_banner -nostats -progress pipe:1 -y -i IN -map 0:v:0" +
-		" -map 0:a:0 -c:a:0 aac -b:a:0 384k -map 0:a:1 -c:a:1 copy -map 0:a:2 -c:a:2 aac -b:a:2 192k" +
+		" -map 0:a:0 -c:a:0 aac -ac:a:0 6 -b:a:0 384k -map 0:a:0 -c:a:1 aac -ac:a:1 2 -b:a:1 192k -metadata:s:a:1 title=Stereo" +
+		" -map 0:a:1 -c:a:2 copy -map 0:a:2 -c:a:3 aac -ac:a:3 2 -b:a:3 192k" +
 		" -map 0:s:1 -c:s:0 mov_text -c:v copy -tag:v hvc1 -max_muxing_queue_size 4096 -movflags +faststart -f mp4 OUT"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
-	got = strings.Join(remuxArgs(probe.Info{Container: "avi"}, "IN", "OUT"), " ")
+	got = strings.Join(remuxArgs(info, "IN", "OUT", SoundSurround), " ")
+	if !strings.Contains(got, "-map 0:a:0 -c:a:0 aac -ac:a:0 6 -b:a:0 384k -map 0:a:1 -c:a:1 copy") || strings.Contains(got, "Stereo") {
+		t.Errorf("surround: %s", got)
+	}
+	got = strings.Join(remuxArgs(info, "IN", "OUT", SoundStereo), " ")
+	if !strings.Contains(got, "-map 0:a:0 -c:a:0 aac -ac:a:0 2 -b:a:0 192k -map 0:a:1 -c:a:1 copy") || strings.Contains(got, " 6 ") {
+		t.Errorf("stereo: %s", got)
+	}
+	got = strings.Join(remuxArgs(probe.Info{Container: "avi"}, "IN", "OUT", ""), " ")
 	want = "-hide_banner -nostats -progress pipe:1 -y -i IN -map 0:v:0 -map 0:a? -c:v copy -c:a aac -b:a 192k -max_muxing_queue_size 4096 -movflags +faststart -f mp4 OUT"
 	if got != want {
 		t.Errorf("unknown: got\n%s", got)
@@ -324,7 +334,7 @@ func TestLiveRemux(t *testing.T) {
 		dst := filepath.Join(dir, MP4Name(filepath.Base(c.film)))
 		var last float64
 		open := func() (io.ReadSeekCloser, error) { return os.Open(c.film) }
-		if err := tool.Remux(context.Background(), open, time.Now(), info, dst, func(f float64) { last = f }); err != nil {
+		if err := tool.Remux(context.Background(), open, time.Now(), info, SoundBoth, dst, func(f float64) { last = f }); err != nil {
 			t.Fatalf("%s: %v", c.film, err)
 		}
 		got := probeFile(t, dst)
@@ -476,4 +486,53 @@ func liveFFmpeg(t *testing.T) string {
 		t.Fatal(live.err)
 	}
 	return live.exe
+}
+
+// TestLiveSoundAndSubtitle: the player's two asks (live.go) with the real
+// FFmpeg: an MKV with AC-3 sound plays as a fragmented MP4 with AAC, from
+// a point in the film on, and its SRT subtitles come out as WebVTT.
+func TestLiveSoundAndSubtitle(t *testing.T) {
+	exe := liveFFmpeg(t)
+	dir := t.TempDir()
+	srt := filepath.Join(dir, "subs.srt")
+	if err := os.WriteFile(srt, []byte("1\n00:00:00,500 --> 00:00:02,000\nHello\n\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	film := filepath.Join(dir, "film.mkv")
+	cmd := exec.Command(exe, "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=6",
+		"-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-i", srt, "-map", "0:v", "-map", "1:a", "-map", "2:s",
+		"-c:v", "libx264", "-g", "25", "-c:a", "ac3", "-ac", "6", "-c:s", "srt", film)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	tool := Fixed(exe)
+	info := probeFile(t, film)
+	open := func() (io.ReadSeekCloser, error) { return os.Open(film) }
+
+	var mp4 bytes.Buffer
+	if err := tool.Sound(context.Background(), open, time.Now(), info, 0, 2, &mp4); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "live.mp4")
+	if err := os.WriteFile(out, mp4.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := probeFile(t, out)
+	var audio string
+	for _, s := range got.Streams {
+		if s.Type == "audio" {
+			audio = s.Codec
+		}
+	}
+	if audio != "aac" || !bytes.Contains(mp4.Bytes()[:4096], []byte("moov")) {
+		t.Errorf("live: %+v", got)
+	}
+
+	vtt, err := tool.Subtitle(context.Background(), open, time.Now(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(vtt, []byte("WEBVTT")) || !bytes.Contains(vtt, []byte("Hello")) {
+		t.Errorf("subtitle: %q", vtt)
+	}
 }

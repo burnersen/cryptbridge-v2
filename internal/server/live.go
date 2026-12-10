@@ -1,0 +1,180 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package server
+
+// Playing what the browser cannot play by itself (0.29), with FFmpeg
+// (package ffmpeg, live.go), on the stream address of the film:
+//
+//   - /stream/TOKEN/NAME?live=1&a=N&t=SEC: the film with sound track N,
+//     from second SEC on, as a fragmented MP4 made while it plays: the
+//     picture copied, a sound the browser cannot play (AC-3, E-AC-3, DTS)
+//     as AAC. A jump of the player asks again with another t.
+//   - /stream/TOKEN/NAME?sub=N: subtitle track N of the film as WebVTT.
+//
+// The token of the stream is the key, as for the film itself.
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
+	"github.com/burnersen/cryptbridge-v2/internal/userr"
+)
+
+// maxLive films play through FFmpeg at once; more would slow every one.
+const maxLive = 4
+
+// apiFFmpegInstall downloads FFmpeg now (the player asks for it before it
+// plays a film through it).
+func (s *Server) apiFFmpegInstall(w http.ResponseWriter, r *http.Request) {
+	if !s.ffmpeg.Info().Available {
+		s.fail(w, r, errNoFFmpeg())
+		return
+	}
+	if _, ok := s.ffmpeg.Path(); !ok {
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
+		defer cancel()
+		if _, err := s.ffmpeg.Install(ctx, nil); err != nil {
+			s.fail(w, r, userr.Wrap(err, http.StatusBadGateway, "FFmpeg could not be downloaded.", "Check the internet connection and try again. The log has the details."))
+			return
+		}
+	}
+	writeJSON(w, s.ffmpeg.Info())
+}
+
+// serveLive answers the two kinds of stream address above; it reports
+// false when the request is a plain one.
+func (s *Server) serveLive(w http.ResponseWriter, r *http.Request, vault string, d *drive.Drive, p string) bool {
+	q := r.URL.Query()
+	switch {
+	case q.Get("sub") != "":
+		n, err := strconv.Atoi(q.Get("sub"))
+		if err != nil || n < 0 {
+			http.Error(w, "not valid", http.StatusBadRequest)
+			return true
+		}
+		s.serveSubtitle(w, r, vault, d, p, n)
+		return true
+	case q.Get("live") == "1":
+		n, err1 := strconv.Atoi(q.Get("a"))
+		start, err2 := strconv.ParseFloat(q.Get("t"), 64)
+		if err1 != nil || err2 != nil || n < 0 || start < 0 {
+			http.Error(w, "not valid", http.StatusBadRequest)
+			return true
+		}
+		s.serveSound(w, r, d, p, n, start)
+		return true
+	}
+	return false
+}
+
+func (s *Server) opener(d *drive.Drive, p string) ffmpeg.Opener {
+	return func() (io.ReadSeekCloser, error) {
+		f, _, err := d.OpenFile(p)
+		return f, err
+	}
+}
+
+func (s *Server) serveSound(w http.ResponseWriter, r *http.Request, d *drive.Drive, p string, n int, start float64) {
+	if _, ok := s.ffmpeg.Path(); !ok {
+		http.Error(w, "FFmpeg is not installed", http.StatusServiceUnavailable)
+		return
+	}
+	select {
+	case s.liveSlot <- struct{}{}:
+		defer func() { <-s.liveSlot }()
+	default:
+		http.Error(w, "too many films at once", http.StatusServiceUnavailable)
+		return
+	}
+	film, fi, err := s.probeFilm(d, p)
+	if err != nil {
+		http.Error(w, "The file could not be opened.", http.StatusNotFound)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "video/mp4")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Accept-Ranges", "none")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	if err := s.ffmpeg.Sound(r.Context(), s.opener(d, p), fi.ModTime(), film, n, start, w); err != nil {
+		s.log.Warn("film through FFmpeg", "err", err)
+	}
+}
+
+func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request, vault string, d *drive.Drive, p string, n int) {
+	if _, ok := s.ffmpeg.Path(); !ok {
+		http.Error(w, "FFmpeg is not installed", http.StatusServiceUnavailable)
+		return
+	}
+	f, fi, err := d.OpenFile(p)
+	if err != nil {
+		http.Error(w, "The file could not be opened.", http.StatusNotFound)
+		return
+	}
+	_ = f.Close() // ignore: read only, only its size and time were wanted
+	key := subKey{vault: vault, path: p, n: n, size: fi.Size(), mod: fi.ModTime().UnixNano()}
+	vtt, ok := s.subs.get(key)
+	if !ok {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+		defer cancel()
+		vtt, err = s.ffmpeg.Subtitle(ctx, s.opener(d, p), fi.ModTime(), n)
+		if err != nil {
+			s.log.Warn("subtitles through FFmpeg", "err", err)
+			http.Error(w, "The subtitles could not be read.", http.StatusUnprocessableEntity)
+			return
+		}
+		s.subs.put(key, vtt)
+	}
+	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	_, _ = w.Write(vtt) // ignore: the player went on
+}
+
+// subCache keeps the last subtitles read: FFmpeg reads the whole film for
+// them, the next film of the evening may want them again.
+type subKey struct {
+	vault, path string
+	n           int
+	size, mod   int64
+}
+
+type subCache struct {
+	mu   sync.Mutex
+	keys []subKey
+	vtt  map[subKey][]byte
+}
+
+const subCacheSize = 16
+
+func (c *subCache) get(k subKey) ([]byte, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	b, ok := c.vtt[k]
+	return b, ok
+}
+
+func (c *subCache) put(k subKey, b []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.vtt == nil {
+		c.vtt = map[subKey][]byte{}
+	}
+	if _, ok := c.vtt[k]; ok {
+		return
+	}
+	if len(c.keys) >= subCacheSize {
+		delete(c.vtt, c.keys[0])
+		c.keys = c.keys[1:]
+	}
+	c.keys = append(c.keys, k)
+	c.vtt[k] = b
+}

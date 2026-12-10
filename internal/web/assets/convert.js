@@ -22,7 +22,7 @@ const Convert = (() => {
   // PlayCheck.judge). Only who may change files gets it.
   function useful(entry, check) {
     if (!UI.mode.change || entry.kind !== "video") return false;
-    return !MP4.test(entry.name) || !!(check && check.soundBad);
+    return !MP4.test(entry.name) || !!(check && (check.soundBad || check.markBad));
   }
 
   // start asks, then starts the job. done runs once the job is there.
@@ -30,12 +30,29 @@ const Convert = (() => {
     let ff;
     try { ff = await get("/api/ffmpeg"); } catch (err) { toast(err2text(err), true); return; }
     if (!ff.available) { toast(T("There is no FFmpeg for this computer."), true); return; }
+    // The sound (0.29): every track becomes AAC, the most compatible
+    // sound of an MP4; with more than two channels the user chooses 5.1,
+    // stereo or both (5.1 first, the same in stereo after it).
+    let surround = true;
+    try {
+      const film = await UI.post("/api/probe", { vault, path: entry.path });
+      if (film.known) surround = film.streams.some((s) => s.type === "audio" && s.channels > 2);
+    } catch (err) { /* unknown: offer all three */ }
+    const soundChoice = (value, label, checked) => {
+      const input = h("input", { type: "radio", name: "cvsound", value, checked });
+      return h("label", { class: "check" }, input, h("span", { text: label }));
+    };
+    const sounds = surround ? h("fieldset", { class: "cvsound" }, h("legend", { text: T("Sound") }),
+      soundChoice("both", T("AAC 5.1 and AAC stereo (recommended: plays on every player)"), true),
+      soundChoice("surround", T("AAC 5.1 only"), false),
+      soundChoice("stereo", T("AAC stereo only"), false)) : null;
     const trash = h("input", { type: "checkbox" });
     const errBox = h("div", { class: "error-box", hidden: true });
     const go = h("button", { type: "submit", class: "primary", text: T("Convert") });
     const lines = [
-      h("p", { text: T("The picture stays as it is, without loss. Sound that browsers cannot play becomes AAC, text subtitles stay. The MP4 goes next to the original as {name}.", { name: mp4Name(entry.name) }) }),
+      h("p", { text: T("The picture stays as it is, without loss. The sound becomes AAC, which every player plays, text subtitles stay. The MP4 goes next to the original as {name}.", { name: mp4Name(entry.name) }) }),
     ];
+    if (sounds) lines.push(sounds);
     if (!ff.installed) {
       lines.push(h("p", { class: "muted", text: T("For this the program downloads FFmpeg once ({size}).", { size: size(ff.size) }) }));
     }
@@ -44,7 +61,8 @@ const Convert = (() => {
       await busy(go, null, async () => {
         showError(errBox, null);
         try {
-          await Files.startJob("/api/files/mp4", { vault, path: entry.path, trash: trash.checked });
+          await Files.startJob("/api/files/mp4", { vault, path: entry.path, trash: trash.checked,
+            sound: sounds ? sounds.querySelector("input:checked").value : "stereo" });
           closeDialog();
           toast(T("Converting. It goes on with the page closed."));
           if (done) done();

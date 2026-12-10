@@ -131,6 +131,7 @@ const Player = (() => {
       body.classList.add("song");
       body.append(h("div", { class: "psong" }, h("div", { class: "psong-name", text: c.entry.name.replace(/\.[^.]+$/, "") })));
     }
+    Tracks.attach(c); // before the bar: it counts the time of the film
     c.controls = PlayerBar.build(c);
     const parent = c.entry.path.includes("/") ? c.entry.path.slice(0, c.entry.path.lastIndexOf("/")) : "";
     PlayerBar.mediaSession(c, { vaultName: app.vaultName(c.vault), folder: parent.split("/").pop() || "" });
@@ -160,13 +161,15 @@ const Player = (() => {
     m.addEventListener("error", async () => {
       if (!c.alive()) return;
       const err = m.error;
+      const failed = m.currentSrc || m.src;
       if (err && err.code === err.MEDIA_ERR_NETWORK && retried < 2) {
         retried++;
         const at = m.currentTime;
         try {
           const again = await post("/api/open", { vault: c.vault, path: c.entry.path });
           if (!c.alive()) return;
-          m.src = again.url;
+          c.tracks.base = again.url;
+          m.src = Tracks.isLive(c) ? Tracks.liveURL(c) : again.url;
           m.currentTime = at;
           m.play().catch(() => { /* the user presses play */ });
           return;
@@ -175,7 +178,10 @@ const Player = (() => {
         }
       }
       if (c.checking) await c.checking; // the check of the film says why, if it can
-      if (!c.alive()) return;
+      if (!c.alive() || (m.currentSrc || m.src) !== failed) return; // it plays another way meanwhile (tracks.js)
+      // The browser does not know the file (MKV, AVI, its sound): the
+      // program plays it through FFmpeg, if the picture is one it shows.
+      if (await Tracks.rescue(c)) { info([T("The program plays this film converted while it plays.")]); return; }
       if (containerFails(c.entry.name)) {
         showError(el("viewer-error"), { msg: "This file does not play in this browser.", hint: iphoneLine(c.entry.name) });
       } else if (c.check && c.check.bad) {
@@ -187,6 +193,7 @@ const Player = (() => {
     });
     if (containerFails(c.entry.name)) info([iphoneLine(c.entry.name)], true);
     m.src = res.url;
+    c.tracks.base = res.url;
     c.checking = checkFilm(c);
     if (video) addSubtitles(c);
     el("viewer-cut").hidden = !video;
@@ -217,14 +224,15 @@ const Player = (() => {
     // click, they are not kept open from one film to the next.
     const shown = false;
     const pairs = (rows) => rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })]);
-    // Open: the rows as before, then everything the header says in groups
+    // Always in view (0.29, asked by the user): the short rows (file,
+    // picture, every sound). Open: everything the header says in groups
     // (playcheck.js), what the browser does right now, and Copy.
     const table = h("dl", { class: "pdetails" }, pairs(j.rows));
     const groups = PlayCheck.groups(res);
     const live = c.media ? PlayCheck.live(c.media, res) : null;
     const group = (title, dl) => h("div", { class: "pgroup" }, h("div", { class: "pgroup-title", text: title }), dl);
     const copy = h("button", { type: "button", class: "link", text: T("Copy all details"), onclick: () => copyDetails(c, j, groups, live, all) });
-    const all = h("div", { class: "pinfo", hidden: !shown }, table,
+    const all = h("div", { class: "pinfo", hidden: !shown },
       h("div", { class: "pgroups" }, groups.map((g) => group(g.title, h("dl", { class: "pdetails" }, pairs(g.rows)))),
         live ? group(live.title, live.dl) : null), h("div", { class: "pcopy" }, copy));
     const toggle = h("button", { type: "button", class: "link", text: shown ? T("Fewer details") : T("More details") });
@@ -240,8 +248,11 @@ const Player = (() => {
       }, 1000);
       if (shown) live.update();
     }
+    const liveLine = await Tracks.film(c, res, j);
+    if (!c.alive()) return;
     const offer = convertLine(c, j);
-    box.replaceChildren(...j.lines.map((l) => h("div", { text: l })), ...(offer ? [offer] : []), h("div", { class: "pcheck-row" }, toggle, c.timeSide || null), all);
+    const lines = liveLine && j.soundBad && !j.pictureBad ? [liveLine] : [...j.lines.map((l) => h("div", { text: l })), ...(liveLine ? [liveLine] : [])];
+    box.replaceChildren(...lines, ...(offer ? [offer] : []), table, h("div", { class: "pcheck-row" }, toggle, c.timeSide || null), all);
     box.classList.toggle("bad", j.bad);
     box.hidden = false;
   }
@@ -288,25 +299,20 @@ const Player = (() => {
   // is what does not play: an MP4 keeps the picture as it is.
   function convertLine(c, j) {
     if (!Convert.useful(c.entry, j) || (j && j.pictureBad)) return null;
-    const text = j && j.soundBad ? T("Make an MP4 whose sound plays here") : T("Convert to MP4");
+    const text = j && j.markBad ? T("Make an MP4 that shows the picture here") : j && j.soundBad ? T("Make an MP4 whose sound plays here") : T("Convert to MP4");
     return h("div", {}, Convert.button(c.vault, c.entry, text));
   }
 
   // Subtitles next to a film: Film.srt, Film.vtt, Film.de.srt, Film.en.vtt.
-  // The language chosen last on this device comes on by itself (or none,
-  // after "off"); without a choice, the language of the page.
+  // Which one shows: tracks.js (the language chosen last on this device,
+  // or none after "off"; without a choice, the language of the page).
   async function addSubtitles(c) {
     const stem = c.entry.name.replace(/\.[^.]+$/, "");
     const subs = c.list.filter((e) => e.kind === "subtitle" && /\.(srt|vtt)$/i.test(e.name) &&
       e.name.toLowerCase().startsWith(stem.toLowerCase() + ".")).slice(0, 12);
     const langOf = (s) => s.name.slice(stem.length + 1).replace(/\.(srt|vtt)$/i, "");
     const labelOf = (s) => langOf(s) || T("Subtitles");
-    const pref = PlayerBar.store.get("subs");
-    const page = I18N.lang() === "de" ? /^(de|ger|deu|german|deutsch)$/i : /^(en|eng|english)$/i;
-    let chosen = -1;
-    if (pref && pref !== "off") chosen = subs.findIndex((s) => labelOf(s).toLowerCase() === pref.toLowerCase());
-    if (chosen < 0 && !pref) chosen = subs.findIndex((s) => page.test(langOf(s)));
-    for (const [i, s] of subs.entries()) {
+    for (const s of subs) {
       try {
         const res = await post("/api/open", { vault: c.vault, path: s.path });
         let url = res.url;
@@ -318,20 +324,13 @@ const Player = (() => {
         const lang = langOf(s);
         const track = h("track", { kind: "subtitles", src: url, label: labelOf(s), srclang: /^[a-z]{2,3}$/i.test(lang) ? lang.toLowerCase() : undefined });
         c.media.append(track);
-        track.track.mode = i === chosen ? "showing" : "disabled";
+        Tracks.addFile(c, track, labelOf(s), lang);
       } catch (err) {
         console.warn("subtitle", s.name, err);
       }
     }
-    // Chrome switches on a track of its own choice once a track has
-    // loaded; set them all again, so only the chosen one shows.
-    const want = chosen >= 0 ? labelOf(subs[chosen]) : null;
-    const settle = () => {
-      if (!c.alive()) return;
-      for (const t of c.media.textTracks) t.mode = t.label === want ? "showing" : "disabled";
-    };
-    settle();
-    for (const t of c.media.querySelectorAll("track")) t.addEventListener("load", settle, { once: true });
+    // The tracks load meanwhile; tracks.js chooses and shows them.
+    Tracks.filesDone(c);
   }
 
   // SRT and VTT differ in the header and the comma of the milliseconds.

@@ -27,6 +27,7 @@ const PlayCheck = (() => {
     eac3: "Dolby Digital Plus (E-AC-3)", dts: "DTS", truehd: "Dolby TrueHD", alac: "Apple Lossless", pcm: "PCM",
     subrip: "SRT", ass: "ASS", webvtt: "WebVTT", mov_text: "Text", hdmv_pgs_subtitle: "PGS", dvd_subtitle: "VobSub",
   };
+  const TEXT_SUBS = ["subrip", "ass", "ssa", "webvtt", "mov_text", "text"];
   const name = (codec) => NAMES[codec] || codec.toUpperCase();
 
   const known = new Map();
@@ -52,6 +53,15 @@ const PlayCheck = (() => {
 
   const lang = (s) => (s.lang ? " " + s.lang : "");
 
+  // Safari's engine (every browser of the iPhone): it shows H.265 in an
+  // MP4 only when it is marked hvc1, not hev1 (FFmpeg's own mark), and
+  // then plays only the sound.
+  const WEBKIT = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/AppleWebKit/.test(navigator.userAgent) && !/Chrome\/|Chromium|Edg\/|OPR\//.test(navigator.userAgent)) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const appleMark = (s) => !WEBKIT || s.codec !== "hevc" || !s.tag || s.tag === "hvc1" || s.tag === "dvh1";
+  const showsPicture = (s) => plays("video", s.codec) && appleMark(s);
+
   // judge returns what to tell: lines, whether something will not play
   // (bad), and the rows of "More details".
   function judge(info) {
@@ -62,7 +72,12 @@ const PlayCheck = (() => {
     const audio = info.streams.filter((s) => s.type === "audio");
     const subs = info.streams.filter((s) => s.type === "subtitle");
     const v = video[0];
-    if (v && !plays("video", v.codec)) {
+    if (v && plays("video", v.codec) && !appleMark(v)) {
+      // An MP4 helps: the picture is copied and marked hvc1.
+      out.bad = true;
+      out.markBad = true;
+      out.lines.push(T("iPhone, iPad and Mac show this film without its picture: its H.265 is marked {tag} instead of hvc1. Convert it to MP4: the picture stays as it is and is marked so it plays everywhere.", { tag: v.tag }));
+    } else if (v && !plays("video", v.codec)) {
       out.bad = true;
       out.pictureBad = true;
       out.lines.push(T("This browser cannot show the picture of this film ({codec}): it stays black.", { codec: name(v.codec) }));
@@ -78,7 +93,7 @@ const PlayCheck = (() => {
         out.lines.push(T("Not every sound track plays in this browser: {list}.", { list: audio.filter((a) => !good.includes(a)).map((a) => name(a.codec) + lang(a)).join(", ") }));
       }
     }
-    if (out.bad) out.lines.push(T("Browsers know different formats: try another one (Settings: Open the page in), or download the film and play it with VLC."));
+    if (out.pictureBad || (out.bad && !out.markBad)) out.lines.push(T("Browsers know different formats: try another one (Settings: Open the page in), or download the film and play it with VLC."));
 
     const file = [{ matroska: "MKV", webm: "WebM" }[info.container] || info.container.toUpperCase()];
     if (info.duration) file.push(UI.clock(info.duration));
@@ -88,7 +103,8 @@ const PlayCheck = (() => {
       const parts = [name(s.codec)];
       if (s.width && s.height) parts.push(s.width + "×" + s.height);
       if (s.fps) parts.push(s.fps + " " + T("frames/s"));
-      out.rows.push([T("Picture"), (plays("video", s.codec) ? "✓ " : "✗ ") + parts.join(" · ")]);
+      if (s.tag && s.codec === "hevc") parts[0] += " (" + s.tag + ")";
+      out.rows.push([T("Picture"), (showsPicture(s) ? "✓ " : "✗ ") + parts.join(" · ")]);
     }
     audio.forEach((s, i) => {
       const ch = { 1: "Mono", 2: "Stereo", 6: "5.1", 8: "7.1" }[s.channels] || (s.channels ? T("{n} channels", { n: s.channels }) : "");
@@ -96,8 +112,9 @@ const PlayCheck = (() => {
       out.rows.push([audio.length > 1 ? T("Sound {n}", { n: i + 1 }) : T("Sound"), (plays("audio", s.codec) ? "✓ " : "✗ ") + parts.join(" · ")]);
     });
     if (subs.length) {
+      const pictures = subs.some((s) => !TEXT_SUBS.includes(s.codec));
       out.rows.push([T("Subtitles in the file"), subs.map((s) => [s.lang || "?", s.title].filter(Boolean).join(" ")).join(", ") +
-        " (" + T("the browser does not show these; .srt or .vtt files next to the film it does") + ")"]);
+        (pictures ? " (" + T("picture subtitles (PGS, VobSub) cannot be shown, text subtitles in the subtitles menu") + ")" : " (" + T("in the subtitles menu") + ")")]);
     }
     return out;
   }

@@ -49,6 +49,7 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 		Vault string `json:"vault"`
 		Path  string `json:"path"`
 		Trash bool   `json:"trash"` // delete the original once the MP4 is there
+		Sound string `json:"sound"` // ffmpeg.SoundSurround, SoundStereo, SoundBoth ("": both)
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -67,6 +68,10 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errNoFFmpeg())
 		return
 	}
+	if !ffmpeg.KnownSound(req.Sound) {
+		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
+		return
+	}
 	d, err := s.app.Drive(req.Vault)
 	if err != nil {
 		s.fail(w, r, err)
@@ -74,7 +79,7 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 	}
 	info := jobs.Job{Kind: "mp4", Vault: req.Vault, Count: 1, Title: path.Base(p)}
 	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
-		err := s.makeMP4(ctx, d, p, req.Trash, steps)
+		err := s.makeMP4(ctx, d, p, req.Sound, req.Trash, steps)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", "mp4", "err", err)
 		}
@@ -154,7 +159,7 @@ func (s *Server) saveWork(ctx context.Context, d *drive.Drive, file, target stri
 }
 
 // makeMP4 is the job.
-func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p string, trash bool, steps jobs.Steps) error {
+func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p, sound string, trash bool, steps jobs.Steps) error {
 	done, err := s.ffmpegReady(ctx, steps)
 	if err != nil {
 		return err
@@ -175,7 +180,7 @@ func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p string, trash bo
 		f, _, err := d.OpenFile(p)
 		return f, err
 	}
-	err = s.ffmpeg.Remux(ctx, open, fi.ModTime(), film, out, func(share float64) { steps("convert", share) })
+	err = s.ffmpeg.Remux(ctx, open, fi.ModTime(), film, sound, out, func(share float64) { steps("convert", share) })
 	done() // FFmpeg has ended: the next job may start while this one saves
 	if err != nil {
 		var failed *ffmpeg.Failed

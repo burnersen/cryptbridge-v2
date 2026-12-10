@@ -323,7 +323,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .viewer-body .message { background: var(--card); color: var(--fg); border-radius: var(--radius); padding: 20px; max-width: 520px; margin: 20px; }
 .viewer-body.light { background: var(--bg); }
 .viewer .error-box { margin: 10px 12px; }
-.viewer-info { padding: 8px 14px; font-size: 13px; background: var(--card); border-top: 1px solid var(--border); }
+.viewer-info { padding: 8px 14px max(8px, env(safe-area-inset-bottom)); font-size: 13px; background: var(--card); border-top: 1px solid var(--border); }
 .viewer-info.bad { background: var(--danger-soft); color: var(--danger); }
 .viewer-info .link { padding: 0 2px; }
 /* Portal logins (fetch.js) */
@@ -665,7 +665,7 @@ body:has(#select-bar:not([hidden])) .content { padding-bottom: 170px; }
 .viewer-info.bad .pdetails dd { color: var(--fg); }
 /* All details, open (player.js): the rows as before, then the groups; a
    long list scrolls in itself, so the film keeps its room. */
-.pinfo { max-height: 42vh; overflow: auto; overscroll-behavior: contain; margin-top: 2px; }
+.pinfo { margin-top: 2px; }
 .pgroups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); column-gap: 28px; align-items: start; }
 .pgroup { margin-top: 10px; }
 .pgroup .pdetails { grid-template-columns: 10.5em 1fr; }
@@ -781,21 +781,52 @@ html { touch-action: pan-x pan-y; }
   html[data-actions="left"] .select-bar:not([hidden]) ~ .transfers, html[data-actions="right"] .select-bar:not([hidden]) ~ .transfers { bottom: 12px; }
 }
 
-/* 0.28.3: the buttons above the list in one even look: the same height
-   everywhere; on a phone in a tidy grid of two columns. */
-.folder-bar select, .folder-bar .ghost, .file-tools .ghost { min-height: 40px; margin: 0; }
+/* 0.29: everything above the list in one compact row (asked by the user):
+   the place and its count on the left, the tools on the right; "New" is a
+   menu of its own. On a phone the tools take their own row under it. */
+.folder-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
+.folder-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.folder-tools select, .folder-tools .ghost, .folder-tools #deep-label { min-height: 38px; margin: 0; padding-top: 0; padding-bottom: 0; }
+.folder-tools select { width: auto; }
+.folder-tools #deep-label { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); font-size: 13px; white-space: nowrap; }
+.folder-tools .icon-only { width: 38px; padding: 0; font-size: 18px; line-height: 1; }
+.new-menu { position: relative; }
+.new-menu .new-button { font-weight: 650; white-space: nowrap; }
+.new-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 220px; display: flex; flex-direction: column; padding: 6px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-s); box-shadow: 0 8px 28px rgba(0, 0, 0, .18); }
+.new-pop[hidden] { display: none; }
+.new-pop button { text-align: left; border: 0; background: transparent; color: var(--fg); padding: 10px 12px; border-radius: 6px; }
+.new-pop button:hover, .new-pop button:focus-visible { background: var(--navy-soft); }
 @media (max-width: 700px) {
-  .folder-bar { flex-direction: column; align-items: stretch; gap: 10px; }
-  .folder-bar > .row { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "deep fresh" "sort view"; gap: 8px; align-items: center; }
-  .folder-bar #deep-label { grid-area: deep; margin: 0; }
-  .folder-bar #refresh-button { grid-area: fresh; }
-  .folder-bar #sort-select { grid-area: sort; }
-  .folder-bar #view-select { grid-area: view; }
-  .folder-bar select, .folder-bar .ghost, .file-tools .ghost { width: 100%; min-height: 44px; }
-  .file-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .file-tools #select-button { grid-column: 1 / -1; }
+  .folder-bar { flex-direction: column; align-items: stretch; }
+  .folder-tools { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "new sel deep fresh" "sort sort view view"; gap: 8px; }
+  .folder-tools > * { min-width: 0; }
+  .folder-tools #deep-label span { overflow: hidden; text-overflow: ellipsis; }
+  .folder-tools .new-menu { grid-area: new; }
+  .folder-tools #select-button { grid-area: sel; }
+  .folder-tools #deep-label { grid-area: deep; justify-content: center; }
+  .folder-tools #refresh-button { grid-area: fresh; }
+  .folder-tools #sort-select { grid-area: sort; width: 100%; }
+  .folder-tools #view-select { grid-area: view; width: 100%; }
+  .folder-tools select, .folder-tools .ghost, .folder-tools #deep-label { min-height: 44px; }
+  .folder-tools .icon-only { width: 44px; }
 }
-/* 0.28.4: everything above the list centred; "Including subfolders" a box like the buttons. */
-.folder-bar select { text-align: center; text-align-last: center; }
-.folder-bar #deep-label { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); }
-@media (max-width: 700px) { .folder-bar #deep-label { min-height: 44px; } }
+
+/* Subtitles, shown by the page (tracks.js, 0.29): in the middle, above the
+   bottom of the picture by --sub-lift, in the size, colour and background
+   chosen in the menu. */
+.psubs { position: absolute; left: 4%; right: 4%; bottom: var(--sub-lift, 6%); z-index: 1; text-align: center; pointer-events: none; font-size: calc(clamp(15px, 2.4vw, 42px) * var(--sub-size, 1)); line-height: 1.3; font-weight: 600; color: #fff; }
+.psubs[hidden] { display: none; }
+.psubs[data-color="yellow"] { color: #ffe14a; }
+.psubs > div > span { display: inline-block; padding: .05em .35em; border-radius: .2em; white-space: pre-wrap; text-shadow: 0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000; }
+.psubs[data-bg="box"] > div > span { background: rgba(0, 0, 0, .72); text-shadow: none; }
+.psubs[data-bg="none"] > div > span { text-shadow: none; }
+.viewer:fullscreen .psubs { font-size: calc(clamp(18px, 2.6vw, 52px) * var(--sub-size, 1)); }
+.popts.ptracks { flex-direction: column; align-items: flex-start; gap: 10px; }
+.ptrack-list { display: flex; flex-wrap: wrap; gap: 2px 20px; }
+.ptrack-look { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ptrack-look select { width: auto; min-height: 36px; margin: 0; }
+.pdelay { display: inline-flex; align-items: center; gap: 6px; }
+.pdelay .ghost { padding: 6px 12px; }
+.pdelay-value { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.cvsound { border: 0; padding: 0; margin: 8px 0; display: flex; flex-direction: column; gap: 2px; }
+.cvsound legend { font-weight: 650; margin-bottom: 4px; }

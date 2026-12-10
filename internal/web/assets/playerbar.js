@@ -206,47 +206,13 @@ const PlayerBar = (() => {
       media.playbackRate = RATES[Math.max(0, Math.min(RATES.length - 1, i + step))];
       osd(T("Speed {n}×", { n: comma(media.playbackRate) }));
     };
-    const tracks = () => [...media.textTracks].filter((t) => t.kind === "subtitles" || t.kind === "captions");
-    // Subtitles: off, then each track in turn. The choice stays on this
-    // device: the next film starts with the same language, or without.
-    const subtitles = () => {
-      const list = tracks();
-      if (!list.length) return;
-      const on = list.findIndex((t) => t.mode === "showing");
-      list.forEach((t) => { t.mode = "disabled"; });
-      const next = on + 1 < list.length ? list[on + 1] : null;
-      if (next) next.mode = "showing";
-      store.set("subs", next ? next.label : "off");
-      osd(next ? T("Subtitles: {name}", { name: next.label || next.language || "1" }) : T("Subtitles off"));
-      sync();
-    };
-
-    // Sound tracks (Safari knows audioTracks, other browsers mostly not):
-    // the button goes through them; the language stays on this device.
-    const audios = () => (media.audioTracks ? [...media.audioTracks] : []);
-    const audioName = (t, i) => t.label || t.language || String(i + 1);
-    const audioNext = () => {
-      const list = audios();
-      if (list.length < 2) return;
-      const on = list.findIndex((t) => t.enabled);
-      const next = list[(on + 1) % list.length];
-      list.forEach((t) => { t.enabled = t === next; });
-      store.set("audio", next.language || next.label || "");
-      osd(T("Sound: {name}", { name: audioName(next, list.indexOf(next)) }));
-      sync();
-    };
-    let audioChosen = false;
-    const audioPreferred = () => {
-      const list = audios(), want = store.get("audio");
-      if (audioChosen || list.length < 2 || !want) return;
-      audioChosen = true;
-      const t = list.find((a) => a.language === want || a.label === want);
-      if (t && !t.enabled) list.forEach((a) => { a.enabled = a === t; });
-    };
-    const audioBtn = iconButton("audio", T("Sound track"), audioNext);
+    // Subtitles and sound tracks: menus of their own (tracks.js); the key
+    // C goes through the subtitles.
+    const subtitles = () => Tracks.cycle(c);
+    const audioBtn = iconButton("audio", T("Sound track"), () => Tracks.panel(c, "audio"));
     const playBtn = iconButton("play", T("Play or pause (Space)"), play);
     const muteBtn = iconButton("sound", T("Sound on or off (M)"), mute);
-    const subsBtn = iconButton("subs", T("Subtitles (C)"), subtitles);
+    const subsBtn = iconButton("subs", T("Subtitles (C)"), () => Tracks.panel(c, "subs"));
     const slider = h("input", { type: "range", min: "0", max: "1", step: "0.05", class: "pvolume", "aria-label": T("Volume") });
     slider.addEventListener("input", () => {
       media.muted = false;
@@ -373,19 +339,11 @@ const PlayerBar = (() => {
       rateBtn.textContent = comma(media.playbackRate) + "×";
       timeBtn.textContent = c.timeSide.textContent = isFinite(media.duration) ? timeText() : "";
       if (!dragging && isFinite(media.duration) && media.duration > 0) seek.value = String(Math.round(1000 * media.currentTime / media.duration));
-      const list = tracks();
-      subsBtn.hidden = !list.length;
-      subsBtn.classList.toggle("on", list.some((t) => t.mode === "showing"));
-      audioBtn.hidden = audios().length < 2;
+      subsBtn.hidden = !Tracks.hasSubs(c);
+      subsBtn.classList.toggle("on", Tracks.subsOn(c));
+      audioBtn.hidden = !Tracks.hasAudio(c);
     };
     ["play", "pause", "ended", "volumechange", "ratechange", "timeupdate", "seeked", "loadedmetadata", "durationchange"].forEach((ev) => media.addEventListener(ev, sync));
-    media.textTracks.addEventListener("addtrack", sync);
-    media.textTracks.addEventListener("change", sync);
-    if (media.audioTracks) {
-      media.audioTracks.addEventListener("addtrack", () => { audioPreferred(); sync(); });
-      media.audioTracks.addEventListener("change", sync);
-      media.addEventListener("loadedmetadata", audioPreferred);
-    }
     media.addEventListener("volumechange", () => {
       if (!volumeIsFixed()) store.set("volume", media.volume);
       store.set("muted", media.muted ? "1" : "0");
@@ -407,7 +365,7 @@ const PlayerBar = (() => {
     });
     sync();
     watchIdle(media);
-    return { play, jump, jumpTo, volume, mute, speed, subtitles, osd, fullscreen: () => fullscreen(media) };
+    return { play, jump, jumpTo, volume, mute, speed, subtitles, osd, sync, fullscreen: () => fullscreen(media) };
   }
 
   // The grip between the picture and the bar, on a phone (style.css:

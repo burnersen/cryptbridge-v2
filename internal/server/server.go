@@ -81,6 +81,9 @@ type Server struct {
 	// ffmpeg converts films (convert.go); convertSlot lets one run at a time.
 	ffmpeg      *ffmpeg.Tool
 	convertSlot chan struct{}
+	// liveSlot: films played through FFmpeg at once (live.go).
+	liveSlot chan struct{}
+	subs     subCache
 	// beforeSave, only in tests, runs when a job of FFmpeg starts saving.
 	beforeSave func()
 	// ytdlp loads videos of portals (fetch.go); fetchSlot lets two load at a time.
@@ -146,6 +149,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	a.SetArriving(s.parts.Arriving)
 	s.ffmpeg = ffmpeg.New(filepath.Join(opt.DataDir, "ffmpeg"))
 	s.convertSlot = make(chan struct{}, 1)
+	s.liveSlot = make(chan struct{}, maxLive)
 	s.ytdlp = ytdlp.New(filepath.Join(opt.DataDir, "yt-dlp"), log)
 	s.fetchSlot = make(chan struct{}, 2)
 	if err := os.RemoveAll(s.workDir()); err != nil { // what a crash left
@@ -337,6 +341,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/files/mp4":         requireJSON(s.apiMP4),
 		"POST /api/files/cut":         requireJSON(s.apiCut),
 		"GET /api/ffmpeg":             s.apiFFmpeg,
+		"POST /api/ffmpeg/install":    requireJSON(s.apiFFmpegInstall),
 		"POST /api/files/fetch":       requireJSON(s.apiFetch),
 		"GET /api/ytdlp":              s.apiYtDlp,
 		"GET /api/servers":            s.apiServers,

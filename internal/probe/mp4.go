@@ -348,6 +348,7 @@ func mp4Track(rd *reader, trak box) (Stream, bool) {
 	s.Codec = mp4Codec(rd, e)
 	switch s.Type {
 	case "video":
+		s.Tag = e.typ
 		// SampleEntry (8) + 16 bytes, then width and height.
 		if d, err := rd.at(e.start+24, 4); err == nil {
 			s.Width, s.Height = int(binary.BigEndian.Uint16(d)), int(binary.BigEndian.Uint16(d[2:]))

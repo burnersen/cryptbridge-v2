@@ -260,6 +260,25 @@ The log of the program is in `~/.local/state/cryptbridge-v2/cryptbridge-v2.log` 
 the setup in `/var/log/cryptbridge-v2-setup.log`. `journalctl -u cryptbridge-v2` shows what the service
 printed.
 
+**The watchdog.** Every half minute the service asks its own page and its address for other devices for
+an answer, as Caddy does. When three asks in a row get none, it writes what every part of the program
+waits for into `hang-report.txt` in its data folder (`~/.local/state/cryptbridge-v2/` of its user, next to the log), says so
+in the log (`watchdog: ...`) and ends; systemd starts it again and the vaults open by themselves. No
+remote desktop and no restart of the server needed. Attach that file to an issue: it shows what hung.
+
+**When the whole server goes off.** The program never shuts the server down (it has no right to). The
+journal of the boot before says who did, with `sudo` (an ordinary user sees only their own lines):
+
+```
+sudo journalctl -b -1 -n 60 --no-pager
+sudo journalctl -b -1 -k --no-pager | grep -iE "oom|killed process|panic|watchdog"
+last -x shutdown reboot | head
+```
+
+Common causes: automatic reboots after updates (`Unattended-Upgrade::Automatic-Reboot` in
+`/etc/apt/apt.conf.d/50unattended-upgrades`), the power settings of the desktop (*Power Manager* of
+XFCE: "When inactive: shut down"), or work of the hosting company on the host.
+
 ## Moving to a new server
 
 Two commands, nothing to set up again by hand: vaults, cloud sign-ins, accounts and settings come along.

@@ -21,6 +21,7 @@
   <script src="/assets/ui.js" defer></script>
   <script src="/assets/playerbar.js" defer></script>
   <script src="/assets/playcheck.js" defer></script>
+  <script src="/assets/tracks.js" defer></script>
   <script src="/assets/player.js" defer></script>
   <script src="/assets/cloudapps.js" defer></script>
   <script src="/assets/dialogs.js" defer></script>
@@ -91,9 +92,21 @@
 
       <section id="folder-view" hidden>
         <nav class="crumbs" id="crumbs" aria-label="Path"></nav>
-        <div class="row between folder-bar">
+        <div class="folder-bar">
           <span id="folder-info" class="muted"></span>
-          <div class="row">
+          <div class="folder-tools">
+            <div class="new-menu" data-change>
+              <button type="button" class="ghost new-button" id="new-button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">+</span> <span data-t>New</span></button>
+              <div class="new-pop" id="new-pop" hidden>
+                <button type="button" id="new-folder-button" data-t>New folder</button>
+                <button type="button" id="upload-button" data-t>Upload files</button>
+                <button type="button" id="upload-folder-button" data-t>Upload a folder</button>
+                <button type="button" id="fetch-button" data-t>Load from the internet</button>
+              </div>
+              <input type="file" id="upload-files" multiple hidden>
+              <input type="file" id="upload-folder" webkitdirectory hidden>
+            </div>
+            <button type="button" class="ghost" id="select-button" data-change data-t>Select</button>
             <label class="check" id="deep-label"><input type="checkbox" id="deep-search"><span data-t>Including subfolders</span></label>
             <select id="sort-select" aria-label="Sort by">
               <option value="name-asc" data-t>Name A to Z</option>
@@ -109,17 +122,8 @@
               <option value="compact" data-t>Compact</option>
               <option value="tiles" data-t>Tiles</option>
             </select>
-            <button type="button" class="ghost" id="refresh-button" data-t>Read afresh</button>
+            <button type="button" class="ghost icon-only" id="refresh-button" data-t-title="Read afresh" title="Read afresh" aria-label="Read afresh">⟳</button>
           </div>
-        </div>
-        <div class="row file-tools" id="file-tools" data-change>
-          <button type="button" class="ghost" id="new-folder-button" data-t>New folder</button>
-          <button type="button" class="ghost" id="upload-button" data-t>Upload files</button>
-          <button type="button" class="ghost" id="upload-folder-button" data-t>Upload a folder</button>
-          <button type="button" class="ghost" id="fetch-button" data-t>Load from the internet</button>
-          <button type="button" class="ghost" id="select-button" data-t>Select</button>
-          <input type="file" id="upload-files" multiple hidden>
-          <input type="file" id="upload-folder" webkitdirectory hidden>
         </div>
         <div id="folder-error" class="error-box" hidden></div>
         <button type="button" class="up-row" id="up-row" hidden><span class="up-arrow" aria-hidden="true">↑</span><span id="up-name"></span></button>

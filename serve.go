@@ -154,6 +154,15 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	if cfg.OpenBrowser {
 		openBrowser(srv.URL(), srv.Browser(), logger)
 	}
+	if service {
+		go watch(ctx, func() []string {
+			list := []string{server.ListenAddr(cfg.Port)}
+			if a := remote.address(); a != "" {
+				list = append(list, a)
+			}
+			return list
+		}, paths.DataDir, paths.LogFile, time.Now(), logger, quit)
+	}
 	if started != nil {
 		started(running{URL: srv.URL(), Browser: srv.Browser, Lock: srv.LockAll, Quit: srv.RequestQuit, Status: srv.Status})
 	}
@@ -293,6 +302,13 @@ func (l *remoteListener) stop() {
 		_ = l.srv.Close() // ignore: closing anyway
 	}
 	l.srv, l.addr = nil, ""
+}
+
+// address is where it listens now ("" when closed).
+func (l *remoteListener) address() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.addr
 }
 
 func (l *remoteListener) close() {
