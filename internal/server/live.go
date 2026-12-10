@@ -69,7 +69,15 @@ func (s *Server) serveLive(w http.ResponseWriter, r *http.Request, vault string,
 			http.Error(w, "not valid", http.StatusBadRequest)
 			return true
 		}
-		s.serveSubtitle(w, r, vault, d, p, n, start)
+		dur, err := strconv.ParseFloat(q.Get("d"), 64)
+		if q.Get("d") == "" {
+			dur, err = 0, nil
+		}
+		if err != nil || dur < 0 {
+			http.Error(w, "not valid", http.StatusBadRequest)
+			return true
+		}
+		s.serveSubtitle(w, r, vault, d, p, n, start, dur)
 		return true
 	case q.Get("live") == "1" && q.Get("kf") == "1":
 		start, err := strconv.ParseFloat(q.Get("t"), 64)
@@ -147,7 +155,7 @@ func (s *Server) serveKeyframe(w http.ResponseWriter, r *http.Request, d *drive.
 	writeJSON(w, map[string]float64{"at": at})
 }
 
-func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request, vault string, d *drive.Drive, p string, n int, start float64) {
+func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request, vault string, d *drive.Drive, p string, n int, start, dur float64) {
 	if _, ok := s.ffmpeg.Path(); !ok {
 		http.Error(w, "FFmpeg is not installed", http.StatusServiceUnavailable)
 		return
@@ -179,17 +187,18 @@ func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request, vault str
 	// whole track is kept for the next time.
 	var all bytes.Buffer
 	out := io.Writer(&flushWriter{w: w, rc: http.NewResponseController(w)})
-	if start == 0 {
+	whole := start == 0 && dur == 0
+	if whole {
 		out = io.MultiWriter(out, &all)
 	}
-	err = s.ffmpeg.Subtitle(r.Context(), s.opener(d, p), fi.ModTime(), n, start, out)
+	err = s.ffmpeg.Subtitle(r.Context(), s.opener(d, p), fi.ModTime(), n, start, dur, out)
 	if err != nil {
 		if r.Context().Err() == nil {
 			s.log.Warn("subtitles through FFmpeg", "err", err)
 		}
 		return
 	}
-	if start == 0 && all.Len() > 0 {
+	if whole && all.Len() > 0 {
 		s.subs.put(key, all.Bytes())
 	}
 }

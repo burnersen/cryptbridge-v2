@@ -31,6 +31,13 @@ const Tracks = (() => {
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const nativeTime = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
   const nativeDuration = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "duration");
+  // A phone: stereo before 5.1 of the same language (its speakers and most
+  // earphones have two channels, and Safari stumbled over 5.1 on the iPhone).
+  const PHONE = /iPhone|iPod|Android/.test(navigator.userAgent) || matchMedia("(pointer: coarse) and (max-width: 900px)").matches;
+  // The film's subtitles are read in pieces of WINDOW seconds, the next one
+  // shortly before it is needed: reading ahead all at once took the
+  // bandwidth the film needs (on a phone it stuttered and lost its sound).
+  const WINDOW = 600, AHEAD = 120;
   const TEXT = new Set(["subrip", "ass", "ssa", "webvtt", "mov_text", "text"]);
 
   // Languages by their two letters, so "ger", "deu" and "de" are one.
@@ -89,7 +96,7 @@ const Tracks = (() => {
   // attach prepares the player c (player.js) before the bar is built.
   function attach(c) {
     const m = c.media;
-    const t = { film: null, check: null, live: null, base: "", subs: [], sub: null, audio: 0, panel: null };
+    const t = { film: null, check: null, live: null, base: "", subs: [], sub: null, audio: 0, panel: null, tick: 0 };
     c.tracks = t;
     t.box = h("div", { class: "psubs", hidden: true, "aria-live": "off" });
     c.stage.append(t.box);
@@ -121,14 +128,18 @@ const Tracks = (() => {
     const draw = () => render(c);
     ["timeupdate", "seeked", "pause", "play"].forEach((e) => m.addEventListener(e, draw));
     t.timer = setInterval(() => {
-      if (c.alive()) { if (!m.paused) draw(); return; }
+      if (c.alive()) {
+        if (!m.paused) draw();
+        if (++t.tick % 7 === 0) { inBand(c); ahead(c); } // about once a second
+        return;
+      }
       clearInterval(t.timer);
       for (const s of t.subs) if (s.ctl) s.ctl.abort(); // the player closed
     }, 150);
     m.textTracks.addEventListener("addtrack", () => { inBand(c); sync(c); });
     m.textTracks.addEventListener("change", () => inBand(c)); // Safari may switch its own on
     // The iPhone's own full screen shows only tracks it shows itself.
-    m.addEventListener("webkitbeginfullscreen", () => { t.full = true; t.mirrored = null; render(c); });
+    m.addEventListener("webkitbeginfullscreen", () => { t.full = true; t.mirrored = null; inBand(c); render(c); });
     m.addEventListener("webkitendfullscreen", () => { t.full = false; mirror(c, ""); });
     m.addEventListener("seeked", () => { if (t.sub && t.sub.kind === "film" && t.sub.track) pull(c, t.sub, m.currentTime); });
   }
@@ -202,6 +213,11 @@ const Tracks = (() => {
     const want = store().get("audio");
     let i = want ? list.findIndex((s) => norm(s.lang) === want) : -1;
     if (i < 0) i = Math.max(0, list.findIndex((s) => s.default));
+    if (PHONE && list[i] && list[i].channels > 2) {
+      const lang = norm(list[i].lang);
+      const two = list.findIndex((s) => norm(s.lang) === lang && s.channels > 0 && s.channels <= 2);
+      if (two >= 0) i = two;
+    }
     t.audio = i;
     const native = c.media.audioTracks;
     if (native && native.length === list.length && native.length > 1) [...native].forEach((a, k) => { a.enabled = k === i; });
@@ -272,7 +288,9 @@ const Tracks = (() => {
     for (const tt of c.media.textTracks) {
       if (own.has(tt) || tt === t.mirror || t.subs.some((s) => s.track === tt && s.kind !== "native")) continue;
       if (tt.kind !== "subtitles" && tt.kind !== "captions") continue;
-      if (tt.mode === "showing") tt.mode = "disabled"; // the page draws, Safari does not
+      // The page draws; Safari's own stay off (it switches a default one on
+      // by itself, also later: then they showed twice).
+      if (tt.mode !== "disabled" && !(t.sub && t.sub.track === tt)) tt.mode = "disabled";
       if (known || t.subs.some((s) => s.track === tt)) continue;
       t.subs = t.subs.filter((s) => s.kind !== "film");
       const k = t.subs.filter((x) => x.kind === "native").length + 1;
@@ -336,18 +354,22 @@ const Tracks = (() => {
   // What was read stays; a jump to a place not read yet starts anew there.
   function pull(c, s, at) {
     if (s.complete || covered(s, at)) return;
+    read(c, s, Math.max(0, at - 5));
+  }
+
+  // read reads one piece from second from on.
+  function read(c, s, from) {
     if (s.ctl) s.ctl.abort();
     const t = c.tracks;
-    const from = Math.max(0, at - 5);
     const ctl = new AbortController();
-    const run = { from, upto: from };
+    const run = { from, upto: from, to: from + WINDOW };
     s.ctl = ctl;
     s.run = run;
     s.ranges.push(run);
-    const url = t.base + (t.base.includes("?") ? "&" : "?") + "sub=" + s.n + (from > 0 ? "&t=" + from.toFixed(2) : "");
+    const url = t.base + (t.base.includes("?") ? "&" : "?") + "sub=" + s.n + (from > 0 ? "&t=" + from.toFixed(2) : "") + "&d=" + WINDOW;
     fetch(url, { credentials: "same-origin", signal: ctl.signal }).then(async (r) => {
       if (!r.ok) throw new Error(r.status);
-      if (r.headers.get("X-Complete") === "1") s.complete = true; // all of it, kept by the server
+      const whole = r.headers.get("X-Complete") === "1"; // all of it, kept by the server
       const reader = r.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
@@ -361,11 +383,23 @@ const Tracks = (() => {
       }
       buf += dec.decode();
       if (buf.trim()) addCue(c, s, buf, run);
-      run.upto = Infinity; // read to the end
-      if (from === 0) s.complete = true;
+      const end = t.film && t.film.duration ? t.film.duration : Infinity;
+      if (whole || run.to >= end) {
+        run.upto = Infinity; // to the end of the film
+        if (whole || from === 0) s.complete = true;
+      } else run.upto = run.to;
     }).catch(() => {
       if (!ctl.signal.aborted) toast(T("The subtitles could not be read."), true);
     }).finally(() => { if (s.ctl === ctl) s.ctl = null; });
+  }
+
+  // ahead reads the next piece shortly before the film gets there.
+  function ahead(c) {
+    const t = c.tracks, s = t.sub;
+    if (!s || s.kind !== "film" || !s.track || s.ctl || s.complete) return;
+    const now = c.media.currentTime;
+    const r = s.ranges.find((x) => now >= x.from && now <= x.upto);
+    if (r && r.upto !== Infinity && r.upto - now < AHEAD && !covered(s, r.upto + 1)) read(c, s, r.upto);
   }
 
   // covered: at was read already, or the running read is about to get there.
