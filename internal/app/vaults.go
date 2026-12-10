@@ -266,6 +266,7 @@ func (a *App) UpdateVault(c VaultChange) error {
 		if c.Custom == nil {
 			return userr.New(http.StatusBadRequest, "Enter your own values.", "")
 		}
+		c.Custom.Tidy()
 		if err := c.Custom.Check(); err != nil {
 			return err
 		}

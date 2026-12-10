@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rclone/rclone/fs"
@@ -145,6 +146,38 @@ func parseSize(text string, zeroOK bool) (int64, bool) {
 	default:
 		return n << 30, true
 	}
+}
+
+// Tidy writes the values as rclone reads them, so "1GB", "1 GiB" or "512mb"
+// become "1G" and "512M", and "30S" becomes "30s".
+func (v *Values) Tidy() {
+	v.ChunkSize, v.ChunkSizeLimit, v.ReadAhead = tidySize(v.ChunkSize), tidySize(v.ChunkSizeLimit), tidySize(v.ReadAhead)
+	v.WriteBack, v.CacheMaxAge = tidyDuration(v.WriteBack), tidyDuration(v.CacheMaxAge)
+}
+
+var (
+	looseSize     = regexp.MustCompile(`^([0-9]+)\s*([kKmMgG])(?:i?[bB])?$`)
+	looseDuration = regexp.MustCompile(`^([0-9]+)\s*([sSmMhHdD])$`)
+)
+
+func tidySize(text string) string {
+	text = strings.TrimSpace(text)
+	if m := looseSize.FindStringSubmatch(text); m != nil {
+		return m[1] + strings.ToUpper(m[2])
+	}
+	return text
+}
+
+func tidyDuration(text string) string {
+	text = strings.TrimSpace(text)
+	if m := looseDuration.FindStringSubmatch(text); m != nil {
+		unit := strings.ToLower(m[2])
+		if m[2] == "M" {
+			unit = "m" // minutes: rclone's times have no months
+		}
+		return m[1] + unit
+	}
+	return text
 }
 
 // parseDuration reads a time such as "30s", "5m", "24h" or "7d".

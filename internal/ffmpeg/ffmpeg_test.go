@@ -536,3 +536,21 @@ func TestLiveSoundAndSubtitle(t *testing.T) {
 		t.Errorf("subtitle: %q", vtt)
 	}
 }
+
+func TestRemuxKeepsLanguages(t *testing.T) {
+	info := probe.Info{Known: true, Streams: []probe.Stream{
+		{Type: "video", Codec: "hevc"},
+		{Type: "audio", Codec: "eac3", Channels: 6, Lang: "de"},
+		{Type: "subtitle", Codec: "subrip", Lang: "de-DE"},
+		{Type: "subtitle", Codec: "subrip", Lang: "und"},
+	}}
+	got := strings.Join(remuxArgs(info, "in", "out", SoundBoth), " ")
+	for _, want := range []string{"-metadata:s:a:0 language=ger", "-metadata:s:a:1 language=ger", "-metadata:s:s:0 language=ger"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in %s", want, got)
+		}
+	}
+	if strings.Contains(got, "s:s:1") {
+		t.Errorf("an unknown language must stay unset: %s", got)
+	}
+}

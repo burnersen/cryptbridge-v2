@@ -91,6 +91,7 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 			} else {
 				args = append(args, "-c:a:"+n, "aac", "-ac:a:"+n, "6", "-b:a:"+n, "384k")
 			}
+			args = appendLang(args, "a:"+n, s.Lang)
 			o++
 		}
 		if !many || sound != SoundSurround {
@@ -104,6 +105,7 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 			if many && sound == SoundBoth {
 				args = append(args, "-metadata:s:a:"+n, "title=Stereo")
 			}
+			args = appendLang(args, "a:"+n, s.Lang)
 			o++
 		}
 	}
@@ -113,6 +115,7 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 			continue
 		}
 		args = append(args, "-map", "0:s:"+strconv.Itoa(i), "-c:s:"+strconv.Itoa(k), "mov_text")
+		args = appendLang(args, "s:"+strconv.Itoa(k), s.Lang)
 		k++
 	}
 	args = append(args, "-c:v", "copy")
@@ -120,6 +123,40 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 		args = append(args, "-tag:v", "hvc1")
 	}
 	return append(args, "-max_muxing_queue_size", "4096", "-movflags", "+faststart", "-f", "mp4", dst)
+}
+
+// appendLang sets the language of an output track in the form MP4 keeps
+// (ISO 639-2, three letters). FFmpeg reads the BCP 47 language of newer
+// Matroska files ("de"), which an MP4 cannot hold: without this the track
+// would end up "und", without a language.
+func appendLang(args []string, track, lang string) []string {
+	if l := iso639(lang); l != "" {
+		args = append(args, "-metadata:s:"+track, "language="+l)
+	}
+	return args
+}
+
+var twoLetters = map[string]string{
+	"de": "ger", "en": "eng", "fr": "fre", "es": "spa", "it": "ita", "nl": "dut", "pt": "por", "pl": "pol",
+	"ru": "rus", "tr": "tur", "ja": "jpn", "ko": "kor", "zh": "chi", "sv": "swe", "da": "dan", "no": "nor",
+	"nb": "nob", "fi": "fin", "cs": "cze", "hu": "hun", "el": "gre", "ar": "ara", "he": "heb", "hi": "hin",
+	"uk": "ukr", "ro": "rum", "hr": "hrv", "sr": "srp", "bg": "bul", "sk": "slo", "sl": "slv", "th": "tha",
+	"vi": "vie", "id": "ind", "fa": "per", "ca": "cat", "is": "ice", "et": "est", "lv": "lav", "lt": "lit",
+}
+
+// iso639 turns "de", "de-DE" or "ger" into "ger"; "" for none or "und".
+func iso639(lang string) string {
+	lang = strings.ToLower(strings.TrimSpace(lang))
+	if i := strings.IndexAny(lang, "-_"); i > 0 {
+		lang = lang[:i]
+	}
+	if len(lang) == 2 {
+		return twoLetters[lang]
+	}
+	if len(lang) == 3 && lang != "und" && lang != "zxx" && lang != "mis" && lang != "mul" {
+		return lang
+	}
+	return ""
 }
 
 // ErrNotInstalled: FFmpeg has not been downloaded yet.

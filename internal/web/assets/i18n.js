@@ -987,6 +987,7 @@ const I18N = (() => {
     "Deleting the original": "Lösche das Original",
     "The MP4 is ready, next to the original.": "Das MP4 ist fertig, es liegt neben dem Original.",
     "Make an MP4 whose sound plays here": "Ein MP4 machen, dessen Ton hier läuft",
+    "Make an MP4 that plays on every device (iPhone too)": "Ein MP4 machen, das auf jedem Gerät läuft (auch iPhone)",
     "FFmpeg could not be downloaded.": "FFmpeg konnte nicht heruntergeladen werden.",
     "Check the internet connection and try again. The log has the details.": "Prüfe die Internetverbindung und versuch es nochmal. Das Log hat die Einzelheiten.",
     "FFmpeg could not make an MP4 of this film.": "FFmpeg konnte aus diesem Film kein MP4 machen.",

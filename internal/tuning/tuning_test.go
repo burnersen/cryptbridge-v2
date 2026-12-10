@@ -69,3 +69,15 @@ func TestVFSOptions(t *testing.T) {
 		t.Fatalf("remote without change reports: %+v", quiet)
 	}
 }
+
+func TestTidy(t *testing.T) {
+	v := Values{ChunkSize: " 64mb", ChunkSizeLimit: "1GB", ReadAhead: "256 MiB", WriteBack: "2S", CacheMaxAge: "24H"}
+	v.Tidy()
+	want := Values{ChunkSize: "64M", ChunkSizeLimit: "1G", ReadAhead: "256M", WriteBack: "2s", CacheMaxAge: "24h"}
+	if v != want {
+		t.Fatalf("got %+v, want %+v", v, want)
+	}
+	if err := v.Check(); err != nil {
+		t.Fatal(err)
+	}
+}

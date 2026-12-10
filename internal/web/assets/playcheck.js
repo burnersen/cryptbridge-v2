@@ -93,6 +93,10 @@ const PlayCheck = (() => {
         out.lines.push(T("Not every sound track plays in this browser: {list}.", { list: audio.filter((a) => !good.includes(a)).map((a) => name(a.codec) + lang(a)).join(", ") }));
       }
     }
+    // elsewhere: this browser plays it, but not every device does (H.265
+    // marked hev1, sound other than AAC or MP3). An MP4 fixes both.
+    const odd = v && v.codec === "hevc" && v.tag && v.tag !== "hvc1" && v.tag !== "dvh1";
+    out.elsewhere = !out.bad && !out.soundBad && (odd || audio.some((a) => a.codec !== "aac" && a.codec !== "mp3"));
     if (out.pictureBad || (out.bad && !out.markBad)) out.lines.push(T("Browsers know different formats: try another one (Settings: Open the page in), or download the film and play it with VLC."));
 
     const file = [{ matroska: "MKV", webm: "WebM" }[info.container] || info.container.toUpperCase()];
