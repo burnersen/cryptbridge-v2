@@ -71,6 +71,14 @@ func (s *Server) serveLive(w http.ResponseWriter, r *http.Request, vault string,
 		}
 		s.serveSubtitle(w, r, vault, d, p, n, start)
 		return true
+	case q.Get("live") == "1" && q.Get("kf") == "1":
+		start, err := strconv.ParseFloat(q.Get("t"), 64)
+		if err != nil || start < 0 {
+			http.Error(w, "not valid", http.StatusBadRequest)
+			return true
+		}
+		s.serveKeyframe(w, r, d, p, start)
+		return true
 	case q.Get("live") == "1":
 		n, err1 := strconv.Atoi(q.Get("a"))
 		start, err2 := strconv.ParseFloat(q.Get("t"), 64)
@@ -116,6 +124,27 @@ func (s *Server) serveSound(w http.ResponseWriter, r *http.Request, d *drive.Dri
 	if err := s.ffmpeg.Sound(r.Context(), s.opener(d, p), fi.ModTime(), film, n, start, w); err != nil {
 		s.log.Warn("film through FFmpeg", "err", err)
 	}
+}
+
+// serveKeyframe says where the live film from second start really begins
+// (the key frame before it), so the page counts its time right.
+func (s *Server) serveKeyframe(w http.ResponseWriter, r *http.Request, d *drive.Drive, p string, start float64) {
+	f, fi, err := d.OpenFile(p)
+	if err != nil {
+		http.Error(w, "The file could not be opened.", http.StatusNotFound)
+		return
+	}
+	_ = f.Close() // ignore: read only, only its time was wanted
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	defer cancel()
+	at, err := s.ffmpeg.Keyframe(ctx, s.opener(d, p), fi.ModTime(), start)
+	if err != nil {
+		s.log.Warn("key frame through FFmpeg", "err", err)
+		http.Error(w, "no key frame", http.StatusUnprocessableEntity)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, map[string]float64{"at": at})
 }
 
 func (s *Server) serveSubtitle(w http.ResponseWriter, r *http.Request, vault string, d *drive.Drive, p string, n int, start float64) {
