@@ -76,6 +76,7 @@ type Server struct {
 	brake    *brake
 	streams  *streams
 	parts    *parts // uploads in parts (parts.go)
+	prefetch prefetcher
 	jobs     *jobs.Runner
 	stopJobs context.CancelFunc
 	// ffmpeg converts films (convert.go); convertSlot lets one run at a time.
