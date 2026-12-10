@@ -188,6 +188,7 @@ const Tracks = (() => {
     if (m.audioTracks && m.audioTracks.length === list.length) {
       [...m.audioTracks].forEach((a, k) => { a.enabled = k === i; });
       t.audio = i;
+      m.currentTime = m.currentTime; // Safari takes the new sound from here on cleanly
       sync(c);
       return;
     }
@@ -220,7 +221,15 @@ const Tracks = (() => {
     }
     t.audio = i;
     const native = c.media.audioTracks;
-    if (native && native.length === list.length && native.length > 1) [...native].forEach((a, k) => { a.enabled = k === i; });
+    // Safari: the sound it chose itself stays. Switching it by script at
+    // the start played, but after the first jump on the iPhone the picture
+    // stuttered and the sound was gone; only a choice in the menu switches.
+    const mine = () => {
+      const on = native ? [...native].findIndex((a) => a.enabled) : -1;
+      if (native && native.length === list.length && on >= 0) { t.audio = on; sync(c); }
+    };
+    if (native && native.length) mine();
+    else if (native) native.addEventListener("addtrack", mine);
     embedded(c);
     choosePreferredSub(c);
     sync(c);
