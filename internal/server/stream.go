@@ -173,6 +173,13 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
 		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 	}
+	if (kind == "video" || kind == "audio") && !st.link {
+		// Read on ahead of the player once this request ends (prefetch.go).
+		tf := &trackedFile{File: f}
+		http.ServeContent(w, r, "", info.ModTime(), tf)
+		s.prefetch.after(d, st.vault, st.path, tf.pos, info.Size())
+		return
+	}
 	http.ServeContent(w, r, "", info.ModTime(), f)
 }
 
