@@ -32,7 +32,7 @@ const Convert = (() => {
     if (!ff.available) { toast(T("There is no FFmpeg for this computer."), true); return; }
     // The sound (0.29): every track becomes AAC, the most compatible
     // sound of an MP4; with more than two channels the user chooses 5.1,
-    // stereo or both (5.1 first, the same in stereo after it).
+    // stereo or both (0.29.10: stereo first, the 5.1 tracks after it).
     let surround = true;
     try {
       const film = await UI.post("/api/probe", { vault, path: entry.path });

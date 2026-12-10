@@ -42,7 +42,7 @@ func MP4Name(name string) string {
 const (
 	SoundSurround = "surround" // AAC 5.1 when the film has more than two channels, else stereo
 	SoundStereo   = "stereo"   // AAC stereo
-	SoundBoth     = "both"     // AAC 5.1 and, after it, the same in stereo
+	SoundBoth     = "both"     // every stereo track first (Apple asks so), then the 5.1 tracks
 )
 
 // KnownSound reports whether s is one of the choices ("" counts as both).
@@ -80,9 +80,9 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 		}
 	}
 	o := 0 // the sound tracks of the MP4
-	// One default sound track: the first made from the film's default one
-	// (or from its first). FFmpeg copies the mark to every track made from
-	// it, and two default tracks confused Safari.
+	// One default sound track: the first made in the language of the
+	// film's default one (or of its first). Two default tracks left Apple's
+	// player without any sound.
 	def := 0
 	for i, s := range audio {
 		if s.Default {
@@ -90,43 +90,51 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 			break
 		}
 	}
+	// hasStereo: the film has a stereo track in the language of track i
+	// already (an MP4 converted before): no second one is made.
+	hasStereo := func(i int) bool {
+		for j, x := range audio {
+			if j != i && x.Lang != "" && x.Lang == audio[i].Lang && x.Channels > 0 && x.Channels <= 2 {
+				return true
+			}
+		}
+		return false
+	}
 	marked := false
-	mark := func(n string, i int) {
+	emit := func(i int, stereo bool) {
+		s := audio[i]
+		n := strconv.Itoa(o)
+		many := s.Channels > 2
+		args = append(args, "-map", "0:a:"+strconv.Itoa(i))
+		switch {
+		case stereo && s.Codec == "aac" && !many, !stereo && s.Codec == "aac" && s.Channels == 6:
+			args = append(args, "-c:a:"+n, "copy")
+		case stereo:
+			args = append(args, "-filter:a:"+n, alignSound, "-c:a:"+n, "aac", "-ac:a:"+n, "2", "-b:a:"+n, "192k")
+		default:
+			args = append(args, "-filter:a:"+n, alignSound, "-c:a:"+n, "aac", "-ac:a:"+n, "6", "-b:a:"+n, "384k")
+		}
+		if stereo && many && sound == SoundBoth {
+			args = append(args, "-metadata:s:a:"+n, "title=Stereo")
+		}
+		args = appendLang(args, "a:"+n, s.Lang)
 		v := "0"
-		if i == def && !marked {
+		if !marked && s.Lang == audio[def].Lang {
 			v, marked = "default", true
 		}
 		args = append(args, "-disposition:a:"+n, v)
+		o++
+	}
+	// Stereo first: the first sound is what Apple's player and every simple
+	// player take; 5.1 follows for players that let one choose.
+	for i, s := range audio {
+		if s.Channels <= 2 || (sound != SoundSurround && !hasStereo(i)) {
+			emit(i, true)
+		}
 	}
 	for i, s := range audio {
-		in := "0:a:" + strconv.Itoa(i)
-		many := s.Channels > 2
-		if many && sound != SoundStereo {
-			n := strconv.Itoa(o)
-			args = append(args, "-map", in)
-			if s.Codec == "aac" && s.Channels == 6 {
-				args = append(args, "-c:a:"+n, "copy")
-			} else {
-				args = append(args, "-filter:a:"+n, alignSound, "-c:a:"+n, "aac", "-ac:a:"+n, "6", "-b:a:"+n, "384k")
-			}
-			args = appendLang(args, "a:"+n, s.Lang)
-			mark(n, i)
-			o++
-		}
-		if !many || sound != SoundSurround {
-			n := strconv.Itoa(o)
-			args = append(args, "-map", in)
-			if s.Codec == "aac" && !many {
-				args = append(args, "-c:a:"+n, "copy")
-			} else {
-				args = append(args, "-filter:a:"+n, alignSound, "-c:a:"+n, "aac", "-ac:a:"+n, "2", "-b:a:"+n, "192k")
-			}
-			if many && sound == SoundBoth {
-				args = append(args, "-metadata:s:a:"+n, "title=Stereo")
-			}
-			args = appendLang(args, "a:"+n, s.Lang)
-			mark(n, i)
-			o++
+		if s.Channels > 2 && sound != SoundStereo {
+			emit(i, false)
 		}
 	}
 	k := 0
