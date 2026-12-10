@@ -223,7 +223,7 @@ func TestRemuxArgs(t *testing.T) {
 	want := "-hide_banner -nostats -progress pipe:1 -y -i IN -map 0:v:0" +
 		" -map 0:a:0 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac -ac:a:0 6 -b:a:0 384k -disposition:a:0 default -map 0:a:0 -filter:a:1 aresample=async=1:first_pts=0 -c:a:1 aac -ac:a:1 2 -b:a:1 192k -metadata:s:a:1 title=Stereo -disposition:a:1 0" +
 		" -map 0:a:1 -c:a:2 copy -disposition:a:2 0 -map 0:a:2 -filter:a:3 aresample=async=1:first_pts=0 -c:a:3 aac -ac:a:3 2 -b:a:3 192k -disposition:a:3 0" +
-		" -map 0:s:1 -c:s:0 mov_text -c:v copy -tag:v hvc1 -max_muxing_queue_size 4096 -movflags +faststart -f mp4 OUT"
+		" -map 0:s:1 -c:s:0 mov_text -disposition:s:0 0 -c:v copy -tag:v hvc1 -max_muxing_queue_size 4096 -movflags +faststart -f mp4 OUT"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}

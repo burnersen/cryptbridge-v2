@@ -136,6 +136,9 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 		}
 		args = append(args, "-map", "0:s:"+strconv.Itoa(i), "-c:s:"+strconv.Itoa(k), "mov_text")
 		args = appendLang(args, "s:"+strconv.Itoa(k), s.Lang)
+		// No subtitle shows by itself: Safari switched a default one on
+		// next to the player's own.
+		args = append(args, "-disposition:s:"+strconv.Itoa(k), "0")
 		k++
 	}
 	args = append(args, "-c:v", "copy")
