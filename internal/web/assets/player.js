@@ -299,7 +299,8 @@ const Player = (() => {
   // is what does not play: an MP4 keeps the picture as it is.
   function convertLine(c, j) {
     if (!Convert.useful(c.entry, j) || (j && j.pictureBad)) return null;
-    const text = j && j.markBad ? T("Make an MP4 that shows the picture here") : j && j.soundBad ? T("Make an MP4 whose sound plays here") : T("Convert to MP4");
+    const text = j && j.markBad ? T("Make an MP4 that shows the picture here") : j && j.soundBad ? T("Make an MP4 whose sound plays here")
+      : j && j.elsewhere ? T("Make an MP4 that plays on every device (iPhone too)") : T("Convert to MP4");
     return h("div", {}, Convert.button(c.vault, c.entry, text));
   }
 

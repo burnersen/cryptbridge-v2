@@ -264,7 +264,7 @@ const Tracks = (() => {
     const subs = t.film.streams.filter((s) => s.type === "subtitle" && !s.chapters);
     subs.forEach((s, n) => {
       if (!TEXT.has(s.codec)) return;
-      const label = [langName(s.lang) || T("Subtitles"), s.title, s.forced ? T("forced") : ""].filter(Boolean).join(" · ");
+      const label = [langName(s.lang) || T("Subtitles {n}", { n: n + 1 }), s.title, s.forced ? T("forced") : ""].filter(Boolean).join(" · ");
       t.subs.push({ kind: "film", label, lang: norm(s.lang), n, track: null, isDefault: s.default });
     });
   }
@@ -275,12 +275,13 @@ const Tracks = (() => {
   // chooseSub shows s (null: none).
   async function chooseSub(c, s, quiet) {
     const t = c.tracks;
+    t.want = s; // the last choice wins, also over subtitles still loading
     for (const x of t.subs) if (x.track && x !== s) x.track.mode = "disabled";
     t.sub = null;
     t.box.hidden = true;
     if (!quiet) store().set("subs", s ? (s.lang || s.label) : "off");
     if (s && !s.track) {
-      if (!(await ensureFFmpeg())) { sync(c); return; }
+      if (!(await ensureFFmpeg()) || t.want !== s) { sync(c); return; }
       if (!s.loading) {
         toast(T("Reading the subtitles from the film. With a large film this takes a while."));
         s.loading = fetch(t.base + (t.base.includes("?") ? "&" : "?") + "sub=" + s.n, { credentials: "same-origin" })
@@ -299,7 +300,7 @@ const Tracks = (() => {
         sync(c);
         return;
       }
-      if (!c.alive()) return;
+      if (!c.alive() || t.want !== s) return;
     }
     if (s) {
       s.track.mode = "hidden"; // its cues load, the page shows them
