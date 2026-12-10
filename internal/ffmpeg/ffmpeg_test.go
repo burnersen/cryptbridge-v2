@@ -535,6 +535,10 @@ func TestLiveSoundAndSubtitle(t *testing.T) {
 	if !bytes.HasPrefix(vtt.Bytes(), []byte("WEBVTT")) || !bytes.Contains(vtt.Bytes(), []byte("Hello")) {
 		t.Errorf("subtitle: %q", vtt.String())
 	}
+	// A key frame every second (-g 25): the live film from 3.5 s begins at 3 s.
+	if at, err := tool.Keyframe(context.Background(), open, time.Now(), 3.5); err != nil || at != 3 {
+		t.Errorf("Keyframe(3.5) = %v, %v; want 3", at, err)
+	}
 	// From second 3 on: only the later cue, in the time of the film.
 	vtt.Reset()
 	if err := tool.Subtitle(context.Background(), open, time.Now(), 0, 3, &vtt); err != nil {
@@ -560,5 +564,15 @@ func TestRemuxKeepsLanguages(t *testing.T) {
 	}
 	if strings.Contains(got, "s:s:1") {
 		t.Errorf("an unknown language must stay unset: %s", got)
+	}
+}
+
+func TestParseFrameCRC(t *testing.T) {
+	out := "#software: Lavf\n#tb 0: 1/12800\n#media_type 0: video\n0,     254976,     256000,      512,     3466, 0xfaedc7c8\n"
+	if at, err := parseFrameCRC(out); err != nil || at != 20 {
+		t.Fatalf("got %v, %v", at, err)
+	}
+	if _, err := parseFrameCRC("#tb 0: 1/1000\n"); err == nil {
+		t.Fatal("no frame must be an error")
 	}
 }

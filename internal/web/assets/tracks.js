@@ -126,6 +126,7 @@ const Tracks = (() => {
       for (const s of t.subs) if (s.ctl) s.ctl.abort(); // the player closed
     }, 150);
     m.textTracks.addEventListener("addtrack", () => { inBand(c); sync(c); });
+    m.textTracks.addEventListener("change", () => inBand(c)); // Safari may switch its own on
     // The iPhone's own full screen shows only tracks it shows itself.
     m.addEventListener("webkitbeginfullscreen", () => { t.full = true; t.mirrored = null; render(c); });
     m.addEventListener("webkitendfullscreen", () => { t.full = false; mirror(c, ""); });
@@ -143,8 +144,12 @@ const Tracks = (() => {
     const t = c.tracks, m = c.media;
     const playing = !m.paused || !t.played; // before the first start: autoplay
     if (t.live) clearTimeout(t.live.timer);
-    t.live = { audio: a, offset: Math.max(0, at), target: null, timer: 0 };
+    const run = { audio: a, offset: Math.max(0, at), target: null, timer: 0 };
+    t.live = run;
     m.src = liveURL(t, a, at);
+    // FFmpeg begins at the key frame before at, picture and sound alike;
+    // the server says where that is, so the time counts right.
+    if (at > 0) get(liveURL(t, a, at) + "&kf=1").then((r) => { if (t.live === run && r && typeof r.at === "number") run.offset = r.at; }).catch(() => { /* the time stays near */ });
     if (playing) m.play().catch(() => { /* the user presses play */ });
   }
 
@@ -253,39 +258,40 @@ const Tracks = (() => {
   // control signs (Safari shows the bytes of some MP4 files as boxes).
   const readable = (l) => (l && /^[\p{L}\p{N}\p{Zs}.,:;()'"!?&+\-·_\/]+$/u.test(l) && !/^und$/i.test(l) ? l : "");
 
-  // inBand: the subtitles Safari reads from the film itself.
+  const textSubs = (film) => film.streams.filter((s) => s.type === "subtitle" && !s.chapters);
+
+  // inBand: the subtitles Safari reads from the film itself. Only used when
+  // the program does not know the film's subtitles: otherwise it reads them
+  // itself (embedded), the same way on every device, and Safari's own
+  // tracks stay off (their names came as boxes, and the full screen put
+  // them where the file says, often right).
   function inBand(c) {
     const t = c.tracks;
     const own = new Set([...c.media.querySelectorAll("track")].map((e) => e.track));
+    const known = !!t.film && textSubs(t.film).some((s) => TEXT.has(s.codec));
     for (const tt of c.media.textTracks) {
-      if (own.has(tt) || t.subs.some((s) => s.track === tt)) continue;
-      if (tt === t.mirror || (tt.kind !== "subtitles" && tt.kind !== "captions")) continue;
-      if (tt.mode === "showing") tt.mode = "disabled";
-      t.subs = t.subs.filter((s) => s.kind !== "film"); // the browser has them: no FFmpeg needed
+      if (own.has(tt) || tt === t.mirror || t.subs.some((s) => s.track === tt && s.kind !== "native")) continue;
+      if (tt.kind !== "subtitles" && tt.kind !== "captions") continue;
+      if (tt.mode === "showing") tt.mode = "disabled"; // the page draws, Safari does not
+      if (known || t.subs.some((s) => s.track === tt)) continue;
+      t.subs = t.subs.filter((s) => s.kind !== "film");
       const k = t.subs.filter((x) => x.kind === "native").length + 1;
       t.subs.push({ kind: "native", label: readable(tt.label) || langName(tt.language) || T("Subtitles {n}", { n: k }), lang: norm(tt.language), track: tt });
     }
   }
 
-  // embedded: the text subtitles of the film, through FFmpeg, unless the
-  // browser reads them itself.
+  // embedded: the text subtitles of the film, read through FFmpeg.
   function embedded(c) {
     const t = c.tracks;
     inBand(c);
-    const native = t.subs.filter((s) => s.kind === "native");
-    if (native.length) {
-      // Named as the program read them, which every browser shows alike.
-      const text = t.film.streams.filter((s) => s.type === "subtitle" && !s.chapters && TEXT.has(s.codec));
-      native.forEach((s, k) => {
-        const f = text[k];
-        if (f && langName(f.lang)) {
-          s.label = [langName(f.lang), f.title, f.forced ? T("forced") : ""].filter(Boolean).join(" · ");
-          s.lang = norm(f.lang);
-        }
-      });
-      return;
+    const subs = textSubs(t.film);
+    if (!subs.some((s) => TEXT.has(s.codec))) return; // Safari's own, if any, stay
+    for (const s of t.subs) {
+      if (s.kind !== "native") continue;
+      if (t.sub === s) t.sub = null;
+      s.track.mode = "disabled";
     }
-    const subs = t.film.streams.filter((s) => s.type === "subtitle" && !s.chapters);
+    t.subs = t.subs.filter((s) => s.kind !== "native" && s.kind !== "film");
     subs.forEach((s, n) => {
       if (!TEXT.has(s.codec)) return;
       const label = [langName(s.lang) || T("Subtitles {n}", { n: n + 1 }), s.title, s.forced ? T("forced") : ""].filter(Boolean).join(" · ");

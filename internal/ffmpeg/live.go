@@ -6,8 +6,10 @@ package ffmpeg
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/probe"
@@ -66,12 +68,78 @@ func (t *Tool) Subtitle(ctx context.Context, open Opener, modTime time.Time, n i
 	return nil
 }
 
+// keyframeArgs: the first picture frame from second start on, as Sound's
+// FFmpeg begins (-noaccurate_seek), with its time in the film (framecrc:
+// "#tb 0: 1/1000", then "0, dts, pts, ...").
+func keyframeArgs(src string, start float64) []string {
+	return []string{"-hide_banner", "-nostats", "-loglevel", "error", "-noaccurate_seek",
+		"-ss", strconv.FormatFloat(start, 'f', 3, 64), "-i", src,
+		"-map", "0:v:0", "-c", "copy", "-copyts", "-frames:v", "1", "-f", "framecrc", "pipe:1"}
+}
+
+// Keyframe reports the second of the film where Sound from start begins:
+// the key frame at or before start.
+func (t *Tool) Keyframe(ctx context.Context, open Opener, modTime time.Time, start float64) (float64, error) {
+	exe, ok := t.Path()
+	if !ok {
+		return 0, ErrNotInstalled
+	}
+	if start <= 0 {
+		return 0, nil
+	}
+	src, stop, err := serve(open, modTime)
+	if err != nil {
+		return 0, err
+	}
+	defer stop()
+	var out strings.Builder
+	errs := &tail{max: 4 << 10}
+	if err := runChild(ctx, childOptions{Stdout: &out, Stderr: errs, Silence: silence}, exe, keyframeArgs(src, start)...); err != nil {
+		return 0, &Failed{Err: err, Output: errs.String()}
+	}
+	return parseFrameCRC(out.String())
+}
+
+// parseFrameCRC reads the time of the first packet of framecrc's output.
+func parseFrameCRC(out string) (float64, error) {
+	num, den := 0.0, 0.0
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "#tb 0:") {
+			a, b, ok := strings.Cut(strings.TrimSpace(strings.TrimPrefix(line, "#tb 0:")), "/")
+			n, err1 := strconv.ParseFloat(a, 64)
+			d, err2 := strconv.ParseFloat(b, 64)
+			if ok && err1 == nil && err2 == nil && d > 0 {
+				num, den = n, d
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "#") || den == 0 {
+			continue
+		}
+		f := strings.Split(line, ",")
+		if len(f) < 3 {
+			continue
+		}
+		pts, err := strconv.ParseFloat(strings.TrimSpace(f[2]), 64)
+		if err != nil {
+			continue
+		}
+		return pts * num / den, nil
+	}
+	return 0, errors.New("ffmpeg named no frame")
+}
+
 // soundArgs: the first picture and sound track n of info from start on, as
 // a fragmented MP4 on stdout.
 func soundArgs(info probe.Info, src string, n int, start float64) []string {
 	args := []string{"-hide_banner", "-nostats", "-loglevel", "error"}
 	if start > 0 {
-		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
+		// From the key frame before start, picture and sound alike: the
+		// picture is copied and can only begin at a key frame, and a
+		// fragmented MP4 cannot start a track before zero, so with the
+		// sound cut exactly at start the picture ran ahead by up to the
+		// distance of two key frames. Keyframe tells the page where it is.
+		args = append(args, "-noaccurate_seek", "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	args = append(args, "-i", src, "-map", "0:v:0", "-map", "0:a:"+strconv.Itoa(n), "-sn", "-dn", "-c:v", "copy")
 	var video, audio *probe.Stream
