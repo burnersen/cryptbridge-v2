@@ -32,7 +32,7 @@ const (
 type prefetchKey struct{ vault, path string }
 
 type prefetchRun struct {
-	from, to int64
+	from, to int64 // to grows while the player follows (guarded by prefetcher.mu)
 	cancel   context.CancelFunc
 }
 
@@ -42,6 +42,9 @@ type prefetcher struct {
 }
 
 // after is told that a request of the file ended at byte pos (of size).
+// Safari asks for picture and sound in turns at places some way apart, so
+// a place near the running read extends it instead of starting anew; only
+// a jump far away starts a new one.
 func (p *prefetcher) after(d *drive.Drive, vault, file string, pos, size int64) {
 	if pos <= 0 || pos >= size {
 		return
@@ -53,14 +56,14 @@ func (p *prefetcher) after(d *drive.Drive, vault, file string, pos, size int64) 
 		p.runs = map[prefetchKey]*prefetchRun{}
 	}
 	if r, ok := p.runs[k]; ok {
-		if pos >= r.from && pos+prefetchSize/2 <= r.to {
-			return // the running read is ahead of the player already
+		if pos >= r.from-prefetchSize && pos <= r.to {
+			r.to = max(r.to, min(pos+prefetchSize, size))
+			return
 		}
 		r.cancel()
 	}
-	to := min(pos+prefetchSize, size)
 	ctx, cancel := context.WithTimeout(context.Background(), prefetchIdle)
-	run := &prefetchRun{from: pos, to: to, cancel: cancel}
+	run := &prefetchRun{from: pos, to: min(pos+prefetchSize, size), cancel: cancel}
 	p.runs[k] = run
 	go func() {
 		defer cancel()
@@ -79,34 +82,40 @@ func (p *prefetcher) after(d *drive.Drive, vault, file string, pos, size int64) 
 		if _, err := f.Seek(pos, io.SeekStart); err != nil {
 			return
 		}
-		_, _ = io.CopyN(io.Discard, ctxReader{ctx, f}, to-pos) // ignore: only the cache was wanted
+		at := pos
+		buf := make([]byte, 1<<20)
+		for ctx.Err() == nil {
+			p.mu.Lock()
+			to := run.to
+			p.mu.Unlock()
+			if at >= to {
+				return
+			}
+			n, err := f.Read(buf[:min(int64(len(buf)), to-at)])
+			at += int64(n)
+			if err != nil {
+				return
+			}
+		}
 	}()
 }
 
-// ctxReader stops reading once ctx ends.
-type ctxReader struct {
-	ctx context.Context
-	r   io.Reader
-}
-
-func (c ctxReader) Read(b []byte) (int, error) {
-	if err := c.ctx.Err(); err != nil {
-		return 0, err
-	}
-	if len(b) > 1<<20 {
-		b = b[:1<<20]
-	}
-	return c.r.Read(b)
-}
-
-// trackedFile notes how far a request read.
+// trackedFile notes how far a request read, and how long its first read
+// waited (for the cloud).
 type trackedFile struct {
 	drive.File
-	pos int64
+	pos       int64
+	reads     int
+	firstWait time.Duration
 }
 
 func (t *trackedFile) Read(b []byte) (int, error) {
+	start := time.Now()
 	n, err := t.File.Read(b)
+	if t.reads == 0 {
+		t.firstWait = time.Since(start)
+	}
+	t.reads++
 	t.pos += int64(n)
 	return n, err
 }
