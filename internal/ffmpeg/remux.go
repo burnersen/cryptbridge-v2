@@ -89,7 +89,7 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 			if s.Codec == "aac" && s.Channels == 6 {
 				args = append(args, "-c:a:"+n, "copy")
 			} else {
-				args = append(args, "-c:a:"+n, "aac", "-ac:a:"+n, "6", "-b:a:"+n, "384k")
+				args = append(args, "-filter:a:"+n, alignSound, "-c:a:"+n, "aac", "-ac:a:"+n, "6", "-b:a:"+n, "384k")
 			}
 			args = appendLang(args, "a:"+n, s.Lang)
 			o++
@@ -100,7 +100,7 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 			if s.Codec == "aac" && !many {
 				args = append(args, "-c:a:"+n, "copy")
 			} else {
-				args = append(args, "-c:a:"+n, "aac", "-ac:a:"+n, "2", "-b:a:"+n, "192k")
+				args = append(args, "-filter:a:"+n, alignSound, "-c:a:"+n, "aac", "-ac:a:"+n, "2", "-b:a:"+n, "192k")
 			}
 			if many && sound == SoundBoth {
 				args = append(args, "-metadata:s:a:"+n, "title=Stereo")
@@ -124,6 +124,12 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 	}
 	return append(args, "-max_muxing_queue_size", "4096", "-movflags", "+faststart", "-f", "mp4", dst)
 }
+
+// alignSound pads or cuts an encoded sound track to begin with the
+// picture: a sound that begins later in the film (a delay, common in MKV
+// files) would otherwise rely on the MP4's edit list, which not every
+// player honours.
+const alignSound = "aresample=async=1:first_pts=0"
 
 // appendLang sets the language of an output track in the form MP4 keeps
 // (ISO 639-2, three letters). FFmpeg reads the BCP 47 language of newer

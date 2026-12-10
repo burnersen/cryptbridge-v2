@@ -142,29 +142,21 @@ func soundArgs(info probe.Info, src string, n int, start float64) []string {
 		args = append(args, "-noaccurate_seek", "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	args = append(args, "-i", src, "-map", "0:v:0", "-map", "0:a:"+strconv.Itoa(n), "-sn", "-dn", "-c:v", "copy")
-	var video, audio *probe.Stream
-	k := 0
+	var video *probe.Stream
 	for i, s := range info.Streams {
-		switch s.Type {
-		case "video":
-			if video == nil {
-				video = &info.Streams[i]
-			}
-		case "audio":
-			if k == n {
-				audio = &info.Streams[i]
-			}
-			k++
+		if s.Type == "video" {
+			video = &info.Streams[i]
+			break
 		}
 	}
 	if video != nil && video.Codec == "hevc" {
 		args = append(args, "-tag:v", "hvc1")
 	}
-	if audio != nil && browserAudio[audio.Codec] {
-		args = append(args, "-c:a", "copy")
-	} else {
-		args = append(args, "-c:a", "aac", "-ac", "2", "-b:a", "192k")
-	}
+	// The sound always as AAC, padded or cut to begin with the picture
+	// (first_pts=0): a fragmented MP4 starts every track at zero, so a
+	// sound that begins later than the picture in the film (a delay, common
+	// in MKV files) would otherwise play early by that much.
+	args = append(args, "-af", "aresample=async=1:first_pts=0", "-c:a", "aac", "-ac", "2", "-b:a", "192k")
 	return append(args, "-max_muxing_queue_size", "4096",
 		"-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1")
 }
