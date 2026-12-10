@@ -176,7 +176,14 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 	if (kind == "video" || kind == "audio") && !st.link {
 		// Read on ahead of the player once this request ends (prefetch.go).
 		tf := &trackedFile{File: f}
-		http.ServeContent(w, r, "", info.ModTime(), tf)
+		tw := &timedWriter{ResponseWriter: w}
+		began := time.Now()
+		http.ServeContent(tw, r, "", info.ModTime(), tf)
+		if took := time.Since(began); took > 5*time.Second && float64(tw.bytes)/took.Seconds() < 700<<10 {
+			// Slower than a 5 Mbit/s film needs: where the time went.
+			s.log.Info("stream piece slow", "bytes", tw.bytes, "took", took.Round(time.Millisecond),
+				"cloud", tf.readTime.Round(time.Millisecond), "network", tw.writeTime.Round(time.Millisecond), "player", playerOf(r))
+		}
 		if tf.firstWait > time.Second {
 			// For the problem report: a player that waits for the cloud.
 			s.log.Info("stream waited for the cloud", "wait", tf.firstWait.Round(time.Millisecond), "range", r.Header.Get("Range"), "player", playerOf(r))

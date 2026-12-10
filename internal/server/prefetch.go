@@ -18,6 +18,7 @@ package server
 import (
 	"context"
 	"io"
+	"net/http"
 	"sync"
 	"time"
 
@@ -107,13 +108,16 @@ type trackedFile struct {
 	pos       int64
 	reads     int
 	firstWait time.Duration
+	readTime  time.Duration // all reads together
 }
 
 func (t *trackedFile) Read(b []byte) (int, error) {
 	start := time.Now()
 	n, err := t.File.Read(b)
+	took := time.Since(start)
+	t.readTime += took
 	if t.reads == 0 {
-		t.firstWait = time.Since(start)
+		t.firstWait = took
 	}
 	t.reads++
 	t.pos += int64(n)
@@ -127,3 +131,23 @@ func (t *trackedFile) Seek(off int64, whence int) (int64, error) {
 	}
 	return n, err
 }
+
+// timedWriter notes how long the writes to the player took: a long time
+// means the network (or the player) took the film slowly, a long readTime
+// the cloud.
+type timedWriter struct {
+	http.ResponseWriter
+	bytes     int64
+	writeTime time.Duration
+}
+
+func (t *timedWriter) Write(b []byte) (int, error) {
+	start := time.Now()
+	n, err := t.ResponseWriter.Write(b)
+	t.writeTime += time.Since(start)
+	t.bytes += int64(n)
+	return n, err
+}
+
+// Unwrap lets http.ResponseController reach the writer below.
+func (t *timedWriter) Unwrap() http.ResponseWriter { return t.ResponseWriter }
