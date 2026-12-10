@@ -219,27 +219,48 @@ func TestRemuxArgs(t *testing.T) {
 		{Type: "subtitle", Codec: "hdmv_pgs_subtitle"},
 		{Type: "subtitle", Codec: "subrip"},
 	}}
+	enc2 := func(n string) string {
+		return "-filter:a:" + n + " aresample=async=1:first_pts=0 -c:a:" + n + " aac -ac:a:" + n + " 2 -b:a:" + n + " 192k"
+	}
+	enc6 := func(n string) string {
+		return "-filter:a:" + n + " aresample=async=1:first_pts=0 -c:a:" + n + " aac -ac:a:" + n + " 6 -b:a:" + n + " 384k"
+	}
+	// Both: every stereo track first (the 5.1 film's stereo is the default),
+	// then 5.1.
 	got := strings.Join(remuxArgs(info, "IN", "OUT", SoundBoth), " ")
 	want := "-hide_banner -nostats -progress pipe:1 -y -i IN -map 0:v:0" +
-		" -map 0:a:0 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac -ac:a:0 6 -b:a:0 384k -disposition:a:0 default -map 0:a:0 -filter:a:1 aresample=async=1:first_pts=0 -c:a:1 aac -ac:a:1 2 -b:a:1 192k -metadata:s:a:1 title=Stereo -disposition:a:1 0" +
-		" -map 0:a:1 -c:a:2 copy -disposition:a:2 0 -map 0:a:2 -filter:a:3 aresample=async=1:first_pts=0 -c:a:3 aac -ac:a:3 2 -b:a:3 192k -disposition:a:3 0" +
+		" -map 0:a:0 " + enc2("0") + " -metadata:s:a:0 title=Stereo -disposition:a:0 default" +
+		" -map 0:a:1 -c:a:1 copy -disposition:a:1 0" +
+		" -map 0:a:2 " + enc2("2") + " -disposition:a:2 0" +
+		" -map 0:a:0 " + enc6("3") + " -disposition:a:3 0" +
 		" -map 0:s:1 -c:s:0 mov_text -disposition:s:0 0 -c:v copy -tag:v hvc1 -max_muxing_queue_size 4096 -movflags +faststart -f mp4 OUT"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 	got = strings.Join(remuxArgs(info, "IN", "OUT", SoundSurround), " ")
-	if !strings.Contains(got, "-map 0:a:0 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac -ac:a:0 6 -b:a:0 384k -disposition:a:0 default -map 0:a:1 -c:a:1 copy") || strings.Contains(got, "Stereo") {
+	if !strings.Contains(got, "-map 0:a:1 -c:a:0 copy -disposition:a:0 default") || !strings.Contains(got, "-map 0:a:0 "+enc6("2")) || strings.Contains(got, "Stereo") {
 		t.Errorf("surround: %s", got)
 	}
 	got = strings.Join(remuxArgs(info, "IN", "OUT", SoundStereo), " ")
-	if !strings.Contains(got, "-map 0:a:0 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac -ac:a:0 2 -b:a:0 192k -disposition:a:0 default -map 0:a:1 -c:a:1 copy") || strings.Contains(got, " 6 ") {
+	if !strings.Contains(got, "-map 0:a:0 "+enc2("0")+" -disposition:a:0 default -map 0:a:1 -c:a:1 copy") || strings.Contains(got, " 6 ") {
 		t.Errorf("stereo: %s", got)
 	}
-	// The film's default sound marks only the first track made from it.
-	info.Streams[2].Default = true
-	got = strings.Join(remuxArgs(info, "IN", "OUT", SoundBoth), " ")
-	if !strings.Contains(got, "-disposition:a:0 0") || !strings.Contains(got, "-c:a:2 copy -disposition:a:2 default") || strings.Count(got, " default") != 1 {
-		t.Errorf("default: %s", got)
+
+	// An MP4 converted before (5.1 and stereo in each language, both
+	// marked default): only copied, stereo first, one default, nothing new.
+	again := probe.Info{Known: true, Streams: []probe.Stream{
+		{Type: "video", Codec: "hevc", Tag: "hvc1"},
+		{Type: "audio", Codec: "aac", Channels: 6, Lang: "ger", Default: true},
+		{Type: "audio", Codec: "aac", Channels: 2, Lang: "ger", Default: true},
+		{Type: "audio", Codec: "aac", Channels: 6, Lang: "eng"},
+		{Type: "audio", Codec: "aac", Channels: 2, Lang: "eng"},
+	}}
+	got = strings.Join(remuxArgs(again, "IN", "OUT", SoundBoth), " ")
+	if !strings.Contains(got, "-map 0:a:1 -c:a:0 copy -metadata:s:a:0 language=ger -disposition:a:0 default"+
+		" -map 0:a:3 -c:a:1 copy -metadata:s:a:1 language=eng -disposition:a:1 0"+
+		" -map 0:a:0 -c:a:2 copy -metadata:s:a:2 language=ger -disposition:a:2 0"+
+		" -map 0:a:2 -c:a:3 copy -metadata:s:a:3 language=eng -disposition:a:3 0") || strings.Contains(got, "-c:a:4") {
+		t.Errorf("again: %s", got)
 	}
 	got = strings.Join(remuxArgs(probe.Info{Container: "avi"}, "IN", "OUT", ""), " ")
 	want = "-hide_banner -nostats -progress pipe:1 -y -i IN -map 0:v:0 -map 0:a? -c:v copy -c:a aac -b:a 192k -max_muxing_queue_size 4096 -movflags +faststart -f mp4 OUT"
