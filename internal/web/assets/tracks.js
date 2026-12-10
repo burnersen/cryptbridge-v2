@@ -139,8 +139,10 @@ const Tracks = (() => {
     m.textTracks.addEventListener("addtrack", () => { inBand(c); sync(c); });
     m.textTracks.addEventListener("change", () => inBand(c)); // Safari may switch its own on
     // The iPhone's own full screen shows only tracks it shows itself.
-    m.addEventListener("webkitbeginfullscreen", () => { t.full = true; t.mirrored = null; inBand(c); render(c); });
-    m.addEventListener("webkitendfullscreen", () => { t.full = false; mirror(c, ""); });
+    // The class lets the browser draw again there (style.css hides its
+    // drawing otherwise): without it the full screen had no subtitles.
+    m.addEventListener("webkitbeginfullscreen", () => { t.full = true; t.mirrored = null; m.classList.add("native-full"); inBand(c); render(c); });
+    m.addEventListener("webkitendfullscreen", () => { t.full = false; m.classList.remove("native-full"); mirror(c, ""); });
     m.addEventListener("seeked", () => { if (t.sub && t.sub.kind === "film" && t.sub.track) pull(c, t.sub, m.currentTime); });
   }
 
