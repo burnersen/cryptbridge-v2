@@ -835,3 +835,7 @@ html { touch-action: pan-x pan-y; }
 @media (pointer: coarse) and (max-width: 700px) {
   .viewer > #viewer-info { min-height: 4.6em; }
 }
+/* The page draws the subtitles itself (.psubs): the browser's own drawing
+   stays off, also of a track Safari switches on by itself (0.29.8). */
+.viewer-body video::cue { color: transparent; background: transparent; text-shadow: none; }
+.viewer-body video::-webkit-media-text-track-container { display: none !important; }

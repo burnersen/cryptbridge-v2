@@ -769,6 +769,11 @@ $CB2_HOST {
 		# Films and the status of the page go out as they come.
 		flush_interval -1
 	}
+	# No HTTP/3: the firewall opens 443 for TCP only, and Safari, told by
+	# Caddy that HTTP/3 is there, kept trying it for every piece of a film
+	# (it played with nothing loaded ahead). "clear" also ends what a
+	# browser has remembered.
+	header Alt-Svc clear
 }
 EOF
 	local import="$CADDY_IMPORT"
