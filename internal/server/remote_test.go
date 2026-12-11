@@ -225,6 +225,14 @@ func TestOtherDevicesSeeOnlyWhatIsTicked(t *testing.T) {
 	if _, body = a.get("/api/list" + q("")); names(t, body) != "Films,Private" {
 		t.Fatalf("admin top: %s", body)
 	}
+	// How full the vaults are (0.29.12): administrators, not users; and
+	// nothing of where a vault lies.
+	if code, body := a.get("/api/space"); code != http.StatusOK || !strings.Contains(string(body), `"id":"`+id+`"`) || strings.Contains(string(body), "location") || strings.Contains(string(body), "uploads") {
+		t.Fatalf("space as admin: %d %s", code, body)
+	}
+	if code, _ := d.get("/api/space"); code != http.StatusForbidden {
+		t.Fatalf("space as user: %d", code)
+	}
 
 	// A new password ends the sessions of the account.
 	if err := p.app.SetAccountPassword(anna.ID, "another set of words"); err != nil {

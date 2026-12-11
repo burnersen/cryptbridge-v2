@@ -271,7 +271,8 @@
     // A search through all vaults that was cut short by another search runs again.
     if (home.q && !home.done && homeRun !== searchRun) searchAll(home.q); else showHomeHits();
     focusCameFrom(list);
-    Status.paint();
+    if (remote() && UI.mode.change) Status.look(); // an administrator: the space at once
+    else Status.paint();
     el("no-vaults").hidden = vaults.length > 0;
     el("no-vaults").textContent = remote()
       ? T("Nothing is shared with this account yet. Ask the owner of CryptBridge-v2 to tick folders for it.")
@@ -291,9 +292,11 @@
 
   function vaultCard(v) {
     if (remote()) {
-      // Another device learns only the name of a vault.
+      // Another device learns only the name of a vault; an administrator
+      // also sees how full it and its cloud are (0.29.12).
       const card = h("li", { class: "card vault-card", tabindex: "0", "data-path": v.id, onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.target === card && e.key === "Enter") go(v.id, ""); } },
-        h("div", { class: "title" }, icon("vault"), h("span", { text: v.name })));
+        h("div", { class: "title" }, icon("vault"), h("span", { text: v.name })),
+        UI.mode.change ? h("div", { class: "vault-status", "data-id": v.id }) : null);
       return card;
     }
     const more = h("button", { type: "button", class: "more", "aria-label": T("Vault settings"), text: "⋯", onclick: (e) => {
@@ -734,7 +737,8 @@
     UI.showTheme();
     UI.onLocked = locked;
     Player.init({ vaultName });
-    Status.init({ home: goHome, active: () => !remote() && !el("main-view").hidden && el("lock-view").hidden });
+    Status.init({ home: goHome, active: () => !remote() && !el("main-view").hidden && el("lock-view").hidden,
+      admin: () => remote() && UI.mode.change && !el("main-view").hidden && el("lock-view").hidden });
     document.addEventListener("program-ended", ended);
     Files.init({
       route: () => route,
