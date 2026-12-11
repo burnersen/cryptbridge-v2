@@ -97,6 +97,9 @@ func TestMoveElsewhereLeavesTheOldFolder(t *testing.T) {
 	if names := listNames(t, d, "B"); names != "film.mp4 other.mp4" {
 		t.Fatalf("B holds %q", names)
 	}
+	if d.Changes() == 0 || !d.Reports() {
+		t.Fatal("a report of the cloud must count as news for the pages")
+	}
 }
 
 func TestDrivesOfQuietCloudsDoNotListen(t *testing.T) {
@@ -117,4 +120,33 @@ func listNames(t *testing.T, d *Drive, dir string) string {
 		names = append(names, e.Name)
 	}
 	return join(names)
+}
+
+// A change through the program and a report of the cloud wake a waiting
+// page (WaitChange); without one it waits until its time ends.
+func TestWaitChange(t *testing.T) {
+	d := testDrive(t, nil)
+	gen := d.Changes()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if got := d.WaitChange(ctx, gen); got != gen {
+		t.Fatalf("no change, yet %d after %d", got, gen)
+	}
+	if got := d.WaitChange(context.Background(), gen+7); got != gen {
+		t.Fatalf("an old number answers at once with the current one: %d", got)
+	}
+	done := make(chan uint64, 1)
+	go func() { done <- d.WaitChange(context.Background(), gen) }()
+	time.Sleep(20 * time.Millisecond)
+	if _, err := d.Mkdir(context.Background(), "", "New"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-done:
+		if got == gen {
+			t.Fatal("woken without a new number")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a change did not wake the waiting page")
+	}
 }

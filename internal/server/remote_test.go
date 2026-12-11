@@ -163,6 +163,13 @@ func TestOtherDevicesSeeOnlyWhatIsTicked(t *testing.T) {
 			t.Fatalf("%s listed: %d", path, code)
 		}
 	}
+	// The news of changes (0.29.12): for the folders the account reaches.
+	if code, body := d.get("/api/changes" + q("Films")); code != http.StatusOK || !strings.Contains(string(body), `"gen"`) {
+		t.Fatalf("changes of Films: %d %s", code, body)
+	}
+	if code, _ := d.get("/api/changes" + q("Private")); code != http.StatusNotFound {
+		t.Fatalf("changes of a hidden folder: %d", code)
+	}
 	if code, body := d.post("/api/open", map[string]string{"vault": id, "path": "Films/A.mp4"}); code != http.StatusOK || !strings.Contains(string(body), "/stream/") {
 		t.Fatalf("open: %d %s", code, body)
 	}

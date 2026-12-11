@@ -42,6 +42,7 @@ type Drive struct {
 	sizes   sizes // counted folder sizes (sizes.go)
 	// follower listens to the cloud's reports of changes (notify.go).
 	follower *follower
+	news     news // the changes counted for waiting pages (notify.go)
 }
 
 // Sending is the number of uploads of the page on their way into the vault.
@@ -242,6 +243,7 @@ func (d *Drive) Refresh() {
 	d.sizes.mu.Lock()
 	d.sizes.m = nil
 	d.sizes.mu.Unlock()
+	d.news.bump() // pages showing this vault look again
 }
 
 // Count is what a folder holds, counted through all its subfolders.

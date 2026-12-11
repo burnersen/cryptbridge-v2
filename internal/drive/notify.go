@@ -24,8 +24,12 @@ import (
 // files), so one refresh waits settle after the first report and follows
 // the one before by at least gap. Forgetting costs nothing until a folder
 // is shown again.
+//
+// Every refresh and every change made through this program counts up the
+// drive's news (Changes, WaitChange): an open page waits on it
+// (/api/changes) and shows its folder again at once.
 var (
-	settle = 2 * time.Second
+	settle = time.Second
 	gap    = 10 * time.Second
 )
 
@@ -88,3 +92,53 @@ func (fl *follower) stop() {
 		close(fl.every)
 	})
 }
+
+// news counts the changes of a drive, for the pages that wait on them.
+type news struct {
+	mu  sync.Mutex
+	gen uint64
+	ch  chan struct{} // closed and replaced at every change
+}
+
+// bump counts one change and wakes everyone waiting.
+func (n *news) bump() {
+	n.mu.Lock()
+	n.gen++
+	if n.ch != nil {
+		close(n.ch)
+		n.ch = nil
+	}
+	n.mu.Unlock()
+}
+
+// Changes is the number of changes seen so far (it only grows).
+func (d *Drive) Changes() uint64 {
+	d.news.mu.Lock()
+	defer d.news.mu.Unlock()
+	return d.news.gen
+}
+
+// WaitChange waits until the number of changes is no longer since, or ctx
+// ends, and gives the number then.
+func (d *Drive) WaitChange(ctx context.Context, since uint64) uint64 {
+	n := &d.news
+	n.mu.Lock()
+	if n.gen != since {
+		defer n.mu.Unlock()
+		return n.gen
+	}
+	if n.ch == nil {
+		n.ch = make(chan struct{})
+	}
+	ch := n.ch
+	n.mu.Unlock()
+	select {
+	case <-ch:
+	case <-ctx.Done():
+	}
+	return d.Changes()
+}
+
+// Reports tells whether the cloud of the vault reports changes made
+// elsewhere. Without reports a page looks again now and then itself.
+func (d *Drive) Reports() bool { return d.follower != nil }

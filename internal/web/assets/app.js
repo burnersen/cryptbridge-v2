@@ -372,6 +372,67 @@
     crumbs(name);
     upRow(name);
     await loadFolder();
+    watchFolder();
+  }
+
+  // ---------- changes made elsewhere (0.29.12) ----------
+
+  // watchFolder keeps the open folder up to date while it is shown: it
+  // waits on /api/changes (the server answers when the vault changed, from
+  // a report of its cloud or a change through the program on any device)
+  // and reads the folder again, quietly. Without reports of the cloud it
+  // reads the folder again every QUIET_EVERY itself. One loop per folder:
+  // a new folder ends the loop before.
+  const QUIET_EVERY = 30000;
+  let watchRun = 0;
+  async function watchFolder() {
+    const run = ++watchRun;
+    const here = route.vault + "/" + route.path;
+    const still = () => run === watchRun && here === route.vault + "/" + route.path && !el("folder-view").hidden;
+    let gen = "";
+    let last = Date.now();
+    while (still()) {
+      if (document.visibilityState !== "visible") { await pause(1000); continue; }
+      let res;
+      try {
+        res = await get("/api/changes", { vault: route.vault, path: route.path, since: gen });
+      } catch (err) {
+        if (err.status === 401 || err.status === 403 || err.status === 404) return; // locked, not shared, gone
+        await pause(5000);
+        continue;
+      }
+      if (!still()) return;
+      const moved = gen !== "" && res.gen !== gen;
+      gen = res.gen;
+      if (moved || (!res.reports && Date.now() - last >= QUIET_EVERY)) {
+        last = Date.now();
+        await pause(300); // a change comes in several steps: read once after them
+        if (still()) await quietReload(here);
+      }
+    }
+  }
+
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+  // quietReload reads the open folder again and shows it only when it
+  // changed: no "Reading …", the place in the list and the selection stay.
+  async function quietReload(here) {
+    let res;
+    try { res = await get("/api/list", { vault: route.vault, path: route.path }); } catch (err) { return; }
+    if (here !== route.vault + "/" + route.path) return;
+    const sig = (list) => JSON.stringify(list.map((e) => [e.path, e.dir, e.size, e.modified]));
+    if (sig(res.entries) === sig(entries)) return;
+    entries = res.entries;
+    if (hits) return; // the hits of a search stay; the folder shows anew when the search ends
+    const y = window.scrollY;
+    const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest("#entries [data-path]");
+    const focusPath = focused ? focused.dataset.path : "";
+    showEntries(Browse.sorted(entries), false);
+    window.scrollTo(0, y);
+    if (focusPath) {
+      const row = [...el("entries").querySelectorAll("[data-path]")].find((x) => x.dataset.path === focusPath);
+      if (row) row.focus({ preventScroll: true });
+    }
   }
 
   // ---------- one folder up, like a file manager ----------
