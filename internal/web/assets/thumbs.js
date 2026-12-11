@@ -178,7 +178,7 @@ const Thumbs = (() => {
       button.disabled = false;
     });
     look();
-    return h("div", { class: "field" }, T("Preview pictures"), h("div", { class: "thumb-store" }, button), note);
+    return h("div", { class: "field" }, T("Kept preview pictures"), h("div", { class: "thumb-store" }, button), note);
   }
 
   return { cell, forget, clear, folderItem, settingsItem };

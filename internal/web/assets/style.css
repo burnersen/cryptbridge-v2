@@ -290,7 +290,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
    The widths of type, date and size come from browse.js (--w-type ...;
    0px for a hidden column), the name takes the rest. The head stands in
    .folder-top, which stays under the top bar while the list scrolls. */
-:root { --w-type: 70px; --w-date: 140px; --w-size: 84px; }
+:root { --w-type: 70px; --w-date: 168px; --w-size: 84px; }
 .entries { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--border); border-radius: 0 0 var(--radius) var(--radius); }
 .entries:empty { display: none; }
 .entries > .entry:last-child { border-radius: 0 0 var(--radius) var(--radius); }

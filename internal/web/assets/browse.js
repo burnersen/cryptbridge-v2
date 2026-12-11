@@ -21,7 +21,7 @@ const Browse = (() => {
   // the most a drag gives them.
   const COLS = {
     type: { def: 70, min: 44, max: 220 },
-    date: { def: 140, min: 90, max: 260 },
+    date: { def: 168, min: 90, max: 260 },
     size: { def: 84, min: 60, max: 200 },
   };
 

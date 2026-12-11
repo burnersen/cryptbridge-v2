@@ -1243,6 +1243,8 @@ const I18N = (() => {
     "Kept sealed on this computer: {size}.": "Verschlüsselt auf diesem Computer: {size}.",
     "Use this moment as the preview picture": "Diese Stelle als Vorschaubild nehmen",
     "Preview picture taken at {time}.": "Vorschaubild bei {time} übernommen.",
+    // 0.30: the store of preview pictures
+    "Kept preview pictures": "Gespeicherte Vorschaubilder",
   };
   /* german end */
 
