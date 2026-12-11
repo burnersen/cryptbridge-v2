@@ -1,0 +1,73 @@
+# Security guard: once a day, looks for published security flaws in Go and
+# in the Go modules this program uses. If there is one, it updates, tests and
+# publishes a new patch version by itself (release notes included). If that
+# does not work, it publishes nothing and opens an issue instead.
+# Logic: .github/guard/guard.sh. Settings for this repo: the env block below.
+# Started by hand with "dry run", it shows what it would do and changes nothing.
+name: Security guard
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run: show what would happen, change nothing'
+        type: boolean
+        default: true
+      simulate:
+        description: 'With dry run only: act as if Go had a flaw, to test the whole way'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: security-guard
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GOTOOLCHAIN: local
+      GUARD_DRY: ${{ inputs.dry_run == true }}
+      GUARD_SIMULATE: ${{ inputs.simulate == true }}
+      GUARD_NAME: CryptBridge-v2
+      GUARD_LANG: en
+      GUARD_MODULES: .
+      GUARD_GO: gomod
+      # The checks of ci.yml that the Go code needs (the drive tests mount real FUSE drives).
+      GUARD_TEST: >-
+        sudo apt-get install -y fuse3 > /dev/null &&
+        go vet ./... && GOOS=windows go vet -tags cmount ./... &&
+        go test -race -count=1 ./... &&
+        GOOS=windows GOARCH=amd64 go build -tags cmount -o /dev/null . &&
+        GOOS=windows GOARCH=arm64 go build -tags cmount -o /dev/null . &&
+        GOOS=linux GOARCH=arm64 go build -o /dev/null .
+      # The version lives only in the tag.
+      GUARD_VERSION_SPOTS: ''
+      GUARD_NOTES: .github/release-notes/{V}.md
+      GUARD_RELEASE: version={V},dry_run=false
+      GUARD_FOOTER: 'Update: the page shows the new version under *Updates*; one click installs it (a server: the same click on the owner''s page).'
+    steps:
+      - uses: actions/checkout@v7
+      # The newest Go, used for the update.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: echo "GUARD_STABLE_GOROOT=$(go env GOROOT)" >> "$GITHUB_ENV"
+      # The Go the program ships with now, used for the scan.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: bash .github/guard/guard.sh

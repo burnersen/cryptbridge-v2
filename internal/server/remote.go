@@ -319,6 +319,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"GET /api/look":           s.apiLook,
 		"POST /api/look":          requireJSON(s.apiSetLook),
 		"GET /api/list":           s.apiList,
+		"GET /api/changes":        s.apiChanges,
 		"GET /api/search":         s.apiSearch,
 		"POST /api/refresh":       requireJSON(s.apiRefresh),
 		"POST /api/open":          requireJSON(s.apiOpen),
@@ -353,6 +354,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/upload/finish":  requireJSON(s.apiPartFinish),
 		"POST /api/upload/forget":  requireJSON(s.apiPartForget),
 		"GET /api/jobs":            s.apiJobs,
+		"GET /api/space":           rm.apiSpace,
 		"POST /api/jobs/cancel":    requireJSON(s.apiCancelJob),
 		"POST /api/jobs/clear":     requireJSON(s.apiClearJobs),
 	} {
@@ -461,6 +463,22 @@ func (rm *remote) apiSignOut(w http.ResponseWriter, r *http.Request) {
 type RemoteVault struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// apiSpace gives an administrator how full every vault it reaches is and
+// the space of its cloud or disk (0.29.12): the same figures the owner
+// sees on the vault cards, nothing of where a vault lies, its uploads or
+// its settings.
+func (rm *remote) apiSpace(w http.ResponseWriter, r *http.Request) {
+	who := whoOf(r)
+	out := []map[string]any{}
+	for _, v := range rm.s.app.Status().Vaults {
+		if !who.reaches(v.ID, "") {
+			continue
+		}
+		out = append(out, map[string]any{"id": v.ID, "space": v.Space, "size": v.Size})
+	}
+	writeJSON(w, map[string]any{"vaults": out})
 }
 
 func (rm *remote) apiVaults(w http.ResponseWriter, r *http.Request) {

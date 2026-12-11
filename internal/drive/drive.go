@@ -40,6 +40,9 @@ type Drive struct {
 	// not count them; the status adds them (the tray, the end, the update).
 	sending atomic.Int32
 	sizes   sizes // counted folder sizes (sizes.go)
+	// follower listens to the cloud's reports of changes (notify.go).
+	follower *follower
+	news     news // the changes counted for waiting pages (notify.go)
 }
 
 // Sending is the number of uploads of the page on their way into the vault.
@@ -59,7 +62,9 @@ func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
 	}
 	o := opt
 	v := vfs.New(filter.ReplaceConfig(ctx, fi), f, &o)
-	return &Drive{vfs: v, opened: time.Now()}, nil
+	d := &Drive{vfs: v, opened: time.Now()}
+	d.follow(ctx, f, time.Duration(o.PollInterval))
+	return d, nil
 }
 
 // VFS is the file system of the drive, which a mounted drive letter or
@@ -72,6 +77,7 @@ func (d *Drive) VFS() *vfs.VFS { return d.vfs }
 // unless files in it still wait for their upload: those stay and go into
 // the vault when it is opened next (rclone queues them again then).
 func (d *Drive) Close() {
+	d.follower.stop()
 	d.vfs.WaitForWriters(10 * time.Second)
 	waiting := d.Waiting()
 	d.vfs.Shutdown()
@@ -94,7 +100,10 @@ func (d *Drive) Close() {
 // Abandon closes the vault at once, without waiting for writes or uploads,
 // because its folder is gone (a stick was pulled): an upload now would
 // make the folder anew where it was. What waits stays in the cache.
-func (d *Drive) Abandon() { d.vfs.Shutdown() }
+func (d *Drive) Abandon() {
+	d.follower.stop()
+	d.vfs.Shutdown()
+}
 
 // Waiting counts the files that are not in the vault yet: being uploaded,
 // waiting for it, or failed and tried again.
@@ -234,6 +243,7 @@ func (d *Drive) Refresh() {
 	d.sizes.mu.Lock()
 	d.sizes.m = nil
 	d.sizes.mu.Unlock()
+	d.news.bump() // pages showing this vault look again
 }
 
 // Count is what a folder holds, counted through all its subfolders.

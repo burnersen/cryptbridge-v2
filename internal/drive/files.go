@@ -115,6 +115,7 @@ func (d *Drive) Fs() fs.Fs { return d.vfs.Fs() }
 // forget tells the VFS that p changed: its folder is read afresh, and for
 // a folder also everything below it.
 func (d *Drive) forget(p string, dir bool) {
+	defer d.news.bump() // pages showing this vault look again
 	root, err := d.vfs.Root()
 	if err != nil {
 		d.vfs.FlushDirCache()

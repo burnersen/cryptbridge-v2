@@ -279,6 +279,36 @@ func (s *Server) apiList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"entries": list})
 }
 
+// changesWait is how long /api/changes waits for a change before it
+// answers anyway (well below the time a proxy cuts a quiet request).
+var changesWait = 25 * time.Second
+
+// apiChanges waits until the vault changes (0.29.12): a report of its
+// cloud or a change made through this program, from any page or device.
+// The page asks again at once and shows its folder anew when the number
+// moved. ?since= is the number the page knows; without it the answer comes
+// at once. reports tells whether the cloud reports changes made elsewhere;
+// without reports the page reads its folder again now and then itself.
+func (s *Server) apiChanges(w http.ResponseWriter, r *http.Request) {
+	d, id, p, err := s.vaultAndPath(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !whoOf(r).reaches(id, p) {
+		s.fail(w, r, errNotShared())
+		return
+	}
+	gen := d.Changes()
+	if since, err := strconv.ParseUint(r.URL.Query().Get("since"), 10, 64); err == nil {
+		ctx, cancel := context.WithTimeout(r.Context(), changesWait)
+		gen = d.WaitChange(ctx, since)
+		cancel()
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, map[string]any{"gen": strconv.FormatUint(gen, 10), "reports": d.Reports()})
+}
+
 func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	d, id, p, err := s.vaultAndPath(r)
 	if err != nil {

@@ -301,6 +301,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/vaults/usefolder":  requireJSON(s.apiUseFolder),
 		"GET /api/profiles":           s.apiProfiles,
 		"GET /api/list":               s.apiList,
+		"GET /api/changes":            s.apiChanges,
 		"GET /api/search":             s.apiSearch,
 		"POST /api/refresh":           requireJSON(s.apiRefresh),
 		"POST /api/open":              requireJSON(s.apiOpen),

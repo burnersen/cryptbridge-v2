@@ -53,6 +53,7 @@ func (d *Drive) FolderSize(ctx context.Context, dir string) (Count, error) {
 // forgetSizes drops the kept sizes a change of paths touches: the folders
 // above them and the folders in them. All others stay.
 func (d *Drive) forgetSizes(paths ...string) {
+	defer d.news.bump() // every change ends here: pages showing this vault look again
 	d.sizes.mu.Lock()
 	defer d.sizes.mu.Unlock()
 	for k := range d.sizes.m {

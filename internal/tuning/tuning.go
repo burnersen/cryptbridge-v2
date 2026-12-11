@@ -233,12 +233,16 @@ const (
 	localCacheMaxAge  = time.Minute
 	localDirCacheTime = 10 * time.Second
 	// A vault in a remote whose cloud reports changes (pCloud, Drive,
-	// Dropbox, OneDrive): rclone asks every minute and keeps listings for
-	// a day. A cloud that reports nothing (MEGA, WebDAV, SFTP …) shows
-	// changes made elsewhere after a minute.
-	notifiedDirCacheTime = 24 * time.Hour
+	// Dropbox, OneDrive): rclone asks every 15 s (pCloud and Dropbox answer
+	// at once anyway: a long poll), and every report makes
+	// the drive forget its listings (drive/notify.go). A report can miss a
+	// folder (pCloud reports a move only where the file went, and nothing
+	// for a folder rclone has not looked up yet), so listings are kept five
+	// minutes at most, no longer a day. A cloud that reports nothing (MEGA,
+	// WebDAV, SFTP …) shows changes made elsewhere after a minute.
+	notifiedDirCacheTime = 5 * time.Minute
 	quietDirCacheTime    = time.Minute
-	pollInterval         = time.Minute
+	pollInterval         = 15 * time.Second
 )
 
 // VFS turns the values into rclone's options for one vault. A vault in a

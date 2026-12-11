@@ -21,6 +21,7 @@ const Status = (() => {
 
   async function look() {
     clearTimeout(timer);
+    if (app.admin() && document.visibilityState === "visible") { lookSpace(); return; }
     if (!app.active() || document.visibilityState !== "visible") { timer = setTimeout(look, QUIET_EVERY); return; }
     try {
       last = await get("/api/status");
@@ -32,6 +33,16 @@ const Status = (() => {
     if (last.quitAsked && !asking) askQuit(last.status.uploads);
     const busy = last.status.uploads.writing + last.status.uploads.waiting > 0 || last.status.vaults.some((v) => v.counting);
     timer = setTimeout(look, busy ? BUSY_EVERY : QUIET_EVERY);
+  }
+
+  // lookSpace: an administrator on another device sees how full every
+  // vault and its cloud is (0.29.12), nothing else of the status.
+  let space = null; // the last answer of /api/space
+  async function lookSpace() {
+    try { space = (await get("/api/space")).vaults; } catch (err) { space = null; }
+    paint();
+    // The program asks the clouds only now: look again soon while one is missing.
+    timer = setTimeout(look, space && space.some((v) => !v.space) ? BUSY_EVERY : QUIET_EVERY);
   }
 
   // pending: files on their way as the last look saw them.
@@ -65,6 +76,13 @@ const Status = (() => {
   }
 
   function paint() {
+    if (app && app.admin()) {
+      for (const box of document.querySelectorAll(".vault-status")) {
+        const v = space && space.find((x) => x.id === box.dataset.id);
+        box.replaceChildren(...(v ? [...spaceRows(v), sizeRow(v, false)] : []));
+      }
+      return;
+    }
     paintChip();
     if (!last) return;
     for (const box of document.querySelectorAll(".vault-status")) {
@@ -93,6 +111,14 @@ const Status = (() => {
     if (u.failed > 0) out.push(h("div", { class: "vs-problem", text: u.failed === 1
       ? T("1 file could not be written into the vault; the program keeps trying. The log has the details.")
       : T("{n} files could not be written into the vault; the program keeps trying. The log has the details.", { n: u.failed }) }));
+    out.push(...spaceRows(v));
+    out.push(sizeRow(v, true));
+    return out;
+  }
+
+  // The space of the cloud or disk of a vault, as a meter.
+  function spaceRows(v) {
+    const out = [];
     const sp = v.space;
     if (sp && sp.total > 0 && sp.used >= 0) {
       const free = sp.free >= 0 ? sp.free : sp.total - sp.used;
@@ -102,11 +128,12 @@ const Status = (() => {
     } else if (sp && sp.free >= 0) {
       out.push(h("div", { class: "vs-space muted", text: T("{free} free", { free: size(sp.free) }) }));
     }
-    out.push(sizeRow(v));
     return out;
   }
 
-  function sizeRow(v) {
+  // sizeRow: the counted size of a vault; canCount adds the button to
+  // count it (the owner only).
+  function sizeRow(v, canCount) {
     const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
     if (v.counting) {
       return h("div", { class: "vs-size muted" },
@@ -114,6 +141,7 @@ const Status = (() => {
         h("button", { type: "button", class: "link", text: T("Stop"), onclick: stop(() => act("/api/vaults/count/stop", v.id)) }));
     }
     const text = v.size ? T("{bytes} in {files} files (counted {date})", { bytes: size(v.size.bytes), files: v.size.files, date: date(v.size.at) }) : "";
+    if (!canCount) return h("div", { class: "vs-size muted" }, text ? h("span", { text }) : null);
     return h("div", { class: "vs-size muted" }, text ? h("span", { text }) : null,
       h("button", { type: "button", class: "link", text: v.size ? T("Count again") : T("Count the size"), onclick: stop(() => act("/api/vaults/count", v.id)) }));
   }
