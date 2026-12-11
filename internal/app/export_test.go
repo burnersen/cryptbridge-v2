@@ -67,7 +67,7 @@ func TestExportAndImportVaults(t *testing.T) {
 	}
 
 	b := freshApp(t)
-	if _, err := b.PeekExport(file, "not the password"); userr.Status(err) != http.StatusUnauthorized {
+	if _, err := b.PeekExport(file, "not the password"); userr.Status(err) != http.StatusForbidden {
 		t.Fatalf("a wrong file password: %v", err)
 	}
 	if _, err := b.PeekExport([]byte(`{"format":"something"}`), "file password"); userr.Status(err) != http.StatusBadRequest {

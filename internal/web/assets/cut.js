@@ -280,11 +280,37 @@ const Cut = (() => {
         h("button", { type: "button", class: "primary", text: T("End here (O)"), onclick: () => markEnd(c) }),
         h("span", { class: "muted", text: cut.start === null ? T("Play to the start of a part, then mark it.") : T("Start at {time}. Now play to its end.", { time: stamp(cut.start) }) })),
       list,
+      h("div", { class: "cut-row" }, pickButton(c)),
       h("div", { class: "muted", text: stay.length && cut.segments.length ? T("Kept: {n} parts, {time} in all.", { n: stay.length, time: stamp(total) }) : "" }),
       h("div", { class: "cut-row" }, join.label, trash.label, format),
       h("div", { class: "cut-row between" },
         h("span", { class: "muted", text: T("Every part starts at the key frame before its start, so it can begin a few seconds early. Nothing is encoded anew.") }), go));
     drawTimeline(c);
+  }
+
+  // pickButton: the picture of this moment becomes the preview picture of
+  // the film in the list (0.30).
+  function pickButton(c) {
+    const b = h("button", { type: "button", class: "ghost", text: T("Use this moment as the preview picture") });
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        const ff = await get("/api/ffmpeg");
+        if (!ff.available) throw { msg: "There is no FFmpeg for this computer." };
+        if (!ff.installed) throw { msg: "FFmpeg is needed for the picture of a film." };
+        const at = now(c);
+        await UI.post("/api/thumbs/pick", { vault: c.vault, path: c.entry.path, at });
+        const dir = c.entry.path.includes("/") ? c.entry.path.slice(0, c.entry.path.lastIndexOf("/")) : "";
+        Thumbs.forget(c.vault, dir);
+        document.dispatchEvent(new Event("cb2-folders"));
+        toast(T("Preview picture taken at {time}.", { time: stamp(at) }));
+      } catch (err) {
+        toast(T(err.msg || "Something went wrong.", err.args), true);
+      } finally {
+        b.disabled = false;
+      }
+    });
+    return b;
   }
 
   // toggle opens or closes the panel for the film c of the viewer.

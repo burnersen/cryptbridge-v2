@@ -85,6 +85,7 @@ type Server struct {
 	// liveSlot: films played through FFmpeg at once (live.go).
 	liveSlot chan struct{}
 	subs     subCache
+	thumbs   thumbWork // the preview pictures of the rows (thumbs.go)
 	// beforeSave, only in tests, runs when a job of FFmpeg starts saving.
 	beforeSave func()
 	// ytdlp loads videos of portals (fetch.go); fetchSlot lets two load at a time.
@@ -294,6 +295,10 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/vaults/remove":      requireJSON(s.apiRemoveVault),
 		"POST /api/vaults/sheet":       requireJSON(s.apiSheet),
 		"POST /api/vaults/export":      requireJSON(s.apiExport),
+		"GET /api/thumb":               s.apiThumb,
+		"GET /api/thumbs":              s.apiThumbsUsed,
+		"POST /api/thumbs/clear":       requireJSON(s.apiThumbsClear),
+		"POST /api/thumbs/pick":        requireJSON(s.apiThumbPick),
 		"POST /api/vaults/import/peek": requireJSON(s.apiImportPeek),
 		"POST /api/vaults/import":      requireJSON(s.apiImportExport),
 		"GET /api/drives":              s.apiDrives,

@@ -22,12 +22,14 @@
   <script src="/assets/playerbar.js" defer></script>
   <script src="/assets/playcheck.js" defer></script>
   <script src="/assets/tracks.js" defer></script>
+  <script src="/assets/picture.js" defer></script>
   <script src="/assets/player.js" defer></script>
   <script src="/assets/cloudapps.js" defer></script>
   <script src="/assets/dialogs.js" defer></script>
   <script src="/assets/drives.js" defer></script>
   <script src="/assets/status.js" defer></script>
   <script src="/assets/browse.js" defer></script>
+  <script src="/assets/thumbs.js" defer></script>
   <script src="/assets/files.js" defer></script>
   <script src="/assets/convert.js" defer></script>
   <script src="/assets/cut.js" defer></script>
@@ -85,48 +87,38 @@
         </div>
         <div id="home-hits-block" hidden>
           <div class="section-title"><h2 data-t>Found in all vaults</h2><span id="home-hits-info" class="muted"></span></div>
+          <div id="home-hits-head" class="entries-head"></div>
           <ul id="home-hits" class="entries"></ul>
           <p id="home-hits-empty" class="note empty-note" hidden data-t>Nothing found.</p>
         </div>
       </section>
 
       <section id="folder-view" hidden>
-        <nav class="crumbs" id="crumbs" aria-label="Path"></nav>
-        <div class="folder-bar">
-          <span id="folder-info" class="muted"></span>
-          <div class="folder-tools">
-            <div class="new-menu" data-change>
-              <button type="button" class="ghost new-button" id="new-button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">+</span> <span data-t>New</span></button>
-              <div class="new-pop" id="new-pop" hidden>
-                <button type="button" id="new-folder-button" data-t>New folder</button>
-                <button type="button" id="upload-button" data-t>Upload files</button>
-                <button type="button" id="upload-folder-button" data-t>Upload a folder</button>
-                <button type="button" id="fetch-button" data-t>Load from the internet</button>
+        <div class="folder-top" id="folder-top">
+          <nav class="crumbs" id="crumbs" aria-label="Path"></nav>
+          <div class="folder-bar">
+            <span id="folder-info" class="muted"></span>
+            <div class="folder-tools">
+              <div class="new-menu" data-change>
+                <button type="button" class="ghost new-button" id="new-button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">+</span> <span data-t>New</span></button>
+                <div class="new-pop" id="new-pop" hidden>
+                  <button type="button" id="new-folder-button" data-t>New folder</button>
+                  <button type="button" id="upload-button" data-t>Upload files</button>
+                  <button type="button" id="upload-folder-button" data-t>Upload a folder</button>
+                  <button type="button" id="fetch-button" data-t>Load from the internet</button>
+                </div>
+                <input type="file" id="upload-files" multiple hidden>
+                <input type="file" id="upload-folder" webkitdirectory hidden>
               </div>
-              <input type="file" id="upload-files" multiple hidden>
-              <input type="file" id="upload-folder" webkitdirectory hidden>
+              <button type="button" class="ghost" id="select-button" data-change data-t>Select</button>
+              <label class="check" id="deep-label"><input type="checkbox" id="deep-search"><span data-t>Including subfolders</span></label>
+              <button type="button" class="ghost icon-only" id="refresh-button" data-t-title="Read afresh" title="Read afresh" aria-label="Read afresh">⟳</button>
             </div>
-            <button type="button" class="ghost" id="select-button" data-change data-t>Select</button>
-            <label class="check" id="deep-label"><input type="checkbox" id="deep-search"><span data-t>Including subfolders</span></label>
-            <select id="sort-select" aria-label="Sort by">
-              <option value="name-asc" data-t>Name A to Z</option>
-              <option value="name-desc" data-t>Name Z to A</option>
-              <option value="date-desc" data-t>Newest first</option>
-              <option value="date-asc" data-t>Oldest first</option>
-              <option value="size-desc" data-t>Largest first</option>
-              <option value="size-asc" data-t>Smallest first</option>
-              <option value="type" data-t>By type</option>
-            </select>
-            <select id="view-select" aria-label="View">
-              <option value="list" data-t>List</option>
-              <option value="compact" data-t>Compact</option>
-              <option value="tiles" data-t>Tiles</option>
-            </select>
-            <button type="button" class="ghost icon-only" id="refresh-button" data-t-title="Read afresh" title="Read afresh" aria-label="Read afresh">⟳</button>
           </div>
+          <button type="button" class="up-row" id="up-row" hidden><span class="up-arrow" aria-hidden="true">↑</span><span id="up-name"></span></button>
+          <div id="entries-head" class="entries-head"></div>
         </div>
         <div id="folder-error" class="error-box" hidden></div>
-        <button type="button" class="up-row" id="up-row" hidden><span class="up-arrow" aria-hidden="true">↑</span><span id="up-name"></span></button>
         <ul id="entries" class="entries"></ul>
         <p id="folder-empty" class="note empty-note" hidden></p>
         <div id="drop-hint" class="drop-hint" hidden><span data-t>Drop here to upload into this folder</span></div>
@@ -142,6 +134,8 @@
         <button type="button" class="ghost" id="viewer-next" aria-label="Next file">›</button>
         <button type="button" class="ghost" id="viewer-folder" data-t hidden>Open the folder</button>
         <button type="button" class="ghost" id="viewer-cut" data-change data-t hidden>Cut</button>
+        <button type="button" class="ghost" id="viewer-slides" data-t-title="Slideshow (S)" title="Slideshow (S)" hidden data-t>Slideshow</button>
+        <button type="button" class="ghost" id="viewer-full" data-t-title="Full screen (F, double click)" title="Full screen (F, double click)" hidden data-t>Full screen</button>
         <a class="ghost" id="viewer-download" href="#" data-t>Download</a>
         <button type="button" class="ghost danger" id="viewer-delete" data-change data-t>Delete</button>
       </div>

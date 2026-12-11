@@ -70,12 +70,15 @@ const Player = (() => {
     next.title = c.after ? T("Next: {name}", { name: c.after.name }) : "";
     el("viewer-folder").hidden = !c.opts.folder;
     el("viewer-cut").hidden = true; // shown once a film is there (showMedia)
+    el("viewer-slides").hidden = el("viewer-full").hidden = entry.kind !== "image";
     disarm();
     el("viewer").focus({ preventScroll: true });
 
     let res;
     try {
-      res = await post("/api/open", { vault, path: entry.path });
+      // A picture loaded ahead (picture.js) shows at once.
+      const ready = entry.kind === "image" ? Picture.readyURL(entry.path) : "";
+      res = ready ? { url: ready, position: 0 } : await post("/api/open", { vault, path: entry.path });
     } catch (err) {
       body.replaceChildren();
       showError(el("viewer-error"), err);
@@ -86,7 +89,7 @@ const Player = (() => {
     el("viewer-download").setAttribute("download", entry.name);
     switch (entry.kind) {
       case "video": case "audio": showMedia(c, res); break;
-      case "image": showImage(c, res); break;
+      case "image": Picture.show(c, res); break;
       case "text": case "subtitle": showText(c); break;
       case "pdf": body.replaceChildren(h("iframe", { src: res.url, title: entry.name, class: "pdf" })); break;
       default:
@@ -339,35 +342,6 @@ const Player = (() => {
     return "WEBVTT\n\n" + srt.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/(\d\d:\d\d:\d\d),(\d\d\d)/g, "$1.$2");
   }
 
-  // A picture; a swipe with one finger goes to the one before or after.
-  // Two fingers (zoom), a zoomed page and the edges of the screen (system
-  // gestures) stay untouched.
-  function showImage(c, res) {
-    const img = h("img", { src: res.url, alt: c.entry.name });
-    el("viewer-body").replaceChildren(img);
-    let sx = 0, sy = 0, st = 0, multi = false;
-    img.addEventListener("touchstart", (ev) => {
-      multi = multi || ev.touches.length > 1;
-      if (ev.touches.length === 1 && !multi) {
-        sx = ev.touches[0].clientX;
-        sy = ev.touches[0].clientY;
-        st = Date.now();
-      }
-    }, { passive: true });
-    img.addEventListener("touchend", (ev) => {
-      if (ev.touches.length) return;
-      const was = multi;
-      multi = false;
-      const t = ev.changedTouches[0];
-      if (was || !t || Date.now() - st > 700 || sx < 25 || sx > window.innerWidth - 25) return;
-      if (window.visualViewport && window.visualViewport.scale > 1.01) return;
-      const dx = t.clientX - sx, dy = t.clientY - sy;
-      if (Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
-      const other = dx < 0 ? c.after : c.before;
-      if (other && c.alive()) c.go(other);
-    }, { passive: true });
-  }
-
   async function showText(c) {
     try {
       const res = await get("/api/text", { vault: c.vault, path: c.entry.path });
@@ -396,6 +370,7 @@ const Player = (() => {
     if (!c) return;
     savePosition(c);
     Cut.close();
+    Picture.stop();
     current = null;
     c.closed = true;
     if (c.stopNext) c.stopNext();
@@ -414,6 +389,7 @@ const Player = (() => {
   function close(how) {
     if (!current && el("viewer").hidden) return;
     finish();
+    Picture.leave();
     PlayerBar.sleepStop();
     if (how !== "back" && history.state && history.state.cb2Viewer) {
       if (how === "stay") history.replaceState(null, ""); else history.back();
@@ -503,11 +479,14 @@ const Player = (() => {
     if (e.altKey || e.ctrlKey || e.metaKey || !c) return false;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (Cut.key(k)) return true;
+    if (Picture.key(k, e)) return true;
     if (k === "PageDown" || k === "n") { step(1); return true; }
     if (k === "PageUp" || k === "p") { step(-1); return true; }
     if (k === "Delete") { if (!e.repeat) arm(); return true; }
     const ctl = c.controls;
     if (!ctl) {
+      // Space closes a picture, a text or a PDF again, as the quick look of a file manager.
+      if (k === " " && !(t && t.closest && t.closest("button, a"))) { close(); return true; }
       if (k === "ArrowLeft") { step(-1); return true; }
       if (k === "ArrowRight") { step(1); return true; }
       return false;

@@ -4,7 +4,7 @@
 //
 // The look everyone chooses for themselves (menu > Appearance): the size
 // of the whole page, the theme, an accent colour, the top bar, the
-// corners and the size of the tiles. The size stays with this device
+// corners and the preview pictures. The size stays with this device
 // (screens differ); the rest is kept with the account, so every device a
 // person signs in on looks the same, unless this device keeps a look of
 // its own. This file loads before the page is painted and puts the look
@@ -13,7 +13,7 @@
 
 const Look = (() => {
   const root = document.documentElement;
-  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], tiles: ["", "small", "large"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"] };
+  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"] };
   // The accent colours to click; "" is the blue the program comes with.
   const NAVY = "#1c3f78";
   const colours = () => [["", T("Blue")], ["#0f766e", T("Teal")], ["#2e7d32", T("Green")], ["#6d3fc4", T("Violet")], ["#c2185b", T("Pink")], ["#b3261e", T("Red")], ["#c2570c", T("Orange")], ["#4b5563", T("Grey")]];
@@ -25,7 +25,7 @@ const Look = (() => {
   // clean keeps only values this page knows (what another version or a
   // damaged entry may hold counts as the standard).
   function clean(raw) {
-    const l = { theme: "", accent: "", bar: "", corners: "", tiles: "", actions: "", folders: "", resume: "" };
+    const l = { theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "" };
     if (!raw || typeof raw !== "object") return l;
     for (const k of Object.keys(FIELDS)) if (FIELDS[k].includes(raw[k])) l[k] = raw[k];
     if (/^#[0-9a-f]{6}$/.test(raw.accent || "")) l.accent = raw.accent;
@@ -90,7 +90,7 @@ const Look = (() => {
     set("accent", look.accent ? "1" : "");
     set("bar", look.bar);
     set("corners", look.corners);
-    set("tiles", look.tiles);
+    set("thumbs", look.thumbs);
     set("actions", look.actions);
     set("folders", look.folders);
     set("resume", look.resume);
@@ -121,7 +121,7 @@ const Look = (() => {
     keep();
     push();
     if (typeof UI !== "undefined") UI.showTheme();
-    if ("folders" in patch) document.dispatchEvent(new Event("cb2-folders")); // app.js sorts the list anew
+    if ("folders" in patch || "thumbs" in patch) document.dispatchEvent(new Event("cb2-folders")); // app.js shows the list anew
   }
 
   /** After the sign-in: the look kept with the account comes to this device. */
@@ -203,7 +203,7 @@ const Look = (() => {
 
     const bar = select("bar", [T("In the accent colour"), T("Dark")]);
     const corners = select("corners", [T("Round"), T("Slightly round"), T("Square")]);
-    const tiles = select("tiles", [T("Medium"), T("Small"), T("Large")]);
+    const thumbs = select("thumbs", [T("Show"), T("Off")]);
     const actions = select("actions", [T("Bottom"), T("Left"), T("Right")]);
     const folders = select("folders", [T("On top"), T("Among the files")]);
     const resume = select("resume", [T("Show"), T("Hide")]);
@@ -211,7 +211,7 @@ const Look = (() => {
     all.addEventListener("change", () => setOwn(!all.checked));
     const reset = h("button", { type: "button", class: "ghost", text: T("Back to the standard") });
     reset.addEventListener("click", () => {
-      change({ theme: "", accent: "", bar: "", corners: "", tiles: "", actions: "", folders: "", resume: "" });
+      change({ theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "" });
       setScale(100);
       closeDialog();
       open();
@@ -224,9 +224,9 @@ const Look = (() => {
         h("span", { class: "hint", text: T("Larger or smaller, as it suits this screen. Kept on this device only.") })),
       h("div", { class: "field" }, T("Accent colour"), swatches),
       h("div", { class: "grid2" }, field(T("Look"), theme), field(T("Top bar"), bar)),
-      h("div", { class: "grid2" }, field(T("Corners"), corners), field(T("Size of the tiles"), tiles)),
+      h("div", { class: "grid2" }, field(T("Corners"), corners), field(T("Preview pictures"), thumbs)),
       h("div", { class: "grid2" }, field(T("Actions of a selection"), actions), field(T("Folders in the list"), folders)),
-      h("div", { class: "grid2" }, field(T("Continue watching"), resume)),
+      h("div", { class: "grid2" }, field(T("Continue watching"), resume), Thumbs.settingsItem()),
       h("label", { class: "check" }, all, h("span", { text: T("Use this look on all my devices") })),
       h("p", { class: "hint", text: T("Kept with your sign-in: every device you sign in on looks the same. Without the tick, this device keeps a look of its own.") }),
       h("div", { class: "dialog-buttons" }, reset, h("button", { type: "button", class: "primary", text: T("Done"), onclick: closeDialog }))));

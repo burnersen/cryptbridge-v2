@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -609,5 +610,32 @@ func TestParseFrameCRC(t *testing.T) {
 	}
 	if _, err := parseFrameCRC("#tb 0: 1/1000\n"); err == nil {
 		t.Fatal("no frame must be an error")
+	}
+}
+
+// TestLiveFrame: the preview picture of a film (0.30) with the real
+// FFmpeg: a JPEG no larger than asked, also from the middle of the film;
+// a second after its end gives none.
+func TestLiveFrame(t *testing.T) {
+	exe := liveFFmpeg(t)
+	dir := t.TempDir()
+	film := filepath.Join(dir, "film.mp4")
+	cmd := exec.Command(exe, "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=4",
+		"-c:v", "libx264", "-g", "25", film)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	tool := Fixed(exe)
+	open := func() (io.ReadSeekCloser, error) { return os.Open(film) }
+	jpg, err := tool.Frame(context.Background(), open, time.Now(), 2, 320)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(jpg))
+	if err != nil || cfg.Width != 320 || cfg.Height != 180 {
+		t.Fatalf("frame %v: %+v", err, cfg)
+	}
+	if _, err := tool.Frame(context.Background(), open, time.Now(), 30, 320); err == nil {
+		t.Fatal("a second after the end must give no frame")
 	}
 }

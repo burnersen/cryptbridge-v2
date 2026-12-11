@@ -71,7 +71,7 @@ func openExport(raw []byte, password string) (keyring.Export, error) {
 	case err == nil:
 		return e, nil
 	case errors.Is(err, keyring.ErrWrongExportPass):
-		return e, userr.New(http.StatusUnauthorized, "Wrong password of the file.", "It is the password chosen when the file was made, not the master password.")
+		return e, userr.New(http.StatusForbidden, "Wrong password of the file.", "It is the password chosen when the file was made, not the master password.")
 	case errors.Is(err, keyring.ErrNewerExport):
 		return e, userr.New(http.StatusBadRequest, "The file was made by a newer version.", "Update CryptBridge-v2 on this computer first.")
 	case errors.Is(err, keyring.ErrNotExport):

@@ -9,6 +9,7 @@ require (
 	github.com/t3rm1n4l/go-mega v0.0.0-20260717075258-c6acd6a5bd04
 	github.com/ulikunitz/xz v0.5.15
 	golang.org/x/crypto v0.60.0
+	golang.org/x/image v0.47.0
 	golang.org/x/net v0.64.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0

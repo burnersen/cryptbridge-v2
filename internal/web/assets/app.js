@@ -522,10 +522,8 @@
       ? T("{n} found", { n: list.length })
       : T("{dirs} folders, {files} files", { dirs, files });
     const ul = el("entries");
-    const view = Browse.view();
-    ul.className = "entries" + (view === "list" ? "" : " " + view);
     ul.replaceChildren(...list.map((e) => entryRow(e, list, found)));
-    if (view === "compact" && list.length) ul.prepend(Browse.head(redraw));
+    if (list.length) el("entries-head").replaceChildren(Browse.head(redraw, () => Thumbs.folderItem(route.vault, route.path))); else el("entries-head").replaceChildren();
     Files.setShown(list);
     const empty = el("folder-empty");
     empty.hidden = list.length > 0;
@@ -549,18 +547,12 @@
     else showEntries(Browse.sorted(entries), false);
   }
 
-  // The text of an entry under or beside its name: size, day and time
-  // (folders only the time), in the compact table each in a column of its own.
-  const details = (e) => [e.dir ? "" : size(e.size), dateTime(e.modified)].filter(Boolean).join(" · ");
-  function metaOf(e) {
-    if (Browse.view() === "compact") {
-      const sz = h("span", { class: "size", text: e.dir ? "" : size(e.size) });
-      if (e.dir) folderSize(e, sz, (text) => { sz.textContent = text; });
-      return [sz, h("span", { class: "date", text: dateTime(e.modified) })];
-    }
-    const meta = h("span", { class: "meta", text: details(e) });
-    if (e.dir) folderSize(e, meta, (text) => { meta.textContent = text + " · " + details(e); });
-    return [meta];
+  // The columns of a row beside its name (0.30, the one view): type, day
+  // and time, size (of a folder once counted).
+  function metaOf(e, sizes) {
+    const sz = h("span", { class: "size", text: e.dir ? "" : size(e.size) });
+    if (e.dir && sizes !== false) folderSize(e, sz, (text) => { sz.textContent = text; });
+    return [h("span", { class: "type", text: Browse.typeOf(e) }), h("span", { class: "date", text: dateTime(e.modified) }), sz];
   }
 
   // The size of a folder in its row (0.28.1): the folders of a list are
@@ -590,25 +582,43 @@
   }
 
   // watchedMark shows on a film or song started before how far it was
-  // watched, or a tick when it was watched to the end (0.29.14).
+  // watched (0.30: in the row itself, so every entry stays one row): the
+  // time small beside the name and a thin line along the bottom of the
+  // row, or a small tick when it was watched to the end.
   function watchedMark(e) {
     const w = e.watched;
-    if (!w) return null;
-    if (w.seen) return h("span", { class: "watched done", title: T("Watched"), text: "✓ " + T("Watched") });
-    const share = w.duration > 0 ? Math.min(10, Math.max(1, Math.round((w.position / w.duration) * 10))) : 0;
+    if (!w) return [];
+    if (w.seen) return [h("span", { class: "seen-tick", title: T("Watched"), "aria-label": T("Watched"), text: "✓" })];
     const where = UI.clock(w.position) + (w.duration ? " / " + UI.clock(w.duration) : "");
-    return h("span", { class: "watched", title: T("Stopped at {time}", { time: where }) },
-      w.duration > 0 ? h("span", { class: "track" }, h("span", { class: "bar-" + share })) : null,
-      h("span", { class: "when", text: where }));
+    const out = [h("span", { class: "when", title: T("Stopped at {time}", { time: where }), text: UI.clock(w.position) })];
+    if (w.duration > 0) {
+      const bar = h("span", { class: "wbar", "aria-hidden": "true" });
+      bar.style.width = Math.min(100, Math.max(1, (w.position / w.duration) * 100)).toFixed(1) + "%";
+      out.push(bar);
+    }
+    return out;
   }
+
+  // nameCell: the name in one line (cut with … when too long, the whole
+  // name in the tooltip of the row) and what was watched of it.
+  const nameCell = (e) => h("span", { class: "name" }, h("span", { class: "name-text", text: e.name }), ...watchedMark(e));
 
   function entryRow(e, list, found) {
     const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
     const li = h("li", { class: "entry" + (e.watched && e.watched.seen ? " seen" : ""), tabindex: "0", title: e.name,
       onclick: (ev) => { if (!Files.rowClick(ev, e)) openEntry(e, list); },
-      onkeydown: (k) => { if (k.key === "Enter") openEntry(e, list); else if (k.key === " ") { k.preventDefault(); Files.rowClick({ ctrlKey: true }, e); } } },
-      icon(e.dir ? "dir" : e.kind),
-      h("span", { class: "name" }, e.name, watchedMark(e)),
+      onkeydown: (k) => {
+        if (k.key === "Enter") openEntry(e, list);
+        else if (k.key === " " && (k.ctrlKey || k.metaKey)) { k.preventDefault(); Files.rowClick({ ctrlKey: true }, e); }
+        else if (k.key === " " && !k.shiftKey && !k.altKey) {
+          // Quick look; the same key must not reach the viewer, which closes on it.
+          k.preventDefault();
+          k.stopPropagation();
+          if (!e.dir) Player.open(route.vault, e, list, { peek: true });
+        }
+      } },
+      Thumbs.cell(route.vault, e, icon(e.dir ? "dir" : e.kind)),
+      nameCell(e),
       metaOf(e),
       found && parent !== route.path ? h("span", { class: "in", text: T("in {folder}", { folder: parent || vaultName(route.vault) }) }) : null);
     Files.decorate(li, e);
@@ -672,6 +682,7 @@
     const list = Browse.sorted(home.hits);
     el("home-hits-info").textContent = home.done ? T("{n} found", { n: list.length }) : T("Searching …");
     el("home-hits").replaceChildren(...list.map((e) => hitRow(e, list)));
+    if (list.length) el("home-hits-head").replaceChildren(Browse.head(showHomeHits)); else el("home-hits-head").replaceChildren();
     el("home-hits-empty").hidden = !home.done || list.length > 0;
   }
 
@@ -682,9 +693,9 @@
       Player.open(e.vault, e, list.filter((x) => x.vault === e.vault), { folder: () => go(e.vault, parent) });
     };
     return h("li", { class: "entry", tabindex: "0", title: e.name, onclick: open, onkeydown: (k) => { if (k.key === "Enter") open(); } },
-      icon(e.dir ? "dir" : e.kind),
-      h("span", { class: "name", text: e.name }),
-      h("span", { class: "meta", text: details(e) }),
+      Thumbs.cell(e.vault, e, icon(e.dir ? "dir" : e.kind)),
+      nameCell(e),
+      metaOf(e, false),
       h("span", { class: "in", text: T("in {folder}", { folder: vaultName(e.vault) + (parent ? " › " + parent.split("/").join(" › ") : "") }) }));
   }
 
@@ -739,7 +750,13 @@
       if (route.vault) { e.preventDefault(); goUp(); }
       return;
     }
-    if (Browse.step(e, rows())) e.preventDefault();
+    const before = document.activeElement;
+    const to = Browse.step(e, rows());
+    if (!to) return;
+    e.preventDefault();
+    // Shift with an arrow key selects from where the focus was, as in a
+    // file manager.
+    if (e.shiftKey && route.vault && to.dataset.path) Files.shiftTo(before && before.dataset ? before.dataset.path : "", to.dataset.path);
   }
 
   // The rows the arrow keys go through: the entries of the folder, on the
@@ -764,6 +781,7 @@
     UI.showTheme();
     UI.onLocked = locked;
     Player.init({ vaultName });
+    Picture.init();
     Status.init({ home: goHome, active: () => !remote() && !el("main-view").hidden && el("lock-view").hidden,
       admin: () => remote() && UI.mode.change && !el("main-view").hidden && el("lock-view").hidden });
     document.addEventListener("program-ended", ended);
@@ -774,8 +792,6 @@
       vaultName,
       open: openEntry,
     });
-    el("view-select").value = Browse.view();
-    el("sort-select").value = Browse.sort();
 
     el("lock-form").addEventListener("submit", submitLock);
     el("lock-owner").addEventListener("click", () => { asOwner = !asOwner; showSignIn(); });
@@ -814,13 +830,15 @@
     // The search of a folder looks into its subfolders too, unless switched off (kept on this device).
     el("deep-search").checked = UI.recall("deep", ["1", "0"], "1") === "1";
     el("deep-search").addEventListener("change", () => { UI.remember("deep", el("deep-search").checked ? "1" : "0"); search(); });
-    el("view-select").addEventListener("change", () => { Browse.setView(el("view-select").value); redraw(); });
-    el("sort-select").addEventListener("change", () => { Browse.setSort(el("sort-select").value); redraw(); });
     el("up-row").addEventListener("click", goUp);
     Files.dropTarget(el("up-row"), () => (route.vault && route.path ? upPath() : null)); // drop entries here to move them up
-    // The row "Up to …" stays under the bar at the top while scrolling.
+    // The path, the tools, the row "Up to …" and the head of the table stay
+    // under the bar at the top while scrolling (0.30): their heights go
+    // into the style sheet, so a row the keys go to is not hidden under them.
     new ResizeObserver(() => document.documentElement.style.setProperty("--topbar-h", document.querySelector(".topbar").offsetHeight + "px"))
       .observe(document.querySelector(".topbar"));
+    new ResizeObserver(() => document.documentElement.style.setProperty("--folder-top-h", el("folder-top").offsetHeight + "px"))
+      .observe(el("folder-top"));
     el("refresh-button").addEventListener("click", refresh);
     document.addEventListener("cb2-folders", redraw);
     document.addEventListener("keydown", keys);

@@ -283,31 +283,116 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .folder-bar select { width: auto; }
 .folder-bar .row { flex-wrap: wrap; }
 .folder-bar .check { white-space: nowrap; align-items: center; }
-.entries { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.entries:empty { display: none; }
-.entry { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 9px 14px; border-top: 1px solid var(--border); cursor: pointer; }
-.entry:first-child { border-top: 0; }
-.entry:hover, .entry:focus-visible { background: var(--navy-soft); }
-.entry .icon { width: 22px; height: 22px; stroke: var(--navy); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.entry .name { overflow-wrap: anywhere; }
-.entry .meta { color: var(--muted); font-size: 12.5px; white-space: nowrap; text-align: right; }
-.entry .in { color: var(--muted); font-size: 12px; grid-column: 2 / 4; overflow-wrap: anywhere; }
-.entry.seen .name { color: var(--muted); }
-/* How far a film or song was watched (0.29.14): under its name. */
-.entry .watched { display: flex; align-items: center; gap: 8px; margin-top: 3px; color: var(--muted); font-size: 12px; white-space: nowrap; }
-.entry .watched .track { flex: 0 1 120px; min-width: 40px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
-.entry .watched .track span { display: block; height: 100%; background: var(--amber); }
-.entry .watched.done { color: var(--ok); }
 .section-title .ghost { padding: 4px 10px; font-size: 13px; }
-.entries.compact .entry .watched { margin-top: 1px; font-size: 11.5px; }
 :root[data-resume="hidden"] #continue-block { display: none; }
-.entries.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile, 150px), 1fr)); gap: 10px; background: transparent; border: 0; }
-.entries.tiles .entry { grid-template-columns: 1fr; justify-items: center; text-align: center; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); padding: 14px 10px; }
-.entries.tiles .icon { width: var(--tile-icon, 42px); height: var(--tile-icon, 42px); }
-.entries.tiles .meta, .entries.tiles .in { grid-column: 1; text-align: center; }
-.entries.tiles .meta { white-space: normal; overflow-wrap: anywhere; }
-.empty-note { margin-top: 10px; }
-@media (max-width: 560px) { .entry { grid-template-columns: 24px minmax(0, 1fr); } .entry .meta { grid-column: 2; text-align: left; } }
+/* The table of a folder (0.30: the one view, as in a file manager): every
+   entry one row; box or icon, name, row symbols, type, date, size, menu.
+   The widths of type, date and size come from browse.js (--w-type ...;
+   0px for a hidden column), the name takes the rest. The head stands in
+   .folder-top, which stays under the top bar while the list scrolls. */
+:root { --w-type: 70px; --w-date: 140px; --w-size: 84px; }
+.entries { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--border); border-radius: 0 0 var(--radius) var(--radius); }
+.entries:empty { display: none; }
+.entries > .entry:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+.entry, .entry-head { display: grid; grid-template-columns: var(--c1, 30px) minmax(0, 1fr) auto var(--w-type) var(--w-date) var(--w-size) 34px; column-gap: 0; align-items: center; }
+.entry { position: relative; min-height: 34px; padding: 3px 10px; border-top: 1px solid var(--border); cursor: pointer; font-size: 14px; scroll-margin-top: calc(var(--topbar-h, 60px) + var(--folder-top-h, 0px) + 4px); scroll-margin-bottom: 70px; }
+.entries > .entry:first-child { border-top: 0; }
+.entry:hover, .entry:focus-visible { background: var(--navy-soft); }
+.entries .entry:focus-visible { outline-offset: -2px; }
+.entry > .icon, .entry > .thumb, .entry > .pick-box { grid-column: 1; grid-row: 1; justify-self: center; }
+.entry > .name { grid-column: 2; grid-row: 1; }
+.entry > .quick { grid-column: 3; grid-row: 1; }
+.entry > .type { grid-column: 4; grid-row: 1; }
+.entry > .date { grid-column: 5; grid-row: 1; }
+.entry > .size { grid-column: 6; grid-row: 1; }
+.entry > .more { grid-column: 7; grid-row: 1; }
+.entry > .in { grid-column: 2 / 8; grid-row: 2; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry .icon { width: 18px; height: 18px; stroke: var(--navy); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.entry > .type, .entry > .date, .entry > .size { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 12px; }
+.entry > .date, .entry > .size { text-align: right; }
+:root[data-cols-hide~="type"] :is(.entry > .type, .entry-head .col-type),
+:root[data-cols-hide~="date"] :is(.entry > .date, .entry-head .col-date),
+:root[data-cols-hide~="size"] :is(.entry > .size, .entry-head .col-size) { display: none; }
+/* The name in one line; what was watched beside it (0.30). */
+.entry .name { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 6px; }
+.entry .name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entry.seen .name-text { color: var(--muted); }
+.entry .when { flex: none; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.entry .seen-tick { flex: none; color: var(--ok); font-size: 13px; font-weight: 700; }
+.entry .wbar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--amber); pointer-events: none; }
+.entry .pick-box { visibility: hidden; width: 18px; height: 18px; margin: 0; accent-color: var(--navy); }
+.entries.selecting .entry .pick-box { visibility: visible; }
+.entries.selecting .entry > :is(.icon, .thumb) { visibility: hidden; }
+@media (hover: hover) and (pointer: fine) {
+  .entry:hover .pick-box { visibility: visible; }
+  .entry:hover > :is(.icon, .thumb) { visibility: hidden; }
+}
+.entry .more { border: 0; background: transparent; padding: 2px 8px; border-radius: 7px; color: var(--muted); font-size: 18px; line-height: 1; justify-self: center; }
+.entry .more:hover, .entry .more:focus-visible { background: var(--card-hover); color: var(--fg); }
+.entry.picked { background: var(--navy-soft); }
+.entry.drop-on, .crumbs button.drop-on { outline: 2px dashed var(--navy); outline-offset: -2px; background: var(--navy-soft); }
+
+/* Preview pictures (0.30, thumbs.js): a small picture where the symbol
+   stands, a larger one beside it while the pointer rests on it. */
+:root:not([data-thumbs="off"]) { --c1: 48px; }
+.entry > .thumb { display: grid; place-items: center; width: 42px; height: 28px; border-radius: 4px; overflow: hidden; }
+.entry > .thumb.has-pic { background: var(--stage); box-shadow: 0 0 0 1px var(--border); }
+.entry > .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* With a picture the box of a selection stands in its corner and the
+   picture stays in view. */
+.entry:has(> .thumb.has-pic) > .pick-box { justify-self: start; align-self: start; margin: 1px 0 0 3px; position: relative; z-index: 1; width: 16px; height: 16px; }
+.entries.selecting .entry > .thumb.has-pic, .entry:hover > .thumb.has-pic { visibility: visible; }
+.thumb-pop { position: fixed; z-index: 40; padding: 4px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-s); box-shadow: 0 10px 32px rgba(0, 0, 0, .25); pointer-events: none; }
+.thumb-pop[hidden] { display: none; }
+.thumb-pop img { display: block; max-width: 320px; max-height: 320px; border-radius: 3px; }
+
+/* The head: a click sorts, the left edge of a column drags its width. */
+.entries-head:empty { display: none; }
+.entry-head { padding: 4px 10px; background: var(--card); border: 1px solid var(--border); border-bottom-color: var(--border); border-radius: var(--radius) var(--radius) 0 0; font-size: 12.5px; }
+.entry-head .col { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; border: 0; background: transparent; padding: 4px 6px; border-radius: 6px; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.entry-head .col:hover { background: var(--navy-soft); color: var(--fg); }
+.entry-head .col.on { color: var(--fg); }
+.entry-head .col-text { overflow: hidden; text-overflow: ellipsis; }
+.entry-head .col-arrow { font-size: 10px; }
+.entry-head .col-icon { grid-column: 1; display: flex; justify-content: center; }
+.entry-head .col-name { grid-column: 2 / 4; justify-self: start; }
+.entry-head .col-type { grid-column: 4; margin-left: 6px; }
+.entry-head .col-date { grid-column: 5; justify-content: flex-end; margin-left: 6px; }
+.entry-head .col-size { grid-column: 6; justify-content: flex-end; margin-left: 6px; }
+.entry-head .col-cell-more { grid-column: 7; position: relative; display: flex; justify-content: center; }
+.entry-head .col-more { padding: 2px 8px; font-size: 16px; }
+.entry-head .head-box { width: 18px; height: 18px; margin: 0; accent-color: var(--navy); }
+.col-grip { position: absolute; left: -8px; top: -4px; bottom: -4px; width: 12px; cursor: col-resize; touch-action: none; }
+.col-grip::after { content: ""; position: absolute; left: 5px; top: 25%; bottom: 25%; width: 2px; border-radius: 1px; background: var(--border); }
+.col-grip:hover::after, .col-resizing .col-grip::after { background: var(--navy); }
+.col-resizing, .col-resizing * { cursor: col-resize !important; user-select: none; }
+.col-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 25; min-width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-s); box-shadow: 0 8px 28px rgba(0, 0, 0, .18); font-weight: 400; }
+.col-menu-title { font-weight: 650; margin-bottom: 2px; }
+.col-menu .check { margin: 0; }
+.col-menu .link { align-self: flex-start; padding: 4px 0 0; }
+
+/* Path, tools, "Up to …" and the head stay at the top (asked by the user). */
+.folder-top { position: sticky; top: var(--topbar-h, 60px); z-index: 6; background: var(--bg); padding-top: 8px; margin-top: -8px; }
+.folder-top .up-row { position: static; }
+
+/* Narrow: the date goes under the name, type and the row symbols away. */
+@media (max-width: 560px) {
+  .entry, .entry-head { grid-template-columns: var(--c1, 26px) minmax(0, 1fr) var(--w-size) 34px; }
+  .entry { padding: 5px 8px; }
+  .entry > .type, .entry > .quick, .entry-head .col-type { display: none; }
+  .entry > .name { grid-row: 1; }
+  .entry > .date { grid-column: 2; grid-row: 2; text-align: left; padding-left: 6px; font-size: 12px; }
+  .entry > .size { grid-column: 3; grid-row: 1 / 3; }
+  .entry > .more { grid-column: 4; grid-row: 1 / 3; }
+  .entry > .in { grid-row: 3; grid-column: 2 / 5; padding-left: 6px; }
+  .entry-head > * { grid-row: 1; }
+  .entry-head .col-name { grid-column: 2; }
+  .entry-head .col-date { grid-column: 2; justify-self: end; }
+  .entry-head .col-size { grid-column: 3; }
+  .entry-head .col-cell-more { grid-column: 4; }
+  .col-grip { display: none; }
+  :root[data-cols-hide~="date"] .entry > .date { display: none; }
+}
 
 /* Viewer: film, music, picture, text. Bar and body follow the theme; only
    the area behind a picture or film is dark in every theme. */
@@ -324,6 +409,14 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .viewer > #viewer-info, .viewer > #viewer-check, .viewer > .cut { flex-shrink: 1; min-height: 0; overflow: auto; }
 .viewer:fullscreen .viewer-body { min-height: 0; }
 .viewer-body video, .viewer-body img { max-width: 100%; max-height: 100%; display: block; }
+/* A picture (0.30, picture.js): fitted to the screen by its box, zoomed by
+   a transform of its own; the bar goes in full screen. */
+.viewer-body.picture { overflow: hidden; touch-action: none; }
+.viewer-body.picture img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; transform-origin: center; user-select: none; -webkit-user-drag: none; }
+.viewer-body.picture.zoomed { cursor: grab; }
+.viewer-body.picture.zoomed:active { cursor: grabbing; }
+.viewer.pic-full .viewer-bar, .viewer.pic-full #viewer-info, .viewer.pic-full #viewer-check { display: none; }
+#viewer-slides.on { background: var(--navy-soft); border-color: var(--navy); }
 .viewer-body video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; cursor: pointer; }
 .viewer-body.song { cursor: pointer; }
 .viewer-body .psong { color: #fff; font-size: clamp(18px, 4vw, 30px); font-weight: 650; text-align: center; padding: 20px; overflow-wrap: anywhere; }
@@ -520,69 +613,6 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .ghost.danger, .menu button.danger { color: var(--danger); }
 .ghost.danger:hover:not(:disabled) { border-color: var(--danger); }
 
-/* A row: box or icon, name, size, more. The box stands where the icon is,
-   while selecting and when the pointer is on the row. */
-.entry { grid-template-columns: 28px minmax(0, 1fr) auto auto; }
-.entry > .icon, .entry > .pick-box { grid-column: 1; grid-row: 1; justify-self: center; }
-.entry > .name { grid-column: 2; grid-row: 1; }
-.entry > .meta { grid-column: 3; grid-row: 1; }
-.entry > .more { grid-column: 4; grid-row: 1; }
-.entry > .in { grid-column: 2 / 5; }
-.entry .pick-box { visibility: hidden; width: 18px; height: 18px; margin: 0; accent-color: var(--navy); }
-.entries.selecting .entry .pick-box { visibility: visible; }
-.entries.selecting .entry > .icon { visibility: hidden; }
-@media (hover: hover) and (pointer: fine) {
-  .entry:hover .pick-box { visibility: visible; }
-  .entry:hover > .icon { visibility: hidden; }
-}
-.entry .more { border: 0; background: transparent; padding: 2px 8px; border-radius: 7px; color: var(--muted); font-size: 18px; line-height: 1; }
-.entry .more:hover, .entry .more:focus-visible { background: var(--card-hover); color: var(--fg); }
-.entry.picked { background: var(--navy-soft); }
-.entry.drop-on, .crumbs button.drop-on { outline: 2px dashed var(--navy); outline-offset: -2px; background: var(--navy-soft); }
-@media (max-width: 560px) {
-  .entry { grid-template-columns: 24px minmax(0, 1fr) auto; }
-  .entry > .meta { grid-column: 2; grid-row: 2; text-align: left; }
-  .entry > .more { grid-column: 3; grid-row: 1 / 3; }
-  .entry > .in { grid-column: 2 / 4; }
-}
-.entries.tiles .entry { position: relative; }
-.entries.tiles .entry > .icon, .entries.tiles .entry > .name, .entries.tiles .entry > .meta, .entries.tiles .entry > .in { grid-column: 1; grid-row: auto; }
-.entries.tiles .entry > .pick-box { position: absolute; top: 8px; left: 8px; }
-.entries.tiles .entry > .more { position: absolute; top: 4px; right: 4px; }
-.entries.tiles.selecting .entry > .icon { visibility: visible; }
-@media (hover: hover) and (pointer: fine) { .entries.tiles .entry:hover > .icon { visibility: visible; } }
-.entries .entry:focus-visible { outline-offset: -2px; }
-
-/* The compact table: smaller rows, size and date in columns of their own,
-   heads that sort. The head is built like a row, so the columns line up. */
-.entries.compact .entry, .entry-head { grid-template-columns: 28px minmax(0, 1fr) auto 140px 84px 34px; padding: 4px 14px; font-size: 14px; }
-.entries.compact .entry > .quick { grid-column: 3; grid-row: 1; }
-.entries.compact .entry > .date { grid-column: 4; grid-row: 1; }
-.entries.compact .entry > .size { grid-column: 5; grid-row: 1; }
-.entries.compact .entry > .more { grid-column: 6; grid-row: 1; }
-.entries.compact .entry > .in { grid-column: 2 / 7; }
-.entries.compact .entry .icon { width: 18px; height: 18px; }
-.entries.compact .size, .entries.compact .date { color: var(--muted); font-size: 12.5px; white-space: nowrap; text-align: right; }
-.entry-head { display: grid; gap: 4px 12px; align-items: center; padding-top: 6px; padding-bottom: 6px; background: var(--card); border-bottom: 1px solid var(--border); }
-.entry-head .col { border: 0; background: transparent; padding: 2px 4px; margin: 0 -4px; border-radius: 6px; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
-.entry-head .col:hover { background: var(--navy-soft); color: var(--fg); }
-.entry-head .col.on { color: var(--fg); }
-.entry-head .col-name { grid-column: 2; text-align: left; justify-self: start; }
-.entry-head .col-date { grid-column: 4; justify-self: end; }
-.entry-head .col-size { grid-column: 5; justify-self: end; }
-.entry-head .col-more { grid-column: 6; }
-.entry-head .col-icon { grid-column: 1; display: flex; justify-content: center; }
-.entry-head .head-box { width: 18px; height: 18px; margin: 0; accent-color: var(--navy); }
-.entries.compact .entry-head + .entry { border-top: 0; }
-@media (max-width: 560px) {
-  /* Narrow: the date goes under the name, the head sorts by name and size. */
-  .entries.compact .entry, .entry-head { grid-template-columns: 24px minmax(0, 1fr) 72px 34px; }
-  .entries.compact .entry > .date { grid-column: 2; grid-row: 2; text-align: left; }
-  .entries.compact .entry > .size, .entry-head .col-size { grid-column: 3; }
-  .entry-head .col-date { display: none; }
-  .entries.compact .entry > .more, .entry-head .col-more { grid-column: 4; grid-row: 1 / 3; }
-  .entries.compact .entry > .in { grid-column: 2 / 5; }
-}
 
 /* One folder up: always over the files, stays under the bar while scrolling. */
 .up-row { position: sticky; top: var(--topbar-h, 60px); z-index: 5; display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 8px; padding: 8px 14px;
@@ -735,8 +765,6 @@ html { touch-action: pan-x pan-y; }
 :root[data-corners="square"] { --radius: 0px; --radius-s: 0px; }
 :root[data-corners="square"] :is(.dialog, .lock-card, .ok-box, .warn-box, .error-box, .ticks, .menu, .menu button, .menu a, .toast, .badge) { border-radius: 0; }
 
-:root[data-tiles="small"] { --tile: 108px; --tile-icon: 30px; }
-:root[data-tiles="large"] { --tile: 220px; --tile-icon: 68px; }
 
 .look-scale { display: flex; align-items: center; gap: 12px; }
 .look-scale input[type="range"] { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; accent-color: var(--navy); }
@@ -767,12 +795,7 @@ html { touch-action: pan-x pan-y; }
 .info-list dt { color: var(--muted); }
 .info-list dd { margin: 0; overflow-wrap: anywhere; }
 @media (hover: hover) and (pointer: fine) and (min-width: 701px) {
-  .entries:not(.tiles) .entry:hover > .quick, .entries:not(.tiles) .entry:focus-within > .quick { display: inline-flex; }
-  .entries:not(.compact):not(.tiles) .entry { grid-template-columns: 28px minmax(0, 1fr) auto auto auto; }
-  .entries:not(.compact):not(.tiles) .entry > .quick { grid-column: 3; grid-row: 1; }
-  .entries:not(.compact):not(.tiles) .entry > .meta { grid-column: 4; }
-  .entries:not(.compact):not(.tiles) .entry > .more { grid-column: 5; }
-  .entries:not(.compact):not(.tiles) .entry > .in { grid-column: 2 / 6; }
+  .entry:hover > .quick, .entry:focus-within > .quick { display: inline-flex; }
   .select-bar .sel-wide:not([hidden]) { display: inline-flex; }
   .select-x { display: inline-block; }
   #select-clear { display: none; }
@@ -806,15 +829,13 @@ html { touch-action: pan-x pan-y; }
 .new-pop button:hover, .new-pop button:focus-visible { background: var(--navy-soft); }
 @media (max-width: 700px) {
   .folder-bar { flex-direction: column; align-items: stretch; }
-  .folder-tools { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "new sel deep fresh" "sort sort view view"; gap: 8px; }
+  .folder-tools { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "new sel deep fresh"; gap: 8px; }
   .folder-tools > * { min-width: 0; }
   .folder-tools #deep-label span { overflow: hidden; text-overflow: ellipsis; }
   .folder-tools .new-menu { grid-area: new; }
   .folder-tools #select-button { grid-area: sel; }
   .folder-tools #deep-label { grid-area: deep; justify-content: center; }
   .folder-tools #refresh-button { grid-area: fresh; }
-  .folder-tools #sort-select { grid-area: sort; width: 100%; }
-  .folder-tools #view-select { grid-area: view; width: 100%; }
   .folder-tools select, .folder-tools .ghost, .folder-tools #deep-label { min-height: 44px; }
   .folder-tools .icon-only { width: 44px; }
 }
