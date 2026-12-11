@@ -25,6 +25,7 @@ import (
 	"github.com/rclone/rclone/fs/rc"
 	"github.com/rclone/rclone/fs/walk"
 	"github.com/rclone/rclone/vfs"
+	"github.com/rclone/rclone/vfs/vfscache/writeback"
 	"github.com/rclone/rclone/vfs/vfscommon"
 )
 
@@ -103,6 +104,34 @@ func (d *Drive) Close() {
 func (d *Drive) Abandon() {
 	d.follower.stop()
 	d.vfs.Shutdown()
+}
+
+// waitingDirs returns every folder that holds, at any depth, a file
+// waiting for its upload, the top ("") included when there is one.
+func (d *Drive) waitingDirs() []string {
+	call := rc.Calls.Get("vfs/queue")
+	if call == nil {
+		return nil
+	}
+	out, err := call.Fn(context.Background(), rc.Params{"fs": fs.ConfigString(d.vfs.Fs())})
+	if err != nil {
+		return nil
+	}
+	queue, ok := out["queue"].([]writeback.QueueInfo)
+	if !ok || len(queue) == 0 {
+		return nil
+	}
+	seen := map[string]bool{"": true}
+	for _, q := range queue {
+		for dir := parentOf(q.Name); dir != "" && !seen[dir]; dir = parentOf(dir) {
+			seen[dir] = true
+		}
+	}
+	dirs := make([]string, 0, len(seen))
+	for dir := range seen {
+		dirs = append(dirs, dir)
+	}
+	return dirs
 }
 
 // Waiting counts the files that are not in the vault yet: being uploaded,
@@ -240,6 +269,14 @@ func (d *Drive) OpenFile(p string) (File, os.FileInfo, error) {
 // folders afresh (after changes made outside, for example by the cloud app).
 func (d *Drive) Refresh() {
 	d.vfs.FlushDirCache()
+	// FlushDirCache keeps every folder above a file that waits for its
+	// upload as it was (rclone's virtual entries): mark those stale too,
+	// or one waiting file hides every change made elsewhere (0.29.14).
+	if root, err := d.vfs.Root(); err == nil {
+		for _, dir := range d.waitingDirs() {
+			stale(root, dir)
+		}
+	}
 	d.sizes.mu.Lock()
 	d.sizes.m = nil
 	d.sizes.mu.Unlock()

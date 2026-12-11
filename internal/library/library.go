@@ -44,6 +44,10 @@ type Item struct {
 	Updated  time.Time `json:"updated"`
 }
 
+// Started reports whether the file was watched beyond a look into it:
+// the list of a folder marks it (0.29.14).
+func (it Item) Started() bool { return it.Seen || it.Position >= minPosition }
+
 // Sealer encrypts and decrypts the file (the keyring).
 type Sealer interface {
 	Seal(label string, plain []byte) ([]byte, error)
@@ -127,6 +131,22 @@ func (l *Library) Hide(vault, path string) error {
 	}
 	it.Hidden = true
 	l.items[key(vault, path)] = it
+	l.gen++
+	l.mu.Unlock()
+	return l.persist()
+}
+
+// HideAll empties "continue watching" (0.29.14); every position stays,
+// so a film started again goes on where it stopped and the list shows the
+// files started from now on.
+func (l *Library) HideAll() error {
+	l.mu.Lock()
+	for k, it := range l.items {
+		if !it.Hidden {
+			it.Hidden = true
+			l.items[k] = it
+		}
+	}
 	l.gen++
 	l.mu.Unlock()
 	return l.persist()

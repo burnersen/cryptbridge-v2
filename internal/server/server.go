@@ -311,6 +311,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/position":          requireJSON(s.apiPosition),
 		"GET /api/continue":           s.apiContinue,
 		"POST /api/continue/hide":     requireJSON(s.apiContinueHide),
+		"POST /api/continue/clear":    requireJSON(s.apiContinueClear),
 		"GET /api/remotes":            s.apiRemotes,
 		"GET /api/backends":           s.apiBackends,
 		"POST /api/remotes/import":    requireJSON(s.apiImport),

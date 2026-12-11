@@ -193,6 +193,18 @@ func TestOtherDevicesSeeOnlyWhatIsTicked(t *testing.T) {
 	if _, body = p.get("/api/continue"); strings.Contains(string(body), "A.mp4") {
 		t.Fatalf("the owner sees the account's position: %s", body)
 	}
+	if _, body = d.get("/api/list" + q("Films")); !strings.Contains(string(body), `"watched":{"position":42`) {
+		t.Fatalf("the account's mark: %s", body)
+	}
+	if _, body = p.get("/api/list?vault=" + id + "&path=Films"); strings.Contains(string(body), `"watched"`) {
+		t.Fatalf("the owner sees the account's mark: %s", body)
+	}
+	if code, _ := d.post("/api/continue/clear", map[string]any{}); code != http.StatusOK {
+		t.Fatalf("clear as user: %d", code)
+	}
+	if _, body = d.get("/api/continue"); strings.Contains(string(body), "A.mp4") {
+		t.Fatalf("continue of the account after clear: %s", body)
+	}
 
 	// A user changes nothing, and what only the owner may do is not there.
 	if code, _ := d.post("/api/files/mkdir", map[string]string{"vault": id, "dir": "Films", "name": "New"}); code != http.StatusForbidden {

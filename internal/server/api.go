@@ -276,7 +276,36 @@ func (s *Server) apiList(w http.ResponseWriter, r *http.Request) {
 		}
 		list = kept
 	}
-	writeJSON(w, map[string]any{"entries": list})
+	writeJSON(w, map[string]any{"entries": s.withWatched(r, id, list)})
+}
+
+// listEntry is an entry of a folder with how far the sender watched it.
+type listEntry struct {
+	drive.Entry
+	Watched *watched `json:"watched,omitempty"`
+}
+
+type watched struct {
+	Position float64 `json:"position"` // seconds
+	Duration float64 `json:"duration"` // seconds, 0 if unknown
+	Seen     bool    `json:"seen"`
+}
+
+// withWatched marks the films and songs the sender started (0.29.14):
+// the row shows how far, or that it was watched to the end.
+func (s *Server) withWatched(r *http.Request, vault string, list []drive.Entry) []listEntry {
+	out := make([]listEntry, len(list))
+	lib, err := s.app.LibraryOf(whoOf(r).accountID())
+	for i, e := range list {
+		out[i].Entry = e
+		if err != nil || e.Dir || (e.Kind != "video" && e.Kind != "audio") {
+			continue
+		}
+		if it, ok := lib.Get(vault, e.Path); ok && it.Started() {
+			out[i].Watched = &watched{it.Position, it.Duration, it.Seen}
+		}
+	}
+	return out
 }
 
 // changesWait is how long /api/changes waits for a change before it
@@ -599,6 +628,26 @@ func (s *Server) apiContinueHide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := lib.Hide(req.Vault, req.Path); err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The position could not be saved.", "The log has the details."))
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// apiContinueClear empties "continue watching" of the sender; the
+// positions stay (0.29.14).
+func (s *Server) apiContinueClear(w http.ResponseWriter, r *http.Request) {
+	var req struct{}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	lib, err := s.app.LibraryOf(whoOf(r).accountID())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := lib.HideAll(); err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The position could not be saved.", "The log has the details."))
 		return
 	}
