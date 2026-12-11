@@ -1012,5 +1012,112 @@ const Dialogs = (() => {
       field(T("Type RESET to confirm."), word), errBox, buttons(cancel(), go)));
   }
 
-  return { addVault, vaultSettings, clouds, accounts, settings, forgot, sheet };
+
+  // ---------- export and import of vaults (0.30) ----------
+
+  // transfer: the vaults with their cloud connections into a file sealed
+  // with a password of its own, and such a file into this program.
+  function transfer() {
+    openDialog([
+      h("h2", { text: T("Export and import vaults") }),
+      h("p", { class: "muted", text: T("Takes vaults with their cloud connections (sign-in, own app, own name) and settings to another computer or server. The file is encrypted with a password you choose for it.") }),
+      h("p", { class: "hint", text: T("Not in the file: accounts for other devices, portal logins, drive letters and connect on start. They belong to each computer.") }),
+      buttons(cancel(T("Close")),
+        h("button", { type: "button", class: "ghost", text: T("Import vaults"), onclick: importVaults }),
+        h("button", { type: "button", class: "primary", text: T("Export vaults"), onclick: exportVaults })),
+    ]);
+  }
+
+  // saveText gives the user a text file: a download, or on an iPhone's
+  // home screen app the share sheet (it cannot save a download there).
+  async function saveText(name, text) {
+    const file = new File([text], name, { type: "application/octet-stream" });
+    const apple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (apple && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return; } catch (err) { if (err && err.name === "AbortError") return; }
+    }
+    const url = URL.createObjectURL(file);
+    const a = h("a", { href: url, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function exportVaults() {
+    let list = [];
+    try { list = (await get("/api/vaults")).vaults || []; } catch (err) { toast(T(err.msg, err.args), true); return; }
+    const ticks = list.map((v) => h("input", { type: "checkbox", value: v.id, checked: true }));
+    const master = h("input", { type: "password", autocomplete: "current-password", required: true });
+    const pass = h("input", { type: "password", autocomplete: "new-password", minlength: "8", required: true });
+    const again = h("input", { type: "password", autocomplete: "new-password", minlength: "8", required: true });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const result = h("div", { class: "result" });
+    const go = h("button", { type: "submit", class: "primary", text: T("Export") });
+    openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(go, T("Encrypting …"), async () => {
+      showError(errBox, null);
+      result.replaceChildren();
+      if (pass.value !== again.value) { showError(errBox, { msg: "The two passwords are not the same.", hint: "Type the password of the file twice." }); return; }
+      const ids = ticks.filter((t) => t.checked).map((t) => t.value);
+      try {
+        const res = await post("/api/vaults/export", { ids, master: master.value, password: pass.value });
+        await saveText(res.name, res.content);
+        result.append(h("p", { class: "ok-box", text: T("{n} vaults exported into {file}. Keep the password apart from the file.", { n: ids.length, file: res.name }) }));
+      } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("Export vaults") }),
+      list.length ? h("div", { class: "choices" }, list.map((v, i) => h("label", { class: "check" }, ticks[i],
+        h("span", {}, h("b", { text: v.name }), " ", h("span", { class: "muted", text: v.where }))))) :
+        h("p", { class: "muted", text: T("There is no vault yet.") }),
+      field(T("Master password"), master),
+      field(T("Password of the file"), pass, T("At least 8 characters. It is asked when the file is imported.")),
+      field(T("The same once more"), again),
+      h("p", { class: "hint", text: T("OneDrive and Dropbox renew their sign-in now and then. When both computers use the same connection at the same time, one of them may need \"Sign in again\" later. Google Drive, pCloud and MEGA do not mind.") }),
+      result, errBox,
+      buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: transfer }), go)));
+  }
+
+  function importVaults() {
+    const file = h("input", { type: "file", accept: ".cb2export,application/json,application/octet-stream", required: true });
+    const pass = h("input", { type: "password", autocomplete: "off", required: true });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const listBox = h("div", { class: "choices" });
+    const result = h("div", { class: "result" });
+    const go = h("button", { type: "submit", class: "primary", text: T("Read the file") });
+    let text = "", ticks = [];
+    file.addEventListener("change", () => { text = ""; ticks = []; listBox.replaceChildren(); go.textContent = T("Read the file"); });
+    openDialog(h("form", { onsubmit: (e) => { e.preventDefault(); busy(go, ticks.length ? T("Checking the keys …") : T("Reading …"), async () => {
+      showError(errBox, null);
+      result.replaceChildren();
+      try {
+        if (!ticks.length) {
+          if (!file.files[0]) return;
+          text = await file.files[0].text();
+          const p = await post("/api/vaults/import/peek", { file: text, password: pass.value });
+          ticks = p.vaults.map((v) => h("input", { type: "checkbox", value: v.id, checked: !v.known || undefined, disabled: v.known || undefined }));
+          listBox.replaceChildren(...p.vaults.map((v, i) => h("label", { class: "check" }, ticks[i],
+            h("span", {}, h("b", { text: v.name }), " ", h("span", { class: "muted", text: v.cloud ? v.cloud + " · " + v.where : v.where }),
+              v.known ? h("span", { class: "hint", text: " " + T("(here already)") }) : null,
+              v.local && !v.known ? h("span", { class: "hint", text: " " + T("(a folder on the other computer: only if the same path is here)") }) : null))));
+          if (!ticks.some((t) => !t.disabled)) { result.append(h("p", { class: "ok-box", text: T("Every vault of the file is here already.") })); ticks = []; return; }
+          go.textContent = T("Add the ticked vaults");
+          return;
+        }
+        const ids = ticks.filter((t) => t.checked && !t.disabled).map((t) => t.value);
+        const res = await post("/api/vaults/import", { file: text, password: pass.value, ids });
+        result.append(h("p", { class: "ok-box", text: T("{clouds} connections and {vaults} vaults taken over.", { clouds: res.clouds.length, vaults: res.vaults.length }) }));
+        for (const s of res.skipped) result.append(h("p", { class: "warn-box", text: s.name + ": " + T(s.reason) }));
+        ticks = [];
+        listBox.replaceChildren();
+        go.textContent = T("Read the file");
+        document.dispatchEvent(new Event("vaults-changed"));
+      } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("Import vaults") }),
+      h("p", { class: "muted", text: T("Choose a file made with \"Export vaults\" and enter its password. The keys of every vault are checked before it is added; nothing is added twice.") }),
+      field(T("File"), file), field(T("Password of the file"), pass), listBox, result, errBox,
+      buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: transfer }), go)));
+  }
+
+  return { addVault, vaultSettings, clouds, accounts, settings, forgot, sheet, transfer };
 })();

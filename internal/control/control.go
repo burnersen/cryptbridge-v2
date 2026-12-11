@@ -140,7 +140,32 @@ const (
 	PathRemote = "/remote"
 	PathImport = "/import"
 	PathReport = "/report"
+	// The export and import of vaults (0.30): the bodies of the page's
+	// /api/vaults/export, /api/vaults/import/peek and /api/vaults/import.
+	PathExport     = "/vaults/export"
+	PathImportPeek = "/vaults/import/peek"
+	PathImportFile = "/vaults/import"
 )
+
+// ExportRequest asks for an export file of the vaults with these ids.
+type ExportRequest struct {
+	IDs      []string `json:"ids"`
+	Master   string   `json:"master"`
+	Password string   `json:"password"`
+}
+
+// ExportFile is the export file, with the name the page would give it.
+type ExportFile struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+// ImportFileRequest hands the program an export file.
+type ImportFileRequest struct {
+	File     string   `json:"file"`
+	Password string   `json:"password"`
+	IDs      []string `json:"ids,omitempty"`
+}
 
 // ImportRequest hands the program an rclone configuration: its clouds are
 // added, its crypt remotes become vaults once their keys fit (the page's
@@ -200,6 +225,27 @@ func (c *Client) SetRemote(ctx context.Context, on bool) error {
 func (c *Client) Import(ctx context.Context, text string, onlyExisting bool) (app.ImportResult, error) {
 	var res app.ImportResult
 	err := c.do(ctx, http.MethodPost, PathImport, ImportRequest{Text: text, OnlyExisting: onlyExisting}, &res)
+	return res, err
+}
+
+// Export makes an export file of vaults.
+func (c *Client) Export(ctx context.Context, req ExportRequest) (ExportFile, error) {
+	var f ExportFile
+	err := c.do(ctx, http.MethodPost, PathExport, req, &f)
+	return f, err
+}
+
+// PeekFile says what an export file holds.
+func (c *Client) PeekFile(ctx context.Context, file, password string) (app.ExportPreview, error) {
+	var p app.ExportPreview
+	err := c.do(ctx, http.MethodPost, PathImportPeek, ImportFileRequest{File: file, Password: password}, &p)
+	return p, err
+}
+
+// ImportFile adds the vaults of an export file (all when ids is empty).
+func (c *Client) ImportFile(ctx context.Context, file, password string, ids []string) (app.ImportResult, error) {
+	var res app.ImportResult
+	err := c.do(ctx, http.MethodPost, PathImportFile, ImportFileRequest{File: file, Password: password, IDs: ids}, &res)
 	return res, err
 }
 
