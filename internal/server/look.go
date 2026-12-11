@@ -4,8 +4,8 @@
 
 package server
 
-// The look of the page (theme, accent colour, top bar, corners, size of
-// the tiles): everyone chooses their own, the owner and every account.
+// The look of the page (theme, accent colour, top bar, corners, preview
+// pictures): everyone chooses their own, the owner and every account.
 // It is kept here, by account, so every device a person signs in on looks
 // the same; a device may also keep a look of its own (then it never asks).
 // The size of the whole page stays with the device: screens differ.
@@ -24,7 +24,8 @@ type look struct {
 	Accent  string `json:"accent"`  // "" or #rrggbb
 	Bar     string `json:"bar"`     // "" (the accent colour) or dark
 	Corners string `json:"corners"` // "" (round), soft, square
-	Tiles   string `json:"tiles"`   // "" (medium), small, large
+	Tiles   string `json:"tiles"`   // the size of the tiles before 0.30 (one view since): kept, not used
+	Thumbs  string `json:"thumbs"`  // "" (preview pictures in the rows), off (0.30)
 	Actions string `json:"actions"` // "" (bottom), left, right: the bar of a selection (0.28.1)
 	Folders string `json:"folders"` // "" (on top), mixed: among the files (0.28.2)
 	Resume  string `json:"resume"`  // "" (shown), hidden: no "continue watching" on the start page (0.29.14)
@@ -48,7 +49,7 @@ func (l look) valid() bool {
 	}
 	return in(l.Theme, "light", "dark", "black") && (l.Accent == "" || accentColour.MatchString(l.Accent)) &&
 		in(l.Bar, "dark") && in(l.Corners, "soft", "square") && in(l.Tiles, "small", "large") && in(l.Actions, "left", "right") && in(l.Folders, "mixed") &&
-		in(l.Resume, "hidden")
+		in(l.Resume, "hidden") && in(l.Thumbs, "off")
 }
 
 // cleanLooks drops what a damaged settings file may hold.

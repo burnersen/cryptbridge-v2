@@ -19,9 +19,11 @@ package keyring
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -339,6 +341,19 @@ func (k *Keyring) Unseal(label string, data []byte) ([]byte, error) {
 		return nil, errors.New("too short")
 	}
 	return open(k.subKey(label), data[:12], data[12:], []byte(label))
+}
+
+// Mac gives a name for parts that tells nothing about them without the
+// keyring (HMAC-SHA256 under the key of label, 32 hex digits): the files
+// of the cache of preview pictures are named so, not by the paths of the
+// vault.
+func (k *Keyring) Mac(label string, parts ...string) string {
+	m := hmac.New(sha256.New, k.subKey(label))
+	for _, p := range parts {
+		m.Write([]byte(p))
+		m.Write([]byte{0})
+	}
+	return hex.EncodeToString(m.Sum(nil)[:16])
 }
 
 // subKey separates the keys of different files: a file can never be

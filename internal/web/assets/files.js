@@ -70,7 +70,7 @@ const Files = (() => {
       if (box) box.checked = on;
     });
     el("select-bar").hidden = !active;
-    const headBox = el("entries").querySelector(".head-box");
+    const headBox = document.querySelector("#entries-head .head-box");
     if (headBox) { headBox.checked = n > 0 && n === shown.length; headBox.indeterminate = n > 0 && n < shown.length; }
     el("select-count").textContent = n === 1 ? T("1 selected") : T("{n} selected", { n });
     for (const id of ["select-download", "select-move", "select-copy", "select-delete", "select-link"]) el(id).disabled = n === 0;
@@ -908,11 +908,24 @@ const Files = (() => {
     });
   }
 
+  // shiftTo: Shift with an arrow key (0.30) selects the rows from where it
+  // started (the anchor, else the row the focus left) to the new row.
+  function shiftTo(from, to) {
+    if (!UI.mode.change) return;
+    const at = (p) => shown.findIndex((e) => e.path === p);
+    const j = at(to);
+    if (j < 0) return;
+    if (anchor < 0) anchor = at(from) >= 0 ? at(from) : j;
+    const [a, b] = anchor < j ? [anchor, j] : [j, anchor];
+    selected = new Set(shown.slice(a, b + 1).map((e) => e.path));
+    showSelection();
+  }
+
   // selectAll(on): the box in the head of the table.
   function selectAll(on) {
     if (on) shown.forEach((e) => selected.add(e.path)); else selected.clear();
     showSelection();
   }
 
-  return { init, setShown, selectAll, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, showPanel, relabel: renderPanel };
+  return { init, setShown, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, showPanel, relabel: renderPanel };
 })();

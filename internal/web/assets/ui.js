@@ -58,7 +58,7 @@ const UI = (() => {
     try { data = await resp.json(); } catch (err) { data = null; }
     if (!resp.ok) {
       const e = new ApiError(resp.status, data);
-      if (resp.status === 401 && path !== "/api/unlock" && path !== "/api/setup" && path !== "/api/vaults/sheet" && path !== "/api/master/change" && path !== "/api/account/signin") onLocked();
+      if (resp.status === 401 && path !== "/api/unlock" && path !== "/api/setup" && path !== "/api/vaults/sheet" && path !== "/api/vaults/export" && path !== "/api/master/change" && path !== "/api/account/signin") onLocked();
       throw e;
     }
     return data;

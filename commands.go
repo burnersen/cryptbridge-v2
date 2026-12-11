@@ -33,6 +33,7 @@ import (
 //	cryptbridge-v2 traffic            what goes up and down, live
 //	cryptbridge-v2 vault on|off NAME  a vault's folder on or off (also after a restart)
 //	cryptbridge-v2 vault remove NAME  a vault off this computer (nothing in the cloud is touched)
+//	cryptbridge-v2 vault export|import FILE  vaults with their clouds into a file and back (exportcmd.go)
 //	cryptbridge-v2 streaming on|off   the access from other devices (page and WebDAV)
 //	cryptbridge-v2 tray               the tray icon of a server's desktop
 //	cryptbridge-v2 open               the page in the browser, with its key (an icon of the desktop)
@@ -194,8 +195,14 @@ func (c *cli) vaultCommand(args []string) error {
 	if len(args) == 0 {
 		return c.status()
 	}
+	switch args[0] {
+	case "export":
+		return c.exportVaults(args[1:])
+	case "import":
+		return c.importVaults(args[1:])
+	}
 	if len(args) != 2 || (args[0] != "on" && args[0] != "off" && args[0] != "remove") {
-		return usageError("use: " + appID + " vault on|off|remove NAME (a name with spaces in quotes)")
+		return usageError("use: " + appID + " vault on|off|remove NAME (a name with spaces in quotes), vault export FILE [NAME ...], vault import FILE")
 	}
 	st, err := c.statusOrErr()
 	if err != nil {

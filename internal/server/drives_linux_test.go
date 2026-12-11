@@ -116,6 +116,21 @@ func TestVaultAsDrive(t *testing.T) {
 		t.Fatalf("the drive shows: %q", got)
 	}
 	shell(t, `printf note > "$1/Films/note.txt"`, point)
+	// The kernel tells the drive about the closed file only after close()
+	// returned; rclone 1.76 reads the file's size there outside its lock
+	// (vfscache Item._actualClose), so the list waits until the file is
+	// queued for its upload or in the vault, or -race sees rclone's race.
+	eventually(t, "note.txt handed to the upload", func() bool {
+		d, err := p.app.Drive(id)
+		if err != nil {
+			return false
+		}
+		if d.Waiting() > 0 {
+			return true
+		}
+		_, err = f.NewObject(ctx, "Films/note.txt")
+		return err == nil
+	})
 	if code, body := p.get("/api/list?vault=" + id + "&path=Films"); code != http.StatusOK || !strings.Contains(string(body), `"note.txt"`) {
 		t.Fatalf("the page must see what the drive wrote: %d %s", code, body)
 	}

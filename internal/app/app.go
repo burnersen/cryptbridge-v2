@@ -181,6 +181,10 @@ func (a *App) opened(k *keyring.Keyring) error {
 }
 
 // keyringOrErr returns the open keyring or the error for a locked app.
+// Keyring is the open keyring (for the seals of the program's own files,
+// such as the preview pictures), or an error while locked.
+func (a *App) Keyring() (*keyring.Keyring, error) { return a.keyringOrErr() }
+
 func (a *App) keyringOrErr() (*keyring.Keyring, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

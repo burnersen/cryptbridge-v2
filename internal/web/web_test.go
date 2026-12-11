@@ -245,29 +245,31 @@ func TestAssetTypes(t *testing.T) {
 	}
 }
 
-// The choices of order and view in the page are the ones browse.js knows,
-// in the same order: a value only one side has would be lost on reload.
-func TestSortAndViewChoicesAgree(t *testing.T) {
-	page, js := asset(t, "index.html"), asset(t, "browse.js")
-	for _, c := range []struct{ list, sel string }{{"SORTS", "sort-select"}, {"VIEWS", "view-select"}} {
-		m := regexp.MustCompile(`const ` + c.list + ` = \[([^\]]*)\]`).FindStringSubmatch(js)
-		if m == nil {
-			t.Fatalf("browse.js lacks %s", c.list)
+// Every order browse.js knows is reached by a click on the head of a
+// column (0.30: the head is the only way to sort), and every column sorts
+// by orders it knows: a value only one side has would be lost on reload.
+func TestSortChoicesAgree(t *testing.T) {
+	js := asset(t, "browse.js")
+	m := regexp.MustCompile(`const SORTS = \[([^\]]*)\]`).FindStringSubmatch(js)
+	if m == nil {
+		t.Fatal("browse.js lacks SORTS")
+	}
+	known := map[string]bool{}
+	for _, q := range regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(m[1], -1) {
+		known[q[1]] = true
+	}
+	reached := map[string]bool{}
+	for _, c := range regexp.MustCompile(`col\("\w+", T\("[^"]+"\), "([^"]+)", "([^"]+)"\)`).FindAllStringSubmatch(js, -1) {
+		for _, v := range c[1:] {
+			if !known[v] {
+				t.Errorf("a column sorts by %q, SORTS lacks it", v)
+			}
+			reached[v] = true
 		}
-		var want []string
-		for _, q := range regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(m[1], -1) {
-			want = append(want, q[1])
-		}
-		sel := regexp.MustCompile(`(?s)<select id="` + c.sel + `"[^>]*>(.*?)</select>`).FindStringSubmatch(page)
-		if sel == nil {
-			t.Fatalf("index.html lacks #%s", c.sel)
-		}
-		var got []string
-		for _, o := range regexp.MustCompile(`<option value="([^"]+)"`).FindAllStringSubmatch(sel[1], -1) {
-			got = append(got, o[1])
-		}
-		if strings.Join(got, ",") != strings.Join(want, ",") {
-			t.Errorf("#%s offers %v, browse.js knows %v", c.sel, got, want)
+	}
+	for v := range known {
+		if !reached[v] {
+			t.Errorf("no column sorts by %q", v)
 		}
 	}
 }
