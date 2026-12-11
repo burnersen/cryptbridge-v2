@@ -565,6 +565,20 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   .viewer:has(.cut:not([hidden])) .pctl .pbtn { height: 44px; }
   .viewer:has(.cut:not([hidden])) .pctl .pmain { margin: 0 0 6px; }
   .viewer:has(.cut:not([hidden])) .pctl .pplay svg { width: 28px; height: 28px; }
+  /* 0.30.1 (the user's phone): one place to scroll. The picture gets a
+     fixed third, the details and the second row of the bar (sound, speed,
+     options, picture in picture, full screen) go while cutting, and the
+     panel takes all the rest of the screen. */
+  .viewer:has(.cut:not([hidden])) .viewer-body { flex: 0 0 auto; height: 32vh; height: 32dvh; min-height: 0; }
+  .viewer:has(.cut:not([hidden])) > #viewer-info, .viewer:has(.cut:not([hidden])) > #viewer-check { display: none; }
+  .viewer:has(.cut:not([hidden])) .pctl .pbtn:not(.pmain) { display: none; }
+  .viewer:has(.cut:not([hidden])) .pctl::after { display: none; }
+  .viewer:has(.cut:not([hidden])) > .cut { flex: 1 1 auto; max-height: none; overscroll-behavior: contain; }
+  /* Start and end right under the time line, where the thumb is. */
+  .cut > * { order: 2; }
+  .cut > .cut-bar { order: 0; }
+  .cut > .cut-marks { order: 1; }
+  .cut-marks .primary { flex: 1 1 0; }
 }
 .viewer:fullscreen .pgrip { display: none; }
 
