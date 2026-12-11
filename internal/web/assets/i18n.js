@@ -1245,6 +1245,8 @@ const I18N = (() => {
     "Preview picture taken at {time}.": "Vorschaubild bei {time} übernommen.",
     // 0.30: the store of preview pictures
     "Kept preview pictures": "Gespeicherte Vorschaubilder",
+    // 0.30.1: size of the rows
+    "Size of the rows": "Größe der Zeilen",
   };
   /* german end */
 

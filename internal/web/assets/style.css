@@ -295,7 +295,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .entries:empty { display: none; }
 .entries > .entry:last-child { border-radius: 0 0 var(--radius) var(--radius); }
 .entry, .entry-head { display: grid; grid-template-columns: var(--c1, 30px) minmax(0, 1fr) auto var(--w-type) var(--w-date) var(--w-size) 34px; column-gap: 0; align-items: center; }
-.entry { position: relative; min-height: 34px; padding: 3px 10px; border-top: 1px solid var(--border); cursor: pointer; font-size: 14px; scroll-margin-top: calc(var(--topbar-h, 60px) + var(--folder-top-h, 0px) + 4px); scroll-margin-bottom: 70px; }
+.entry { position: relative; min-height: var(--row-h); padding: var(--row-pad) 10px; border-top: 1px solid var(--border); cursor: pointer; font-size: 14px; scroll-margin-top: calc(var(--topbar-h, 60px) + var(--folder-top-h, 0px) + 4px); scroll-margin-bottom: 70px; }
 .entries > .entry:first-child { border-top: 0; }
 .entry:hover, .entry:focus-visible { background: var(--navy-soft); }
 .entries .entry:focus-visible { outline-offset: -2px; }
@@ -334,8 +334,15 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 
 /* Preview pictures (0.30, thumbs.js): a small picture where the symbol
    stands, a larger one beside it while the pointer rests on it. */
-:root:not([data-thumbs="off"]) { --c1: 48px; }
-.entry > .thumb { display: grid; place-items: center; width: 42px; height: 28px; border-radius: 4px; overflow: hidden; }
+:root { --row-h: 34px; --row-pad: 3px; --thumb-w: 42px; --thumb-h: 28px; }
+/* Size of the rows (Appearance, 0.30.1): the preview picture grows with them. */
+:root[data-rows="small"] { --row-h: 28px; --row-pad: 1px; --thumb-w: 34px; --thumb-h: 22px; }
+:root[data-rows="large"] { --row-h: 52px; --row-pad: 4px; --thumb-w: 72px; --thumb-h: 44px; }
+:root[data-rows="huge"] { --row-h: 84px; --row-pad: 5px; --thumb-w: 128px; --thumb-h: 74px; }
+:root[data-rows="large"] .entry, :root[data-rows="huge"] .entry { font-size: 15px; }
+:root[data-rows="small"] .entry { font-size: 13.5px; }
+:root:not([data-thumbs="off"]) { --c1: calc(var(--thumb-w) + 6px); }
+.entry > .thumb { display: grid; place-items: center; width: var(--thumb-w); height: var(--thumb-h); border-radius: 4px; overflow: hidden; }
 .entry > .thumb.has-pic { background: var(--stage); box-shadow: 0 0 0 1px var(--border); }
 .entry > .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* With a picture the box of a selection stands in its corner and the
@@ -379,6 +386,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 @media (max-width: 560px) {
   .entry, .entry-head { grid-template-columns: var(--c1, 26px) minmax(0, 1fr) var(--w-size) 34px; }
   .entry { padding: 5px 8px; }
+  :root[data-rows="huge"] { --thumb-w: 96px; --thumb-h: 56px; }
   .entry > .type, .entry > .quick, .entry-head .col-type { display: none; }
   .entry > .name { grid-row: 1; }
   .entry > .date { grid-column: 2; grid-row: 2; text-align: left; padding-left: 6px; font-size: 12px; }

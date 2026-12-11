@@ -471,6 +471,7 @@ const Player = (() => {
     if (!isOpen()) return false;
     if (e.key === "Escape") {
       if (document.fullscreenElement) return false; // the browser leaves full screen first
+      if (Picture.key("Escape", e)) return true; // the page's own full screen of a picture ends first
       close();
       return true;
     }
