@@ -61,7 +61,7 @@ func TestVFSOptions(t *testing.T) {
 	}
 	remote := Of(Films, nil).VFS(true, true, 10<<30)
 	if remote.CacheMode != vfscommon.CacheModeFull || remote.ReadAhead != 128<<20 || remote.CacheMaxSize != 10<<30 ||
-		remote.CacheMaxAge != fs.Duration(time.Hour) || remote.DirCacheTime != fs.Duration(24*time.Hour) {
+		remote.CacheMaxAge != fs.Duration(time.Hour) || remote.DirCacheTime != fs.Duration(5*time.Minute) {
 		t.Fatalf("remote: %+v", remote)
 	}
 	quiet := Of(Films, nil).VFS(true, false, 10<<30)
