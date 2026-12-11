@@ -61,7 +61,7 @@ func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
 		return nil, err
 	}
 	o := opt
-	v := vfs.New(filter.ReplaceConfig(ctx, fi), f, &o)
+	v := vfs.New(filter.ReplaceConfig(ctx, fi), noTrash{f}, &o) // no desktop trash inside (notrash.go)
 	d := &Drive{vfs: v, opened: time.Now()}
 	d.follow(ctx, f, time.Duration(o.PollInterval))
 	return d, nil

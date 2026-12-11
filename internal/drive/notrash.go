@@ -1,0 +1,87 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package drive
+
+// No desktop trash inside a vault (0.29.13, decided with the user: deleting
+// is for good, the cloud keeps its own trash). A file manager on Linux
+// (Thunar, Nautilus: GIO) that deletes on a drive outside the home folder
+// moves the file into a trash folder at the top of that drive, ".Trash-UID"
+// (or ".Trash" when one is there). On a vault that kept every "deleted"
+// file, encrypted, in the vault and in the cloud. The VFS of a vault
+// therefore gets its file system through noTrash, which refuses to make
+// such a folder at the top: the file manager then finds no trash, asks
+// once and deletes for good. Folders of that kind made before are removed
+// when the vault opens (DropTrashes), with the trash of the first
+// CryptBridge (.trash).
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+
+	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/fs/operations"
+)
+
+// noTrash is the file system of a vault as its VFS sees it: everything as
+// f, but no trash folder at the top.
+type noTrash struct{ fs.Fs }
+
+// Mkdir refuses the trash folders of file managers at the top.
+func (n noTrash) Mkdir(ctx context.Context, dir string) error {
+	if desktopTrash(dir) {
+		return os.ErrPermission
+	}
+	return n.Fs.Mkdir(ctx, dir)
+}
+
+// desktopTrash reports whether p is a trash folder of a file manager at the
+// top of a vault: ".Trash" or ".Trash-" and a number (the user id).
+func desktopTrash(p string) bool {
+	if p == ".Trash" {
+		return true
+	}
+	uid, ok := strings.CutPrefix(p, ".Trash-")
+	if !ok || uid == "" {
+		return false
+	}
+	for _, c := range uid {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// DropTrashes removes the trash folders at the top of the vault: those of
+// file managers and the one of the first CryptBridge. Their files were
+// deleted by the user; the cloud's own trash still has them. It gives the
+// names of the folders removed.
+func (d *Drive) DropTrashes(ctx context.Context) ([]string, error) {
+	f := d.Fs()
+	entries, err := f.List(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	var gone []string
+	var errs []error
+	for _, e := range entries {
+		name := e.Remote()
+		if _, ok := e.(fs.Directory); !ok || (name != TrashDir && !desktopTrash(name)) {
+			continue
+		}
+		if err := operations.Purge(ctx, f, name); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		gone = append(gone, name)
+	}
+	if len(gone) > 0 {
+		d.forget("", true)
+		d.forgetSizes("")
+	}
+	return gone, errors.Join(errs...)
+}

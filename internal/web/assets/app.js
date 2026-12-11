@@ -417,16 +417,25 @@
 
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
+  // stayReload shows the open folder again after a change made on this
+  // page (delete, rename, move, upload ...): in place, without jumping to the
+  // top (0.29.13). A folder that cannot be read any more is loaded anew,
+  // with its error.
+  async function stayReload() {
+    if (!(await quietReload(route.vault + "/" + route.path))) loadFolder();
+  }
+
   // quietReload reads the open folder again and shows it only when it
   // changed: no "Reading …", the place in the list and the selection stay.
+  // false: the folder could not be read.
   async function quietReload(here) {
     let res;
-    try { res = await get("/api/list", { vault: route.vault, path: route.path }); } catch (err) { return; }
-    if (here !== route.vault + "/" + route.path) return;
+    try { res = await get("/api/list", { vault: route.vault, path: route.path }); } catch (err) { return false; }
+    if (here !== route.vault + "/" + route.path) return true;
     const sig = (list) => JSON.stringify(list.map((e) => [e.path, e.dir, e.size, e.modified]));
-    if (sig(res.entries) === sig(entries)) return;
+    if (sig(res.entries) === sig(entries)) return true;
     entries = res.entries;
-    if (hits) return; // the hits of a search stay; the folder shows anew when the search ends
+    if (hits) return true; // the hits of a search stay; the folder shows anew when the search ends
     const y = window.scrollY;
     const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest("#entries [data-path]");
     const focusPath = focused ? focused.dataset.path : "";
@@ -436,6 +445,7 @@
       const row = [...el("entries").querySelectorAll("[data-path]")].find((x) => x.dataset.path === focusPath);
       if (row) row.focus({ preventScroll: true });
     }
+    return true;
   }
 
   // ---------- one folder up, like a file manager ----------
@@ -742,7 +752,7 @@
     document.addEventListener("program-ended", ended);
     Files.init({
       route: () => route,
-      reload: () => { if (route.vault) { if (el("search").value.trim()) search(); else loadFolder(); } },
+      reload: () => { if (route.vault) { if (el("search").value.trim()) search(); else stayReload(); } },
       vaults: () => vaults,
       vaultName,
       open: openEntry,
@@ -799,7 +809,7 @@
     document.addEventListener("vaults-changed", () => { vaults = []; render(); });
     document.addEventListener("viewer-closed", (e) => {
       if (!route.vault) loadContinue();
-      else if (e.detail && e.detail.changed && !el("folder-view").hidden) { if (el("search").value.trim()) search(); else loadFolder(); }
+      else if (e.detail && e.detail.changed && !el("folder-view").hidden) { if (el("search").value.trim()) search(); else stayReload(); }
     });
     window.addEventListener("hashchange", () => {
       if (Player.isOpen()) Player.close();

@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -357,11 +358,14 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 	}
 	a.log.Info("vault opened", "vault", id, "where", v.Location.String())
 	go func() {
-		// The trash keeps entries for drive.TrashDays days.
-		if n, err := d.PurgeTrash(a.ctx, time.Now()); err != nil {
-			a.log.Warn("trash: old entries could not be deleted", "vault", id, "err", err)
-		} else if n > 0 {
-			a.log.Info("trash: old entries deleted", "vault", id, "count", n)
+		// Deleting is for good: trash folders left in the vault (of file
+		// managers, of the first CryptBridge) go (0.29.13, drive/notrash.go).
+		gone, err := d.DropTrashes(a.ctx)
+		if err != nil {
+			a.log.Warn("trash folders could not be removed", "vault", id, "err", err)
+		}
+		if len(gone) > 0 {
+			a.log.Info("trash folders removed", "vault", id, "folders", strings.Join(gone, " "))
 		}
 	}()
 	return d, nil
