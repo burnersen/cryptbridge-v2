@@ -44,44 +44,131 @@ const Thumbs = (() => {
     box.classList.add("has-pic");
   }
 
+  // Only what is on the screen (0.30.1, the user's wish: with thousands
+  // of files the pictures of rows scrolled past must not come first). A row
+  // asks while it is in view (and a little below it); a row that leaves the
+  // view drops out of the queue, and its request still on its way is
+  // stopped, so the program works for the rows that are seen. Rows in view
+  // come from the top down.
+  const inView = new Set(); // jobs whose row is in view now
+  const loading = new Map(); // key -> { ctrl, boxes: Set } of requests on their way
+
   function watch(box) {
     if (!observer) {
       observer = new IntersectionObserver((seen) => {
         for (const s of seen) {
-          if (!s.isIntersecting) continue;
-          observer.unobserve(s.target);
           const job = s.target._thumb;
-          if (job) { queue.push(job); pump(); }
+          if (!job) continue;
+          if (s.isIntersecting) {
+            inView.add(job);
+            queue.push(job);
+          } else {
+            inView.delete(job);
+            leave(job);
+          }
         }
-      }, { rootMargin: "300px 0px" });
+        pump();
+      }, { rootMargin: "120px 0px" });
     }
     observer.observe(box);
   }
 
-  async function pump() {
+  // leave: the row of job is out of view: out of the queue, and its request
+  // stopped when no other row in view waits for the same picture.
+  function leave(job) {
+    const i = queue.indexOf(job);
+    if (i >= 0) queue.splice(i, 1);
+    const l = loading.get(job.key);
+    if (!l) return;
+    l.boxes.delete(job.box);
+    if (![...l.boxes].some((b) => b.isConnected && inView.has(b._thumb))) l.ctrl.abort();
+  }
+
+  function done(job) {
+    inView.delete(job);
+    if (observer) observer.unobserve(job.box);
+    job.box._thumb = null;
+  }
+
+  // When nothing in view waits any more, the rest of the folder follows by
+  // itself, one at a time, the rows nearest to the view first (the user's
+  // wish: leave it alone and every row gets its picture). A row coming into
+  // view stops that at once (bg requests are stopped and asked again later).
+  let bgRunning = null; // the job of the quiet request on its way
+  let bgTimer = 0;
+  const QUIET = 800;    // ms without anything in view to do before the rest starts
+
+  function restLater(ms) {
+    clearTimeout(bgTimer);
+    bgTimer = setTimeout(rest, ms === undefined ? QUIET : ms);
+  }
+
+  function rest() {
+    if (!on() || bgRunning || running > 0 || queue.length) return;
+    const mid = window.innerHeight / 2;
+    let best = null, bestD = Infinity;
+    for (const box of document.querySelectorAll(".thumb:not(.has-pic)")) {
+      const job = box._thumb;
+      if (!job || loading.has(job.key) || inView.has(job)) continue;
+      const r = box.getBoundingClientRect();
+      if (!r.height) continue; // hidden (another view of the page)
+      const d = Math.abs(r.top - mid);
+      if (d < bestD) { best = job; bestD = d; }
+    }
+    if (!best) return;
+    if (kept.has(best.key)) { const u = kept.get(best.key); if (u) show(best.box, u); done(best); rest(); return; }
+    bgRunning = best;
+    // The next one right after, as long as nothing in view came meanwhile.
+    load(best).finally(() => { bgRunning = null; restLater(queue.length || running ? QUIET : 30); });
+  }
+
+  function pump() {
+    // Drop what went away (a list shown anew), then the rows from the top.
+    for (let i = queue.length - 1; i >= 0; i--) if (!queue[i].box.isConnected || !inView.has(queue[i])) queue.splice(i, 1);
+    queue.sort((a, b) => b.box.getBoundingClientRect().top - a.box.getBoundingClientRect().top);
+    // A quiet request gives way to the rows in view (unless it is for one of them).
+    if (queue.length && bgRunning && !queue.some((j) => j.key === bgRunning.key)) {
+      const l = loading.get(bgRunning.key);
+      if (l) l.ctrl.abort();
+    }
+    if (!queue.length && running === 0) restLater();
     while (running < AT_ONCE && queue.length) {
-      // The newest wish first: the rows just scrolled to.
-      const job = queue.pop();
-      if (!job.box.isConnected) continue;
-      if (kept.has(job.key)) { const u = kept.get(job.key); if (u) show(job.box, u); continue; }
+      const job = queue.pop(); // the highest row
+      if (kept.has(job.key)) { const u = kept.get(job.key); if (u) show(job.box, u); done(job); continue; }
+      const l = loading.get(job.key);
+      if (l) { l.boxes.add(job.box); continue; } // the same picture is on its way for another row
       running++;
       load(job).finally(() => { running--; pump(); });
     }
   }
 
   async function load(job) {
-    let resp;
+    const l = { ctrl: new AbortController(), boxes: new Set([job.box]) };
+    loading.set(job.key, l);
+    let resp, blob;
     try {
-      resp = await fetch(job.url, { credentials: "same-origin", cache: "no-store" });
+      resp = await fetch(job.url, { credentials: "same-origin", cache: "no-store", signal: l.ctrl.signal });
+      if (resp.ok && resp.status !== 204) blob = await resp.blob();
     } catch (err) {
-      return; // the program does not answer now: the symbol stays, the next look asks again
+      // stopped because the row left the view, or the program does not
+      // answer now: the symbol stays, the row asks again when it is seen
+      return;
+    } finally {
+      loading.delete(job.key);
     }
-    if (resp.status === 204) { remember(job.key, ""); return; }
-    if (!resp.ok) return;
-    const url = URL.createObjectURL(await resp.blob());
+    if (resp.status === 204) {
+      remember(job.key, "");
+      for (const b of l.boxes) if (b._thumb) done(b._thumb);
+      return;
+    }
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
     remember(job.key, url);
     // The same file may stand in several rows (a search, the start page).
-    if (job.box.isConnected) show(job.box, url);
+    for (const b of l.boxes) {
+      if (b.isConnected) show(b, url);
+      if (b._thumb) done(b._thumb);
+    }
   }
 
   /**

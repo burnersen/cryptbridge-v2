@@ -847,6 +847,11 @@
     document.addEventListener("viewer-closed", (e) => {
       if (!route.vault) loadContinue();
       else if (e.detail && e.detail.changed && !el("folder-view").hidden) { if (el("search").value.trim()) search(); else stayReload(); }
+      else if (e.detail && e.detail.watched && !el("folder-view").hidden) {
+        // A film was watched: its bar in the row follows at once (0.30.1).
+        const here = route.vault + "/" + route.path;
+        e.detail.watched.then(() => quietReload(here));
+      }
     });
     window.addEventListener("hashchange", () => {
       if (Player.isOpen()) Player.close();

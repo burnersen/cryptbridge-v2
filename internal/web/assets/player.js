@@ -16,6 +16,7 @@ const Player = (() => {
   const SAVE_EVERY = 15000; // ms between saved positions while playing
   let current = null;       // the open file, see open()
   let changed = false;      // a file was deleted: the folder reads afresh on close
+  let played = [];         // the saves of the places of what played since the viewer opened
   let app = { vaultName: () => "" };
 
   // Files the viewer can step through: the same kind family as the opened one.
@@ -356,11 +357,11 @@ const Player = (() => {
 
   function savePosition(c) {
     const m = c && c.media;
-    if (!m || c.ended || !(m.duration > 0) || m.currentTime < 5) return;
+    if (!m || c.ended || !(m.duration > 0) || m.currentTime < 5) return null;
     c.saved = Date.now();
     const body = { vault: c.vault, path: c.entry.path, position: m.ended ? m.duration : m.currentTime, duration: m.duration };
     // keepalive: the request survives a closing page (kit 13 pitfall).
-    fetch("/api/position", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true, credentials: "same-origin" })
+    return fetch("/api/position", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true, credentials: "same-origin" })
       .catch(() => { /* the next save tries again */ });
   }
 
@@ -368,7 +369,8 @@ const Player = (() => {
   function finish() {
     const c = current;
     if (!c) return;
-    savePosition(c);
+    const saved = savePosition(c);
+    if (c.media) played.push(saved || Promise.resolve()); // the list shows how far, once the place is kept
     Cut.close();
     Picture.stop();
     current = null;
@@ -399,8 +401,11 @@ const Player = (() => {
     el("viewer-body").replaceChildren();
     el("viewer-under").replaceChildren();
     info(null);
-    const detail = { changed };
+    // watched: settles once the places of the films and songs played are
+    // kept, so the list can show their bars at once (0.30.1).
+    const detail = { changed, watched: played.length ? Promise.allSettled(played) : null };
     changed = false;
+    played = [];
     document.dispatchEvent(new CustomEvent("viewer-closed", { detail }));
   }
 

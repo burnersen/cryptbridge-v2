@@ -173,7 +173,7 @@ func (s *Server) apiThumb(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	jpg, err := s.makeThumb(ctx, d, p, e, key.At)
-	if errors.Is(err, thumbs.ErrNoPicture) || errors.Is(err, ffmpeg.ErrNoFrame) {
+	if (errors.Is(err, thumbs.ErrNoPicture) || errors.Is(err, ffmpeg.ErrNoFrame)) && ctx.Err() == nil { // a stopped request proves nothing
 		if err := t.cache.Put(k, key, nil); err != nil {
 			s.log.Warn("preview picture not kept", "err", err)
 		}
