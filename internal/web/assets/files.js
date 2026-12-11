@@ -467,7 +467,17 @@ const Files = (() => {
       row(T("Size"), UI.size(e.size) + " (" + e.size.toLocaleString() + " B)");
       row(T("Type"), (e.name.includes(".") ? e.name.slice(e.name.lastIndexOf(".") + 1).toUpperCase() : "–"));
     }
-    openDialog(h("div", {}, h("h2", { text: T("Info") }), rows,
+    // A film or a song: what is inside and whether this browser plays it
+    // (0.30.1: here instead of under the player).
+    let film = null;
+    if (!e.dir && (e.kind === "video" || e.kind === "audio")) {
+      film = h("div", { class: "info-film" }, h("p", { class: "muted", text: T("Reading …") }));
+      post("/api/probe", { vault: r.vault, path: e.path }).then((res) => {
+        if (res.known) film.replaceChildren(h("h3", { text: T("Picture and sound") }), PlayCheck.details(e.name, res));
+        else film.replaceChildren();
+      }).catch(() => film.replaceChildren());
+    }
+    openDialog(h("div", {}, h("h2", { text: T("Info") }), rows, film,
       h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", onclick: closeDialog, text: T("Close") }))));
   }
 

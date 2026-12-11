@@ -224,79 +224,17 @@ const Player = (() => {
     }
     const j = PlayCheck.judge(res);
     c.check = j;
-    // Always closed when a film opens (0.26.2): the details are there on a
-    // click, they are not kept open from one film to the next.
-    const shown = false;
-    const pairs = (rows) => rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: v })]);
-    // Always in view (0.29, asked by the user): the short rows (file,
-    // picture, every sound). Open: everything the header says in groups
-    // (playcheck.js), what the browser does right now, and Copy.
-    const table = h("dl", { class: "pdetails" }, pairs(j.rows));
-    const groups = PlayCheck.groups(res);
-    const live = c.media ? PlayCheck.live(c.media, res) : null;
-    const group = (title, dl) => h("div", { class: "pgroup" }, h("div", { class: "pgroup-title", text: title }), dl);
-    const copy = h("button", { type: "button", class: "link", text: T("Copy all details"), onclick: () => copyDetails(c, j, groups, live, all) });
-    const all = h("div", { class: "pinfo", hidden: !shown },
-      h("div", { class: "pgroups" }, groups.map((g) => group(g.title, h("dl", { class: "pdetails" }, pairs(g.rows)))),
-        live ? group(live.title, live.dl) : null), h("div", { class: "pcopy" }, copy));
-    const toggle = h("button", { type: "button", class: "link", text: shown ? T("Fewer details") : T("More details") });
-    toggle.addEventListener("click", () => {
-      all.hidden = !all.hidden;
-      toggle.textContent = all.hidden ? T("More details") : T("Fewer details");
-      if (!all.hidden && live) live.update();
-    });
-    if (live) {
-      const timer = setInterval(() => {
-        if (!c.alive()) clearInterval(timer);
-        else if (!all.hidden) live.update();
-      }, 1000);
-      if (shown) live.update();
-    }
     const liveLine = await Tracks.film(c, res, j);
     if (!c.alive()) return;
     const offer = convertLine(c, j);
     const lines = liveLine && j.soundBad && !j.pictureBad ? [liveLine] : [...j.lines.map((l) => h("div", { text: l })), ...(liveLine ? [liveLine] : [])];
-    box.replaceChildren(...lines, ...(offer ? [offer] : []), table, h("div", { class: "pcheck-row" }, toggle, c.timeSide || null), all);
+    // 0.30.1 (the user's wish): the player shows only what one needs to
+    // know, a warning or an offer; the technical data are under Info in
+    // the menu of the file (files.js, PlayCheck.details).
+    if (!lines.length && !offer) { box.hidden = true; box.replaceChildren(); return; }
+    box.replaceChildren(...lines, ...(offer ? [offer] : []), c.timeSide ? h("div", { class: "pcheck-row" }, c.timeSide) : null);
     box.classList.toggle("bad", j.bad);
     box.hidden = false;
-  }
-
-  // copyDetails puts all details as text into the clipboard. Without the
-  // clipboard of the browser (plain HTTP in the home network) through a
-  // hidden text field; failing that the details are selected.
-  async function copyDetails(c, j, groups, live, all) {
-    const lines = [c.entry.name, ...j.rows.map(([k, v]) => k + ": " + v)];
-    for (const g of groups) lines.push("", g.title, ...g.rows.map(([k, v]) => "  " + k + ": " + v));
-    if (live) {
-      lines.push("", live.title);
-      const cells = [...live.dl.children];
-      for (let i = 0; i + 1 < cells.length; i += 2) if (!cells[i].hidden) lines.push("  " + cells[i].textContent + ": " + cells[i + 1].textContent);
-    }
-    const text = lines.join("\n");
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(T("Copied."));
-      return;
-    } catch (err) {
-      // no clipboard here: the old way
-    }
-    const area = h("textarea", { class: "offscreen", readonly: true });
-    area.value = text;
-    document.body.append(area);
-    area.select();
-    let done = false;
-    try { done = document.execCommand("copy"); } catch (err) { done = false; }
-    area.remove();
-    if (done) {
-      toast(T("Copied."));
-      return;
-    }
-    const range = document.createRange();
-    range.selectNodeContents(all);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-    toast(T("Selected. Copy it with Ctrl+C."), true);
   }
 
   // convertLine offers an MP4 of the film (convert.js), unless the picture
