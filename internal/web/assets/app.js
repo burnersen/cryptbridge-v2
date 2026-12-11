@@ -332,6 +332,10 @@
     try { items = (await get("/api/continue")).items; } catch (err) { items = []; }
     const names = Object.fromEntries(vaults.map((v) => [v.id, v.name]));
     el("continue-block").hidden = items.length === 0 || home.q !== "";
+    el("continue-clear").onclick = async () => {
+      try { await post("/api/continue/clear", {}); } catch (err) { toast(T(err.msg, err.args), true); }
+      loadContinue();
+    };
     el("continue-list").replaceChildren(...items.map((it) => {
       const share = it.duration > 0 ? Math.round((it.position / it.duration) * 10) : 0;
       const open = () => openFromContinue(it);
@@ -432,7 +436,7 @@
     let res;
     try { res = await get("/api/list", { vault: route.vault, path: route.path }); } catch (err) { return false; }
     if (here !== route.vault + "/" + route.path) return true;
-    const sig = (list) => JSON.stringify(list.map((e) => [e.path, e.dir, e.size, e.modified]));
+    const sig = (list) => JSON.stringify(list.map((e) => [e.path, e.dir, e.size, e.modified, e.watched || null]));
     if (sig(res.entries) === sig(entries)) return true;
     entries = res.entries;
     if (hits) return true; // the hits of a search stay; the folder shows anew when the search ends
@@ -585,13 +589,26 @@
     if (want.length && Browse.bySize() && want.some((w) => w.e.dirSize !== undefined)) redraw();
   }
 
+  // watchedMark shows on a film or song started before how far it was
+  // watched, or a tick when it was watched to the end (0.29.14).
+  function watchedMark(e) {
+    const w = e.watched;
+    if (!w) return null;
+    if (w.seen) return h("span", { class: "watched done", title: T("Watched"), text: "✓ " + T("Watched") });
+    const share = w.duration > 0 ? Math.min(10, Math.max(1, Math.round((w.position / w.duration) * 10))) : 0;
+    const where = UI.clock(w.position) + (w.duration ? " / " + UI.clock(w.duration) : "");
+    return h("span", { class: "watched", title: T("Stopped at {time}", { time: where }) },
+      w.duration > 0 ? h("span", { class: "track" }, h("span", { class: "bar-" + share })) : null,
+      h("span", { class: "when", text: where }));
+  }
+
   function entryRow(e, list, found) {
     const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
-    const li = h("li", { class: "entry", tabindex: "0", title: e.name,
+    const li = h("li", { class: "entry" + (e.watched && e.watched.seen ? " seen" : ""), tabindex: "0", title: e.name,
       onclick: (ev) => { if (!Files.rowClick(ev, e)) openEntry(e, list); },
       onkeydown: (k) => { if (k.key === "Enter") openEntry(e, list); else if (k.key === " ") { k.preventDefault(); Files.rowClick({ ctrlKey: true }, e); } } },
       icon(e.dir ? "dir" : e.kind),
-      h("span", { class: "name", text: e.name }),
+      h("span", { class: "name" }, e.name, watchedMark(e)),
       metaOf(e),
       found && parent !== route.path ? h("span", { class: "in", text: T("in {folder}", { folder: parent || vaultName(route.vault) }) }) : null);
     Files.decorate(li, e);

@@ -43,6 +43,29 @@ func TestContinueWatching(t *testing.T) {
 	if it, _ := l2.Get("v", "Films/Newer.mp4"); it.Position != 100 {
 		t.Fatal("hiding must keep the position")
 	}
+	if err := l2.HideAll(); err != nil {
+		t.Fatal(err)
+	}
+	if got := l2.Continue(10); len(got) != 0 {
+		t.Fatalf("after HideAll: %+v", got)
+	}
+	l3, _ := Load(path, k)
+	if got := l3.Continue(10); len(got) != 0 {
+		t.Fatalf("HideAll not kept: %+v", got)
+	}
+	if it, _ := l3.Get("v", "Films/Started.mp4"); it.Position != 600 || !it.Started() {
+		t.Fatal("HideAll must keep the positions")
+	}
+	if it, _ := l3.Get("v", "Films/Peeked.mp4"); it.Started() {
+		t.Fatal("a look into a film is not a start")
+	}
+	if it, _ := l3.Get("v", "Films/Almost done.mp4"); !it.Seen || !it.Started() {
+		t.Fatal("a film watched to the end")
+	}
+	l2.Set("v", "Films/Again.mp4", 300, 6000, now.Add(4*time.Minute))
+	if got := l2.Continue(10); len(got) != 1 {
+		t.Fatalf("a film started after HideAll: %+v", got)
+	}
 	l2.ForgetVault("v")
 	if got := l2.Continue(10); len(got) != 0 {
 		t.Fatal("ForgetVault")

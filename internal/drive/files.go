@@ -129,6 +129,19 @@ func (d *Drive) forget(p string, dir bool) {
 	if p != "" {
 		root.ForgetPath(parentOf(p), fs.EntryDirectory)
 	}
+	if dir {
+		stale(root, p)
+	}
+}
+
+// stale makes the VFS read the folder dir again on its next listing.
+// ForgetPath alone does not when the folder or one below it holds a file
+// that waits for its upload (a virtual entry): rclone then keeps the old
+// listing as it is, and a folder just made beside it stayed hidden
+// (0.29.14, found on a server whose drive had uploads waiting). A path
+// below dir marks dir itself stale; the waiting files stay listed.
+func stale(root *vfs.Dir, dir string) {
+	root.ForgetPath(path.Join(dir, "\x00"), fs.EntryObject)
 }
 
 func parentOf(p string) string {

@@ -293,6 +293,14 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .entry .meta { color: var(--muted); font-size: 12.5px; white-space: nowrap; text-align: right; }
 .entry .in { color: var(--muted); font-size: 12px; grid-column: 2 / 4; overflow-wrap: anywhere; }
 .entry.seen .name { color: var(--muted); }
+/* How far a film or song was watched (0.29.14): under its name. */
+.entry .watched { display: flex; align-items: center; gap: 8px; margin-top: 3px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.entry .watched .track { flex: 0 1 120px; min-width: 40px; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.entry .watched .track span { display: block; height: 100%; background: var(--amber); }
+.entry .watched.done { color: var(--ok); }
+.section-title .ghost { padding: 4px 10px; font-size: 13px; }
+.entries.compact .entry .watched { margin-top: 1px; font-size: 11.5px; }
+:root[data-resume="hidden"] #continue-block { display: none; }
 .entries.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile, 150px), 1fr)); gap: 10px; background: transparent; border: 0; }
 .entries.tiles .entry { grid-template-columns: 1fr; justify-items: center; text-align: center; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); padding: 14px 10px; }
 .entries.tiles .icon { width: var(--tile-icon, 42px); height: var(--tile-icon, 42px); }

@@ -260,6 +260,21 @@ func TestVaultFlowAndLockKeepsStreams(t *testing.T) {
 	if pos := p.mustPost("/api/open", map[string]string{"vault": id, "path": "Films/Holiday.mp4"})["position"].(float64); pos != 120 {
 		t.Fatalf("position %v, want 120", pos)
 	}
+	// The row of the film shows how far it was watched (0.29.14).
+	if code, body := p.get("/api/list?vault=" + id + "&path=Films"); code != http.StatusOK || !strings.Contains(string(body), `"watched":{"position":120,"duration":3600,"seen":false}`) {
+		t.Fatalf("list with the position: %d %s", code, body)
+	}
+	// Clearing "continue watching" keeps the position (0.29.14).
+	p.mustPost("/api/continue/clear", map[string]any{})
+	if code, body := p.get("/api/continue"); code != http.StatusOK || strings.Contains(string(body), "Holiday.mp4") {
+		t.Fatalf("continue after clear: %d %s", code, body)
+	}
+	if pos := p.mustPost("/api/open", map[string]string{"vault": id, "path": "Films/Holiday.mp4"})["position"].(float64); pos != 120 {
+		t.Fatalf("position after clear %v, want 120", pos)
+	}
+	if _, body := p.get("/api/list?vault=" + id + "&path=Films"); !strings.Contains(string(body), `"watched"`) {
+		t.Fatalf("the mark went with the list: %s", body)
+	}
 
 	// Keys of a vault only with the master password again.
 	if code, _ := p.post("/api/vaults/sheet", map[string]string{"id": id, "password": "wrong"}); code != http.StatusUnauthorized {
