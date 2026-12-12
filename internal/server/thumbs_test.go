@@ -54,6 +54,26 @@ func TestPreviewPictures(t *testing.T) {
 			t.Fatalf("round %d: size %v", round, b)
 		}
 	}
+	// Renamed and moved, a file keeps its picture (0.30.5: named by size
+	// and time, not by folder and name).
+	kept := func() int {
+		n := 0
+		filepath.Walk(filepath.Join(p.dir, "thumbs"), func(_ string, info os.FileInfo, err error) error {
+			if err == nil && !info.IsDir() {
+				n++
+			}
+			return nil
+		})
+		return n
+	}
+	before := kept()
+	if before == 0 {
+		t.Fatal("no picture kept before the rename")
+	}
+	p.mustPost("/api/files/rename", map[string]string{"vault": id, "path": "Photos/beach.png", "name": "shore.png"})
+	if code, _ := thumb("Photos/shore.png"); code != http.StatusOK || kept() != before {
+		t.Fatalf("renamed: %d, %d pictures kept, want %d", code, kept(), before)
+	}
 	if code, _ := thumb("Photos/notes.txt"); code != http.StatusNoContent {
 		t.Fatalf("text file: %d, want 204", code)
 	}
@@ -86,7 +106,7 @@ func TestPreviewPictures(t *testing.T) {
 	if u := used(); u != 0 {
 		t.Fatalf("after clearing the folder: %v bytes", u)
 	}
-	thumb("Photos/beach.png")
+	thumb("Photos/shore.png")
 	p.mustPost("/api/thumbs/clear", map[string]string{"vault": "", "path": ""})
 	if u := used(); u != 0 {
 		t.Fatalf("after clearing all: %v bytes", u)

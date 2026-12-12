@@ -123,7 +123,7 @@ func TestTheCacheKeepsNothingInTheClear(t *testing.T) {
 	dir := t.TempDir()
 	c := NewCache(dir, 1<<20)
 	s := fakeSealer{}
-	k := Key{Vault: "v1", Dir: "Films/Secret", Name: "Holiday.jpg", Size: 10, Mod: time.Unix(1700000000, 0)}
+	k := Key{Vault: "v1", Size: 10, Mod: time.Unix(1700000000, 0)}
 	if _, ok := c.Get(s, k); ok {
 		t.Fatal("empty cache")
 	}
@@ -135,7 +135,7 @@ func TestTheCacheKeepsNothingInTheClear(t *testing.T) {
 		t.Fatalf("got %q %v", got, ok)
 	}
 	filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
-		if strings.Contains(p, "Secret") || strings.Contains(p, "Holiday") {
+		if strings.Contains(p, "v1") || strings.Contains(p, "1700000000") {
 			t.Errorf("a name in the clear: %s", p)
 		}
 		if !d.IsDir() {
@@ -152,15 +152,22 @@ func TestTheCacheKeepsNothingInTheClear(t *testing.T) {
 	if _, ok := c.Get(s, k2); ok {
 		t.Fatal("a changed file must not get the old picture")
 	}
-	// A folder alone, then all.
-	other := Key{Vault: "v1", Dir: "Other", Name: "a.jpg"}
+	// A film with a chosen moment: Drop forgets every moment of a file.
+	film := k
+	film.At = 12.5
+	c.Put(s, film, []byte("FILM"))
+	// The files of a folder alone, then all.
+	other := Key{Vault: "v1", Size: 99, Mod: time.Unix(1700000001, 0)}
 	c.Put(s, other, []byte("X"))
-	c.DropFolder(s, "v1", "Films/Secret")
+	c.Drop(s, []Key{k})
 	if _, ok := c.Get(s, k); ok {
-		t.Fatal("dropped folder")
+		t.Fatal("dropped file")
+	}
+	if _, ok := c.Get(s, film); ok {
+		t.Fatal("dropped file, another moment")
 	}
 	if _, ok := c.Get(s, other); !ok {
-		t.Fatal("another folder must stay")
+		t.Fatal("another file must stay")
 	}
 	if c.Used() == 0 {
 		t.Fatal("used")
@@ -177,10 +184,31 @@ func TestTheCacheStaysSmall(t *testing.T) {
 	s := fakeSealer{}
 	big := bytes.Repeat([]byte("x"), 1000)
 	for i := 0; i < 30; i++ {
-		c.Put(s, Key{Vault: "v", Name: strings.Repeat("a", i+1)}, big)
+		c.Put(s, Key{Vault: "v", Size: int64(i + 1)}, big)
 	}
 	c.Trim()
 	if u := c.Used(); u > 10_000 {
 		t.Fatalf("used %d", u)
+	}
+}
+
+// TestPicturesOfEarlierVersionsGo: the pictures named by folder and name
+// (0.30.0 to 0.30.4) are removed at the first new picture.
+func TestPicturesOfEarlierVersionsGo(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "0123abcd", "4567")
+	if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(old, []byte("old"), 0o600)
+	c := NewCache(dir, 1<<20)
+	if err := c.Put(fakeSealer{}, Key{Vault: "v", Size: 1, Mod: time.Unix(1, 0)}, []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Dir(old)); !os.IsNotExist(err) {
+		t.Fatalf("old pictures still there: %v", err)
+	}
+	if _, ok := c.Get(fakeSealer{}, Key{Vault: "v", Size: 1, Mod: time.Unix(1, 0)}); !ok {
+		t.Fatal("new picture lost")
 	}
 }

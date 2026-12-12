@@ -160,27 +160,53 @@ type Cache struct {
 
 	mu     sync.Mutex
 	writes int // since the last look at the size
+	old    sync.Once
 }
 
 // NewCache keeps the pictures in dir, at most max bytes.
 func NewCache(dir string, max int64) *Cache { return &Cache{dir: dir, max: max} }
 
 // Key names the picture of one file in one state: changed, it is another.
-// at is the second of a film chosen as its picture (0: the program chose).
+// Only its size and time count, not its folder and name (0.30.5, the
+// user's wish): a file moved or renamed keeps both, so it keeps its
+// picture; a file changed gets another time. at is the second of a film
+// chosen as its picture (0: the program chose).
 type Key struct {
-	Vault, Dir, Name string
-	Size             int64
-	Mod              time.Time
-	At               float64
+	Vault string
+	Size  int64
+	Mod   time.Time
+	At    float64
 }
 
-func (c *Cache) folder(s Sealer, vault, dir string) string {
-	return filepath.Join(c.dir, s.Mac(label, "folder", vault, dir))
+// layout: the folder of this way of naming. Pictures named the way of
+// 0.30.0 to 0.30.4 (by folder and name) are dropped once.
+const layout = "2"
+
+func (c *Cache) root() string { return filepath.Join(c.dir, layout) }
+
+// stem names every picture of one file, whatever its moment.
+func (c *Cache) stem(s Sealer, k Key) string {
+	return filepath.Join(c.root(), s.Mac(label, "vault", k.Vault),
+		s.Mac(label, "file", strconv.FormatInt(k.Size, 10), strconv.FormatInt(k.Mod.UnixNano(), 10)))
 }
 
 func (c *Cache) file(s Sealer, k Key) string {
-	return filepath.Join(c.folder(s, k.Vault, k.Dir), s.Mac(label, "file", k.Name,
-		strconv.FormatInt(k.Size, 10), strconv.FormatInt(k.Mod.UnixNano(), 10), strconv.FormatFloat(k.At, 'f', 3, 64)))
+	return c.stem(s, k) + "-" + s.Mac(label, "at", strconv.FormatFloat(k.At, 'f', 3, 64))
+}
+
+// dropOld removes the pictures of the earlier way of naming, once.
+func (c *Cache) dropOld() {
+	c.old.Do(func() {
+		list, err := os.ReadDir(c.dir)
+		if err != nil {
+			return // no cache yet
+		}
+		for _, e := range list {
+			if e.Name() != layout {
+				_ = os.RemoveAll(filepath.Join(c.dir, e.Name())) // ignore: what stays is trimmed later
+			}
+		}
+	})
 }
 
 // Get gives the kept picture: ok false when there is none yet; a picture
@@ -206,6 +232,7 @@ func (c *Cache) Put(s Sealer, k Key, jpg []byte) error {
 	if err != nil {
 		return err
 	}
+	c.dropOld()
 	p := c.file(s, k)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
@@ -226,9 +253,21 @@ func (c *Cache) Put(s Sealer, k Key, jpg []byte) error {
 	return nil
 }
 
-// DropFolder forgets the pictures of one folder of a vault.
-func (c *Cache) DropFolder(s Sealer, vault, dir string) error {
-	return os.RemoveAll(c.folder(s, vault, dir))
+// Drop forgets the pictures of these files, at every moment.
+func (c *Cache) Drop(s Sealer, keys []Key) error {
+	var first error
+	for _, k := range keys {
+		found, err := filepath.Glob(c.stem(s, k) + "-*")
+		if err != nil {
+			return err
+		}
+		for _, p := range found {
+			if err := os.Remove(p); err != nil && first == nil {
+				first = err
+			}
+		}
+	}
+	return first
 }
 
 // DropAll forgets every picture.

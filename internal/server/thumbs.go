@@ -28,7 +28,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path"
 	"path/filepath"
 	"strconv"
 	"sync"
@@ -194,11 +193,30 @@ func (s *Server) picksFile() string { return filepath.Join(s.opt.DataDir, "thumb
 
 const picksLabel = "thumb-picks"
 
+// pickKey names the chosen moment of a film by its size and time, as the
+// pictures (0.30.5): it moves with the film. Until 0.30.4 it was named by
+// path (oldPick); such a choice is taken over at the next look.
+func pickKey(k *keyring.Keyring, vault string, e drive.Entry) string {
+	return k.Mac(picksLabel, "file", vault, strconv.FormatInt(e.Size, 10), strconv.FormatInt(e.Modified.UnixNano(), 10))
+}
+
+func oldPick(k *keyring.Keyring, vault, p string) string { return k.Mac(picksLabel, vault, p) }
+
 // pickOf is the second chosen as the picture of a film, 0 when none.
-func (s *Server) pickOf(k *keyring.Keyring, vault, p string) float64 {
+func (s *Server) pickOf(k *keyring.Keyring, vault, p string, e drive.Entry) float64 {
 	t := s.thumbWork()
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	s.readPicks(k)
+	if at, ok := t.picks[pickKey(k, vault, e)]; ok {
+		return at
+	}
+	return t.picks[oldPick(k, vault, p)]
+}
+
+// readPicks reads the list of chosen moments once (under t.mu).
+func (s *Server) readPicks(k *keyring.Keyring) {
+	t := &s.thumbs
 	if !t.read {
 		t.read = true
 		t.picks = map[string]float64{}
@@ -208,15 +226,15 @@ func (s *Server) pickOf(k *keyring.Keyring, vault, p string) float64 {
 			}
 		}
 	}
-	return t.picks[k.Mac(picksLabel, vault, p)]
 }
 
-func (s *Server) setPick(k *keyring.Keyring, vault, p string, at float64) error {
-	s.pickOf(k, vault, p) // read the list first
+func (s *Server) setPick(k *keyring.Keyring, vault, p string, e drive.Entry, at float64) error {
 	t := s.thumbWork()
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.picks[k.Mac(picksLabel, vault, p)] = at
+	s.readPicks(k)
+	delete(t.picks, oldPick(k, vault, p))
+	t.picks[pickKey(k, vault, e)] = at
 	plain, err := json.Marshal(t.picks)
 	if err != nil {
 		return err
@@ -273,9 +291,9 @@ func (s *Server) apiThumb(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	key := thumbs.Key{Vault: id, Dir: path.Dir("/" + p)[1:], Name: e.Name, Size: e.Size, Mod: e.Modified}
+	key := thumbs.Key{Vault: id, Size: e.Size, Mod: e.Modified}
 	if film {
-		key.At = s.pickOf(k, id, p)
+		key.At = s.pickOf(k, id, p, e)
 	}
 	t := s.thumbWork()
 	if jpg, ok := t.cache.Get(k, key); ok {
@@ -432,7 +450,29 @@ func (s *Server) apiThumbsClear(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
 			return
 		}
-		err = t.cache.DropFolder(k, req.Vault, p)
+		if !whoOf(r).reaches(req.Vault, p) {
+			s.fail(w, r, errNotShared())
+			return
+		}
+		d, derr := s.app.Drive(req.Vault)
+		if derr != nil {
+			s.fail(w, r, derr)
+			return
+		}
+		// The pictures are named by size and time (0.30.5): the files of
+		// the folder say which.
+		list, lerr := d.List(p)
+		if lerr != nil {
+			s.fail(w, r, lerr)
+			return
+		}
+		var keys []thumbs.Key
+		for _, e := range list {
+			if !e.Dir {
+				keys = append(keys, thumbs.Key{Vault: req.Vault, Size: e.Size, Mod: e.Modified})
+			}
+		}
+		err = t.cache.Drop(k, keys)
 	}
 	if err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The preview pictures could not be removed.", "The log has the details."))
@@ -503,11 +543,11 @@ func (s *Server) apiThumbPick(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.Wrap(err, http.StatusUnprocessableEntity, "No picture at this point of the film.", "Choose another point."))
 		return
 	}
-	key := thumbs.Key{Vault: req.Vault, Dir: path.Dir("/" + p)[1:], Name: e.Name, Size: e.Size, Mod: e.Modified, At: at}
+	key := thumbs.Key{Vault: req.Vault, Size: e.Size, Mod: e.Modified, At: at}
 	if err := t.cache.Put(k, key, jpg); err != nil {
 		s.log.Warn("preview picture not kept", "err", err)
 	}
-	if err := s.setPick(k, req.Vault, p, at); err != nil {
+	if err := s.setPick(k, req.Vault, p, e, at); err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The choice could not be saved.", "The log has the details."))
 		return
 	}
