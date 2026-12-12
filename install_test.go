@@ -118,6 +118,7 @@ func TestDownloadIsMovedIntoPlace(t *testing.T) {
 func TestStartMenuEntry(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // the home of os.UserHomeDir on Windows
 	t.Setenv("XDG_DATA_HOME", "")
 	p, err := desktopInstallPlaces()
 	if err != nil {
