@@ -234,48 +234,55 @@ const PlayCheck = (() => {
     return out;
   }
 
-  // live: what the browser does with the film right now. The rows are
-  // filled by update, about once a second while the details are open.
-  function live(media, info) {
-    const cells = {};
-    const labels = [["shown", T("Shown")], ["ahead", T("Loaded ahead")], ["speed", T("Loading at")], ["dropped", T("Frames dropped")]];
-    const byteRate = info.size && info.duration ? info.size / info.duration : 0;
-    let last = null; // { at, end }: for the speed of loading
-    let speed = "";
-    const ahead = () => {
-      const b = media.buffered, t = media.currentTime;
-      for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) return { end: b.end(i), left: b.end(i) - t };
-      return { end: t, left: 0 };
-    };
-    function update() {
-      const now = performance.now(), a = ahead();
-      const all = isFinite(media.duration) && a.end >= media.duration - 0.5;
-      if (last && byteRate && now > last.at + 500) {
-        const grew = Math.max(0, a.end - last.end);
-        speed = all ? T("all loaded") : rate(grew * byteRate * 8 / ((now - last.at) / 1000));
-        last = { at: now, end: a.end };
-      } else if (!last) {
-        last = { at: now, end: a.end };
-      }
-      const q = media.getVideoPlaybackQuality ? media.getVideoPlaybackQuality() : null;
-      const values = {
-        shown: media.videoWidth ? media.videoWidth + "×" + media.videoHeight : "",
-        ahead: all ? T("to the end") : Math.round(a.left) + " s",
-        speed,
-        dropped: q && q.totalVideoFrames ? T("{n} of {total}", { n: number(q.droppedVideoFrames), total: number(q.totalVideoFrames) }) : "",
-      };
-      for (const [key] of labels) {
-        cells[key].dd.textContent = values[key] || "…";
-        cells[key].dt.hidden = cells[key].dd.hidden = key === "shown" && media.tagName !== "VIDEO";
-      }
-    }
-    const dl = UI.h("dl", { class: "pdetails" });
-    for (const [key, label] of labels) {
-      cells[key] = { dt: UI.h("dt", { text: label }), dd: UI.h("dd", { text: "…" }) };
-      dl.append(cells[key].dt, cells[key].dd);
-    }
-    return { title: T("While playing"), dl, update };
+  // details: what is inside a film and whether this browser plays it, for
+  // Info in the menu of a file (0.30.1: the player itself shows only a
+  // warning). The short rows, the warnings, every group, and Copy.
+  function details(name, info) {
+    const { h } = UI;
+    const j = judge(info);
+    const all = groups(info);
+    const pairs = (rows) => rows.flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { class: "selectable", text: v })]);
+    const box = h("div", { class: "pinfo-file" });
+    if (j.lines.length) box.append(h("div", { class: "pwarn" + (j.bad ? " bad" : "") }, j.lines.map((l) => h("div", { text: l }))));
+    box.append(h("dl", { class: "pdetails" }, pairs(j.rows)));
+    const more = h("details", {}, h("summary", { text: T("More details") }),
+      h("div", { class: "pgroups" }, all.map((g) => h("div", { class: "pgroup" }, h("div", { class: "pgroup-title", text: g.title }), h("dl", { class: "pdetails" }, pairs(g.rows))))));
+    const copy = h("button", { type: "button", class: "link", text: T("Copy all details") });
+    copy.addEventListener("click", () => copyText([name, ...j.rows.map(([k, v]) => k + ": " + v),
+      ...all.flatMap((g) => ["", g.title, ...g.rows.map(([k, v]) => "  " + k + ": " + v)])].join("\n"), box));
+    box.append(more, h("div", { class: "pcopy" }, copy));
+    return box;
   }
 
-  return { judge, plays, groups, live };
+  // copyText puts text into the clipboard. Without the clipboard of the
+  // browser (plain HTTP in the home network) through a hidden text field;
+  // failing that the details are selected.
+  async function copyText(text, shown) {
+    try {
+      await navigator.clipboard.writeText(text);
+      UI.toast(T("Copied."));
+      return;
+    } catch (err) {
+      // no clipboard here: the old way
+    }
+    const area = UI.h("textarea", { class: "offscreen", readonly: true });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    let done = false;
+    try { done = document.execCommand("copy"); } catch (err) { done = false; }
+    area.remove();
+    if (done) {
+      UI.toast(T("Copied."));
+      return;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(shown);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    UI.toast(T("Selected. Copy it with Ctrl+C."), true);
+  }
+
+  return { judge, plays, groups, details };
 })();

@@ -23,17 +23,34 @@ const Picture = (() => {
   const viewer = () => el("viewer");
   const inFullscreen = () => (document.fullscreenElement || document.webkitFullscreenElement) === viewer();
 
+  // pseudo: the page's own full screen where the browser has none for a
+  // picture (the iPhone gives it to videos only, 0.30.1): the bar and the
+  // details go, the picture takes the whole screen. A tap or Esc ends it.
+  let pseudo = false;
+  let tapTimer = 0;
+  const canFull = () => {
+    const v = viewer();
+    return !!(v.requestFullscreen || v.webkitRequestFullscreen) && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  };
+  function setPseudo(on) {
+    pseudo = on;
+    viewer().classList.toggle("pic-full", on);
+    if (st) fit();
+  }
+
   function fullscreen() {
+    if (pseudo) { setPseudo(false); return; }
     if (document.fullscreenElement || document.webkitFullscreenElement) {
       (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       return;
     }
+    if (!canFull()) { setPseudo(true); return; }
     const v = viewer();
     try {
-      const p = v.requestFullscreen ? v.requestFullscreen() : v.webkitRequestFullscreen ? v.webkitRequestFullscreen() : null;
-      if (p && p.catch) p.catch(() => { /* no full screen here */ });
+      const p = v.requestFullscreen ? v.requestFullscreen() : v.webkitRequestFullscreen();
+      if (p && p.catch) p.catch(() => setPseudo(true));
     } catch (e) {
-      // no full screen here
+      setPseudo(true);
     }
   }
 
@@ -145,6 +162,7 @@ const Picture = (() => {
     viewer().classList.add("pic-mode");
     body.replaceChildren(img);
     st = { c, img, scale: 1, x: 0, y: 0 };
+    if (pseudo) viewer().classList.add("pic-full");
     img.addEventListener("load", () => loadAhead(c), { once: true });
     img.addEventListener("error", () => loadAhead(c), { once: true });
   }
@@ -154,17 +172,18 @@ const Picture = (() => {
     const body = el("viewer-body");
     body.classList.remove("picture", "zoomed");
     viewer().classList.remove("pic-mode");
+    if (!inFullscreen()) viewer().classList.remove("pic-full");
   }
 
   /** leave: the viewer closes, a slideshow ends with it. */
-  function leave() { slideStop(true); stop(); }
+  function leave() { slideStop(true); pseudo = false; stop(); }
 
   // Pointers: one moves a zoomed picture (or swipes to the next with a
   // finger when not zoomed), two zoom. Wheel zooms at the pointer.
   function init() {
     const body = el("viewer-body");
     const ptrs = new Map();
-    let pinch = null, drag = null, swipe = null;
+    let pinch = null, drag = null, swipe = null, tap = null;
     body.addEventListener("wheel", (ev) => {
       if (!st) return;
       ev.preventDefault();
@@ -173,12 +192,14 @@ const Picture = (() => {
     body.addEventListener("dblclick", (ev) => {
       if (!st) return;
       ev.preventDefault();
+      clearTimeout(tapTimer); // a double tap is not the tap that ends the page's full screen
       if (st.scale > 1) fit(); else fullscreen();
     });
     body.addEventListener("pointerdown", (ev) => {
       if (!st || ev.button > 0) return;
       ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       body.setPointerCapture(ev.pointerId);
+      tap = ptrs.size === 1 ? { x: ev.clientX, y: ev.clientY, t: Date.now() } : null;
       if (slides.timer) slideStop();
       if (ptrs.size === 2) {
         const [a, b] = [...ptrs.values()];
@@ -217,6 +238,14 @@ const Picture = (() => {
           if (other && st.c.alive()) st.c.go(other);
         }
       }
+      // One short tap without moving ends the page's full screen (after
+      // the time of a double tap, which keeps its own meaning).
+      if (pseudo && tap && ev.type === "pointerup" && ptrs.size === 0 && st && st.scale === 1 &&
+          Date.now() - tap.t < 300 && Math.hypot(ev.clientX - tap.x, ev.clientY - tap.y) < 10) {
+        clearTimeout(tapTimer);
+        tapTimer = setTimeout(() => setPseudo(false), 320);
+      }
+      tap = null;
       swipe = null;
     };
     body.addEventListener("pointerup", up);
@@ -235,6 +264,7 @@ const Picture = (() => {
       case "-": case "_": zoomMiddle(0.8); return true;
       case "0": fit(); return true;
       case "f": fullscreen(); return true;
+      case "Escape": if (pseudo) { setPseudo(false); return true; } return false;
       case "s": slideToggle(); return true;
       case "ArrowUp": case "ArrowDown":
         if (st.scale > 1) { st.y += (k === "ArrowUp" ? 60 : -60); keep(); apply(); return true; }

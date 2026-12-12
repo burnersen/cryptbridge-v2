@@ -609,12 +609,13 @@
       onclick: (ev) => { if (!Files.rowClick(ev, e)) openEntry(e, list); },
       onkeydown: (k) => {
         if (k.key === "Enter") openEntry(e, list);
-        else if (k.key === " " && (k.ctrlKey || k.metaKey)) { k.preventDefault(); Files.rowClick({ ctrlKey: true }, e); }
-        else if (k.key === " " && !k.shiftKey && !k.altKey) {
-          // Quick look; the same key must not reach the viewer, which closes on it.
+        else if (k.key === " " && !k.altKey) {
+          // Space marks the row or takes the mark away (0.30.1, the user's
+          // wish: a file manager's key, not a quick look); with Shift it
+          // marks everything from the last marked row to this one.
           k.preventDefault();
           k.stopPropagation();
-          if (!e.dir) Player.open(route.vault, e, list, { peek: true });
+          Files.rowClick({ shiftKey: k.shiftKey, ctrlKey: true }, e);
         }
       } },
       Thumbs.cell(route.vault, e, icon(e.dir ? "dir" : e.kind)),
@@ -846,6 +847,11 @@
     document.addEventListener("viewer-closed", (e) => {
       if (!route.vault) loadContinue();
       else if (e.detail && e.detail.changed && !el("folder-view").hidden) { if (el("search").value.trim()) search(); else stayReload(); }
+      else if (e.detail && e.detail.watched && !el("folder-view").hidden) {
+        // A film was watched: its bar in the row follows at once (0.30.1).
+        const here = route.vault + "/" + route.path;
+        e.detail.watched.then(() => quietReload(here));
+      }
     });
     window.addEventListener("hashchange", () => {
       if (Player.isOpen()) Player.close();

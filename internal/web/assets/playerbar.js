@@ -330,7 +330,10 @@ const PlayerBar = (() => {
     }
     if (media.tagName === "VIDEO") bar.append(iconButton("full", T("Full screen (F)"), () => fullscreen(media)));
     bar.append(h("div", { class: "pkeys", text: T("Space pause · ← → 10 s · ↑ ↓ volume · M sound · F full screen · C subtitles · < > speed · N P next, previous · 1 to 9 jump to 10 to 90 % · Del twice delete") }));
-    c.under.replaceChildren(grip(c.under), bar, optsPanel);
+    // No grip any more (0.30.1, the user's wish): the bar sizes itself
+    // to the screen (fitBar), the picture gets the rest.
+    c.under.replaceChildren(bar, optsPanel);
+    fitBar(c.under);
 
     const sync = () => {
       playBtn.replaceChildren(icon(media.paused || media.ended ? "play" : "pause"));
@@ -368,70 +371,19 @@ const PlayerBar = (() => {
     return { play, jump, jumpTo, volume, mute, speed, subtitles, osd, sync, fullscreen: () => fullscreen(media) };
   }
 
-  // The grip between the picture and the bar, on a phone (style.css:
-  // pgrip): dragged up the bar grows, its buttons and gaps with it, and the
-  // picture gets less room; dragged down the other way. The size (--pz,
-  // 1 the standard) stays on this device; a double tap brings the standard
-  // back. The picture keeps at least a third of the player.
-  const SIZE_MIN = 0.9, SIZE_MAX = 1.8;
-  function grip(under) {
-    const setSize = (z) => under.style.setProperty("--pz", String(z));
-    let size = parseFloat(store.get("size"));
-    if (!(size >= SIZE_MIN && size <= SIZE_MAX)) size = 1;
-    setSize(size);
-    const label = T("Drag up or down: a bigger bar or a bigger picture. Double tap: back to the standard.");
-    const g = h("div", { class: "pgrip", role: "separator", "aria-orientation": "horizontal", title: label, "aria-label": label });
-    let drag = null;
-    let lastTap = 0;
-    g.addEventListener("pointerdown", (ev) => {
-      const bar = g.nextElementSibling;
-      if (!bar) return;
-      try { g.setPointerCapture(ev.pointerId); } catch (e) { /* the drag works without */ }
-      const height = bar.getBoundingClientRect().height;
-      drag = { y: ev.clientY, from: size, height, perSize: height / size, moved: false };
-      g.classList.add("dragging");
-      ev.preventDefault();
-    });
-    g.addEventListener("pointermove", (ev) => {
-      if (!drag) return;
-      const dy = drag.y - ev.clientY; // up: the bar grows
-      if (Math.abs(dy) > 4) drag.moved = true;
-      if (!drag.moved) return;
-      const want = Math.max(SIZE_MIN, Math.min(SIZE_MAX, (drag.height + dy) / drag.perSize));
-      const before = size;
-      size = Math.round(want * 100) / 100;
-      setSize(size);
-      // Not further than a third of the player left for the picture.
-      const stage = document.getElementById("viewer-body"), viewer = viewerEl();
-      if (size > before && stage && viewer && stage.getBoundingClientRect().height < viewer.getBoundingClientRect().height / 3) {
-        size = before;
-        setSize(size);
-      }
-    });
-    const end = () => {
-      if (!drag) return;
-      const moved = drag.moved;
-      drag = null;
-      g.classList.remove("dragging");
-      if (moved) {
-        store.set("size", size);
-        lastTap = 0;
-        return;
-      }
-      const now = Date.now();
-      if (now - lastTap < 400) {
-        size = 1;
-        setSize(size);
-        store.set("size", size);
-        lastTap = 0;
-      } else {
-        lastTap = now;
-      }
-    };
-    g.addEventListener("pointerup", end);
-    g.addEventListener("pointercancel", end);
-    return g;
+  // fitBar: on a phone the three rows of the bar take about a quarter of
+  // the height of the screen, whatever its size: bigger buttons on a tall
+  // screen (the app on the home screen, without Safari's bars), smaller
+  // ones on a small phone or in landscape (style.css: --pz scales them; a
+  // computer with a mouse keeps its one row, where --pz is not used).
+  const BAR_BASE = 176; // px of the three rows at --pz 1
+  function fitBar(under) {
+    const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    const zoom = typeof Look !== "undefined" ? Look.scale() / 100 : 1;
+    const pz = Math.max(0.78, Math.min(1.3, (h / zoom) * 0.26 / BAR_BASE));
+    under.style.setProperty("--pz", pz.toFixed(2));
   }
+  window.addEventListener("resize", () => { const u = document.getElementById("viewer-under"); if (u && u.firstChild) fitBar(u); });
 
   // The panel "Options" under the bar: switches of this device and the sleep timer.
   function optionsPanel(media, osd) {

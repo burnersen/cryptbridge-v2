@@ -275,7 +275,7 @@ const Cut = (() => {
 
     panel.replaceChildren(c.tl.el,
       h("div", { class: "cut-row between" }, h("strong", { text: T("Cut without losing quality") }), mode),
-      h("div", { class: "cut-row" },
+      h("div", { class: "cut-row cut-marks" },
         h("button", { type: "button", class: "primary", text: T("Start here (I)"), onclick: () => markStart(c) }),
         h("button", { type: "button", class: "primary", text: T("End here (O)"), onclick: () => markEnd(c) }),
         h("span", { class: "muted", text: cut.start === null ? T("Play to the start of a part, then mark it.") : T("Start at {time}. Now play to its end.", { time: stamp(cut.start) }) })),
