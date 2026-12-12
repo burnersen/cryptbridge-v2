@@ -13,8 +13,9 @@
 const Update = (() => {
   const { h, get, post, openDialog, closeDialog, showError, busy } = UI;
   const releases = "https://github.com/burnersen/cryptbridge-v2/releases/latest";
-  // An older setup script does not renew itself: the new one once, by hand.
-  const setupCommand = "curl -fsSLO " + releases + "/download/cryptbridge-v2-setup.sh && sudo bash cryptbridge-v2-setup.sh update";
+  // An older setup script does not renew itself: the new program once, by
+  // hand; it carries the new setup and installs itself (setupscript.go).
+  const setupCommand = "curl -fsSLo cryptbridge-v2 " + releases + "/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup update";
 
   function open() {
     const errBox = h("p", { class: "error", hidden: true });

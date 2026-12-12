@@ -13,7 +13,14 @@
 #   browser, Infuse -> https://HOST -> Caddy -> 127.0.0.1:47824 -> cryptbridge-v2.service
 #                                                                   -> ~/CryptBridge-v2/NAME (drives)
 #
-#   sudo bash setup.sh                    set up, or change and update (keeps every answer)
+# The program carries this script (package linux, setupscript.go), so one
+# file sets up a server; downloaded (ARM64: uname -m says aarch64):
+#
+#   curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m)
+#   chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
+#
+#   ./cryptbridge-v2 setup                set up, or change and update (keeps every answer)
+#   sudo bash setup.sh                    the same with this file alone
 #   sudo cryptbridge-v2-setup             the same once installed
 #   sudo cryptbridge-v2-setup update      only the newest program, then a restart
 #   sudo cryptbridge-v2-setup back        the program of before the last update again
@@ -21,7 +28,7 @@
 #   sudo cryptbridge-v2-setup status      what runs
 #   sudo cryptbridge-v2-setup uninstall   remove the service (vaults and clouds stay untouched)
 #   sudo cryptbridge-v2-setup export      moving: pack keyring and settings, stop here
-#   sudo bash setup.sh move FILE          moving: set up a new server with that file
+#   ./cryptbridge-v2 setup move FILE      moving: set up a new server with that file
 #
 #   cryptbridge-v2                        the menu of the running program: status, traffic,
 #                                         vaults on and off, streaming, setup (commands.go)
@@ -180,7 +187,7 @@ require_root() {
 	[[ $EUID -eq 0 || -n "$ROOT" ]] && return
 	local self
 	self="$(readlink -f "$0" 2>/dev/null || true)"
-	[[ -f "$self" ]] || die "Please download the script and run it with:  sudo bash setup.sh"
+	[[ -f "$self" ]] || die "Please download the program and run it with:  ./cryptbridge-v2 setup"
 	# Remember the SSH port before sudo drops the environment.
 	local ssh_port=""
 	[[ -n "${SSH_CONNECTION:-}" ]] && ssh_port="$(awk '{print $4}' <<<"$SSH_CONNECTION")"
@@ -476,7 +483,8 @@ install_packages() {
 }
 
 # install_program: the newest release for this processor, checked against
-# the checksums of the release. CB2_BINARY installs a file of your own.
+# the checksums of the release. CB2_BINARY installs a file of your own: the
+# program that started this setup (cryptbridge-v2 setup) names itself.
 install_program() {
 	step "The program"
 	local tmp name want got
@@ -520,13 +528,17 @@ install_self() {
 }
 
 # refresh_self: the installed copy of this script becomes the one of the
-# newest release (checked like the program), so an update brings the new
-# setup too. Started from a downloaded file, that file is installed.
+# new program (it carries its setup since 0.31), else the one of the newest
+# release (checked like the program), so an update brings the new setup
+# too. Started from a downloaded file, that file is installed.
 refresh_self() {
 	local self tmp want got
 	self="$(readlink -f "$0" 2>/dev/null || true)"
 	if [[ -f "$self" && "$self" != "$SELF_INSTALLED" ]] || [[ -n "${CB2_BINARY:-}" ]]; then
 		install_self
+		return 0
+	fi
+	if self_from_program; then
 		return 0
 	fi
 	tmp="$(mktemp -d)"
@@ -543,6 +555,22 @@ refresh_self() {
 	fi
 	install -D -m 0755 "$tmp/$SELF_NAME" "$SELF_INSTALLED"
 	rm -rf "$tmp"
+}
+
+# self_from_program: the setup the installed program carries becomes the
+# installed one. Fails, changing nothing, for a program without it (before
+# 0.31) or a script that bash cannot read.
+self_from_program() {
+	local tmp
+	tmp="$(mktemp -d)"
+	if "$BIN" setup-script >"$tmp/$SELF_NAME" 2>/dev/null && [[ -s "$tmp/$SELF_NAME" ]] &&
+		head -n1 "$tmp/$SELF_NAME" | grep -qx '#!/usr/bin/env bash' && bash -n "$tmp/$SELF_NAME" 2>/dev/null; then
+		install -D -m 0755 "$tmp/$SELF_NAME" "$SELF_INSTALLED"
+		rm -rf "$tmp"
+		return 0
+	fi
+	rm -rf "$tmp"
+	return 1
 }
 
 # ==========================================================================
@@ -1269,7 +1297,7 @@ forget_old_cryptbridge() {
 # ==========================================================================
 #
 #   old server:  sudo cryptbridge-v2-setup export    waits for the uploads, packs, stops the program
-#   new server:  sudo bash setup.sh move FILE        the setup, with the keyring and settings of the file
+#   new server:  ./cryptbridge-v2 setup move FILE    the setup, with the keyring and settings of the file
 #
 # The file holds the keyring (vault keys and cloud sign-ins, encrypted with
 # the master password), the settings of the program and the answers of the
@@ -1308,8 +1336,9 @@ move_out() {
 	info "It holds the keyring, protected by your master password, and the settings; no files of the vaults."
 	info "On the new server (Ubuntu or Debian, with the same user $CB2_USER):"
 	info "  scp $file NEW-SERVER:"
-	info "  curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh"
-	info "  sudo bash cryptbridge-v2-setup.sh move ${file##*/}"
+	# shellcheck disable=SC2016 # $(uname -m) is for the new server's shell
+	info '  curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m)'
+	info "  chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup move ${file##*/}"
 	info "Then point $CB2_HOST to the new server. Here it stays off; start it again with:"
 	info "  sudo systemctl enable --now $UNIT_NAME"
 }
@@ -1339,7 +1368,7 @@ check_move_file() {
 }
 
 move_in() {
-	[[ -n "${1:-}" && -r "$1" ]] || die "Usage: sudo bash setup.sh move FILE   (the file of: sudo cryptbridge-v2-setup export)"
+	[[ -n "${1:-}" && -r "$1" ]] || die "Usage: ./cryptbridge-v2 setup move FILE   (the file of: sudo cryptbridge-v2-setup export)"
 	MOVE_FILE="$(readlink -f "$1")"
 	check_move_file "$MOVE_FILE"
 	load_settings
@@ -1617,7 +1646,7 @@ setup() {
 
 update() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  sudo cryptbridge-v2-setup"
+	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
 	check_system
 	load_user
 	install_program
@@ -1633,7 +1662,7 @@ update() {
 # finish_update: after the new program and setup script are in place.
 finish_update() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  sudo cryptbridge-v2-setup"
+	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
 	load_user
 	# The unit of an older setup (Restart=on-failure before 0.23.2).
 	write_unit
@@ -1645,7 +1674,7 @@ finish_update() {
 # kept in its place, so "back" once more undoes it.
 back() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  sudo cryptbridge-v2-setup"
+	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
 	load_user
 	[[ -f "$BIN.bak" ]] || die "There is no version from before an update."
 	local old
@@ -1669,7 +1698,7 @@ restart_program() {
 
 master() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  sudo cryptbridge-v2-setup"
+	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
 	load_user
 	info "Type the master password the program has now (after changing it on the page: the new one)."
 	store_master
@@ -1684,7 +1713,7 @@ master() {
 
 status() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  sudo cryptbridge-v2-setup"
+	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
 	load_user
 	printf '%s\n' "$("$BIN" -version 2>/dev/null || echo 'CryptBridge-v2: program missing')"
 	printf 'Service:   %s\n' "$(systemctl is-active "$UNIT_NAME" 2>/dev/null || true)"
@@ -1748,7 +1777,7 @@ uninstall() {
 }
 
 usage() {
-	sed -n '/^#   sudo/p' "$0" | sed 's/^#//'
+	sed -n -e '/^#   sudo/p' -e '/^#   \.\/cryptbridge-v2 setup/p' "$0" | sed 's/^#//'
 }
 
 main() {

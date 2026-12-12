@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
 	"strings"
@@ -37,7 +36,9 @@ import (
 //	cryptbridge-v2 streaming on|off   the access from other devices (page and WebDAV)
 //	cryptbridge-v2 tray               the tray icon of a server's desktop
 //	cryptbridge-v2 open               the page in the browser, with its key (an icon of the desktop)
-//	cryptbridge-v2 setup|uninstall    the server setup (sudo cryptbridge-v2-setup)
+//	cryptbridge-v2 install            this computer's desktop: the start menu, the icon (install.go)
+//	cryptbridge-v2 setup [COMMAND]    the server setup, built into the program (setupscript.go)
+//	cryptbridge-v2 uninstall          the server setup's uninstall, or the desktop's (install.go)
 //	cryptbridge-v2 import, uploads    for the setup: taking over a server, moving (takeover.go)
 //
 // They talk to the running program through its control door (package
@@ -45,7 +46,8 @@ import (
 
 // commandNames are the first words the program takes as a command.
 var commandNames = map[string]bool{"menu": true, "status": true, "traffic": true, "vault": true,
-	"streaming": true, "tray": true, "open": true, "setup": true, "uninstall": true,
+	"streaming": true, "tray": true, "open": true, "setup": true, "setup-script": true,
+	"install": true, "uninstall": true,
 	"import": true, "uploads": true, "report": true}
 
 // The setup of a server (linux/setup.sh) and where it keeps its answers.
@@ -164,9 +166,13 @@ func runCommand(ctx context.Context, args []string, out *output, stdout io.Write
 	case "open":
 		return c.noMore(args, 1, c.openPage)
 	case "setup":
-		return c.noMore(args, 1, func() error { return c.runSetup() })
+		return c.runSetup(args[1:]...)
+	case "setup-script":
+		return c.noMore(args, 1, c.printSetupScript)
+	case "install":
+		return c.noMore(args, 1, c.install)
 	case "uninstall":
-		return c.noMore(args, 1, func() error { return c.runSetup("uninstall") })
+		return c.noMore(args, 1, c.uninstall)
 	case "streaming":
 		if len(args) != 2 || (args[1] != "on" && args[1] != "off") {
 			return usageError("use: " + appID + " streaming on|off")
@@ -359,33 +365,6 @@ func (c *cli) openPage() error {
 	if err := browsers.Open(st.URL, ""); err != nil {
 		return userError(err, c.t("No browser could be opened.", "Es ließ sich kein Browser öffnen."),
 			c.t("Open this address yourself: ", "Öffne diese Adresse selbst: ")+strings.SplitN(st.URL, "?", 2)[0])
-	}
-	return nil
-}
-
-// runSetup runs the server setup (with sudo when needed), in this terminal.
-func (c *cli) runSetup(args ...string) error {
-	path, err := exec.LookPath(setupCommand)
-	if err != nil {
-		if _, serr := os.Stat(setupInstalled); serr != nil {
-			return userError(err, c.t("The server setup is not installed here.", "Das Server-Setup ist hier nicht installiert."),
-				c.t("It comes with a server: see docs/linux-server.md.", "Es gehört zu einem Server: siehe docs/linux-server.md."))
-		}
-		path = setupInstalled
-	}
-	cmdArgs := append([]string{path}, args...)
-	if os.Geteuid() != 0 {
-		cmdArgs = append([]string{"sudo"}, cmdArgs...)
-	}
-	cmd := exec.CommandContext(c.ctx, cmdArgs[0], cmdArgs[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
-		var ee *exec.ExitError
-		if errors.As(err, &ee) {
-			// The setup has told what went wrong itself.
-			return userError(err, c.t("The setup ended with an error (see above).", "Das Setup endete mit einem Fehler (siehe oben)."), "")
-		}
-		return userError(err, c.t("The setup could not be started.", "Das Setup konnte nicht gestartet werden."), strings.Join(cmdArgs, " "))
 	}
 	return nil
 }
