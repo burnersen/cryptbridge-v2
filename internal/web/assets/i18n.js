@@ -977,7 +977,6 @@ const I18N = (() => {
     "Delete it yourself.": "Lösch es selbst.",
     // cutting without loss (cut.js, internal/server/cut.go)
     "Cut": "Schneiden",
-    "Set a start and an end below. A tap on the bar jumps there.": "Setze unten einen Anfang und ein Ende. Ein Tipp auf die Leiste springt dorthin.",
     "Green stays, red goes.": "Grün bleibt, Rot fällt weg.",
     "End of part {n}": "Ende von Teil {n}",
     "Start of part {n}": "Anfang von Teil {n}",

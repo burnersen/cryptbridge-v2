@@ -470,6 +470,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .cut-tip { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); background: #1b2333; color: #fff; font: 600 12px var(--mono); padding: 3px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
 .cut-scale { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; font: 12px var(--mono); color: var(--muted); }
 .cut-now { color: var(--fg); font-weight: 700; }
+.cut-scale > :last-child { margin-left: auto; }
 .cut-legend { flex: 1; text-align: center; font-family: var(--font); }
 @media (max-width: 640px) {
   .cut-track { height: 48px; }
@@ -566,6 +567,9 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   .viewer:has(.cut:not([hidden])) .viewer-body { flex: 0 0 auto; height: 32vh; height: 32dvh; min-height: 0; }
   .viewer:has(.cut:not([hidden])) > #viewer-info, .viewer:has(.cut:not([hidden])) > #viewer-check { display: none; }
   .viewer:has(.cut:not([hidden])) .pctl .pbtn:not(.pmain) { display: none; }
+  /* 0.30.2 (the user's wish): the time line of the cut panel is the one
+     time line while cutting; the bar keeps only its row of big buttons. */
+  .viewer:has(.cut:not([hidden])) .pctl .pseek, .viewer:has(.cut:not([hidden])) .pctl .ptime { display: none; }
   .viewer:has(.cut:not([hidden])) .pctl::after { display: none; }
   .viewer:has(.cut:not([hidden])) > .cut { flex: 1 1 auto; max-height: none; overscroll-behavior: contain; }
   /* Start and end right under the time line, where the thumb is. */
