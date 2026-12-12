@@ -119,7 +119,9 @@ const Thumbs = (() => {
     if (kept.has(best.key)) { const u = kept.get(best.key); if (u) show(best.box, u); done(best); rest(); return; }
     bgRunning = best;
     // The next one right after, as long as nothing in view came meanwhile.
-    load(best).finally(() => { bgRunning = null; restLater(queue.length || running ? QUIET : 30); });
+    // bg=1: the program puts it behind the rows in view of every page and
+    // device, and answers 503 when it gave way; the row is asked again.
+    load(best, true).finally(() => { bgRunning = null; restLater(queue.length || running ? QUIET : 30); });
   }
 
   function pump() {
@@ -142,12 +144,23 @@ const Thumbs = (() => {
     }
   }
 
-  async function load(job) {
+  // Back in view: what this page asked quietly while hidden is asked again
+  // in front.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    for (const l of loading.values()) l.ctrl.abort();
+    for (const job of inView) if (!queue.includes(job)) queue.push(job);
+    pump();
+  });
+
+  async function load(job, quiet) {
     const l = { ctrl: new AbortController(), boxes: new Set([job.box]) };
     loading.set(job.key, l);
     let resp, blob;
     try {
-      resp = await fetch(job.url, { credentials: "same-origin", cache: "no-store", signal: l.ctrl.signal });
+      // A page in a tab nobody looks at asks only quietly too: it must not
+      // hold up the rows another page or device shows (0.30.2).
+      resp = await fetch(quiet || document.hidden ? job.url + "&bg=1" : job.url, { credentials: "same-origin", cache: "no-store", signal: l.ctrl.signal });
       if (resp.ok && resp.status !== 204) blob = await resp.blob();
     } catch (err) {
       // stopped because the row left the view, or the program does not
