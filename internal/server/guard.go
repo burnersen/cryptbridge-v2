@@ -108,6 +108,12 @@ func (g *guard) wrap(next http.Handler, door http.HandlerFunc) http.Handler {
 			http.Error(w, "Forbidden: unknown host name.", http.StatusForbidden)
 			return
 		}
+		// The icons are no secret: a bookmark or a tab asks for them
+		// without the key (icons.go).
+		if publicIcon(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if k := r.URL.Query().Get("t"); k != "" && g.keyOK(k) {
 			g.setCookie(w)
 			if r.Method == http.MethodGet && r.URL.Path == "/" {

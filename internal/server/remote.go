@@ -299,6 +299,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 	mux.HandleFunc("GET /manifest.webmanifest", s.serveAsset)
 	mux.HandleFunc("GET /sw.js", s.serveAsset)
 	mux.HandleFunc("GET /stream/", s.serveStream)
+	iconRoutes(mux)
 	mux.HandleFunc("/dav/", rm.serveDAV)
 	mux.HandleFunc("/dav", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
