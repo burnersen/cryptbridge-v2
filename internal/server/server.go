@@ -275,6 +275,7 @@ func (s *Server) ownerMux() http.Handler {
 	mux.HandleFunc("GET /manifest.webmanifest", s.serveAsset)
 	mux.HandleFunc("GET /sw.js", s.serveAsset)
 	mux.HandleFunc("GET /stream/", s.serveStream)
+	iconRoutes(mux)
 
 	// Lock screen: without a session.
 	mux.HandleFunc("GET /api/state", s.apiState)

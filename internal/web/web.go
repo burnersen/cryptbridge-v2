@@ -24,6 +24,7 @@ var types = map[string]string{
 	".css":         "text/css; charset=utf-8",
 	".js":          "text/javascript; charset=utf-8",
 	".png":         "image/png",
+	".ico":         "image/x-icon",
 	".svg":         "image/svg+xml",
 	".json":        "application/json",
 	".webmanifest": "application/manifest+json",
