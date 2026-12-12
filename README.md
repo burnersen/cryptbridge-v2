@@ -33,7 +33,8 @@
 
 1. Windows: download [`cryptbridge-v2.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2.exe) and start it. Linux: the [one command](#linux-desktop) below.
 2. Your browser opens the page of the program.
-3. Choose a master password, then *Add vault*: pick the folder of your vault and enter its password and salt. Done.
+3. Choose a master password. The card *First steps* on the start page takes you through the rest: where your vault is (on the PC, in the folder of a cloud app or directly in a cloud), then its password and salt. Done.
+4. The card then ticks off what is still worth doing: keep the emergency sheet, your own app for the cloud (Google Drive needs one, for pCloud and Dropbox it is recommended; the guide on the page shows every step), and if you like a drive and accounts for other devices. Closed with ×, it comes back under *Menu > First steps*.
 
 ## 📸 A look inside
 

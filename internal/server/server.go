@@ -128,6 +128,8 @@ type prefs struct {
 	Servers []otherServer `json:"servers,omitempty"`
 	// Looks are the looks of the page, by account ("owner": the owner).
 	Looks map[string]look `json:"looks,omitempty"`
+	// FirstSteps is the state of the card "First steps" (firststeps.go).
+	FirstSteps firstSteps `json:"firstSteps"`
 }
 
 const (
@@ -365,6 +367,8 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/update/install":     requireJSON(s.apiUpdateInstall),
 		"POST /api/update/back":        requireJSON(s.apiUpdateBack),
 		"POST /api/servers":            requireJSON(s.apiSetServers),
+		"GET /api/firststeps":          s.apiFirstSteps,
+		"POST /api/firststeps":         requireJSON(s.apiSetFirstSteps),
 		"GET /api/logins":              s.apiLogins,
 		"POST /api/logins":             requireJSON(s.apiSaveLogins),
 		"POST /api/logins/delete":      requireJSON(s.apiDeleteLogin),

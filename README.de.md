@@ -33,7 +33,8 @@
 
 1. Windows: lade [`cryptbridge-v2.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2.exe) und starte sie. Linux: der [eine Befehl](#linux-desktop) weiter unten.
 2. Dein Browser öffnet die Seite des Programms.
-3. Wähl ein Masterpasswort, dann *Tresor hinzufügen*: Ordner des Tresors aussuchen, Passwort und Salt eingeben. Fertig.
+3. Wähl ein Masterpasswort. Die Karte *Erste Schritte* auf der Startseite führt dich durch den Rest: wo dein Tresor liegt (auf dem PC, im Ordner einer Cloud-App oder direkt in einer Cloud), dann sein Passwort und Salt. Fertig.
+4. Danach hakt die Karte ab, was sich noch lohnt: das Notfallblatt aufbewahren, eine eigene App für die Cloud (Google Drive braucht eine, für pCloud und Dropbox wird sie empfohlen; die Anleitung auf der Seite zeigt jeden Schritt), und wenn du willst ein Laufwerk und Konten für andere Geräte. Mit × geschlossen, kommt sie unter *Menü > Erste Schritte* wieder.
 
 ## 📸 Ein Blick hinein
 

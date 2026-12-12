@@ -92,6 +92,8 @@
       ? T("Choose a master password. It protects the keys of your vaults on this computer. At least {n} characters.", { n: (state && state.minPassword) || 8 })
       : T("Locked. Enter the master password.");
     el("lock-repeat-field").hidden = !setup;
+    el("lock-warn").hidden = !setup;
+    document.querySelector(".lock-lang").classList.toggle("first", setup); // the language first, before anything is typed
     el("lock-autostart-field").hidden = !(setup && state && state.autostart);
     el("lock-repeat").required = setup;
     el("lock-forgot").hidden = setup;
@@ -121,6 +123,7 @@
     el("lock-name").required = !asOwner;
     el("lock-password-label").textContent = asOwner ? T("Master password") : T("Password");
     el("lock-repeat-field").hidden = true;
+    el("lock-warn").hidden = true;
     el("lock-autostart-field").hidden = true;
     el("lock-repeat").required = false;
     el("lock-forgot").hidden = true;
@@ -275,6 +278,8 @@
     if (remote() && UI.mode.change) Status.look(); // an administrator: the space at once
     else Status.paint();
     el("no-vaults").hidden = vaults.length > 0;
+    if (!remote()) FirstSteps.show(el("first-steps"), vaults, () => render(), !!state.service).then((shown) => { if (shown) el("no-vaults").hidden = true; });
+    else el("first-steps").hidden = true;
     el("no-vaults").textContent = remote()
       ? T("Nothing is shared with this account yet. Ask the owner of CryptBridge-v2 to tick folders for it.")
       : T("No vault yet. Add one with \"Add vault\": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.");
@@ -531,7 +536,8 @@
     Files.setShown(list);
     const empty = el("folder-empty");
     empty.hidden = list.length > 0;
-    empty.textContent = found ? T("Nothing found.") : T("This folder is empty.");
+    empty.textContent = found ? T("Nothing found.")
+      : UI.mode.change ? T("This folder is empty. Drag files here, or upload them with \"+ New\".") : T("This folder is empty.");
   }
 
   // openEntry opens a folder or shows a file. A hit of a search from
@@ -812,6 +818,7 @@
     el("menu-button").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
     document.addEventListener("click", (e) => { if (!el("menu").hidden && !el("menu").contains(e.target)) el("menu").hidden = true; });
     const menu = (id, fn) => el(id).addEventListener("click", () => { el("menu").hidden = true; fn(); });
+    menu("menu-first", () => FirstSteps.reopen(goHome));
     menu("menu-clouds", Dialogs.clouds);
     menu("menu-transfer", Dialogs.transfer);
     menu("menu-tasks", Files.showPanel);

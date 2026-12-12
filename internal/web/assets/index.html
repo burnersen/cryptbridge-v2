@@ -26,6 +26,7 @@
   <script src="/assets/player.js" defer></script>
   <script src="/assets/cloudapps.js" defer></script>
   <script src="/assets/dialogs.js" defer></script>
+  <script src="/assets/firststeps.js" defer></script>
   <script src="/assets/drives.js" defer></script>
   <script src="/assets/status.js" defer></script>
   <script src="/assets/browse.js" defer></script>
@@ -45,6 +46,7 @@
       <img src="/assets/icon-192.png" width="64" height="64" alt="">
       <h1>CryptBridge-v2</h1>
       <p id="lock-lead" class="muted"></p>
+      <p id="lock-warn" class="warn-box" hidden data-t>Write it down and keep it safe. Nobody can reset it, not even the makers of the program. Your vaults stay as they are without it, but you would have to add them again with their password and salt.</p>
       <input type="text" name="username" value="CryptBridge-v2" autocomplete="username" hidden id="lock-user">
       <label class="field" id="lock-name-field" hidden><span data-t>Name</span><input type="text" id="lock-name" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
       <label class="field"><span id="lock-password-label" data-t>Master password</span><input type="password" id="lock-password" autocomplete="current-password" required></label>
@@ -80,6 +82,7 @@
           <div class="section-title"><h2 data-t>Continue watching</h2><button type="button" id="continue-clear" class="ghost" data-t>Clear the list</button></div>
           <ul id="continue-list" class="continue"></ul>
         </div>
+        <div id="first-steps" hidden></div>
         <div id="vaults-block">
           <div class="section-title"><h2 data-t>Vaults</h2></div>
           <p id="no-vaults" class="note" hidden data-t>No vault yet. Add one with "Add vault": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.</p>
@@ -152,6 +155,7 @@
   <div id="overlay" class="overlay" hidden><div class="dialog" id="dialog" role="dialog" aria-modal="true"></div></div>
   <div id="menu" class="menu" role="menu" hidden>
     <div id="menu-server-list" class="menu-servers" hidden></div>
+    <button type="button" role="menuitem" id="menu-first" data-owner data-t>First steps</button>
     <button type="button" role="menuitem" id="menu-clouds" data-owner data-t>Cloud connections</button>
     <button type="button" role="menuitem" id="menu-transfer" data-owner data-t>Export and import vaults</button>
     <button type="button" role="menuitem" id="menu-accounts" data-owner data-t>Accounts for other devices</button>
