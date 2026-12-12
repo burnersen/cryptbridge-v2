@@ -26,7 +26,7 @@ const Dialogs = (() => {
 
   // ---------- add or create a vault ----------
 
-  async function addVault(onDone, mode) {
+  async function addVault(onDone, mode, startWhere) {
     let remotes = [], profiles = [];
     try {
       [remotes, profiles] = await Promise.all([get("/api/remotes").then((r) => r.remotes), get("/api/profiles").then((r) => r.profiles)]);
@@ -173,7 +173,7 @@ const Dialogs = (() => {
       });
     }
     setMode(creating);
-    setWhere("local");
+    setWhere(startWhere === "remote" && remotes.length ? "remote" : "local");
     showUse();
     openDialog(form);
   }
@@ -311,6 +311,8 @@ const Dialogs = (() => {
   }
 
   function sheet(v, password, salt) {
+    // The step "Emergency sheet" of the first steps is done once a sheet was shown.
+    post("/api/firststeps", { sheet: true }).catch(() => { /* only a tick on the start page */ });
     const c = v.crypt || {};
     const loc = v.location || {};
     const row = (k, val) => [h("dt", { text: k }), h("dd", { text: val || "-" })];
@@ -363,6 +365,7 @@ const Dialogs = (() => {
             r.label ? h("span", { class: "hint", text: T("Name for rclone: {name}", { name: r.name }) }) : null,
             spaceLine(r.name),
             r.app === "required" && !r.ownApp ? h("span", { class: "hint warn-text", text: T("Needs your own app.") }) : null,
+            r.app === "optional" && !r.ownApp ? h("span", { class: "hint", text: T("Uses rclone's shared access. Tip: your own app keeps it free of blocks and limits shared with others (Open).") }) : null,
             r.ownApp && !r.signedInWithOwnApp ? h("span", { class: "hint", text: T("Sign in again to use your own app.") }) : null),
           h("button", { type: "button", class: "link", text: T("Open"), onclick: () => remotePage(r.name) }),
           h("button", { type: "button", class: "link danger-text", text: T("Remove"), onclick: async () => {
@@ -1119,5 +1122,5 @@ const Dialogs = (() => {
       buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: transfer }), go)));
   }
 
-  return { addVault, vaultSettings, clouds, accounts, settings, forgot, sheet, transfer };
+  return { addVault, vaultSettings, clouds, newRemote, importFirst, accounts, settings, forgot, sheet, sheetAsk, transfer };
 })();

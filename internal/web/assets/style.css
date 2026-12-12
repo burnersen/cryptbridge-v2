@@ -151,6 +151,7 @@ textarea { resize: vertical; min-height: 90px; }
     var(--bg);
 }
 .lock-lang { position: fixed; top: 16px; right: 16px; }
+.lock-lang.first button { padding: 9px 20px; font-size: 15px; }
 .lock-card { width: min(420px, 100%); background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 32px 30px 22px; box-shadow: var(--shadow-lg); text-align: center; }
 
 /* Top bar: navy, the main action amber. */
@@ -898,3 +899,20 @@ html { touch-action: pan-x pan-y; }
 .info-film .pdetails { font-size: 13.5px; }
 .info-film details { margin: 8px 0 0; }
 .info-film summary { cursor: pointer; color: var(--navy); font-weight: 600; }
+
+/* First steps on the owner's start page (firststeps.js, 0.32). */
+.first-steps { position: relative; margin: 6px 0 18px; padding: 18px 20px; }
+.first-steps h2 { margin: 0 32px 6px 0; }
+.first-steps .drop { position: absolute; top: 10px; right: 10px; border: 0; background: transparent; color: var(--muted); font-size: 18px; padding: 2px 8px; border-radius: 6px; }
+.first-steps .drop:hover { background: var(--navy-soft); color: var(--fg); }
+.first-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 10px; }
+.steps-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
+.steps-list li { display: flex; align-items: center; gap: 12px; }
+.steps-list .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.steps-list .tick { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+.steps-list li.done .tick { background: var(--navy); border-color: var(--navy); color: #fff; }
+.steps-list li.done strong { color: var(--muted); font-weight: 600; }
+.choices { display: grid; gap: 10px; margin: 12px 0; }
+.choice { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); color: var(--fg); cursor: pointer; }
+.choice:hover, .choice:focus-visible { border-color: var(--navy); background: var(--navy-soft); }
+.ghost.big { padding: 11px 22px; font-size: 15px; }
