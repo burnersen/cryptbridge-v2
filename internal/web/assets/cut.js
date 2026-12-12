@@ -118,7 +118,9 @@ const Cut = (() => {
   function drawTimeline(c) {
     const tl = c.tl, cut = c.cut, segs = cut.segments;
     tl.track.classList.toggle("has-parts", segs.length > 0);
-    tl.legend.textContent = !segs.length ? T("Set a start and an end below. A tap on the bar jumps there.") : T("Green stays, red goes.");
+    // No hint before the first part (0.30.2, the user's wish: the buttons say it).
+    tl.legend.hidden = !segs.length;
+    tl.legend.textContent = segs.length ? T("Green stays, red goes.") : "";
     const stay = segs.length ? kept(c) : [];
     while (tl.kept.children.length > stay.length) tl.kept.lastChild.remove();
     while (tl.kept.children.length < stay.length) tl.kept.append(h("div", { class: "cut-kept" }));
