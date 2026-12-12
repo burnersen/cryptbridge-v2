@@ -268,6 +268,7 @@
     el("search").hidden = vaults.length === 0;
     const list = el("vault-list");
     list.replaceChildren(...vaults.map(vaultCard));
+    window.scrollTo(0, 0);
     // A search through all vaults that was cut short by another search runs again.
     if (home.q && !home.done && homeRun !== searchRun) searchAll(home.q); else showHomeHits();
     focusCameFrom(list);
@@ -477,7 +478,7 @@
     if (!cameFrom) return;
     const row = [...list.querySelectorAll("[data-path]")].find((x) => x.dataset.path === cameFrom);
     cameFrom = "";
-    if (row) { row.focus(); row.scrollIntoView({ block: "nearest" }); }
+    if (row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: "nearest" }); }
   }
 
   function crumbs(name) {
@@ -507,6 +508,9 @@
       if (at !== route.vault + "/" + route.path) return; // moved on meanwhile
       entries = res.entries;
       showEntries(Browse.sorted(entries), false);
+      // A folder opens at its top (0.30.4, the user's phone: the place of
+      // the page before stayed, and the first row lay under the fixed head).
+      window.scrollTo(0, 0);
       focusCameFrom(el("entries"));
     } catch (err) {
       el("folder-info").textContent = "";
