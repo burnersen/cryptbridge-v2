@@ -352,6 +352,20 @@ confirm() { [[ "$1" == "Uninstall CryptBridge-v2?" ]]; }
 systemctl() { :; }
 ufw() { :; }
 install -d "$CONF_DIR"
+# --- the setup the program carries (since 0.31) -------------------------------
+mkdir -p "$(dirname "$BIN")" "$(dirname "$SELF_INSTALLED")"
+printf '#!/usr/bin/env bash\ncase "$1" in setup-script) printf "#!/usr/bin/env bash\\necho new setup\\n" ;; esac\n' >"$BIN"
+chmod +x "$BIN"
+echo old >"$SELF_INSTALLED"
+check "setup taken from the program" "yes #!/usr/bin/env bash
+echo new setup" "$(yes_no self_from_program) $(cat "$SELF_INSTALLED")"
+printf '#!/usr/bin/env bash\nexit 2\n' >"$BIN"
+echo old >"$SELF_INSTALLED"
+check "a program without the setup changes nothing" "no old" "$(yes_no self_from_program) $(cat "$SELF_INSTALLED")"
+printf '#!/usr/bin/env bash\nprintf "#!/usr/bin/env bash\\nif then\\n"\n' >"$BIN"
+check "a broken setup is not installed" "no old" "$(yes_no self_from_program) $(cat "$SELF_INSTALLED")"
+rm -f "$BIN" "$SELF_INSTALLED"
+
 uninstall >/dev/null 2>&1
 check "own Caddyfile after uninstall" "www.example.org {
 	root * /var/www

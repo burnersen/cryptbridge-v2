@@ -47,10 +47,17 @@ ARM64. Not tested on a real server yet: reports are welcome.
 
 ## Setup
 
+One command, as your normal user (it asks for the sudo password). It downloads the program for the
+processor of the server (`uname -m`: x86_64 or aarch64); the program carries the setup, so this one
+file is all a server needs:
+
 ```bash
-curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
-sudo bash cryptbridge-v2-setup.sh
+curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
 ```
+
+The program is installed as `/usr/local/bin/cryptbridge-v2`, the setup as `cryptbridge-v2-setup`, and
+the downloaded file is removed once it is installed. `cryptbridge-v2 setup-script` prints the setup it
+carries, to read it (or to run it with `bash -x` when something needs a closer look).
 
 The setup asks:
 
@@ -179,6 +186,7 @@ The same as single commands, for scripts:
 | `cryptbridge-v2 open` | the page in the browser of the desktop |
 | `cryptbridge-v2 tray` | the tray icon in this desktop session |
 | `cryptbridge-v2 setup` / `uninstall` | the same as `sudo cryptbridge-v2-setup` (`uninstall`) |
+| `cryptbridge-v2 setup-script` | prints the setup the program carries |
 
 How it works: the program listens for these commands on a socket in its data folder
 (`~/.local/state/cryptbridge-v2/control.sock`), which only its user and root may open. So it needs no
@@ -246,12 +254,12 @@ If nginx or Apache already serves a website, the setup offers:
 | Command | What it does |
 |---|---|
 | `sudo cryptbridge-v2-setup` | set up again: change the user, the host name, the ports; repair |
-| `sudo cryptbridge-v2-setup update` | the newest program and setup script, then a restart; the program of before is kept. The same as *Menu > Updates* on the page |
+| `sudo cryptbridge-v2-setup update` | the newest program and the setup it carries, then a restart; the program of before is kept. The same as *Menu > Updates* on the page |
 | `sudo cryptbridge-v2-setup back` | the program of before the last update again (once more undoes it). The same as *Bring back the version before* on the page |
 | `sudo cryptbridge-v2-setup master` | a new master password for the start after a reboot |
 | `sudo cryptbridge-v2-setup status` | the version, the service, Caddy, addresses blocked by fail2ban |
 | `sudo cryptbridge-v2-setup export` | moving: waits for the uploads, packs keyring and settings, stops the program here (see [Moving](#moving-to-a-new-server)) |
-| `sudo bash cryptbridge-v2-setup.sh move FILE` | moving: sets up a new server with that file |
+| `./cryptbridge-v2 setup move FILE` | moving: sets up a new server with that file (the program downloaded as in [Setup](#setup)) |
 | `sudo cryptbridge-v2-setup uninstall` | removes the service, the program, its Caddy site, fail2ban rule, kept master password, icons, bookmark and tray icon; your vaults and the keyring in the user's home stay |
 
 **Updates from the page.** The program runs as a normal user and its file belongs to root, so it cannot replace itself. The setup installs a small helper for it: when the owner clicks *Install* under *Menu > Updates*, the program puts an empty file into `/var/lib/cryptbridge-v2/requests` (the one folder there that belongs to its user), systemd sees it (`cryptbridge-v2-update.path`) and starts `cryptbridge-v2-setup update` as root. The file says only that it is there, nothing in it is read: the program can ask for an update or for the version of before, and for nothing else. Accounts cannot ask, only the owner. Nothing is updated without a click.
@@ -301,8 +309,8 @@ Two commands, nothing to set up again by hand: vaults, cloud sign-ins, accounts 
 3. **On the new server** (the same Linux user must exist there: `sudo adduser NAME`):
 
    ```bash
-   curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
-   sudo bash cryptbridge-v2-setup.sh move cryptbridge-v2-move.tar
+   curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m)
+   chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup move cryptbridge-v2-move.tar
    ```
 
    The setup runs as on a first server, with the user and host name of the old one as its answers. It
@@ -318,7 +326,7 @@ Once everything works on the new server, uninstall on the old one (`sudo cryptbr
 ## Taking over a server of the first CryptBridge
 
 On a server that runs the setup of the first CryptBridge, the setup of CryptBridge-v2 offers to take its
-place: run it as usual (`sudo bash cryptbridge-v2-setup.sh`) and answer **yes** to *Take over the first
+place: run it as usual (`./cryptbridge-v2 setup`, see [Setup](#setup)) and answer **yes** to *Take over the first
 CryptBridge?*. Its user and host name become the answers. Then:
 
 1. **Every vault** goes into CryptBridge-v2 with its name, cloud sign-in and keys (from

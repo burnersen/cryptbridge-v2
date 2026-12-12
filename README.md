@@ -31,8 +31,8 @@
 
 ## ⚡ 30 seconds, no manual
 
-1. Download the file for your system from the [latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest): `cryptbridge-v2.exe` for Windows, `cryptbridge-v2-linux-x86_64` for Linux.
-2. Start it. Your browser opens the page of the program.
+1. Windows: download [`cryptbridge-v2.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2.exe) and start it. Linux: the [one command](#linux-desktop) below.
+2. Your browser opens the page of the program.
 3. Choose a master password, then *Add vault*: pick the folder of your vault and enter its password and salt. Done.
 
 ## 📸 A look inside
@@ -60,7 +60,7 @@
 
 ## 📦 Installation
 
-There is no installer: the program is one file, and its page in the browser does the rest. All files are on the page of the [latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest).
+The program is one file for every system, and its page in the browser does the rest. On Linux the same file also installs itself into the start menu or sets up a whole server. All files are on the page of the [latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest).
 
 ### Windows
 
@@ -72,25 +72,25 @@ Good to know: *Menu > Settings > Start with the computer* brings it back after e
 
 ### Linux (desktop)
 
+One command, without sudo: it downloads the program for your processor (x86_64 or ARM64), puts it into `~/.local/bin`, adds *CryptBridge-v2* with its icon to the start menu and starts it.
+
 ```bash
-# Download, make it startable, start (ARM64: cryptbridge-v2-linux-aarch64)
-curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-x86_64
-chmod +x cryptbridge-v2-linux-x86_64
-./cryptbridge-v2-linux-x86_64
+curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 install
 ```
 
-Your browser opens the page: choose a master password and add your first vault. For vaults as folders (*Connect as drive*) the system needs FUSE 3: `sudo apt install fuse3`. To undo: end the program and delete the file.
+Your browser opens the page: choose a master password and add your first vault. From then on, start it from the start menu (or `cryptbridge-v2` in a terminal); *Menu > Settings > Start with the computer* brings it back after every restart. For vaults as folders (*Connect as drive*) the system needs FUSE 3: `sudo apt install fuse3`. To undo: `cryptbridge-v2 uninstall` (your keyring, settings and vaults stay).
+
+Only want to try it, without installing? Leave out `install`: `./cryptbridge-v2` starts it from where it is, and deleting the file removes it.
 
 ### Linux server (Ubuntu or Debian)
 
-One command sets up everything: the program as a service, HTTPS at a host name of your own (Caddy), the firewall and fail2ban. You need a host name that points to the server.
+One command sets up everything: the program as a service, HTTPS at a host name of your own (Caddy), the firewall and fail2ban. You need a host name that points to the server. The program carries its setup, so it is the same file as on a desktop.
 
 ```bash
-curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
-sudo bash cryptbridge-v2-setup.sh
+curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
 ```
 
-The setup asks a few questions (the user, the host name, the master password) and ends with the address of your page. Open it in the browser of your PC, sign in with the master password and add your vaults and clouds there. Running the setup again changes or updates it and keeps everything; `sudo cryptbridge-v2-setup uninstall` removes it again (vaults and keyring stay). Step by step: [Linux server](docs/linux-server.md).
+The setup asks a few questions (the user, the host name, the master password) and ends with the address of your page. Open it in the browser of your PC, sign in with the master password and add your vaults and clouds there. The downloaded file is installed as `/usr/local/bin/cryptbridge-v2` and removed from where it was. Running the setup again (`sudo cryptbridge-v2-setup`) changes or updates it and keeps everything; `sudo cryptbridge-v2-setup uninstall` removes it again (vaults and keyring stay). Step by step: [Linux server](docs/linux-server.md).
 
 ## ⬆️ Upgrading
 
@@ -115,8 +115,7 @@ This works in the Windows account and on the computer where the first CryptBridg
 sudo tar czf ~/cryptbridge-backup-$(date +%F).tar.gz /etc/cryptbridge /etc/caddy/Caddyfile
 
 # The setup of CryptBridge-v2: answer "yes" to "Take over the first CryptBridge?"
-curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
-sudo bash cryptbridge-v2-setup.sh
+curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
 ```
 
 The setup checks the keys of every vault before anything changes; if one fails, the first CryptBridge stays exactly as it was. When it asks whether to delete `/etc/cryptbridge`, answer no the first time: it is kept as `/etc/cryptbridge.taken-over`. Video players such as Infuse need a new account (path `/dav`). Details: [Taking over a server of the first CryptBridge](docs/linux-server.md#taking-over-a-server-of-the-first-cryptbridge).
@@ -139,7 +138,7 @@ Your keyring, vaults and settings are in the data folder, not next to the progra
   ```
 
   (ARM64: `cryptbridge-v2-linux-aarch64`.)
-- **Linux server:** *Menu > Updates* on the page, signed in as the owner, or `sudo cryptbridge-v2-setup update` in its terminal. A server set up with 0.22 or older gets the new setup script once by hand, then the page can do it: `curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh && sudo bash cryptbridge-v2-setup.sh update`.
+- **Linux server:** *Menu > Updates* on the page, signed in as the owner, or `sudo cryptbridge-v2-setup update` in its terminal. A server set up with 0.22 or older gets the new version once by hand, then the page can do it: `curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup update`.
 
 ## ✨ What it does
 
@@ -205,6 +204,9 @@ The program runs until you choose *End* in its tray menu or *Menu > End the prog
 
 | Command | What it does |
 |---|---|
+| `cryptbridge-v2 install` | Linux desktop: into `~/.local/bin` and the start menu, then it starts (no sudo) |
+| `cryptbridge-v2 uninstall` | Takes that out again (keyring, settings and vaults stay); on a server the setup's uninstall |
+| `cryptbridge-v2 setup [COMMAND]` | The server setup the program carries (see [Linux server](docs/linux-server.md)) |
 | `cryptbridge-v2 menu` | The menu: status, traffic, vaults on and off, streaming, setup |
 | `cryptbridge-v2 status` | The status of every vault and of streaming |
 | `cryptbridge-v2 traffic` | What goes up to and down from the clouds, live |

@@ -235,7 +235,10 @@ start in a terminal opens the menu when the program runs already):
   streaming on|off        the access from other devices (page and WebDAV)
   tray                    the tray icon of a server's desktop
   open                    the page in the browser (asks for the master password)
-  setup | uninstall       the server setup (sudo cryptbridge-v2-setup)
+  install                 Linux desktop: into ~/.local/bin and the start menu, then start
+  uninstall               takes that out again (on a server: the setup's uninstall)
+  setup [COMMAND]         the server setup the program carries (sudo cryptbridge-v2-setup)
+  setup-script            prints that setup (to read it, or bash -x)
   import FILE [NAME]      the clouds and vaults of an rclone configuration
                           (NAME: a vault of the first CryptBridge)
   uploads                 waits until every file is uploaded into its vault

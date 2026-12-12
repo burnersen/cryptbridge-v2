@@ -31,8 +31,8 @@
 
 ## ⚡ 30 Sekunden, ohne Anleitung
 
-1. Lade die Datei für dein System aus der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest): `cryptbridge-v2.exe` für Windows, `cryptbridge-v2-linux-x86_64` für Linux.
-2. Starte sie. Dein Browser öffnet die Seite des Programms.
+1. Windows: lade [`cryptbridge-v2.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2.exe) und starte sie. Linux: der [eine Befehl](#linux-desktop) weiter unten.
+2. Dein Browser öffnet die Seite des Programms.
 3. Wähl ein Masterpasswort, dann *Tresor hinzufügen*: Ordner des Tresors aussuchen, Passwort und Salt eingeben. Fertig.
 
 ## 📸 Ein Blick hinein
@@ -60,7 +60,7 @@
 
 ## 📦 Installation
 
-Es gibt kein Installationsprogramm: das Programm ist eine einzige Datei, den Rest macht seine Seite im Browser. Alle Dateien liegen auf der Seite der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest).
+Das Programm ist für jedes System eine einzige Datei, den Rest macht seine Seite im Browser. Unter Linux trägt sich dieselbe Datei auch selbst ins Startmenü ein oder richtet einen ganzen Server ein. Alle Dateien liegen auf der Seite der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest).
 
 ### Windows
 
@@ -72,25 +72,25 @@ Gut zu wissen: *Menü > Einstellungen > Mit dem Computer starten* holt es nach j
 
 ### Linux (Desktop)
 
+Ein Befehl, ohne sudo: er lädt das Programm für deinen Prozessor (x86_64 oder ARM64), legt es nach `~/.local/bin`, trägt *CryptBridge-v2* mit seinem Symbol ins Startmenü ein und startet es.
+
 ```bash
-# Herunterladen, startbar machen, starten (ARM64: cryptbridge-v2-linux-aarch64)
-curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-x86_64
-chmod +x cryptbridge-v2-linux-x86_64
-./cryptbridge-v2-linux-x86_64
+curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 install
 ```
 
-Dein Browser öffnet die Seite: Masterpasswort wählen und den ersten Tresor hinzufügen. Für Tresore als Ordner (*Als Laufwerk verbinden*) braucht das System FUSE 3: `sudo apt install fuse3`. Rückgängig: Programm beenden und die Datei löschen.
+Dein Browser öffnet die Seite: Masterpasswort wählen und den ersten Tresor hinzufügen. Danach startest du es aus dem Startmenü (oder mit `cryptbridge-v2` im Terminal); *Menü > Einstellungen > Mit dem Computer starten* holt es nach jedem Neustart zurück. Für Tresore als Ordner (*Als Laufwerk verbinden*) braucht das System FUSE 3: `sudo apt install fuse3`. Rückgängig: `cryptbridge-v2 uninstall` (Schlüsselbund, Einstellungen und Tresore bleiben).
+
+Nur ausprobieren, ohne Installation? Lass `install` weg: `./cryptbridge-v2` startet es dort, wo es liegt, und Löschen der Datei entfernt es.
 
 ### Linux-Server (Ubuntu oder Debian)
 
-Ein Befehl richtet alles ein: das Programm als Dienst, HTTPS unter einem eigenen Hostnamen (Caddy), die Firewall und fail2ban. Du brauchst einen Hostnamen, der auf den Server zeigt.
+Ein Befehl richtet alles ein: das Programm als Dienst, HTTPS unter einem eigenen Hostnamen (Caddy), die Firewall und fail2ban. Du brauchst einen Hostnamen, der auf den Server zeigt. Das Programm bringt sein Setup selbst mit, es ist also dieselbe Datei wie auf einem Desktop.
 
 ```bash
-curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
-sudo bash cryptbridge-v2-setup.sh
+curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
 ```
 
-Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort) und endet mit der Adresse deiner Seite. Öffne sie im Browser deines PCs, melde dich mit dem Masterpasswort an und füg dort deine Tresore und Clouds hinzu. Ein erneuter Lauf des Setups ändert oder aktualisiert und behält alles; `sudo cryptbridge-v2-setup uninstall` entfernt es wieder (Tresore und Schlüsselbund bleiben). Schritt für Schritt: [Linux-Server](docs/linux-server.md) (Englisch).
+Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort) und endet mit der Adresse deiner Seite. Öffne sie im Browser deines PCs, melde dich mit dem Masterpasswort an und füg dort deine Tresore und Clouds hinzu. Die heruntergeladene Datei wird als `/usr/local/bin/cryptbridge-v2` installiert und dort entfernt, wo sie lag. Ein erneuter Lauf des Setups (`sudo cryptbridge-v2-setup`) ändert oder aktualisiert und behält alles; `sudo cryptbridge-v2-setup uninstall` entfernt es wieder (Tresore und Schlüsselbund bleiben). Schritt für Schritt: [Linux-Server](docs/linux-server.md) (Englisch).
 
 ## ⬆️ Umsteigen und aktualisieren
 
@@ -115,8 +115,7 @@ Das geht in dem Windows-Konto und auf dem Computer, wo die erste CryptBridge lie
 sudo tar czf ~/cryptbridge-backup-$(date +%F).tar.gz /etc/cryptbridge /etc/caddy/Caddyfile
 
 # Das Setup von CryptBridge-v2: die Frage nach der Übernahme der ersten CryptBridge mit "yes" beantworten
-curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh
-sudo bash cryptbridge-v2-setup.sh
+curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
 ```
 
 Das Setup prüft die Schlüssel jedes Tresors, bevor sich etwas ändert. Scheitert einer, bleibt die erste CryptBridge genau so, wie sie war. Fragt es, ob `/etc/cryptbridge` gelöscht werden soll, antworte beim ersten Mal mit Nein: dann bleibt der Ordner als `/etc/cryptbridge.taken-over` erhalten. Videoplayer wie Infuse brauchen ein neues Konto (Pfad `/dav`). Einzelheiten: [Taking over a server of the first CryptBridge](docs/linux-server.md#taking-over-a-server-of-the-first-cryptbridge).
@@ -139,7 +138,7 @@ Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem
   ```
 
   (ARM64: `cryptbridge-v2-linux-aarch64`.)
-- **Linux-Server:** *Menü > Updates* auf der Seite, als Besitzer angemeldet, oder `sudo cryptbridge-v2-setup update` im Terminal des Servers. Ein Server, der mit 0.22 oder älter eingerichtet wurde, bekommt das neue Setup-Skript einmal von Hand, danach kann es die Seite: `curl -fsSLO https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-setup.sh && sudo bash cryptbridge-v2-setup.sh update`.
+- **Linux-Server:** *Menü > Updates* auf der Seite, als Besitzer angemeldet, oder `sudo cryptbridge-v2-setup update` im Terminal des Servers. Ein Server, der mit 0.22 oder älter eingerichtet wurde, bekommt die neue Version einmal von Hand, danach kann es die Seite: `curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup update`.
 
 ## ✨ Was es kann
 
@@ -204,6 +203,9 @@ Das Programm läuft, bis du im Tray-Menü *Beenden* oder auf der Seite *Menü > 
 
 | Befehl | Was er macht |
 |---|---|
+| `cryptbridge-v2 install` | Linux-Desktop: nach `~/.local/bin` und ins Startmenü, dann startet es (ohne sudo) |
+| `cryptbridge-v2 uninstall` | Nimmt das wieder heraus (Schlüsselbund, Einstellungen und Tresore bleiben); auf einem Server das Deinstallieren des Setups |
+| `cryptbridge-v2 setup [BEFEHL]` | Das Server-Setup, das das Programm mitbringt (siehe [Linux-Server](docs/linux-server.md)) |
 | `cryptbridge-v2 menu` | Das Menü: Status, Verkehr, Tresore an und aus, Streaming, Setup |
 | `cryptbridge-v2 status` | Der Status jedes Tresors und des Streamings |
 | `cryptbridge-v2 traffic` | Was gerade zu den Clouds hoch- und von ihnen runtergeht, live |
