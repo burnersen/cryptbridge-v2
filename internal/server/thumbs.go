@@ -12,17 +12,27 @@ package server
 // rows never start its download. A picture chosen for a film in the
 // cutting bar (POST /api/thumbs/pick) is kept by vault and path in
 // <data>/thumb-picks, sealed too, and stays when the cache is emptied.
+//
+// Rows in view come first, across every page and device (0.30.2, the
+// user's server: the rest of a list asked by one page held the one place
+// of the films while another page waited for the rows it shows). A
+// request for the rest of a list (bg=1) waits until no request for a row
+// in view waits or works, only one at a time, and gives way at once when
+// one comes (503, the page asks again later). A stopped request stops
+// reading the file (ctxReader), so its place is free at once.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
@@ -39,11 +49,14 @@ const thumbCacheMax = 300 << 20
 type thumbWork struct {
 	once  sync.Once
 	cache *thumbs.Cache
-	pics  chan struct{} // photos decoded at once
-	films chan struct{} // films through FFmpeg at once
+	pics  *gate         // photos decoded at once
+	films *gate         // films through FFmpeg at once
+	quiet chan struct{} // requests for the rest of a list at once, of all pages
+	front atomic.Int32  // requests for rows in view waiting or working
 
 	mu    sync.Mutex
-	picks map[string]float64 // by keyring.Mac of vault and path
+	stops map[*int]context.CancelFunc // under mu: requests for the rest of a list on their way
+	picks map[string]float64          // by keyring.Mac of vault and path
 	read  bool
 }
 
@@ -51,10 +64,130 @@ func (s *Server) thumbWork() *thumbWork {
 	t := &s.thumbs
 	t.once.Do(func() {
 		t.cache = thumbs.NewCache(filepath.Join(s.opt.DataDir, "thumbs"), thumbCacheMax)
-		t.pics = make(chan struct{}, 2)
-		t.films = make(chan struct{}, 1)
+		t.pics = newGate(2)
+		t.films = newGate(1)
+		t.quiet = make(chan struct{}, 1)
+		t.stops = map[*int]context.CancelFunc{}
 	})
 	return t
+}
+
+// inFront marks a request for a row in view until done is called: the
+// requests for the rest of a list stop and wait.
+func (t *thumbWork) inFront() (done func()) {
+	t.front.Add(1)
+	t.mu.Lock()
+	for _, stop := range t.stops {
+		stop()
+	}
+	t.mu.Unlock()
+	return func() { t.front.Add(-1) }
+}
+
+// quietTurn waits for the turn of a request for the rest of a list: no
+// other such request, no request for a row in view, a free place in slot.
+// ctx of the turn ends when a request for a row in view comes; done gives
+// everything back. ok is false when the page went on or the turn was
+// taken away while waiting.
+func (t *thumbWork) quietTurn(parent context.Context, slot *gate) (ctx context.Context, done func(), ok bool) {
+	select {
+	case t.quiet <- struct{}{}:
+	case <-parent.Done():
+		return nil, nil, false
+	}
+	ctx, cancel := context.WithCancel(parent)
+	id := new(int)
+	t.mu.Lock()
+	t.stops[id] = cancel
+	t.mu.Unlock()
+	leave := func() {
+		t.mu.Lock()
+		delete(t.stops, id)
+		t.mu.Unlock()
+		cancel()
+		<-t.quiet
+	}
+	for t.front.Load() > 0 {
+		select {
+		case <-time.After(150 * time.Millisecond):
+		case <-ctx.Done():
+			leave()
+			return nil, nil, false
+		}
+	}
+	if !slot.enter(ctx) {
+		leave()
+		return nil, nil, false
+	}
+	return ctx, func() { slot.leave(); leave() }, true
+}
+
+// gate gives a few places, the newest waiting request first (0.30.2):
+// the page asks for the rows the user looks at now, so a request that
+// waits longer is for rows scrolled away, even when the stop of the page
+// never reached the program (a proxy in between may keep the request).
+type gate struct {
+	mu      sync.Mutex
+	free    int
+	waiting []chan struct{} // the newest last
+}
+
+func newGate(places int) *gate { return &gate{free: places} }
+
+// enter waits for a place; false when ctx ended first.
+func (g *gate) enter(ctx context.Context) bool {
+	g.mu.Lock()
+	if g.free > 0 {
+		g.free--
+		g.mu.Unlock()
+		return true
+	}
+	turn := make(chan struct{})
+	g.waiting = append(g.waiting, turn)
+	g.mu.Unlock()
+	select {
+	case <-turn:
+		return true
+	case <-ctx.Done():
+	}
+	g.mu.Lock()
+	for i, w := range g.waiting {
+		if w == turn {
+			g.waiting = append(g.waiting[:i], g.waiting[i+1:]...)
+			g.mu.Unlock()
+			return false
+		}
+	}
+	g.mu.Unlock()
+	g.leave() // the place came meanwhile: the next one gets it
+	return false
+}
+
+// leave gives the place to the newest waiting request.
+func (g *gate) leave() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if n := len(g.waiting); n > 0 {
+		turn := g.waiting[n-1]
+		g.waiting = g.waiting[:n-1]
+		close(turn)
+		return
+	}
+	g.free++
+}
+
+// ctxReader stops reading once ctx ends: the cloud is not read on for a
+// picture nobody waits for.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }
 
 func (s *Server) picksFile() string { return filepath.Join(s.opt.DataDir, "thumb-picks") }
@@ -159,20 +292,35 @@ func (s *Server) apiThumb(w http.ResponseWriter, r *http.Request) {
 	if film {
 		slot = t.films
 	}
-	select {
-	case slot <- struct{}{}:
-		defer func() { <-slot }()
-	case <-r.Context().Done():
-		return // the page went on: the row is not shown any more
+	turn := r.Context()
+	quiet := r.URL.Query().Get("bg") == "1"
+	if quiet {
+		c, done, ok := t.quietTurn(r.Context(), slot)
+		if !ok {
+			busy(w, r)
+			return
+		}
+		defer done()
+		turn = c
+	} else {
+		defer t.inFront()()
+		if !slot.enter(r.Context()) {
+			return // the page went on: the row is not shown any more
+		}
+		defer slot.leave()
 	}
 	// Made by another request meanwhile?
 	if jpg, ok := t.cache.Get(k, key); ok {
 		writeThumb(w, jpg)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(turn, 45*time.Second)
 	defer cancel()
 	jpg, err := s.makeThumb(ctx, d, p, e, key.At)
+	if quiet && turn.Err() != nil {
+		busy(w, r) // gave way to a row in view
+		return
+	}
 	if (errors.Is(err, thumbs.ErrNoPicture) || errors.Is(err, ffmpeg.ErrNoFrame)) && ctx.Err() == nil { // a stopped request proves nothing
 		if err := t.cache.Put(k, key, nil); err != nil {
 			s.log.Warn("preview picture not kept", "err", err)
@@ -191,6 +339,15 @@ func (s *Server) apiThumb(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("preview picture not kept", "err", err)
 	}
 	writeThumb(w, jpg)
+}
+
+// busy: a request for the rest of a list gave way; the page asks again.
+func busy(w http.ResponseWriter, r *http.Request) {
+	if r.Context().Err() != nil {
+		return // the page went on
+	}
+	w.Header().Set("Retry-After", "1")
+	http.Error(w, "busy with the rows in view", http.StatusServiceUnavailable)
 }
 
 func writeThumb(w http.ResponseWriter, jpg []byte) {
@@ -213,7 +370,7 @@ func (s *Server) makeThumb(ctx context.Context, d *drive.Drive, p string, e driv
 			return nil, err
 		}
 		defer f.Close() // read only
-		jpg, err := thumbs.FromPicture(f, e.Name)
+		jpg, err := thumbs.FromPicture(ctxReader{ctx, f}, e.Name)
 		if errors.Is(err, thumbs.ErrNoPicture) {
 			// Too big or a kind Go does not read: FFmpeg, where it is there.
 			if _, ok := s.ffmpeg.Path(); ok {
@@ -227,6 +384,9 @@ func (s *Server) makeThumb(ctx context.Context, d *drive.Drive, p string, e driv
 	if at <= 0 {
 		film, _, err := s.probeFilm(d, p)
 		if err != nil {
+			return nil, err
+		}
+		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		at = filmAt(film.Duration)
@@ -332,12 +492,10 @@ func (s *Server) apiThumbPick(w http.ResponseWriter, r *http.Request) {
 		at = 0.001 // 0 means "not chosen"
 	}
 	t := s.thumbWork()
-	select {
-	case t.films <- struct{}{}:
-		defer func() { <-t.films }()
-	case <-r.Context().Done():
+	if !t.films.enter(r.Context()) {
 		return
 	}
+	defer t.films.leave()
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
 	jpg, err := s.makeThumb(ctx, d, p, e, at)
