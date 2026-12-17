@@ -1,0 +1,277 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package server
+
+// Clean names (0.34, the user's wish): the page lists what was chosen
+// (with everything inside a folder if asked), asks for the clean name of
+// each (a video is looked into: the program's own reader for MP4 and
+// Matroska, FFmpeg for the rest), shows old and new, and only then renames,
+// as a job. The rules are in internal/cleanname (CloudForge's package
+// namen); nothing is ever written over.
+
+import (
+	"context"
+	"net/http"
+	"path"
+	"strconv"
+	"strings"
+
+	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/jobs"
+	"github.com/burnersen/cryptbridge-v2/internal/probe"
+	"github.com/burnersen/cryptbridge-v2/internal/userr"
+)
+
+// cleanListMax: the most entries one list of clean names holds.
+const cleanListMax = 5000
+
+// cleanEntry is an entry the page shows in the list of clean names.
+type cleanEntry struct {
+	Path  string `json:"path"`
+	Name  string `json:"name"`
+	Dir   bool   `json:"dir"`
+	Video bool   `json:"video"`
+}
+
+// apiCleanList: POST /api/files/names/list {vault, paths, deep}: the
+// chosen entries, with deep all below the chosen folders too.
+func (s *Server) apiCleanList(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		pathsRequest
+		Deep bool `json:"deep"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := checkPaths(req.Paths); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d, err := s.app.Drive(req.Vault)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	who := whoOf(r)
+	var out []cleanEntry
+	truncated := false
+	add := func(e drive.Entry) bool {
+		if strings.HasPrefix(e.Name, ".") || drive.Internal(e.Path) || !who.sees(req.Vault, e.Path) {
+			return true
+		}
+		if len(out) >= cleanListMax {
+			truncated = true
+			return false
+		}
+		out = append(out, cleanEntry{Path: e.Path, Name: e.Name, Dir: e.Dir, Video: !e.Dir && cleanname.IsVideo(e.Name)})
+		return true
+	}
+	for _, p := range req.Paths {
+		p = drive.MustClean(p)
+		dir := path.Dir(p)
+		if dir == "." {
+			dir = ""
+		}
+		list, err := d.List(dir)
+		if err != nil {
+			s.fail(w, r, fileErr(err))
+			return
+		}
+		for _, e := range list {
+			if e.Path != p {
+				continue
+			}
+			if !add(e) {
+				break
+			}
+			if e.Dir && req.Deep {
+				truncated = s.cleanWalk(r.Context(), d, e.Path, add) || truncated
+			}
+		}
+	}
+	if out == nil {
+		out = []cleanEntry{}
+	}
+	writeJSON(w, map[string]any{"entries": out, "truncated": truncated})
+}
+
+// cleanWalk hands every entry below dir to add, until add says enough;
+// true when it stopped early.
+func (s *Server) cleanWalk(ctx context.Context, d *drive.Drive, dir string, add func(drive.Entry) bool) bool {
+	queue := []string{dir}
+	for len(queue) > 0 {
+		if ctx.Err() != nil {
+			return true
+		}
+		current := queue[0]
+		queue = queue[1:]
+		list, err := d.List(current)
+		if err != nil {
+			continue // a folder that vanished meanwhile
+		}
+		for _, e := range list {
+			if !add(e) {
+				return true
+			}
+			if e.Dir && !strings.HasPrefix(e.Name, ".") {
+				queue = append(queue, e.Path)
+			}
+		}
+	}
+	return false
+}
+
+// cleanName is the clean name of one entry for the page.
+type cleanName struct {
+	Name  string `json:"name"`
+	Look  string `json:"look,omitempty"` // video: "read" (looked into), "unread", "ffmpeg" (FFmpeg is missing)
+	Taken bool   `json:"taken,omitempty"`
+}
+
+// apiCleanNames: POST /api/files/names/look {vault, entries}: the clean
+// name of each entry. The page asks a few videos at a time, the rest at once.
+func (s *Server) apiCleanNames(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Vault   string       `json:"vault"`
+		Entries []cleanEntry `json:"entries"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	paths := make([]string, len(req.Entries))
+	for i, e := range req.Entries {
+		paths[i] = e.Path
+	}
+	if err := checkPaths(paths); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d, err := s.app.Drive(req.Vault)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	who := whoOf(r)
+	out := map[string]cleanName{}
+	listed := map[string]map[string]string{} // folder -> lower-case name -> path
+	for _, e := range req.Entries {
+		p := drive.MustClean(e.Path)
+		if !who.sees(req.Vault, p) {
+			s.fail(w, r, errNotShared())
+			return
+		}
+		name := path.Base(p)
+		var c cleanName
+		switch {
+		case e.Dir || !cleanname.IsVideo(name):
+			c.Name = cleanname.Plain(name, e.Dir)
+		default:
+			c = s.cleanVideoName(r.Context(), d, p)
+		}
+		dir := path.Dir(p)
+		if dir == "." {
+			dir = ""
+		}
+		if _, ok := listed[dir]; !ok {
+			listed[dir] = map[string]string{}
+			if list, err := d.List(dir); err == nil {
+				for _, x := range list {
+					listed[dir][strings.ToLower(x.Name)] = x.Path
+				}
+			}
+		}
+		if other, ok := listed[dir][strings.ToLower(c.Name)]; ok && other != p {
+			c.Taken = true
+		}
+		out[p] = c
+	}
+	writeJSON(w, map[string]any{"names": out})
+}
+
+// cleanVideoName looks into a video for its clean name.
+func (s *Server) cleanVideoName(ctx context.Context, d *drive.Drive, p string) cleanName {
+	name := path.Base(p)
+	if f, fi, err := d.OpenFile(p); err == nil {
+		info, perr := probe.File(f, fi.Size(), p)
+		_ = f.Close() // ignore: read only, nothing to lose
+		if facts, ok := cleanname.FromProbe(info); ok && perr == nil {
+			return cleanName{Name: cleanname.Video(name, facts), Look: "read"}
+		}
+		if _, ok := s.ffmpeg.Path(); !ok {
+			return cleanName{Name: cleanname.Video(name, cleanname.Facts{}), Look: "ffmpeg"}
+		}
+		in, found, err := s.ffmpeg.Inspect(ctx, s.opener(d, p), fi.ModTime())
+		if err == nil && found {
+			return cleanName{Name: cleanname.Video(name, cleanname.Facts{
+				Codec: in.Codec, Breite: in.Width, Hoehe: in.Height,
+				HDRBekannt: in.HDRKnown, HDR: in.HDR, Behaelter: cleanname.Container(in.Format, name),
+			}), Look: "read"}
+		}
+		if err != nil && ctx.Err() == nil {
+			s.log.Info("clean name: FFmpeg could not read a video", "err", err)
+		}
+	}
+	return cleanName{Name: cleanname.Video(name, cleanname.Facts{}), Look: "unread"}
+}
+
+// apiCleanApply: POST /api/files/names/apply {vault, renames}: renames
+// as a job, the deepest first; names that are taken stay as they were.
+func (s *Server) apiCleanApply(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Vault   string           `json:"vault"`
+		Renames []drive.Renaming `json:"renames"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	paths := make([]string, len(req.Renames))
+	for i, x := range req.Renames {
+		paths[i] = x.Path
+	}
+	if err := checkPaths(paths); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	who := whoOf(r)
+	for _, p := range paths {
+		if !who.sees(req.Vault, p) {
+			s.fail(w, r, errNotShared())
+			return
+		}
+	}
+	d, err := s.app.Drive(req.Vault)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.startJob(w, jobs.Job{Kind: "rename", Vault: req.Vault}, paths, func(ctx context.Context, prog *drive.Progress) error {
+		out := d.RenameMany(ctx, req.Renames, prog, func(from, to string) { s.positionsMoved(req.Vault, from, req.Vault, to) })
+		taken, failed := 0, 0
+		for _, o := range out {
+			switch {
+			case o.Taken:
+				taken++
+			case o.Err != nil && ctx.Err() == nil:
+				failed++
+				s.log.Warn("clean name: not renamed", "err", o.Err)
+			}
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		switch kept := taken + failed; {
+		case kept == 1:
+			return userr.New(http.StatusConflict, "One entry kept its name.", "Its new name was taken already, or the cloud refused it. Nothing was written over.")
+		case kept > 1:
+			return userr.New(http.StatusConflict, "{n} entries kept their names.", "Their new name was taken already, or the cloud refused it. Nothing was written over.").
+				With("n", strconv.Itoa(kept))
+		}
+		return nil
+	})
+}

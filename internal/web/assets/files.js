@@ -73,7 +73,7 @@ const Files = (() => {
     const headBox = document.querySelector("#entries-head .head-box");
     if (headBox) { headBox.checked = n > 0 && n === shown.length; headBox.indeterminate = n > 0 && n < shown.length; }
     el("select-count").textContent = n === 1 ? T("1 selected") : T("{n} selected", { n });
-    for (const id of ["select-download", "select-move", "select-copy", "select-delete", "select-link"]) el(id).disabled = n === 0;
+    for (const id of ["select-download", "select-move", "select-copy", "select-delete", "select-link", "select-clean"]) el(id).disabled = n === 0;
     el("select-rename").disabled = n !== 1;
     // What fits the selection: a folder opens, one entry has its info.
     const one = n === 1 ? picked()[0] : null;
@@ -111,6 +111,7 @@ const Files = (() => {
     move: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 13h7M13 10l3 3-3 3",
     copy: "M9 9h11v11H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1",
     rename: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
+    clean: "M3 21l11-11M15 4V2M15 12v-2M11 7H9M21 7h-2M18.5 3.5l1.4-1.4M18.5 10.5l1.4 1.4M11.5 3.5L10.1 2.1",
     info: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01",
     delete: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6",
     mp4: "M4 4h16v16H4zM8 4v16M16 4v16M4 12h16",
@@ -307,6 +308,12 @@ const Files = (() => {
       selected.delete(e.path);
       app.reload();
     });
+  }
+
+  // cleanNames: the window of clean names (cleanname.js) for the entries.
+  function cleanNames() {
+    const list = targets();
+    if (list.length) CleanNames.start(route().vault, list, route().path);
   }
 
   // remove deletes for good, after a question (the same on every cloud:
@@ -509,6 +516,7 @@ const Files = (() => {
       case "move": return T("Moving {name}", { name });
       case "copy": return T("Copying {name}", { name });
       case "delete": return T("Deleting {name}", { name });
+      case "rename": return T("Renaming {name}", { name });
       case "mp4": return T("MP4 of {name}", { name });
       case "cut": return T("Cut of {name}", { name });
       case "fetch": return T("Video from {name}", { name });
@@ -614,6 +622,7 @@ const Files = (() => {
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
         if (j.state === "done" && j.kind === "cut") toast(T("The cut is ready, next to the original."));
         if (j.state === "done" && j.kind === "fetch") toast(T("The video is loaded and in its folder."));
+        if (j.state === "done" && j.kind === "rename") toast(T("The names are clean."));
       }
       knownJobs.set(j.id, j.state);
     }
@@ -882,7 +891,7 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", info: "info", delete: "delete", mp4: "mp4", all: "all" };
+    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", all: "all" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
@@ -890,6 +899,7 @@ const Files = (() => {
     for (const [id, k] of Object.entries(keys)) el(id).append(h("kbd", { class: "menu-key", text: k }));
     el("select-download").addEventListener("click", download);
     el("select-rename").addEventListener("click", rename);
+    el("select-clean").addEventListener("click", cleanNames);
     el("select-move").addEventListener("click", () => moveOrCopy(true));
     el("select-copy").addEventListener("click", () => moveOrCopy(false));
     el("select-delete").addEventListener("click", () => remove());
@@ -898,6 +908,7 @@ const Files = (() => {
     menu("row-download", download);
     menu("row-mp4", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Convert.start(route().vault, e); });
     menu("row-rename", rename);
+    menu("row-clean", cleanNames);
     menu("row-move", () => moveOrCopy(true));
     menu("row-copy", () => moveOrCopy(false));
     menu("row-delete", () => remove());
