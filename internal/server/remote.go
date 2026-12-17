@@ -340,6 +340,9 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 	for pattern, h := range map[string]http.HandlerFunc{
 		"POST /api/files/mkdir":       requireJSON(s.apiMkdir),
 		"POST /api/files/rename":      requireJSON(s.apiRename),
+		"POST /api/files/names/list":  requireJSON(s.apiCleanList),
+		"POST /api/files/names/look":  requireJSON(s.apiCleanNames),
+		"POST /api/files/names/apply": requireJSON(s.apiCleanApply),
 		"POST /api/files/transfer":    requireJSON(s.apiTransfer),
 		"POST /api/files/trash":       requireJSON(s.apiTrash),
 		"POST /api/files/delete":      requireJSON(s.apiDelete),
