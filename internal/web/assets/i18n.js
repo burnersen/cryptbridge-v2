@@ -1271,6 +1271,9 @@ const I18N = (() => {
     "All set": "Alles erledigt",
     "Everything is done. Close this card with ×.": "Alles fertig. Schließ diese Karte mit ×.",
     "Uses rclone's shared access. Tip: your own app keeps it free of blocks and limits shared with others (Open).": "Nutzt den gemeinsamen Zugang von rclone. Tipp: Eine eigene App hält sie frei von Sperren und Limits, die du mit anderen teilst (Öffnen).",
+    // 0.33: the viewer's preview picture, clearing the search
+    "Preview picture": "Vorschaubild",
+    "Clear the search": "Suche leeren",
   };
   /* german end */
 

@@ -71,6 +71,7 @@ const Player = (() => {
     next.title = c.after ? T("Next: {name}", { name: c.after.name }) : "";
     el("viewer-folder").hidden = !c.opts.folder;
     el("viewer-cut").hidden = true; // shown once a film is there (showMedia)
+    el("viewer-thumb").hidden = true;
     el("viewer-slides").hidden = el("viewer-full").hidden = entry.kind !== "image";
     disarm();
     el("viewer").focus({ preventScroll: true });
@@ -201,6 +202,7 @@ const Player = (() => {
     c.checking = checkFilm(c);
     if (video) addSubtitles(c);
     el("viewer-cut").hidden = !video;
+    el("viewer-thumb").hidden = !video;
     m.play().catch(() => { /* autoplay refused: the user presses play */ });
   }
 
@@ -460,6 +462,7 @@ const Player = (() => {
     el("viewer-next").addEventListener("click", () => step(1));
     el("viewer-delete").addEventListener("click", arm);
     el("viewer-cut").addEventListener("click", () => Cut.toggle(current));
+    el("viewer-thumb").addEventListener("click", () => Cut.pick(current, el("viewer-thumb"))); // 0.33: without opening the cutting panel
     el("viewer-download").addEventListener("click", (e) => viaSafari(e, current));
     el("viewer-folder").addEventListener("click", () => {
       const c = current;

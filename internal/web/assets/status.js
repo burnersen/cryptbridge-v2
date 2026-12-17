@@ -41,8 +41,9 @@ const Status = (() => {
   async function lookSpace() {
     try { space = (await get("/api/space")).vaults; } catch (err) { space = null; }
     paint();
-    // The program asks the clouds only now: look again soon while one is missing.
-    timer = setTimeout(look, space && space.some((v) => !v.space) ? BUSY_EVERY : QUIET_EVERY);
+    // The program asks the clouds only now: look again soon while one is
+    // missing or a count runs.
+    timer = setTimeout(look, space && space.some((v) => !v.space || v.counting) ? BUSY_EVERY : QUIET_EVERY);
   }
 
   // pending: files on their way as the last look saw them.
@@ -79,7 +80,7 @@ const Status = (() => {
     if (app && app.admin()) {
       for (const box of document.querySelectorAll(".vault-status")) {
         const v = space && space.find((x) => x.id === box.dataset.id);
-        box.replaceChildren(...(v ? [...spaceRows(v), sizeRow(v, false)] : []));
+        box.replaceChildren(...(v ? [...spaceRows(v), sizeRow(v, true)] : [])); // 0.33: administrators count too
       }
       return;
     }
@@ -132,7 +133,7 @@ const Status = (() => {
   }
 
   // sizeRow: the counted size of a vault; canCount adds the button to
-  // count it (the owner only).
+  // count it (the owner and, since 0.33, administrators).
   function sizeRow(v, canCount) {
     const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
     if (v.counting) {

@@ -245,6 +245,29 @@ func TestOtherDevicesSeeOnlyWhatIsTicked(t *testing.T) {
 	if code, _ := d.get("/api/space"); code != http.StatusForbidden {
 		t.Fatalf("space as user: %d", code)
 	}
+	// Counting the size of a vault (0.33): administrators of a vault they
+	// reach, not users, not a vault they do not reach.
+	if code, _ := d.post("/api/vaults/count", map[string]string{"id": id}); code != http.StatusForbidden {
+		t.Fatalf("count as user: %d", code)
+	}
+	if code, _ := a.post("/api/vaults/count", map[string]string{"id": "no-such-vault"}); code != http.StatusNotFound {
+		t.Fatalf("count of another vault: %d", code)
+	}
+	if code, body := a.post("/api/vaults/count", map[string]string{"id": id}); code != http.StatusOK {
+		t.Fatalf("count as admin: %d %s", code, body)
+	}
+	for start := time.Now(); ; time.Sleep(20 * time.Millisecond) {
+		_, body := a.get("/api/space")
+		if strings.Contains(string(body), `"size":{`) && !strings.Contains(string(body), `"counting":{`) {
+			break
+		}
+		if time.Since(start) > 10*time.Second {
+			t.Fatalf("the count of the admin never came: %s", body)
+		}
+	}
+	if code, _ := a.post("/api/vaults/count/stop", map[string]string{"id": id}); code != http.StatusOK {
+		t.Fatalf("stop as admin: %d", code)
+	}
 
 	// A new password ends the sessions of the account.
 	if err := p.app.SetAccountPassword(anna.ID, "another set of words"); err != nil {

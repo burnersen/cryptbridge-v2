@@ -827,12 +827,30 @@ const Files = (() => {
     if (ev.key === "F2" && selected.size === 1) { rename(); return true; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "m" && selected.size) { moveOrCopy(true); return true; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "c" && selected.size && !String(window.getSelection())) { moveOrCopy(false); return true; }
+    // Nothing marked: the keys work on the row under the mouse (0.33, the
+    // user's wish), as on a row of the menu. Delete still asks first.
+    const one = !selected.size && !selecting ? underMouse() : null;
+    if (one) {
+      const act = (fn) => { menuEntry = one; fn(); return true; };
+      if (ev.key === "Delete") return act(remove);
+      if (ev.key === "F2") return act(rename);
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "m") return act(() => moveOrCopy(true));
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "c" && !String(window.getSelection())) return act(() => moveOrCopy(false));
+    }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a" && shown.length) {
       shown.forEach((e) => selected.add(e.path));
       showSelection();
       return true;
     }
     return false;
+  }
+
+  // underMouse: the entry of the row the mouse is over, on a computer with
+  // a mouse; null on a phone (a tap leaves :hover behind).
+  function underMouse() {
+    if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return null;
+    const row = el("entries").querySelector("[data-path]:hover");
+    return row ? shown.find((e) => e.path === row.dataset.path) || null : null;
   }
 
   // ---------- start ----------
