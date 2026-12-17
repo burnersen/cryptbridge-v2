@@ -67,7 +67,7 @@
         <img src="/assets/icon-192.png" width="32" height="32" alt="">
         <span><span class="brand-name">CryptBridge-v2</span><br><span class="brand-tag" id="brand-tag"></span></span>
       </button>
-      <div class="search"><input type="search" id="search" data-t-placeholder="Search in this folder" aria-label="Search" hidden></div>
+      <div class="search"><input type="search" id="search" data-t-placeholder="Search in this folder" aria-label="Search" hidden><button type="button" class="search-clear" id="search-clear" data-t-title="Clear the search" title="Clear the search" aria-label="Clear the search">×</button><button type="button" class="search-help" id="search-help" data-t-title="How to search" title="How to search" aria-label="How to search">?</button></div>
       <div class="actions">
         <button type="button" class="tool status-chip" id="uploads-chip" data-owner hidden></button>
         <button type="button" class="tool accent" id="add-vault-button" data-owner>+ <span data-t>Add vault</span></button>
@@ -138,6 +138,7 @@
         <button type="button" class="ghost" id="viewer-next" aria-label="Next file">›</button>
         <button type="button" class="ghost" id="viewer-folder" data-t hidden>Open the folder</button>
         <button type="button" class="ghost" id="viewer-cut" data-change data-t hidden>Cut</button>
+        <button type="button" class="ghost" id="viewer-thumb" data-change data-t data-t-title="Use this moment as the preview picture" title="Use this moment as the preview picture" hidden>Preview picture</button>
         <button type="button" class="ghost" id="viewer-slides" data-t-title="Slideshow (S)" title="Slideshow (S)" hidden data-t>Slideshow</button>
         <button type="button" class="ghost" id="viewer-full" data-t-title="Full screen (F, double click)" title="Full screen (F, double click)" hidden data-t>Full screen</button>
         <a class="ghost" id="viewer-download" href="#" data-t>Download</a>

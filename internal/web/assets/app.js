@@ -21,6 +21,7 @@
   let route = { vault: "", path: "" };
   let home = { q: "", hits: [], truncated: false, done: true }; // the search through all vaults
   let cameFrom = "";       // after going up: the row to put the focus on
+  let cameCenter = false;  // ... in the middle of the view (a hit of a search, 0.33)
   let searchTimer = 0;
   let searchRun = 0;
   let homeRun = 0;         // the run of the newest search through all vaults
@@ -482,8 +483,10 @@
   function focusCameFrom(list) {
     if (!cameFrom) return;
     const row = [...list.querySelectorAll("[data-path]")].find((x) => x.dataset.path === cameFrom);
+    const block = cameCenter ? "center" : "nearest";
     cameFrom = "";
-    if (row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: "nearest" }); }
+    cameCenter = false;
+    if (row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block }); }
   }
 
   function crumbs(name) {
@@ -546,7 +549,36 @@
     if (e.dir) { go(route.vault, e.path); return; }
     const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
     const vault = route.vault;
-    Player.open(vault, e, list, parent !== route.path ? { folder: () => go(vault, parent) } : {});
+    Player.open(vault, e, list, parent !== route.path ? { folder: () => openAt(vault, parent, e.path) } : {});
+  }
+
+  // searchHelp explains what the search understands (0.33, the query of
+  // internal/drive/query.go).
+  function searchHelp() {
+    const rows = [
+      ["break bad", T("Words in this order. Dot, space, underscore and dash count the same.")],
+      ["(1).mp4", T("Brackets and other characters must be there as typed.")],
+      ["\"Teil 2\"", T("Exactly this text.")],
+      ["-sample", T("Not with this word.")],
+      ["S01E*.mkv", T("* stands for any characters, ? for one.")],
+      ["type:video", T("Only videos. Also audio, image, text, pdf, subtitle, folder, file.")],
+      ["ext:ts", T("Only this ending, several with commas: ext:mp4,mkv")],
+      ["size>1gb", T("Larger than 1 GB. Also <, >=, <= with KB, MB, GB, TB.")],
+    ];
+    UI.openDialog([
+      h("h2", { text: T("How to search") }),
+      h("div", { class: "search-rules" }, ...rows.flatMap(([ex, text]) => [h("code", { text: ex }), h("span", { text })])),
+      h("p", { class: "hint", text: T("Upper and lower case and accents do not count. German words work too: typ:bild, endung:ts, größe>1gb.") }),
+      h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", text: T("Close"), onclick: () => UI.closeDialog() })),
+    ], () => el("search").focus());
+  }
+
+  // openAt opens the folder of a hit of a search with the file in view and
+  // focused (0.33, the user's wish), as after going up.
+  function openAt(vault, dir, file) {
+    cameFrom = file;
+    cameCenter = true;
+    go(vault, dir);
   }
 
   // redraw shows the open folder or the hits of its search again, in the
@@ -701,7 +733,7 @@
     const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
     const open = () => {
       if (e.dir) { go(e.vault, e.path); return; }
-      Player.open(e.vault, e, list.filter((x) => x.vault === e.vault), { folder: () => go(e.vault, parent) });
+      Player.open(e.vault, e, list.filter((x) => x.vault === e.vault), { folder: () => openAt(e.vault, parent, e.path) });
     };
     return h("li", { class: "entry", tabindex: "0", title: e.name, onclick: open, onkeydown: (k) => { if (k.key === "Enter") open(); } },
       Thumbs.cell(e.vault, e, icon(e.dir ? "dir" : e.kind)),
@@ -839,6 +871,8 @@
     });
     el("overlay").addEventListener("click", (e) => { if (e.target === el("overlay")) UI.closeDialog(); });
     el("search").addEventListener("input", searchSoon);
+    el("search-clear").addEventListener("click", () => { el("search").value = ""; search(); el("search").focus(); });
+    el("search-help").addEventListener("click", searchHelp);
     // The search of a folder looks into its subfolders too, unless switched off (kept on this device).
     el("deep-search").checked = UI.recall("deep", ["1", "0"], "1") === "1";
     el("deep-search").addEventListener("change", () => { UI.remember("deep", el("deep-search").checked ? "1" : "0"); search(); });

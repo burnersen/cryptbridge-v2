@@ -338,30 +338,32 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 	}
 	// Administrators: also change files (they see everything).
 	for pattern, h := range map[string]http.HandlerFunc{
-		"POST /api/files/mkdir":    requireJSON(s.apiMkdir),
-		"POST /api/files/rename":   requireJSON(s.apiRename),
-		"POST /api/files/transfer": requireJSON(s.apiTransfer),
-		"POST /api/files/trash":    requireJSON(s.apiTrash),
-		"POST /api/files/delete":   requireJSON(s.apiDelete),
-		"POST /api/files/zip":      requireJSON(s.apiZip),
-		"POST /api/files/info":     requireJSON(s.apiInfo),
-		"POST /api/files/sizes":    requireJSON(s.apiSizes),
-		"POST /api/files/mp4":      requireJSON(s.apiMP4),
-		"POST /api/files/cut":      requireJSON(s.apiCut),
-		"POST /api/thumbs/clear":   requireJSON(s.apiThumbsClear),
-		"POST /api/thumbs/pick":    requireJSON(s.apiThumbPick),
-		"POST /api/ffmpeg/install": requireJSON(s.apiFFmpegInstall),
-		"POST /api/files/fetch":    requireJSON(s.apiFetch),
-		"GET /api/ytdlp":           s.apiYtDlp,
-		"PUT /api/upload":          s.apiUpload,
-		"GET /api/upload/part":     s.apiPartState,
-		"PUT /api/upload/part":     s.apiPartPut,
-		"POST /api/upload/finish":  requireJSON(s.apiPartFinish),
-		"POST /api/upload/forget":  requireJSON(s.apiPartForget),
-		"GET /api/jobs":            s.apiJobs,
-		"GET /api/space":           rm.apiSpace,
-		"POST /api/jobs/cancel":    requireJSON(s.apiCancelJob),
-		"POST /api/jobs/clear":     requireJSON(s.apiClearJobs),
+		"POST /api/files/mkdir":       requireJSON(s.apiMkdir),
+		"POST /api/files/rename":      requireJSON(s.apiRename),
+		"POST /api/files/transfer":    requireJSON(s.apiTransfer),
+		"POST /api/files/trash":       requireJSON(s.apiTrash),
+		"POST /api/files/delete":      requireJSON(s.apiDelete),
+		"POST /api/files/zip":         requireJSON(s.apiZip),
+		"POST /api/files/info":        requireJSON(s.apiInfo),
+		"POST /api/files/sizes":       requireJSON(s.apiSizes),
+		"POST /api/files/mp4":         requireJSON(s.apiMP4),
+		"POST /api/files/cut":         requireJSON(s.apiCut),
+		"POST /api/thumbs/clear":      requireJSON(s.apiThumbsClear),
+		"POST /api/thumbs/pick":       requireJSON(s.apiThumbPick),
+		"POST /api/ffmpeg/install":    requireJSON(s.apiFFmpegInstall),
+		"POST /api/files/fetch":       requireJSON(s.apiFetch),
+		"GET /api/ytdlp":              s.apiYtDlp,
+		"PUT /api/upload":             s.apiUpload,
+		"GET /api/upload/part":        s.apiPartState,
+		"PUT /api/upload/part":        s.apiPartPut,
+		"POST /api/upload/finish":     requireJSON(s.apiPartFinish),
+		"POST /api/upload/forget":     requireJSON(s.apiPartForget),
+		"GET /api/jobs":               s.apiJobs,
+		"GET /api/space":              rm.apiSpace,
+		"POST /api/vaults/count":      requireJSON(rm.apiCount),
+		"POST /api/vaults/count/stop": requireJSON(rm.apiCountStop),
+		"POST /api/jobs/cancel":       requireJSON(s.apiCancelJob),
+		"POST /api/jobs/clear":        requireJSON(s.apiClearJobs),
 	} {
 		mux.HandleFunc(pattern, rm.needAccount(true, h))
 	}
@@ -481,9 +483,51 @@ func (rm *remote) apiSpace(w http.ResponseWriter, r *http.Request) {
 		if !who.reaches(v.ID, "") {
 			continue
 		}
-		out = append(out, map[string]any{"id": v.ID, "space": v.Space, "size": v.Size})
+		out = append(out, map[string]any{"id": v.ID, "space": v.Space, "size": v.Size, "counting": v.Counting})
 	}
 	writeJSON(w, map[string]any{"vaults": out})
+}
+
+// apiCount lets an administrator count the size of a vault it reaches
+// (0.33, the user's wish: the figures on the cards were the owner's last
+// count). The count is the owner's: the whole vault, kept with it; an
+// administrator saw that total before too. A count already running is
+// not started twice (App.CountSize).
+func (rm *remote) apiCount(w http.ResponseWriter, r *http.Request) {
+	id, ok := rm.countVault(w, r)
+	if !ok {
+		return
+	}
+	if err := rm.s.app.CountSize(id); err != nil {
+		rm.s.fail(w, r, err)
+		return
+	}
+	rm.s.log.Info("size of a vault: count asked by an account", "vault", id, "account", whoOf(r).account.Name)
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (rm *remote) apiCountStop(w http.ResponseWriter, r *http.Request) {
+	id, ok := rm.countVault(w, r)
+	if !ok {
+		return
+	}
+	rm.s.app.CancelCount(id)
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// countVault reads the vault of a count request and checks that the
+// sender reaches it.
+func (rm *remote) countVault(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var req idRequest
+	if err := readJSON(r, &req); err != nil {
+		rm.s.fail(w, r, err)
+		return "", false
+	}
+	if req.ID == "" || !whoOf(r).reaches(req.ID, "") {
+		rm.s.fail(w, r, errNotShared())
+		return "", false
+	}
+	return req.ID, true
 }
 
 func (rm *remote) apiVaults(w http.ResponseWriter, r *http.Request) {

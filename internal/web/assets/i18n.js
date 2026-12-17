@@ -1271,6 +1271,19 @@ const I18N = (() => {
     "All set": "Alles erledigt",
     "Everything is done. Close this card with ×.": "Alles fertig. Schließ diese Karte mit ×.",
     "Uses rclone's shared access. Tip: your own app keeps it free of blocks and limits shared with others (Open).": "Nutzt den gemeinsamen Zugang von rclone. Tipp: Eine eigene App hält sie frei von Sperren und Limits, die du mit anderen teilst (Öffnen).",
+    // 0.33: the viewer's preview picture, clearing the search
+    "Preview picture": "Vorschaubild",
+    "Clear the search": "Suche leeren",
+    "How to search": "So suchst du",
+    "Words in this order. Dot, space, underscore and dash count the same.": "Wörter in dieser Reihenfolge. Punkt, Leerzeichen, Unterstrich und Bindestrich zählen gleich.",
+    "Brackets and other characters must be there as typed.": "Klammern und andere Zeichen müssen so im Namen stehen.",
+    "Exactly this text.": "Genau dieser Text.",
+    "Not with this word.": "Nicht mit diesem Wort.",
+    "* stands for any characters, ? for one.": "* steht für beliebig viele Zeichen, ? für eines.",
+    "Only videos. Also audio, image, text, pdf, subtitle, folder, file.": "Nur Videos. Auch audio, image, text, pdf, subtitle, folder, file (deutsch: musik, bild, untertitel, ordner, datei).",
+    "Only this ending, several with commas: ext:mp4,mkv": "Nur diese Endung, mehrere mit Komma: endung:mp4,mkv",
+    "Larger than 1 GB. Also <, >=, <= with KB, MB, GB, TB.": "Größer als 1 GB. Auch <, >=, <= mit KB, MB, GB, TB.",
+    "Upper and lower case and accents do not count. German words work too: typ:bild, endung:ts, größe>1gb.": "Groß- und Kleinschreibung und Akzente zählen nicht. Deutsche Wörter gehen auch: typ:bild, endung:ts, größe>1gb.",
   };
   /* german end */
 

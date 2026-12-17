@@ -9,9 +9,6 @@ import (
 	"path"
 	"sort"
 	"strings"
-	"unicode"
-
-	"golang.org/x/text/unicode/norm"
 )
 
 // Limits of a search through all subfolders. A vault in a cloud lists every
@@ -21,58 +18,14 @@ const (
 	searchMaxEntries = 100000
 )
 
-// Normalize makes names comparable: lower case, accents removed, every
-// character that is not a letter or digit becomes a space. "Breaking.Bad"
-// and "breaking bad" become the same.
-func Normalize(s string) string {
-	var b strings.Builder
-	space := true
-	for _, r := range norm.NFD.String(s) {
-		switch {
-		case unicode.Is(unicode.Mn, r):
-			continue
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			b.WriteRune(unicode.ToLower(r))
-			space = false
-		case !space:
-			b.WriteByte(' ')
-			space = true
-		}
-	}
-	return strings.TrimSpace(b.String())
-}
-
-// Matcher finds names that contain the parts of a query in their order:
-// "break bad" finds "Breaking.Bad.S01E01.mkv".
-type Matcher []string
-
-// NewMatcher splits a query into its parts.
-func NewMatcher(query string) Matcher { return strings.Fields(Normalize(query)) }
-
-// Match reports whether name contains all parts in order.
-func (m Matcher) Match(name string) bool {
-	if len(m) == 0 {
-		return false
-	}
-	n := Normalize(name)
-	at := 0
-	for _, part := range m {
-		i := strings.Index(n[at:], part)
-		if i < 0 {
-			return false
-		}
-		at += i + len(part)
-	}
-	return true
-}
-
 // SearchResult are the hits of a search.
 type SearchResult struct {
 	Hits      []Entry `json:"hits"`
 	Truncated bool    `json:"truncated"` // stopped at a limit; there may be more
 }
 
-// Search looks for names in dir and, with deep, in all folders below it.
+// Search looks for names in dir and, with deep, in all folders below it;
+// the query is read by ParseQuery (query.go).
 // Folders come first, then files, each sorted by path.
 func (d *Drive) Search(ctx context.Context, dir, query string, deep bool) (SearchResult, error) {
 	var res SearchResult
@@ -80,8 +33,8 @@ func (d *Drive) Search(ctx context.Context, dir, query string, deep bool) (Searc
 	if err != nil {
 		return res, err
 	}
-	m := NewMatcher(query)
-	if len(m) == 0 {
+	q := ParseQuery(query)
+	if q.Empty() {
 		return res, nil
 	}
 	seen := 0
@@ -102,7 +55,7 @@ func (d *Drive) Search(ctx context.Context, dir, query string, deep bool) (Searc
 		}
 		for _, e := range entries {
 			seen++
-			if m.Match(e.Name) {
+			if q.Match(e) {
 				res.Hits = append(res.Hits, e)
 			}
 			if e.Dir && deep {

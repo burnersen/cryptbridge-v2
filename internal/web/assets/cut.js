@@ -294,25 +294,31 @@ const Cut = (() => {
   // the film in the list (0.30).
   function pickButton(c) {
     const b = h("button", { type: "button", class: "ghost", text: T("Use this moment as the preview picture") });
-    b.addEventListener("click", async () => {
-      b.disabled = true;
-      try {
-        const ff = await get("/api/ffmpeg");
-        if (!ff.available) throw { msg: "There is no FFmpeg for this computer." };
-        if (!ff.installed) throw { msg: "FFmpeg is needed for the picture of a film." };
-        const at = now(c);
-        await UI.post("/api/thumbs/pick", { vault: c.vault, path: c.entry.path, at });
-        const dir = c.entry.path.includes("/") ? c.entry.path.slice(0, c.entry.path.lastIndexOf("/")) : "";
-        Thumbs.forget(c.vault, dir);
-        document.dispatchEvent(new Event("cb2-folders"));
-        toast(T("Preview picture taken at {time}.", { time: stamp(at) }));
-      } catch (err) {
-        toast(T(err.msg || "Something went wrong.", err.args), true);
-      } finally {
-        b.disabled = false;
-      }
-    });
+    b.addEventListener("click", () => pick(c, b));
     return b;
+  }
+
+  // pick takes the picture of this moment of the film c; b is the button
+  // pressed (the one of the cutting panel, or since 0.33 the one in the
+  // bar of the viewer).
+  async function pick(c, b) {
+    if (!c || !c.media || b.disabled) return;
+    b.disabled = true;
+    try {
+      const ff = await get("/api/ffmpeg");
+      if (!ff.available) throw { msg: "There is no FFmpeg for this computer." };
+      if (!ff.installed) throw { msg: "FFmpeg is needed for the picture of a film." };
+      const at = now(c);
+      await UI.post("/api/thumbs/pick", { vault: c.vault, path: c.entry.path, at });
+      const dir = c.entry.path.includes("/") ? c.entry.path.slice(0, c.entry.path.lastIndexOf("/")) : "";
+      Thumbs.forget(c.vault, dir);
+      document.dispatchEvent(new Event("cb2-folders"));
+      toast(T("Preview picture taken at {time}.", { time: stamp(at) }));
+    } catch (err) {
+      toast(T(err.msg || "Something went wrong.", err.args), true);
+    } finally {
+      b.disabled = false;
+    }
   }
 
   // toggle opens or closes the panel for the film c of the viewer.
@@ -344,5 +350,5 @@ const Cut = (() => {
     return k === "n" || k === "p"; // no step to another file by a slip of the finger while cutting
   }
 
-  return { toggle, close, key, isOpen, stamp, parse };
+  return { toggle, close, key, isOpen, stamp, parse, pick };
 })();
