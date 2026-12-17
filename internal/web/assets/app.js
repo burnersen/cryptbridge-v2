@@ -552,6 +552,27 @@
     Player.open(vault, e, list, parent !== route.path ? { folder: () => openAt(vault, parent, e.path) } : {});
   }
 
+  // searchHelp explains what the search understands (0.33, the query of
+  // internal/drive/query.go).
+  function searchHelp() {
+    const rows = [
+      ["break bad", T("Words in this order. Dot, space, underscore and dash count the same.")],
+      ["(1).mp4", T("Brackets and other characters must be there as typed.")],
+      ["\"Teil 2\"", T("Exactly this text.")],
+      ["-sample", T("Not with this word.")],
+      ["S01E*.mkv", T("* stands for any characters, ? for one.")],
+      ["type:video", T("Only videos. Also audio, image, text, pdf, subtitle, folder, file.")],
+      ["ext:ts", T("Only this ending, several with commas: ext:mp4,mkv")],
+      ["size>1gb", T("Larger than 1 GB. Also <, >=, <= with KB, MB, GB, TB.")],
+    ];
+    UI.openDialog([
+      h("h2", { text: T("How to search") }),
+      h("div", { class: "search-rules" }, ...rows.flatMap(([ex, text]) => [h("code", { text: ex }), h("span", { text })])),
+      h("p", { class: "hint", text: T("Upper and lower case and accents do not count. German words work too: typ:bild, endung:ts, größe>1gb.") }),
+      h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", text: T("Close"), onclick: () => UI.closeDialog() })),
+    ], () => el("search").focus());
+  }
+
   // openAt opens the folder of a hit of a search with the file in view and
   // focused (0.33, the user's wish), as after going up.
   function openAt(vault, dir, file) {
@@ -851,6 +872,7 @@
     el("overlay").addEventListener("click", (e) => { if (e.target === el("overlay")) UI.closeDialog(); });
     el("search").addEventListener("input", searchSoon);
     el("search-clear").addEventListener("click", () => { el("search").value = ""; search(); el("search").focus(); });
+    el("search-help").addEventListener("click", searchHelp);
     // The search of a folder looks into its subfolders too, unless switched off (kept on this device).
     el("deep-search").checked = UI.recall("deep", ["1", "0"], "1") === "1";
     el("deep-search").addEventListener("change", () => { UI.remember("deep", el("deep-search").checked ? "1" : "0"); search(); });
