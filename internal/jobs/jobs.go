@@ -49,8 +49,11 @@ type Job struct {
 	// Step and Share: a job of several steps (mp4: download, wait,
 	// convert, save) says which one runs and how far it is (0 to 1; -1:
 	// not known).
-	Step    string    `json:"step,omitempty"`
-	Share   float64   `json:"share"`
+	Step  string  `json:"step,omitempty"`
+	Share float64 `json:"share"`
+	// Live is what a job shows beyond its step (shrink: the file now,
+	// Auto-CQ's tries, the outcomes so far); it stays when the job ends.
+	Live    any       `json:"live,omitempty"`
 	Error   error     `json:"-"`
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended"`
@@ -90,6 +93,16 @@ const GroupPrefix = "job-"
 
 // StartSteps is Start for a job that tells its steps.
 func (r *Runner) StartSteps(info Job, fn func(ctx context.Context, prog *drive.Progress, steps Steps) error) string {
+	return r.StartLive(info, func(ctx context.Context, prog *drive.Progress, steps Steps, _ Live) error {
+		return fn(ctx, prog, steps)
+	})
+}
+
+// Live sets Job.Live. The value must not change afterwards: give a copy.
+type Live func(v any)
+
+// StartLive is StartSteps for a job that shows more (Job.Live).
+func (r *Runner) StartLive(info Job, fn func(ctx context.Context, prog *drive.Progress, steps Steps, live Live) error) string {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b) // never fails (Go 1.24 and newer)
 	id := hex.EncodeToString(b)
@@ -101,6 +114,11 @@ func (r *Runner) StartSteps(info Job, fn func(ctx context.Context, prog *drive.P
 		j.Step, j.Share = step, share
 		r.mu.Unlock()
 	}
+	live := func(v any) {
+		r.mu.Lock()
+		j.Live = v
+		r.mu.Unlock()
+	}
 	r.mu.Lock()
 	r.jobs[id] = j
 	r.trim()
@@ -108,7 +126,7 @@ func (r *Runner) StartSteps(info Job, fn func(ctx context.Context, prog *drive.P
 	r.wg.Add(1)
 	go func() {
 		defer r.wg.Done()
-		err := fn(ctx, &j.prog, steps)
+		err := fn(ctx, &j.prog, steps, live)
 		moved := accounting.StatsGroup(ctx, GroupPrefix+id).GetBytes()
 		cancel()
 		r.mu.Lock()

@@ -33,16 +33,30 @@ import (
 const maxLive = 4
 
 // apiFFmpegInstall downloads FFmpeg now (the player asks for it before it
-// plays a film through it).
+// plays a film through it). {"probe": true} also gets ffprobe where an
+// FFmpeg of 0.34 or earlier has none (converting needs it, shrink.go).
 func (s *Server) apiFFmpegInstall(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Probe bool `json:"probe"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if !s.ffmpeg.Info().Available {
 		s.fail(w, r, errNoFFmpeg())
 		return
 	}
-	if _, ok := s.ffmpeg.Path(); !ok {
+	_, there := s.ffmpeg.Path()
+	_, probe := s.ffmpeg.ProbePath()
+	if !there || (req.Probe && !probe) {
 		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Minute)
 		defer cancel()
-		if _, err := s.ffmpeg.Install(ctx, nil); err != nil {
+		install := s.ffmpeg.Install
+		if req.Probe {
+			install = s.ffmpeg.InstallProbe
+		}
+		if _, err := install(ctx, nil); err != nil {
 			s.fail(w, r, userr.Wrap(err, http.StatusBadGateway, "FFmpeg could not be downloaded.", "Check the internet connection and try again. The log has the details."))
 			return
 		}

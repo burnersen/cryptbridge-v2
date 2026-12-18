@@ -199,3 +199,8 @@ func (c childActivityWriter) Write(p []byte) (int, error) {
 func RunTool(ctx context.Context, stdout, stderr io.Writer, silence time.Duration, dir, program string, args ...string) error {
 	return runChild(ctx, childOptions{Stdout: stdout, Stderr: stderr, Silence: silence, Idle: true, Dir: dir}, program, args...)
 }
+
+// Adopt makes a child that another package started (CloudForge's core)
+// end with this program: on Windows it goes into the job object of
+// FFmpeg's children; elsewhere nothing changes.
+func Adopt(cmd *exec.Cmd) { childStarted(cmd, false) }
