@@ -8,7 +8,7 @@ import (
 	"math"
 	"strings"
 
-	"github.com/burnersen/cloudForge/cloudforge/kern"
+	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
 
 	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
 )

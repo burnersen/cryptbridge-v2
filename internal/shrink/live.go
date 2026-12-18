@@ -9,7 +9,7 @@ import (
 	"math"
 	"sync"
 
-	"github.com/burnersen/cloudForge/cloudforge/kern"
+	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
 )
 
 // The steps of a file, as the page names them. CloudForge's core tells

@@ -18,7 +18,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/burnersen/cloudForge/cloudforge/kern"
+	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
 )
 
 // Settings are what the owner sets on the page. The defaults are CloudForge's

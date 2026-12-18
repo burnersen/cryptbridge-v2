@@ -4,7 +4,7 @@
 
 // Package cleanname gives files and folders clean names (0.34, the user's
 // wish: every file named the same way). The rules are CloudForge's, taken
-// from its package namen (github.com/burnersen/cloudForge/cloudforge/namen),
+// from its package namen (github.com/burnersen/ShrinkForge/shrinkforge/namen),
 // so they are kept in one place: every character that is not a letter or a
 // digit becomes a dot, never two in a row, "#1" becomes "Nr1". Since 0.35.1
 // a name keeps only its title (with year or episode), CloudForge's mark
@@ -23,7 +23,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/burnersen/cloudForge/cloudforge/namen"
+	"github.com/burnersen/ShrinkForge/shrinkforge/namen"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/probe"

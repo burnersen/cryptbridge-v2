@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cloudForge/cloudforge/kern"
+	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
 )
 
 // The reporter turns what CloudForge's core says into the page's live

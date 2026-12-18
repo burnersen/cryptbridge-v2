@@ -10,7 +10,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/burnersen/cloudForge/cloudforge/kern"
+	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
 )
 
 // The defaults are CloudForge's, with the user's choices for
