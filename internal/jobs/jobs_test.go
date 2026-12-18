@@ -53,3 +53,28 @@ func TestJobsEndFailAndStop(t *testing.T) {
 		t.Fatalf("cleared: %+v", r.List())
 	}
 }
+
+// A job shows its live state while it runs, and keeps the last one.
+func TestJobLive(t *testing.T) {
+	r := New(context.Background())
+	shown, goOn := make(chan struct{}), make(chan struct{})
+	id := r.StartLive(Job{Kind: "shrink"}, func(ctx context.Context, _ *drive.Progress, steps Steps, live Live) error {
+		steps("convert", 0.5)
+		live(map[string]int{"crf": 24})
+		close(shown)
+		<-goOn
+		live(map[string]int{"crf": 25})
+		return nil
+	})
+	<-shown
+	if j, _ := r.Get(id); j.Step != "convert" || j.Live.(map[string]int)["crf"] != 24 {
+		t.Fatalf("running: %+v", j)
+	}
+	close(goOn)
+	if j := wait(t, r, id); j.State != Done || j.Live.(map[string]int)["crf"] != 25 {
+		t.Fatalf("done: %+v", j)
+	}
+	if j, _ := r.Get(r.Start(Job{Kind: "copy"}, func(context.Context, *drive.Progress) error { return nil })); j.Live != nil {
+		t.Fatalf("a plain job has no live state: %+v", j)
+	}
+}

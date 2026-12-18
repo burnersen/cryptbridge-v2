@@ -140,6 +140,9 @@ func (rm *remote) serveDAV(w http.ResponseWriter, r *http.Request) {
 	case "MOVE", "COPY":
 		fsys.moveOrCopy(w, r)
 	default:
+		if kind := drive.KindOf(path.Base(r.URL.Path)); r.Method == http.MethodGet && (kind == "video" || kind == "audio") {
+			defer rm.s.yield.Begin()() // Infuse plays: a conversion gives way (shrink.go)
+		}
 		h := &webdav.Handler{Prefix: davPrefix, FileSystem: fsys, LockSystem: rm.locks, Logger: func(r *http.Request, err error) {
 			if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrPermission) {
 				rm.s.log.Debug("webdav", "method", r.Method, "err", err)

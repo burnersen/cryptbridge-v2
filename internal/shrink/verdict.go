@@ -1,0 +1,119 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package shrink
+
+import (
+	"math"
+	"strings"
+
+	"github.com/burnersen/cloudForge/cloudforge/kern"
+
+	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
+)
+
+// Why a video stays as it is. The page has the words for each.
+const (
+	StaysTarget     = "target"     // the picture is in the target format already
+	StaysChecked    = "checked"    // H.264 with .h264 in the name: measured before, it did not pay
+	StaysSlim       = "slim"       // the bit rate is too low to gain anything
+	StaysSmall      = "small"      // smaller than 720p
+	StaysInterlaced = "interlaced" // fields: converted, the picture would stay combed
+	StaysShort      = "short"      // under 30 seconds, too short to measure
+	StaysDolby      = "dolby"      // Dolby Vision without an HDR10 base
+	StaysUnread     = "unread"     // ffprobe could not read it: no picture, damaged, or not reachable
+	StaysDone       = "done"       // a converted version lies beside it already
+	StaysPays       = "pays"       // measured: it would save too little (Result.Saving)
+	StaysFrames     = "frames"     // converted, pictures were missing: the original stays
+	StaysOther      = "other"
+)
+
+// reasons maps CloudForge's verdicts to the page's.
+var reasons = map[kern.Uebersprungen]string{
+	kern.SchonZielBild:    StaysTarget,
+	kern.SchonGeprueft:    StaysChecked,
+	kern.SchonSchlank:     StaysSlim,
+	kern.KleineAufloesung: StaysSmall,
+	kern.Halbbilder:       StaysInterlaced,
+	kern.ZuKurz:           StaysShort,
+	kern.DolbyVision:      StaysDolby,
+	kern.KeineVideospur:   StaysUnread,
+}
+
+func reasonOf(g kern.Uebersprungen) string {
+	if r, ok := reasons[g]; ok {
+		return r
+	}
+	return StaysOther
+}
+
+// Verdict is what the list before a start shows of one video.
+type Verdict struct {
+	Convert bool   `json:"convert"`
+	Always  bool   `json:"always,omitempty"` // no H.264 (AV1, MPEG-2 ...): converted even when it saves little
+	Reason  string `json:"reason,omitempty"` // why it stays (Stays...)
+	Codec   string `json:"codec,omitempty"`  // the picture now, as FFmpeg names it
+	Width   int    `json:"width,omitempty"`
+	Height  int    `json:"height,omitempty"`
+	Target  string `json:"target,omitempty"` // the name the result will most likely get
+}
+
+// Judge says what converting would do with the video name, whose headers
+// are info, with the settings s. taken says whether a name is in its
+// folder already: a converted version beside it means nothing to do.
+func Judge(info kern.VideoInfo, name string, s Settings, taken func(string) bool) Verdict {
+	info.Pfad = name // CloudForge reads marks such as ".h264" from the name
+	e := s.Kern("", "", "")
+	k := kern.InhaltPruefen(info, e)
+	v := Verdict{Codec: info.VideoCodec, Width: info.Breite, Height: info.Hoehe}
+	if !k.Lohnt() {
+		v.Reason = reasonOf(k.Grund)
+		return v
+	}
+	w, h := scaled(info.Breite, info.Hoehe, s.Clean().MaxRes)
+	v.Target = ResultName(name, info, s.Clean().Codec, s.Clean().Container, w, h)
+	if taken != nil && v.Target != name && taken(v.Target) {
+		v.Reason = StaysDone
+		return v
+	}
+	v.Convert, v.Always = true, k.ImmerUmwandeln
+	return v
+}
+
+// ResultName is the clean name of a result: what is inside it, after
+// CloudForge's rules (film.1080p.h265.mp4).
+func ResultName(name string, source kern.VideoInfo, codec, container string, width, height int) string {
+	return cleanname.Video(name, cleanname.Facts{
+		Codec: codec, Breite: width, Hoehe: height,
+		HDRBekannt: true, HDR: hdr(source),
+		Behaelter: container,
+	})
+}
+
+// hdr: HDR10, HLG and Dolby Vision stay HDR when converted (as HDR10).
+func hdr(info kern.VideoInfo) bool {
+	curve := strings.ToLower(info.FarbKurve)
+	return info.DolbyVision || curve == "smpte2084" || curve == "arib-std-b67"
+}
+
+// scaled is the size of the result, exactly as CloudForge's core makes it
+// (ergebnisMasse in kern/bildformat.go, not exported): with a short edge
+// of at most maxRes it fits a 16:9 box (1080: 1920 x 1080, upright 1080 x
+// 1920), keeps its shape, never grows, and is rounded down to even
+// numbers; 0 keeps the source's size.
+func scaled(w, h, maxRes int) (int, int) {
+	if maxRes <= 0 || w <= 0 || h <= 0 {
+		return w, h
+	}
+	boxW, boxH := float64(maxRes*16/9), float64(maxRes)
+	if h > w {
+		boxW, boxH = boxH, boxW
+	}
+	f := math.Min(boxW/float64(w), boxH/float64(h))
+	if f >= 1 {
+		return w, h
+	}
+	even := func(v float64) int { return int(math.Floor(v/2+1e-9)) * 2 }
+	return even(float64(w) * f), even(float64(h) * f)
+}

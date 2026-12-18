@@ -83,13 +83,27 @@ func TestWanted(t *testing.T) {
 			t.Errorf("%s: %q %v", name, got, ok)
 		}
 	}
+	// With ffprobe asked for (0.35): both programs, nothing else.
+	for name, want := range map[string]string{
+		"x/bin/ffprobe.exe":  "ffprobe.exe",
+		"x/bin/ffmpeg.exe":   "ffmpeg.exe",
+		"x/bin/ffplay.exe":   "",
+		"x/doc/ffprobe.exe":  "",
+		"../bin/ffprobe.exe": "",
+	} {
+		got, ok := wanted(name, "ffmpeg.exe", "ffprobe.exe")
+		if got != want || ok != (want != "") {
+			t.Errorf("with ffprobe, %s: %q %v", name, got, ok)
+		}
+	}
 }
 
 // archive makes a zip or tar.xz with an FFmpeg of content.
 func archive(t *testing.T, kind, exe, content string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	files := map[string]string{"top/bin/" + exe: content, "top/bin/ffprobe": "other", "top/LICENSE": "GPL", "top/doc/readme": "x"}
+	files := map[string]string{"top/bin/" + exe: content, "top/bin/" + probeName(exe): "the probe", "top/bin/ffplay": "other",
+		"top/LICENSE": "GPL", "top/doc/readme": "x"}
 	if kind == "zip" {
 		z := zip.NewWriter(&buf)
 		for name, body := range files {
@@ -166,8 +180,14 @@ func TestInstallFromTheSecondAddress(t *testing.T) {
 			for _, e := range entries {
 				names = append(names, e.Name())
 			}
-			if want := []string{"LICENSE.txt", exeName(), marker}; !slices.Equal(names, want) && !slices.Equal(names, []string{exeName(), "LICENSE.txt", marker}) {
-				t.Errorf("unpacked %v", names)
+			want := []string{"LICENSE.txt", exeName(), probeName(exeName()), marker, probeMarker}
+			slices.Sort(names)
+			slices.Sort(want)
+			if !slices.Equal(names, want) {
+				t.Errorf("unpacked %v, want %v", names, want)
+			}
+			if p, ok := tool.ProbePath(); !ok || filepath.Dir(p) != filepath.Dir(exe) {
+				t.Errorf("ffprobe %q %v", p, ok)
 			}
 			top, _ := os.ReadDir(tool.dir)
 			if len(top) != 1 {
@@ -177,6 +197,71 @@ func TestInstallFromTheSecondAddress(t *testing.T) {
 				t.Errorf("info %+v", info)
 			}
 		})
+	}
+}
+
+// An FFmpeg installed by 0.34 or earlier has no ffprobe: it still counts
+// as there, and InstallProbe takes only ffprobe from a new download.
+func TestInstallProbeAfterAnOldInstall(t *testing.T) {
+	body := archive(t, "tar.xz", exeName(), "the program")
+	tool := testTool(t, "tar.xz", body, map[string][]byte{"/mirror/ffmpeg-test.tar.xz": body})
+	exe, err := tool.Install(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As 0.34 left it: no ffprobe, no marker of it.
+	home := filepath.Dir(exe)
+	if err := os.Remove(filepath.Join(home, probeName(exeName()))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(home, probeMarker)); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(exe)
+	if _, ok := tool.Path(); !ok {
+		t.Fatal("FFmpeg of an old install must still count")
+	}
+	if info := tool.Info(); !info.Installed || info.Probe {
+		t.Fatalf("info %+v", info)
+	}
+	var loaded int64
+	probe, err := tool.InstallProbe(context.Background(), func(done, total int64) { loaded = done })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(probe); err != nil || string(b) != "the probe" || filepath.Dir(probe) != home || loaded != int64(len(body)) {
+		t.Fatalf("ffprobe %q %q %v, loaded %d", probe, b, err, loaded)
+	}
+	if after, _ := os.Stat(exe); !os.SameFile(before, after) {
+		t.Error("FFmpeg was replaced")
+	}
+	if info := tool.Info(); !info.Installed || !info.Probe {
+		t.Errorf("info %+v", info)
+	}
+	if top, _ := os.ReadDir(tool.dir); len(top) != 1 {
+		t.Errorf("left in the folder: %v", top)
+	}
+	if _, err := os.Stat(filepath.Join(home, "probe.new")); !os.IsNotExist(err) {
+		t.Errorf("probe.new left: %v", err)
+	}
+	// A second call needs no download.
+	if p, err := tool.InstallProbe(context.Background(), func(int64, int64) { t.Error("downloaded again") }); err != nil || p != probe {
+		t.Errorf("%q %v", p, err)
+	}
+}
+
+// Fixed (the tests' FFmpeg) finds its ffprobe beside it.
+func TestFixedProbe(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, exeName())
+	if p, ok := Fixed(exe).ProbePath(); ok {
+		t.Fatalf("ffprobe without a file: %q", p)
+	}
+	if err := os.WriteFile(filepath.Join(dir, probeName(exe)), []byte("x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := Fixed(exe).ProbePath(); !ok || p != filepath.Join(dir, probeName(exe)) {
+		t.Errorf("%q %v", p, ok)
 	}
 }
 

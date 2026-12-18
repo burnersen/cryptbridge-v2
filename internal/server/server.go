@@ -28,7 +28,9 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
+	"github.com/burnersen/cryptbridge-v2/internal/shrink"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/cryptbridge-v2/internal/yield"
 	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
 )
 
@@ -82,6 +84,11 @@ type Server struct {
 	// ffmpeg converts films (convert.go); convertSlot lets one run at a time.
 	ffmpeg      *ffmpeg.Tool
 	convertSlot chan struct{}
+	// shrinkSlot lets one conversion run at a time (shrink.go), beside the
+	// quick jobs of convertSlot; yield slows its fetching and saving while
+	// a film streams.
+	shrinkSlot chan struct{}
+	yield      *yield.Gate
 	// liveSlot: films played through FFmpeg at once (live.go).
 	liveSlot chan struct{}
 	subs     subCache
@@ -130,6 +137,8 @@ type prefs struct {
 	Looks map[string]look `json:"looks,omitempty"`
 	// FirstSteps is the state of the card "First steps" (firststeps.go).
 	FirstSteps firstSteps `json:"firstSteps"`
+	// Shrink are the settings of converting (shrink.go); nil: CloudForge's.
+	Shrink *shrink.Settings `json:"shrink,omitempty"`
 }
 
 const (
@@ -153,6 +162,9 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	a.SetArriving(s.parts.Arriving)
 	s.ffmpeg = ffmpeg.New(filepath.Join(opt.DataDir, "ffmpeg"))
 	s.convertSlot = make(chan struct{}, 1)
+	s.shrinkSlot = make(chan struct{}, 1)
+	s.yield = yield.New()
+	shrink.Prepare(ffmpeg.Adopt)
 	s.liveSlot = make(chan struct{}, maxLive)
 	s.ytdlp = ytdlp.New(filepath.Join(opt.DataDir, "yt-dlp"), log)
 	s.fetchSlot = make(chan struct{}, 2)
@@ -359,6 +371,10 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/files/cut":          requireJSON(s.apiCut),
 		"GET /api/ffmpeg":              s.apiFFmpeg,
 		"POST /api/ffmpeg/install":     requireJSON(s.apiFFmpegInstall),
+		"GET /api/shrink/settings":     s.apiShrinkSettings,
+		"POST /api/shrink/settings":    requireJSON(s.apiSetShrinkSettings),
+		"POST /api/shrink/look":        requireJSON(s.apiShrinkLook),
+		"POST /api/shrink/start":       requireJSON(s.apiShrinkStart),
 		"POST /api/files/fetch":        requireJSON(s.apiFetch),
 		"GET /api/ytdlp":               s.apiYtDlp,
 		"GET /api/servers":             s.apiServers,

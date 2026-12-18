@@ -48,3 +48,10 @@ func serve(open Opener, modTime time.Time) (addr string, stop func(), err error)
 	}()
 	return "http://" + ln.Addr().String() + "/" + token + "/film", func() { _ = srv.Close() }, nil // ignore: closing the listener only
 }
+
+// Serve is serve for the rest of the program: the size probe of a
+// conversion (internal/server/shrink.go) lets ffprobe read the headers of
+// a film of a vault through it.
+func Serve(open Opener, modTime time.Time) (addr string, stop func(), err error) {
+	return serve(open, modTime)
+}

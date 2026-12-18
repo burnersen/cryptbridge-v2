@@ -137,6 +137,9 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 		s.serveZip(w, r, d, st, rest)
 		return
 	}
+	if kind := drive.KindOf(path.Base(st.path)); (kind == "video" || kind == "audio") && !st.link {
+		defer s.yield.Begin()() // a conversion gives way (shrink.go)
+	}
 	if s.serveLive(w, r, st.vault, d, st.path) {
 		return
 	}
