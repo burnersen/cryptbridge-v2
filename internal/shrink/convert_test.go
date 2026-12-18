@@ -231,3 +231,51 @@ func TestConvertMarksWhatDoesNotPay(t *testing.T) {
 		t.Fatalf("a plain .h264 is measured: %+v %v", v, err)
 	}
 }
+
+// The page names the encoder that really works (0.36): the card for H.265,
+// for AV1 only where the card has it (RTX 40), with the card's preset.
+func TestEncoderNames(t *testing.T) {
+	s := Defaults()
+	s.PresetNVENC, s.PresetHEVC, s.PresetAV1 = "p6", "slow", 7
+	conv := func(codec, hevc, av1 string) *Converter {
+		e := s.Kern("", "", "")
+		e.Codec, e.HEVCEncoderAktiv, e.AV1EncoderAktiv = codec, hevc, av1
+		return &Converter{s: s, e: e}
+	}
+	cases := []struct {
+		c            *Converter
+		name, preset string
+	}{
+		{conv(kern.CodecHEVC, kern.EncoderHEVCNVENC, kern.EncoderSVTAV1), EncoderNVENC, "p6"},
+		{conv(kern.CodecHEVC, kern.EncoderX265, kern.EncoderSVTAV1), EncoderX265, "slow"},
+		{conv(kern.CodecHEVC, "", ""), EncoderX265, "slow"},
+		{conv(kern.CodecAV1, kern.EncoderHEVCNVENC, kern.EncoderAV1NVENC), EncoderNVENC, "p6"},
+		{conv(kern.CodecAV1, kern.EncoderHEVCNVENC, kern.EncoderSVTAV1), EncoderSVT, "7"}, // RTX 20: no AV1 on the card
+	}
+	for i, c := range cases {
+		if name, preset := c.c.Encoder(); name != c.name || preset != c.preset {
+			t.Errorf("%d: %q %q, want %q %q", i, name, preset, c.name, c.preset)
+		}
+	}
+}
+
+// Without a card that works (as on every test machine), NewConverter stays
+// on the processor for both formats.
+func TestNewConverterWithoutCard(t *testing.T) {
+	for _, codec := range []string{CodecHEVC, CodecAV1} {
+		s := Defaults()
+		s.Codec = codec
+		c := NewConverter(s, Tools{FFmpeg: filepath.Join(t.TempDir(), "no-ffmpeg")}, t.TempDir())
+		if kern.AufKarte(c.e) || c.e.Karte != (kern.Karte{}) {
+			t.Fatalf("%s: on the card without one: %+v", codec, c.e.Karte)
+		}
+		if codec == CodecHEVC && c.e.AnkerNiedrig != kern.Standard().HEVCAnkerNiedrig {
+			t.Fatalf("x265's scale changed: %d", c.e.AnkerNiedrig)
+		}
+	}
+	s := Defaults()
+	s.Encoder = EncoderCPU
+	if c := NewConverter(s, Tools{}, t.TempDir()); kern.AufKarte(c.e) {
+		t.Fatal("only the processor")
+	}
+}

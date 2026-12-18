@@ -53,26 +53,29 @@ type Outcome struct {
 // Live is the state of a running job for the page: the file now, its
 // step, and what became of the files before.
 type Live struct {
-	File      int       `json:"file"` // 1 for the first
-	Files     int       `json:"files"`
-	Name      string    `json:"name"`
-	Size      int64     `json:"size"`              // of the source
-	Encoder   string    `json:"encoder,omitempty"` // x265, nvenc, svt-av1
-	Preset    string    `json:"preset,omitempty"`
-	Step      string    `json:"step"`
-	Share     float64   `json:"share"` // of the step, 0 to 1; -1 not known
-	Speed     float64   `json:"speed,omitempty"`
-	Left      float64   `json:"left,omitempty"` // seconds the step still takes
-	Fps       float64   `json:"fps,omitempty"`
-	Written   int64     `json:"written,omitempty"` // bytes of the result so far
-	Tries     []Try     `json:"tries,omitempty"`
-	Measuring int       `json:"measuring,omitempty"` // the CRF Auto-CQ measures now
-	CRF       int       `json:"crf,omitempty"`       // chosen by Auto-CQ
-	VMAF      float64   `json:"vmaf,omitempty"`
-	VMAFMean  float64   `json:"vmafMean,omitempty"`
-	Expect    int64     `json:"expect,omitempty"`    // expected size of the result
-	Predicted float64   `json:"predicted,omitempty"` // percent smaller, from the size probe
-	Done      []Outcome `json:"done,omitempty"`
+	File    int    `json:"file"` // 1 for the first
+	Files   int    `json:"files"`
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`              // of the source
+	Encoder string `json:"encoder,omitempty"` // x265, nvenc, svt-av1
+	Preset  string `json:"preset,omitempty"`
+	// CardDecode: the graphics card decodes the source of this file (it
+	// falls back to the processor by itself when that fails).
+	CardDecode bool      `json:"cardDecode,omitempty"`
+	Step       string    `json:"step"`
+	Share      float64   `json:"share"` // of the step, 0 to 1; -1 not known
+	Speed      float64   `json:"speed,omitempty"`
+	Left       float64   `json:"left,omitempty"` // seconds the step still takes
+	Fps        float64   `json:"fps,omitempty"`
+	Written    int64     `json:"written,omitempty"` // bytes of the result so far
+	Tries      []Try     `json:"tries,omitempty"`
+	Measuring  int       `json:"measuring,omitempty"` // the CRF Auto-CQ measures now
+	CRF        int       `json:"crf,omitempty"`       // chosen by Auto-CQ
+	VMAF       float64   `json:"vmaf,omitempty"`
+	VMAFMean   float64   `json:"vmafMean,omitempty"`
+	Expect     int64     `json:"expect,omitempty"`    // expected size of the result
+	Predicted  float64   `json:"predicted,omitempty"` // percent smaller, from the size probe
+	Done       []Outcome `json:"done,omitempty"`
 }
 
 // Reporter gets what CloudForge's core says and keeps it as Live; publish
@@ -133,6 +136,11 @@ func (r *Reporter) StartFile(number int, name string, size int64) {
 // SetEncoder names the encoder of the job and its preset (Converter.Encoder).
 func (r *Reporter) SetEncoder(name, preset string) {
 	r.change(func(l *Live) { l.Encoder, l.Preset = name, preset })
+}
+
+// SetCardDecode says whether the card decodes the file now.
+func (r *Reporter) SetCardDecode(on bool) {
+	r.change(func(l *Live) { l.CardDecode = on })
 }
 
 // SetStep is a step of the server's (StepFetch, StepSave ...).

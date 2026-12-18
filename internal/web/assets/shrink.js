@@ -305,9 +305,8 @@ const Shrink = (() => {
     const langs = LANGUAGES();
     if (!langs.some(([code]) => code === res.settings.language)) langs.push([res.settings.language, res.settings.language]);
     const hevcOnly = h("div", {},
-      field(T("H.265 with"), select("encoder", [["auto", T("The graphics card where there is one, else the processor")], ["cpu", T("Only the processor")]])),
       field(T("Speed of x265"), select("presetHevc", res.presetsHevc.map((p) => [p, p])),
-        T("Slower means smaller at the same quality, but it takes much longer. The graphics card has a speed of its own (NVENC p5).")));
+        T("Slower means smaller at the same quality, but it takes much longer.")));
     const av1Only = h("div", {},
       field(T("Speed of SVT-AV1 (0 is the slowest, 13 the fastest)"), number("presetAv1", 0, 13),
         T("Slower means smaller at the same quality, but it takes much longer.")));
@@ -336,6 +335,7 @@ const Shrink = (() => {
     field(T("Resolution"), select("maxRes", res.resolutions.map((r) => [r, r ? r + "p" : T("As the source")])), T("A smaller one only makes it smaller, never larger.")),
     field(T("Main language of the sound"), select("language", langs), T("Its stereo track comes first and plays by default.")),
     field(T("Colour depth"), select("bitDepth", [[10, T("10 bit (recommended)")], [8, "8 bit"]])),
+    field(T("Converted by"), select("encoder", [["auto", T("The NVIDIA graphics card where it works (H.265, AV1 from RTX 40 on), else the processor")], ["cpu", T("Only the processor")]])),
     hevcOnly, av1Only,
     h("details", { class: "shrink-expert" },
       h("summary", { text: T("For the experienced") }),
@@ -344,6 +344,8 @@ const Shrink = (() => {
         field(T("Seconds each"), number("windowSec", 5, 20, 0.5))),
       field(T("A key frame every (seconds)"), number("keyframe", 1, 10)),
       field(T("Stop a video after (hours)"), number("maxHours", 1, 48)),
+      field(T("Speed of the graphics card"), select("presetNvenc", res.presetsNvenc.map((p) => [p, p])),
+        T("p1 is the fastest, p7 the most thorough: slower means smaller at the same quality.")),
       tick(check("fullCheck"), T("Check the whole result before it is saved (slower)")),
       field(T("AV1: film grain (0 is off)"), number("filmGrain", 0, 50)),
       tick(check("variance"), T("AV1: more bits for calm, dark areas")),
@@ -475,6 +477,7 @@ const Shrink = (() => {
     if (!open) return wrap;
     const lines = [];
     if (l.encoder) lines.push(T("Encoder: {name}, speed {preset}", { name: encoderName(l.encoder), preset: l.preset || "" }));
+    if (j.state === "running" && l.cardDecode) lines.push(T("The graphics card also decodes the video."));
     if (j.state === "running" && l.tries && l.tries.length) {
       lines.push(T("Measured (VMAF of the worst 5 % / on average): {tries}", { tries: l.tries.map((t) => "CRF " + t.crf + " → " + num(t.vmaf, 1) + " / " + num(t.mean, 1)).join(", ") }));
     }

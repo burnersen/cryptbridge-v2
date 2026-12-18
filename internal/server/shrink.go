@@ -63,10 +63,11 @@ func (s *Server) shrinkSettings() shrink.Settings {
 // administrators (they see what a start would use).
 func (s *Server) apiShrinkSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
-		"settings":    s.shrinkSettings(),
-		"defaults":    shrink.Defaults(),
-		"presetsHevc": shrink.PresetsHEVC,
-		"resolutions": shrink.Resolutions,
+		"settings":     s.shrinkSettings(),
+		"defaults":     shrink.Defaults(),
+		"presetsHevc":  shrink.PresetsHEVC,
+		"presetsNvenc": shrink.PresetsNVENC,
+		"resolutions":  shrink.Resolutions,
 	})
 }
 

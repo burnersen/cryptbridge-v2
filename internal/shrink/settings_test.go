@@ -7,6 +7,7 @@ package shrink
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/burnersen/cloudForge/cloudforge/kern"
@@ -38,12 +39,12 @@ func TestDefaults(t *testing.T) {
 func TestClean(t *testing.T) {
 	d := Defaults()
 	bad := Settings{Codec: "h264", Container: "avi", VMAF: 120, VMAFLow: math.NaN(), MinSaving: -3, MaxRes: 900,
-		Language: "deutsch", BitDepth: 12, Encoder: "gpu", PresetHEVC: "placebo", PresetAV1: 14,
+		Language: "deutsch", BitDepth: 12, Encoder: "gpu", PresetHEVC: "placebo", PresetAV1: 14, PresetNVENC: "p9",
 		Windows: 3, WindowSec: 60, Keyframe: 0, FilmGrain: 51, MaxHours: 49}
 	if got := bad.Clean(); got != (Settings{
 		Codec: d.Codec, Container: d.Container, VMAF: d.VMAF, VMAFLow: d.VMAFLow, MinSaving: d.MinSaving,
 		MaxRes: d.MaxRes, Language: d.Language, BitDepth: d.BitDepth, Encoder: d.Encoder,
-		PresetHEVC: d.PresetHEVC, PresetAV1: d.PresetAV1, Windows: d.Windows, WindowSec: d.WindowSec,
+		PresetHEVC: d.PresetHEVC, PresetAV1: d.PresetAV1, PresetNVENC: d.PresetNVENC, Windows: d.Windows, WindowSec: d.WindowSec,
 		Keyframe: d.Keyframe, FilmGrain: d.FilmGrain, MaxHours: d.MaxHours,
 	}) {
 		t.Fatalf("got %+v", got)
@@ -68,7 +69,7 @@ func TestClean(t *testing.T) {
 		t.Fatalf("zero is a value: %+v", zero)
 	}
 	good := Settings{Codec: CodecAV1, Container: ContainerMKV, VMAF: 96, VMAFLow: 97, MinSaving: 0, MaxRes: 1080,
-		Language: "eng", BitDepth: 8, Encoder: EncoderCPU, PresetHEVC: "slow", PresetAV1: 0,
+		Language: "eng", BitDepth: 8, Encoder: EncoderCPU, PresetHEVC: "slow", PresetAV1: 0, PresetNVENC: "p7",
 		Windows: 8, WindowSec: 5, FullCheck: true, Keyframe: 10, FilmGrain: 0, Variance: true, MaxHours: 48}
 	want = good
 	want.VMAFLow = 96 // never above the average
@@ -81,7 +82,7 @@ func TestClean(t *testing.T) {
 // CloudForge has it.
 func TestKern(t *testing.T) {
 	s := Settings{Codec: CodecHEVC, Container: ContainerMKV, VMAF: 96, VMAFLow: 93, MinSaving: 10, MaxRes: 1080,
-		Language: "eng", BitDepth: 8, Encoder: EncoderCPU, PresetHEVC: "slow", PresetAV1: 4,
+		Language: "eng", BitDepth: 8, Encoder: EncoderCPU, PresetHEVC: "slow", PresetAV1: 4, PresetNVENC: "p3",
 		Windows: 6, WindowSec: 8, FullCheck: true, Keyframe: 4, FilmGrain: 8, Variance: true, MaxHours: 12}
 	e := s.Kern("/x/ffmpeg", "/x/ffprobe", "/work")
 	if e.FFmpegPfad != "/x/ffmpeg" || e.FFprobePfad != "/x/ffprobe" || e.ArbeitsOrdner != "/work" {
@@ -91,7 +92,7 @@ func TestKern(t *testing.T) {
 		e.MindestErsparnisProzent != 10 || e.MaxAufloesung != 1080 || e.TonSprache != "eng" || e.Bittiefe != 8 ||
 		e.HEVCEncoder != kern.HEVCEncoderX265 || e.HEVCPreset != "slow" || e.Preset != 4 ||
 		e.MessfensterAnzahl != 6 || e.MessfensterSek != 8 || !e.Vollpruefung || e.KeyframeSek != 4 ||
-		e.FilmKorn != 8 || !e.VarianceBoost || e.MaxStundenProDatei != 12 {
+		e.FilmKorn != 8 || !e.VarianceBoost || e.MaxStundenProDatei != 12 || e.NVENCPreset != "p3" {
 		t.Fatalf("not handed on: %+v", e)
 	}
 	if e.ParallelDateien != 1 || e.PlatzReserveGB != 0 {
@@ -108,5 +109,20 @@ func TestKern(t *testing.T) {
 	s.Codec = CodecAV1
 	if e := s.Kern("", "", ""); e.Codec != kern.CodecAV1 || e.Preset != 4 {
 		t.Fatalf("AV1: %+v", e)
+	}
+}
+
+// The graphics card's preset (0.36): CloudForge's p5 by default, and a
+// saved setting of 0.35 (without it) gets it.
+func TestPresetNVENC(t *testing.T) {
+	if d := Defaults(); d.PresetNVENC != "p5" || !slices.Contains(PresetsNVENC, d.PresetNVENC) {
+		t.Fatalf("default %q", d.PresetNVENC)
+	}
+	var old Settings
+	if err := json.Unmarshal([]byte(`{"codec":"hevc","presetHevc":"slow"}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.PresetNVENC != "p5" || old.Clean().PresetNVENC != "p5" {
+		t.Fatalf("settings of 0.35: %q", old.PresetNVENC)
 	}
 }
