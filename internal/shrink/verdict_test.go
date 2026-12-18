@@ -48,7 +48,7 @@ func TestJudge(t *testing.T) {
 		{"the mark with another codec", func() kern.VideoInfo { return film("h264") }, "film.cf.1080p.h265.mp4", hevc, "", false, "film.1080p.h265.mp4"},
 		{"H.265 with the mark to AV1", func() kern.VideoInfo { return film("hevc") }, "film.cf.1080p.h265.mp4", av1, "", true, "film.1080p.av1.mp4"},
 		{"slim", func() kern.VideoInfo { i := film("h264"); i.VideoBitrateKbps = 300; return i }, "thin.mp4", hevc, StaysSlim, false, ""},
-		{"interlaced", func() kern.VideoInfo { i := film("h264"); i.Halbbilder = true; return i }, "tv.mkv", hevc, StaysInterlaced, false, ""},
+		{"interlaced converts with bwdif", func() kern.VideoInfo { i := film("h264"); i.Halbbilder = true; return i }, "tv.mkv", hevc, "", false, "tv.1080p.h265.mp4"},
 		{"Dolby Vision 5", func() kern.VideoInfo { i := film("hevc"); i.DolbyVision, i.DolbyVisionProfil = true, 5; return i }, "dv.mp4", hevc, StaysDolby, false, ""},
 		{"4K H.265 made smaller", func() kern.VideoInfo {
 			i := film("hevc")
