@@ -362,3 +362,31 @@ func TestShrinkStopLeavesTheOriginal(t *testing.T) {
 		t.Fatal("the turn was not given back")
 	}
 }
+
+// A folder chosen for converting stands for its videos: with inside the
+// list holds what lies right in it, with deep everything below.
+func TestListInsideAFolder(t *testing.T) {
+	p, id := vaultPage(t)
+	for _, f := range []string{"Films/a.mkv", "Films/b.txt", "Films/Sub/c.mkv", "Films/.hidden.mkv"} {
+		p.upload(id, f, "x", "")
+	}
+	paths := func(body map[string]any) string {
+		var out []string
+		for _, e := range body["entries"].([]any) {
+			out = append(out, e.(map[string]any)["path"].(string))
+		}
+		return strings.Join(out, " ")
+	}
+	for _, c := range []struct {
+		ask  map[string]any
+		want string
+	}{
+		{map[string]any{"vault": id, "paths": []string{"Films"}}, "Films"},
+		{map[string]any{"vault": id, "paths": []string{"Films"}, "inside": true}, "Films Films/Sub Films/a.mkv Films/b.txt"},
+		{map[string]any{"vault": id, "paths": []string{"Films"}, "inside": true, "deep": true}, "Films Films/Sub Films/a.mkv Films/b.txt Films/Sub/c.mkv"},
+	} {
+		if got := paths(p.mustPost("/api/files/names/list", c.ask)); got != c.want {
+			t.Errorf("%v: %s, want %s", c.ask, got, c.want)
+		}
+	}
+}

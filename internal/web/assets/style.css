@@ -945,3 +945,15 @@ html { touch-action: pan-x pan-y; }
 .clean-ff { background: var(--navy-soft); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
 .clean-ff p { margin: 0 0 8px; }
 .check.clean-all { margin: 10px 0 0; }
+
+/* Converting videos (0.35, shrink.js): the window before a start uses the
+   rows of clean names; the live state sits in the row of the job. */
+.shrink-head { font-size: 14px; margin: 12px 0 2px; }
+.shrink-what { font-size: 12px; }
+.shrink-expert summary { cursor: pointer; font-weight: 600; color: var(--navy); margin: 4px 0 10px; }
+.transfer .shrink-file { overflow-wrap: anywhere; }
+.transfer .shrink-details { grid-column: 1 / 3; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.transfer .shrink-details .link { padding: 0; font-size: 12.5px; }
+.shrink-done { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; max-height: 40vh; overflow: auto; }
+.shrink-done li { display: flex; flex-direction: column; padding: 3px 0; font-size: 12.5px; overflow-wrap: anywhere; border-top: 1px solid var(--border); }
+.shrink-done li:first-child { border-top: 0; }

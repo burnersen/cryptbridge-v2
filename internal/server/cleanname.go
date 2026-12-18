@@ -36,12 +36,15 @@ type cleanEntry struct {
 	Video bool   `json:"video"`
 }
 
-// apiCleanList: POST /api/files/names/list {vault, paths, deep}: the
-// chosen entries, with deep all below the chosen folders too.
+// apiCleanList: POST /api/files/names/list {vault, paths, deep, inside}:
+// the chosen entries, with deep all below the chosen folders too, with
+// inside what lies right in them (converting, shrink.js: a folder stands
+// for its videos).
 func (s *Server) apiCleanList(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		pathsRequest
-		Deep bool `json:"deep"`
+		Deep   bool `json:"deep"`
+		Inside bool `json:"inside"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -88,8 +91,11 @@ func (s *Server) apiCleanList(w http.ResponseWriter, r *http.Request) {
 			if !add(e) {
 				break
 			}
-			if e.Dir && req.Deep {
+			switch {
+			case e.Dir && req.Deep:
 				truncated = s.cleanWalk(r.Context(), d, e.Path, add) || truncated
+			case e.Dir && req.Inside:
+				truncated = s.cleanInside(d, e.Path, add) || truncated
 			}
 		}
 	}
@@ -120,6 +126,21 @@ func (s *Server) cleanWalk(ctx context.Context, d *drive.Drive, dir string, add 
 			if e.Dir && !strings.HasPrefix(e.Name, ".") {
 				queue = append(queue, e.Path)
 			}
+		}
+	}
+	return false
+}
+
+// cleanInside hands what lies right in dir to add, until add says enough;
+// true when it stopped early.
+func (s *Server) cleanInside(d *drive.Drive, dir string, add func(drive.Entry) bool) bool {
+	list, err := d.List(dir)
+	if err != nil {
+		return false // a folder that vanished meanwhile
+	}
+	for _, e := range list {
+		if !add(e) {
+			return true
 		}
 	}
 	return false

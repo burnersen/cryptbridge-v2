@@ -5,6 +5,7 @@
 package ffmpeg
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -46,7 +47,21 @@ func serve(open Opener, modTime time.Time) (addr string, stop func(), err error)
 			_ = ln.Close() // ignore: FFmpeg then reports that it cannot read
 		}
 	}()
-	return "http://" + ln.Addr().String() + "/" + token + "/film", func() { _ = srv.Close() }, nil // ignore: closing the listener only
+	return "http://" + ln.Addr().String() + "/" + token + "/film", func() { stopServing(srv) }, nil
+}
+
+// stopGrace: how long stop waits for a request that still runs.
+const stopGrace = 5 * time.Second
+
+// stopServing closes the address and waits, at most stopGrace, until every
+// request has ended and closed its handle of the film (0.35): a handle
+// closed later counts in rclone's stats while the program may change
+// them, and the next job may want the film whole.
+func stopServing(srv *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), stopGrace)
+	defer cancel()
+	_ = srv.Shutdown(ctx) // ignore: after the grace the rest is closed below
+	_ = srv.Close()       // ignore: closing the listener and what is left
 }
 
 // Serve is serve for the rest of the program: the size probe of a

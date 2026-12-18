@@ -74,6 +74,7 @@ const Files = (() => {
     if (headBox) { headBox.checked = n > 0 && n === shown.length; headBox.indeterminate = n > 0 && n < shown.length; }
     el("select-count").textContent = n === 1 ? T("1 selected") : T("{n} selected", { n });
     for (const id of ["select-download", "select-move", "select-copy", "select-delete", "select-link", "select-clean"]) el(id).disabled = n === 0;
+    el("select-shrink").disabled = !picked().some((e) => e.dir || e.kind === "video");
     el("select-rename").disabled = n !== 1;
     // What fits the selection: a folder opens, one entry has its info.
     const one = n === 1 ? picked()[0] : null;
@@ -115,6 +116,7 @@ const Files = (() => {
     info: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01",
     delete: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6",
     mp4: "M4 4h16v16H4zM8 4v16M16 4v16M4 12h16",
+    shrink: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
     all: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
   };
   function actIcon(name) {
@@ -247,6 +249,7 @@ const Files = (() => {
     m.style.left = Math.max(8, Math.min(right - w, Look.fromView(window.innerWidth) - w - 8)) + "px";
     m.style.right = "auto";
     el("row-mp4").hidden = !Convert.useful(e) || selected.size > 1;
+    el("row-shrink").hidden = !(e.dir || e.kind === "video");
     el("row-info").hidden = selected.size > 1;
     el("row-open").focus();
   }
@@ -314,6 +317,12 @@ const Files = (() => {
   function cleanNames() {
     const list = targets();
     if (list.length) CleanNames.start(route().vault, list, route().path);
+  }
+
+  // shrink: the window of converting (shrink.js) for the entries.
+  function shrink() {
+    const list = targets();
+    if (list.length) Shrink.start(route().vault, list, route().path);
   }
 
   // remove deletes for good, after a question (the same on every cloud:
@@ -520,6 +529,7 @@ const Files = (() => {
       case "mp4": return T("MP4 of {name}", { name });
       case "cut": return T("Cut of {name}", { name });
       case "fetch": return T("Video from {name}", { name });
+      case "shrink": return T("Converting {name}", { name });
       default: return T("Working");
     }
   }
@@ -528,7 +538,9 @@ const Files = (() => {
     let title = jobTitle(j);
     if (j.count > 1) title += " " + T("and {n} more", { n: j.count - 1 });
     const li = h("li", { class: "transfer " + j.state }, h("span", { class: "name", text: title }));
-    if (j.state === "running" && j.step) {
+    if (j.kind === "shrink" && j.live) {
+      li.append(...Shrink.live(j, stopButton(j))); // the live state of converting (shrink.js)
+    } else if (j.state === "running" && j.step) {
       li.append(...stepRow(j));
     } else if (j.state === "running") {
       const bar = h("progress", { max: String(Math.max(j.bytes, 1)), value: String(Math.min(j.moved, j.bytes)) });
@@ -555,9 +567,14 @@ const Files = (() => {
       save: T("Saving into the vault"), trash: T("Deleting the original"), delete: T("Deleting the original") }[j.step] || T("Working");
     const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(j.share, 1))) });
     if (j.share < 0) bar.removeAttribute("value");
+    return [bar, h("small", { class: "muted", text: what + (j.share >= 0 ? " · " + Math.floor(j.share * 100) + " %" : "") }), stopButton(j)];
+  }
+
+  // stopButton stops the job j.
+  function stopButton(j) {
     const stop = h("button", { type: "button", class: "ghost", text: T("Stop") });
     stop.addEventListener("click", async () => { try { await post("/api/jobs/cancel", { id: j.id }); } catch (err) { toast(err2text(err), true); } });
-    return [bar, h("small", { class: "muted", text: what + (j.share >= 0 ? " · " + Math.floor(j.share * 100) + " %" : "") }), stop];
+    return stop;
   }
 
   function uploadRow(u) {
@@ -623,6 +640,7 @@ const Files = (() => {
         if (j.state === "done" && j.kind === "cut") toast(T("The cut is ready, next to the original."));
         if (j.state === "done" && j.kind === "fetch") toast(T("The video is loaded and in its folder."));
         if (j.state === "done" && j.kind === "rename") toast(T("The names are clean."));
+        if (j.state === "done" && j.kind === "shrink") toast(T("Converting has ended. The results are next to the originals."));
       }
       knownJobs.set(j.id, j.state);
     }
@@ -891,7 +909,7 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", all: "all" };
+    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", shrink: "shrink", all: "all" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
@@ -900,6 +918,7 @@ const Files = (() => {
     el("select-download").addEventListener("click", download);
     el("select-rename").addEventListener("click", rename);
     el("select-clean").addEventListener("click", cleanNames);
+    el("select-shrink").addEventListener("click", shrink);
     el("select-move").addEventListener("click", () => moveOrCopy(true));
     el("select-copy").addEventListener("click", () => moveOrCopy(false));
     el("select-delete").addEventListener("click", () => remove());
@@ -909,6 +928,7 @@ const Files = (() => {
     menu("row-mp4", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Convert.start(route().vault, e); });
     menu("row-rename", rename);
     menu("row-clean", cleanNames);
+    menu("row-shrink", shrink);
     menu("row-move", () => moveOrCopy(true));
     menu("row-copy", () => moveOrCopy(false));
     menu("row-delete", () => remove());

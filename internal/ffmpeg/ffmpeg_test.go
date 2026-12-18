@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -406,6 +407,57 @@ func TestServe(t *testing.T) {
 		t.Error("still served after stop")
 	}
 }
+
+// stop returns once a request that was still being answered when FFmpeg
+// went has closed its handle of the film, not before.
+func TestServeStopWaitsForTheHandles(t *testing.T) {
+	var closed atomic.Bool
+	reading := make(chan struct{})
+	slow := &slowFilm{reading: reading, closed: &closed}
+	addr, stop, err := serve(func() (io.ReadSeekCloser, error) { return slow, nil }, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-reading
+	io.ReadFull(resp.Body, make([]byte, 4))
+	resp.Body.Close() // FFmpeg ended in the middle
+	began := time.Now()
+	stop()
+	if !closed.Load() {
+		t.Fatal("stop returned before the handle was closed")
+	}
+	if took := time.Since(began); took >= stopGrace {
+		t.Fatalf("stop waited %v", took)
+	}
+}
+
+// slowFilm is a film that takes a while to read, and says when it is
+// read and closed.
+type slowFilm struct {
+	reading chan struct{}
+	closed  *atomic.Bool
+	once    sync.Once
+}
+
+func (f *slowFilm) Read(p []byte) (int, error) {
+	f.once.Do(func() { close(f.reading) })
+	time.Sleep(20 * time.Millisecond)
+	for i := range p {
+		p[i] = 'f'
+	}
+	return len(p), nil
+}
+func (f *slowFilm) Seek(offset int64, whence int) (int64, error) {
+	if whence == io.SeekEnd {
+		return 1 << 20, nil
+	}
+	return 0, nil
+}
+func (f *slowFilm) Close() error { f.closed.Store(true); return nil }
 
 // TestLiveRemux runs the real FFmpeg (kit 06, T5): set
 // CRYPTBRIDGE_V2_TEST_FFMPEG to its program file, or to "original": then

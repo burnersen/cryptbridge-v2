@@ -6,6 +6,7 @@ package shrink
 
 import (
 	"fmt"
+	"math"
 	"sync"
 
 	"github.com/burnersen/cloudForge/cloudforge/kern"
@@ -64,7 +65,8 @@ type Live struct {
 	Fps       float64   `json:"fps,omitempty"`
 	Written   int64     `json:"written,omitempty"` // bytes of the result so far
 	Tries     []Try     `json:"tries,omitempty"`
-	CRF       int       `json:"crf,omitempty"` // chosen by Auto-CQ
+	Measuring int       `json:"measuring,omitempty"` // the CRF Auto-CQ measures now
+	CRF       int       `json:"crf,omitempty"`       // chosen by Auto-CQ
 	VMAF      float64   `json:"vmaf,omitempty"`
 	VMAFMean  float64   `json:"vmafMean,omitempty"`
 	Expect    int64     `json:"expect,omitempty"`    // expected size of the result
@@ -138,12 +140,24 @@ func (r *Reporter) SetStep(step string, share float64) {
 		if l.Step != step {
 			l.Speed, l.Left, l.Fps = 0, 0, 0
 		}
-		l.Step, l.Share = step, share
+		l.Step, l.Share = step, finite(share)
 	})
 }
 
 // Finish adds the outcome of the file now.
-func (r *Reporter) Finish(o Outcome) { r.change(func(l *Live) { l.Done = append(l.Done, o) }) }
+func (r *Reporter) Finish(o Outcome) {
+	o.Saving, o.VMAF, o.Seconds = finite(o.Saving), finite(o.VMAF), finite(o.Seconds)
+	r.change(func(l *Live) { l.Done = append(l.Done, o) })
+}
+
+// finite keeps a number the page can get: JSON has no NaN or infinity,
+// and one of them would break the whole list of jobs.
+func finite(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
+	return v
+}
 
 // Schritt: CloudForge's step; the probe shares the number of measuring.
 func (r *Reporter) Schritt(nummer, gesamt int, name string) {
@@ -158,7 +172,7 @@ func (r *Reporter) Schritt(nummer, gesamt int, name string) {
 	}
 	r.log(fmt.Sprintf("%d/%d %s", nummer, gesamt, name))
 	r.change(func(l *Live) {
-		l.Step, l.Share, l.Speed, l.Left, l.Fps, l.Written = step, -1, 0, 0, 0, 0
+		l.Step, l.Share, l.Speed, l.Left, l.Fps, l.Written, l.Measuring = step, -1, 0, 0, 0, 0, 0
 	})
 }
 
@@ -171,25 +185,34 @@ func (r *Reporter) Zeile(format string, werte ...any) { r.log(fmt.Sprintf(format
 // Stand is the progress of the step now.
 func (r *Reporter) Stand(s kern.Stand) {
 	r.change(func(l *Live) {
-		l.Share, l.Speed, l.Left = s.Anteil, s.Tempo, s.Rest.Seconds()
-		l.Fps, l.Written = s.BilderProSek, s.Bytes
+		l.Share, l.Speed, l.Left = finite(s.Anteil), finite(s.Tempo), finite(s.Rest.Seconds())
+		l.Fps, l.Written = finite(s.BilderProSek), s.Bytes
 	})
 }
 
-// Messung is one CRF Auto-CQ tried.
+// Messung is one CRF Auto-CQ tried; a VMAF below 0 says it measures it now.
 func (r *Reporter) Messung(crf int, vmaf, mittel float64) {
-	r.change(func(l *Live) { l.Tries = append(l.Tries, Try{CRF: crf, VMAF: vmaf, Mean: mittel}) })
+	r.change(func(l *Live) {
+		if vmaf < 0 {
+			l.Measuring = crf
+			return
+		}
+		l.Measuring = 0
+		l.Tries = append(l.Tries, Try{CRF: crf, VMAF: finite(vmaf), Mean: finite(mittel)})
+	})
 }
 
 // Gewaehlt is the CRF the file is converted with.
 func (r *Reporter) Gewaehlt(a kern.AutoCQErgebnis) {
 	r.change(func(l *Live) {
-		l.CRF, l.VMAF, l.VMAFMean = a.CRF, a.ErwarteterWert(), a.ErwarteterMittelwert()
-		if a.AnteilQuelle > 0 {
+		l.CRF, l.VMAF, l.VMAFMean = a.CRF, finite(a.ErwarteterWert()), finite(a.ErwarteterMittelwert())
+		if finite(a.AnteilQuelle) > 0 {
 			l.Expect = int64(a.AnteilQuelle * float64(l.Size))
 		}
 	})
 }
 
 // Vorhergesagt is the saving the size probe expects.
-func (r *Reporter) Vorhergesagt(prozent float64) { r.change(func(l *Live) { l.Predicted = prozent }) }
+func (r *Reporter) Vorhergesagt(prozent float64) {
+	r.change(func(l *Live) { l.Predicted = finite(prozent) })
+}

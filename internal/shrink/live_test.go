@@ -5,6 +5,8 @@
 package shrink
 
 import (
+	"encoding/json"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -28,8 +30,16 @@ func TestReporter(t *testing.T) {
 	if l := r.Live(); l.Step != StepMeasure || l.Share != -1 || l.Speed != 0 || l.Encoder != EncoderX265 || l.Preset != "superfast" {
 		t.Fatalf("measuring: %+v", l)
 	}
+	r.Messung(24, -1, -1)
+	if l := r.Live(); l.Measuring != 24 || len(l.Tries) != 0 {
+		t.Fatalf("measuring: %+v", l)
+	}
 	r.Messung(24, 93.5, 96.1)
+	r.Messung(26, -1, -1)
 	r.Messung(26, 91.0, 94.8)
+	if l := r.Live(); l.Measuring != 0 {
+		t.Fatalf("measured: %+v", l)
+	}
 	r.Gewaehlt(kern.AutoCQErgebnis{CRF: 25, AnteilQuelle: 0.4})
 	r.Schritt(kern.SchrittMessen, kern.SchritteGesamt, kern.NameGroesse)
 	r.Vorhergesagt(58.5)
@@ -79,5 +89,22 @@ func TestReporterAlone(t *testing.T) {
 	r.Messung(20, 95, 97)
 	if l := r.Live(); len(l.Tries) != 1 || l.Files != 1 || l.Share != -1 {
 		t.Fatalf("%+v", l)
+	}
+}
+
+// What the page gets is always valid JSON: a NaN or an infinity from a
+// measurement becomes 0.
+func TestReporterKeepsJSONValid(t *testing.T) {
+	r := NewReporter(1, nil, nil)
+	nan, inf := math.NaN(), math.Inf(1)
+	r.StartFile(1, "a.mkv", 100)
+	r.SetStep(StepFetch, nan)
+	r.Stand(kern.Stand{Anteil: nan, Tempo: inf, BilderProSek: nan})
+	r.Messung(24, nan, inf)
+	r.Gewaehlt(kern.AutoCQErgebnis{CRF: 24, AnteilQuelle: nan})
+	r.Vorhergesagt(inf)
+	r.Finish(Outcome{Name: "a.mkv", Saving: nan, VMAF: inf, Seconds: nan})
+	if _, err := json.Marshal(r.Live()); err != nil {
+		t.Fatal(err)
 	}
 }
