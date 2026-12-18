@@ -19,7 +19,7 @@ const (
 	StaysChecked    = "checked"    // CloudForge's mark .cf in the name: measured before, it did not pay
 	StaysSlim       = "slim"       // the bit rate is too low to gain anything
 	StaysSmall      = "small"      // smaller than 720p
-	StaysInterlaced = "interlaced" // fields: converted, the picture would stay combed
+	StaysInterlaced = "interlaced" // fields: until ShrinkForge 0.31 the picture stayed; since then bwdif makes full frames
 	StaysShort      = "short"      // under 30 seconds, too short to measure
 	StaysDolby      = "dolby"      // Dolby Vision without an HDR10 base
 	StaysUnread     = "unread"     // ffprobe could not read it: no picture, damaged, or not reachable
