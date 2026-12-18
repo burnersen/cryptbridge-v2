@@ -178,6 +178,7 @@ func (s *Server) apiCleanNames(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who := whoOf(r)
+	rules := s.nameRules()
 	out := map[string]cleanName{}
 	listed := map[string]map[string]string{} // folder -> lower-case name -> path
 	for _, e := range req.Entries {
@@ -190,9 +191,9 @@ func (s *Server) apiCleanNames(w http.ResponseWriter, r *http.Request) {
 		var c cleanName
 		switch {
 		case e.Dir || !cleanname.IsVideo(name):
-			c.Name = cleanname.Plain(name, e.Dir)
+			c.Name = cleanname.Plain(name, e.Dir, rules)
 		default:
-			c = s.cleanVideoName(r.Context(), d, p)
+			c = s.cleanVideoName(r.Context(), d, p, rules)
 		}
 		dir := path.Dir(p)
 		if dir == "." {
@@ -214,30 +215,30 @@ func (s *Server) apiCleanNames(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"names": out})
 }
 
-// cleanVideoName looks into a video for its clean name.
-func (s *Server) cleanVideoName(ctx context.Context, d *drive.Drive, p string) cleanName {
+// cleanVideoName looks into a video for its clean name after the rules.
+func (s *Server) cleanVideoName(ctx context.Context, d *drive.Drive, p string, rules cleanname.Rules) cleanName {
 	name := path.Base(p)
 	if f, fi, err := d.OpenFile(p); err == nil {
 		info, perr := probe.File(f, fi.Size(), p)
 		_ = f.Close() // ignore: read only, nothing to lose
 		if facts, ok := cleanname.FromProbe(info); ok && perr == nil {
-			return cleanName{Name: cleanname.Video(name, facts), Look: "read"}
+			return cleanName{Name: cleanname.Video(name, facts, rules), Look: "read"}
 		}
 		if _, ok := s.ffmpeg.Path(); !ok {
-			return cleanName{Name: cleanname.Video(name, cleanname.Facts{}), Look: "ffmpeg"}
+			return cleanName{Name: cleanname.Video(name, cleanname.Facts{}, rules), Look: "ffmpeg"}
 		}
 		in, found, err := s.ffmpeg.Inspect(ctx, s.opener(d, p), fi.ModTime())
 		if err == nil && found {
 			return cleanName{Name: cleanname.Video(name, cleanname.Facts{
 				Codec: in.Codec, Breite: in.Width, Hoehe: in.Height,
 				HDRBekannt: in.HDRKnown, HDR: in.HDR, Behaelter: cleanname.Container(in.Format, name),
-			}), Look: "read"}
+			}, rules), Look: "read"}
 		}
 		if err != nil && ctx.Err() == nil {
 			s.log.Info("clean name: FFmpeg could not read a video", "err", err)
 		}
 	}
-	return cleanName{Name: cleanname.Video(name, cleanname.Facts{}), Look: "unread"}
+	return cleanName{Name: cleanname.Video(name, cleanname.Facts{}, rules), Look: "unread"}
 }
 
 // apiCleanApply: POST /api/files/names/apply {vault, renames}: renames

@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/burnersen/cloudForge/cloudforge/kern"
+
+	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
 )
 
 // Tools are FFmpeg and ffprobe of this computer.
@@ -68,17 +70,17 @@ func (c *Converter) Encoder() (name, preset string) {
 // that serves it) with ffprobe and judges it as Judge does. A video
 // ffprobe cannot read stays (StaysUnread), as in CloudForge; the error is
 // for the log.
-func Look(ffprobe, src, name string, s Settings, taken func(string) bool) (Verdict, error) {
+func Look(ffprobe, src, name string, s Settings, a Ask) (Verdict, error) {
 	info, err := kern.KopfdatenLesen(ffprobe, src)
 	if err != nil {
 		return Verdict{Reason: StaysUnread}, err
 	}
-	return Judge(info, name, s, taken), nil
+	return Judge(info, name, s, a), nil
 }
 
 // Look is Look with the settings and the ffprobe of the job.
-func (c *Converter) Look(src, name string, taken func(string) bool) (Verdict, error) {
-	return Look(c.e.FFprobePfad, src, name, c.s, taken)
+func (c *Converter) Look(src, name string, a Ask) (Verdict, error) {
+	return Look(c.e.FFprobePfad, src, name, c.s, a)
 }
 
 // Extra is a file that goes beside an MP4 result: a picture subtitle,
@@ -94,6 +96,10 @@ type Result struct {
 	File    string  // the result in the work folder; "" when the original stays
 	Target  string  // the name of the result, in the folder of the original
 	Extras  []Extra // named after Target; rename them with ExtraName when it is saved under another name
+	// Marked is the name the original gets after a measurement that did not
+	// pay (StaysPays): its clean name with CloudForge's mark, so the next
+	// look knows it at once (cleanname.Measured). "" when the name stays.
+	Marked string
 }
 
 // Failure says in which part converting failed. Code is for the page
@@ -132,20 +138,23 @@ func failureOf(err error) *Failure {
 // Convert converts the fetched copy local of the video name in the work
 // folder work (its own, emptied by the caller). The result is checked as
 // CloudForge checks it; where it would not pay (less than the minimum
-// saving), the original stays and nothing new is made.
-func (c *Converter) Convert(ctx context.Context, local, name, work string, r *Reporter) (Result, error) {
+// saving), the original stays, nothing new is made, and Marked is the name
+// the original gets. a.Taken is not asked here.
+func (c *Converter) Convert(ctx context.Context, local, name, work string, r *Reporter, a Ask) (Result, error) {
 	info, err := kern.KopfdatenLesen(c.e.FFprobePfad, local)
 	if err != nil {
 		return Result{}, &Failure{Code: "read", Err: err}
 	}
-	info.Pfad = name // CloudForge reads marks such as ".h264" from the name
+	info.Pfad = name // CloudForge reads its mark (.cf) from the name
 	out := Result{Outcome: Outcome{Name: name, Before: info.GroesseBytes}}
-	k := kern.InhaltPruefen(info, c.e)
+	ce := c.e
+	ce.PruefzeichenUebergehen = a.Force
+	k := kern.InhaltPruefen(info, ce)
 	if !k.Lohnt() {
 		out.Reason = reasonOf(k.Grund)
 		return out, nil
 	}
-	e := kern.Vorbereiten(k, c.e, local, r)
+	e := kern.Vorbereiten(k, ce, local, r)
 	res, err := kern.Verarbeiten(ctx, kern.Auftrag{
 		Quelle: local, Arbeitsplatz: work, Kandidat: k, Einstellungen: e, Melder: r,
 		OhneUmpacken: true, // making an MP4 is a job of its own ("MP4 in one click")
@@ -161,6 +170,10 @@ func (c *Converter) Convert(ctx context.Context, local, name, work string, r *Re
 		switch res.Bleibt {
 		case kern.BleibtLohntNicht:
 			out.Reason = StaysPays
+			facts := cleanname.Facts{Codec: info.VideoCodec, Breite: info.Breite, Hoehe: info.Hoehe, HDRBekannt: true, HDR: hdr(info)}
+			if marked := cleanname.Measured(name, facts, a.Rules); marked != name {
+				out.Marked = marked
+			}
 		case kern.BleibtBilderFehlen:
 			out.Reason = StaysFrames
 		case kern.BleibtSchon:
@@ -178,7 +191,7 @@ func (c *Converter) Convert(ctx context.Context, local, name, work string, r *Re
 	if kern.IstMP4(res.Endung) {
 		container = ContainerMP4
 	}
-	out.Target = ResultName(name, info, e.Codec, container, w, h)
+	out.Target = ResultName(name, info, e.Codec, container, w, h, a.Rules)
 	out.File, out.Converted, out.After = res.Datei, true, res.Bytes
 	out.Saving = kern.ProzentKleiner(info.GroesseBytes, res.Bytes)
 	out.CRF, out.VMAF = res.AutoCQ.CRF, res.AutoCQ.ErwarteterWert()

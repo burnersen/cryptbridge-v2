@@ -16,7 +16,7 @@ import (
 // Why a video stays as it is. The page has the words for each.
 const (
 	StaysTarget     = "target"     // the picture is in the target format already
-	StaysChecked    = "checked"    // H.264 with .h264 in the name: measured before, it did not pay
+	StaysChecked    = "checked"    // CloudForge's mark .cf in the name: measured before, it did not pay
 	StaysSlim       = "slim"       // the bit rate is too low to gain anything
 	StaysSmall      = "small"      // smaller than 720p
 	StaysInterlaced = "interlaced" // fields: converted, the picture would stay combed
@@ -59,21 +59,35 @@ type Verdict struct {
 	Target  string `json:"target,omitempty"` // the name the result will most likely get
 }
 
+// Ask is what a look at one video or its conversion is asked with besides
+// the settings.
+type Ask struct {
+	Rules cleanname.Rules   // the rules of names (the owner's filter list)
+	Force bool              // measure even when the name carries CloudForge's mark (.cf): the tick "Convert anyway"
+	Taken func(string) bool // is a name in the folder already (case does not count); nil: none is
+}
+
+// core makes CloudForge's settings of s for this ask.
+func (a Ask) core(s Settings, ffmpeg, ffprobe, work string) kern.Einstellungen {
+	e := s.Kern(ffmpeg, ffprobe, work)
+	e.PruefzeichenUebergehen = a.Force
+	return e
+}
+
 // Judge says what converting would do with the video name, whose headers
-// are info, with the settings s. taken says whether a name is in its
-// folder already: a converted version beside it means nothing to do.
-func Judge(info kern.VideoInfo, name string, s Settings, taken func(string) bool) Verdict {
-	info.Pfad = name // CloudForge reads marks such as ".h264" from the name
-	e := s.Kern("", "", "")
-	k := kern.InhaltPruefen(info, e)
+// are info, with the settings s. A converted version beside it (a.Taken)
+// means nothing to do.
+func Judge(info kern.VideoInfo, name string, s Settings, a Ask) Verdict {
+	info.Pfad = name // CloudForge reads its mark (.cf) from the name
+	k := kern.InhaltPruefen(info, a.core(s, "", "", ""))
 	v := Verdict{Codec: info.VideoCodec, Width: info.Breite, Height: info.Hoehe}
 	if !k.Lohnt() {
 		v.Reason = reasonOf(k.Grund)
 		return v
 	}
 	w, h := scaled(info.Breite, info.Hoehe, s.Clean().MaxRes)
-	v.Target = ResultName(name, info, s.Clean().Codec, s.Clean().Container, w, h)
-	if taken != nil && v.Target != name && taken(v.Target) {
+	v.Target = ResultName(name, info, s.Clean().Codec, s.Clean().Container, w, h, a.Rules)
+	if a.Taken != nil && v.Target != name && a.Taken(v.Target) {
 		v.Reason = StaysDone
 		return v
 	}
@@ -82,13 +96,14 @@ func Judge(info kern.VideoInfo, name string, s Settings, taken func(string) bool
 }
 
 // ResultName is the clean name of a result: what is inside it, after
-// CloudForge's rules (film.1080p.h265.mp4).
-func ResultName(name string, source kern.VideoInfo, codec, container string, width, height int) string {
-	return cleanname.Video(name, cleanname.Facts{
+// CloudForge's rules r (film.1080p.h265.mp4). A result is new: it never
+// carries CloudForge's mark, nobody has measured it.
+func ResultName(name string, source kern.VideoInfo, codec, container string, width, height int, r cleanname.Rules) string {
+	return cleanname.Video(cleanname.Unmarked(name), cleanname.Facts{
 		Codec: codec, Breite: width, Hoehe: height,
 		HDRBekannt: true, HDR: hdr(source),
 		Behaelter: container,
-	})
+	}, r)
 }
 
 // hdr: HDR10, HLG and Dolby Vision stay HDR when converted (as HDR10).

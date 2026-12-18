@@ -390,3 +390,86 @@ func TestListInsideAFolder(t *testing.T) {
 		}
 	}
 }
+
+// noiseVideo makes a video of noise, which no codec makes much smaller:
+// converting it never pays. It returns its bytes.
+func noiseVideo(t *testing.T, exe string, seconds int) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "noise.mp4")
+	cmd := exec.Command(exe, "-hide_banner", "-v", "error", "-y",
+		"-f", "lavfi", "-i", "nullsrc=size=1280x720:rate=25:duration="+strconv.Itoa(seconds)+",geq=lum='random(1)*255':cb=128:cr=128",
+		"-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-pix_fmt", "yuv420p", "-an", file)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// A video measured and not worth converting gets CloudForge's mark in its
+// name, in the vault (0.35.1): nothing else is made, the place of the
+// player follows, and the next look knows it without measuring.
+func TestShrinkMarksWhatDoesNotPay(t *testing.T) {
+	exe := realFFmpeg(t)
+	p, id := vaultPage(t)
+	p.srv.ffmpeg = ffmpeg.Fixed(exe)
+	p.mustPost("/api/shrink/settings", map[string]any{"settings": map[string]any{
+		"minSaving": 80, "windows": 4, "windowSec": 5, "presetHevc": "ultrafast", "encoder": "cpu", "vmaf": 80, "vmafLow": 70,
+	}})
+	if code, out := p.upload(id, "Films/Noise 2026.mp4", noiseVideo(t, exe, 30), ""); code != http.StatusOK {
+		t.Fatalf("upload: %d %v", code, out)
+	}
+	p.mustPost("/api/position", map[string]any{"vault": id, "path": "Films/Noise 2026.mp4", "position": 10, "duration": 30})
+	out := p.mustPost("/api/shrink/start", map[string]any{"vault": id, "paths": []string{"Films/Noise 2026.mp4"}})
+	j := p.waitLong(out["job"].(string), 5*time.Minute)
+	done := j["live"].(map[string]any)["done"].([]any)[0].(map[string]any)
+	if j["state"] != "done" || done["converted"] == true || done["reason"] != shrink.StaysPays || done["marked"] != "Films/Noise.2026.cf.720p.h264.mp4" {
+		t.Fatalf("job %v", j)
+	}
+	if got := p.list(id, "Films"); got != "Noise.2026.cf.720p.h264.mp4" {
+		t.Fatalf("folder: %s", got)
+	}
+	if out := p.mustPost("/api/open", map[string]string{"vault": id, "path": "Films/Noise.2026.cf.720p.h264.mp4"}); out["position"] != 10.0 {
+		t.Fatalf("the position did not follow: %v", out)
+	}
+	look := p.mustPost("/api/shrink/look", map[string]any{"vault": id, "paths": []string{"Films/Noise.2026.cf.720p.h264.mp4"}})
+	if v := look["looked"].(map[string]any)["Films/Noise.2026.cf.720p.h264.mp4"].(map[string]any); v["convert"] == true || v["reason"] != shrink.StaysChecked {
+		t.Fatalf("look: %v", v)
+	}
+	if left, _ := os.ReadDir(p.srv.workDir()); len(left) != 0 {
+		t.Errorf("left in the work folder: %v", left)
+	}
+}
+
+// "Convert anyway": a video with CloudForge's mark stays unless the start
+// names it in force; then it is looked at as any other (here: too short).
+func TestShrinkForcePassesOverTheMark(t *testing.T) {
+	exe := realFFmpeg(t)
+	p, id := vaultPage(t)
+	p.srv.ffmpeg = ffmpeg.Fixed(exe)
+	video := "Films/short.cf.h264.mp4"
+	if code, out := p.upload(id, video, testVideo(t, exe, "b.mp4", "libx264", 10), ""); code != http.StatusOK {
+		t.Fatalf("upload: %d %v", code, out)
+	}
+	reason := func(force []string) any {
+		t.Helper()
+		out := p.mustPost("/api/shrink/start", map[string]any{"vault": id, "paths": []string{video}, "force": force})
+		j := p.waitLong(out["job"].(string), time.Minute)
+		if j["state"] != "done" {
+			t.Fatalf("job %v", j)
+		}
+		return j["live"].(map[string]any)["done"].([]any)[0].(map[string]any)["reason"]
+	}
+	if r := reason(nil); r != shrink.StaysChecked {
+		t.Fatalf("without force: %v", r)
+	}
+	if r := reason([]string{"/" + video}); r != shrink.StaysShort {
+		t.Fatalf("with force: %v", r)
+	}
+	if got := p.list(id, "Films"); got != "short.cf.h264.mp4" {
+		t.Fatalf("folder: %s", got)
+	}
+}

@@ -849,7 +849,7 @@ func (s *Server) apiSettings(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	p := s.prefs
 	s.mu.Unlock()
-	writeJSON(w, p)
+	writeJSON(w, settingsOf(p))
 }
 
 func (s *Server) apiSaveSettings(w http.ResponseWriter, r *http.Request) {
@@ -876,6 +876,12 @@ func (s *Server) apiSaveSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.New(http.StatusBadRequest, "This browser is not installed.", "Choose another one, or the default browser."))
 		return
 	}
+	filter, err := cleanNameFilter(p.NameFilter)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p.NameFilter = filter
 	if err := s.savePrefs(p); err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The settings could not be saved.", "The log has the details."))
 		return
