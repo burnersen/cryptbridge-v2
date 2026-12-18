@@ -32,6 +32,7 @@ type Settings struct {
 	MinSaving   float64 `json:"minSaving"`   // percent smaller at least, or the original stays
 	MaxRes      int     `json:"maxRes"`      // short edge at most; 0: as the source
 	Language    string  `json:"language"`    // main language of the sound (ISO 639-2: ger, eng ...)
+	Sound       string  `json:"sound"`       // SoundBoth, SoundCopy or SoundAAC (0.38)
 	BitDepth    int     `json:"bitDepth"`    // 10 or 8
 	Encoder     string  `json:"encoder"`     // "auto" (the NVIDIA card when it works, H.265 and AV1) or "cpu"
 	PresetHEVC  string  `json:"presetHevc"`  // x265: ultrafast ... veryslow
@@ -51,12 +52,19 @@ type Settings struct {
 
 // Codecs, containers and the main encoders the page offers.
 const (
-	CodecHEVC     = kern.CodecHEVC
-	CodecAV1      = kern.CodecAV1
-	ContainerMP4  = kern.ContainerMP4
-	ContainerMKV  = kern.ContainerMKV
-	EncoderAuto   = "auto"
-	EncoderCPU    = "cpu"
+	CodecHEVC    = kern.CodecHEVC
+	CodecAV1     = kern.CodecAV1
+	ContainerMP4 = kern.ContainerMP4
+	ContainerMKV = kern.ContainerMKV
+	EncoderAuto  = "auto"
+	EncoderCPU   = "cpu"
+	// The sound (0.38, the user's wish 18.12.2026, ShrinkForge 1.2's tonArt):
+	// AAC stereo first and every original track after it, copied (CloudForge's
+	// way until then); every track copied as it is (what an MP4 cannot hold
+	// becomes AAC); or only AAC, which every player plays.
+	SoundBoth     = kern.TonBeides
+	SoundCopy     = kern.TonKopieren
+	SoundAAC      = kern.TonAAC
 	defaultLang   = "ger"
 	minWindows    = 4 // CloudForge: with 3 the estimate was up to 10 points off
 	maxWindows    = 8
@@ -86,6 +94,7 @@ func Defaults() Settings {
 		MinSaving:   e.MindestErsparnisProzent,
 		MaxRes:      e.MaxAufloesung,
 		Language:    defaultLang,
+		Sound:       e.TonArt,
 		BitDepth:    e.Bittiefe,
 		Encoder:     EncoderAuto,
 		PresetHEVC:  e.HEVCPreset,
@@ -140,6 +149,9 @@ func (s Settings) Clean() Settings {
 	if !language.MatchString(s.Language) {
 		s.Language = d.Language
 	}
+	if s.Sound != SoundBoth && s.Sound != SoundCopy && s.Sound != SoundAAC {
+		s.Sound = d.Sound
+	}
 	if s.BitDepth != 8 && s.BitDepth != 10 {
 		s.BitDepth = d.BitDepth
 	}
@@ -190,6 +202,7 @@ func (s Settings) Kern(ffmpeg, ffprobe, work string) kern.Einstellungen {
 	e.MindestErsparnisProzent = s.MinSaving
 	e.MaxAufloesung = s.MaxRes
 	e.TonSprache = s.Language
+	e.TonArt = s.Sound
 	e.Bittiefe = s.BitDepth
 	e.HEVCEncoder = kern.HEVCEncoderAuto
 	if s.Encoder == EncoderCPU {

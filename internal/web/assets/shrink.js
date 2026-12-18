@@ -333,6 +333,7 @@ const Shrink = (() => {
     field(T("At least smaller by (percent)"), number("minSaving", 0, 80), T("Otherwise the original stays and nothing new is made.")),
     field(T("Resolution"), select("maxRes", res.resolutions.map((r) => [r, r ? r + "p" : T("As the source")])), T("A smaller one only makes it smaller, never larger.")),
     field(T("Main language of the sound"), select("language", langs), T("Its stereo track comes first and plays by default.")),
+    field(T("Sound"), select("sound", [["beides", T("AAC stereo first, every original track copied after it (standard)")], ["kopieren", T("Only copied 1:1, as it is")], ["aac", T("Only AAC, plays in every player")]]), T("What an MP4 cannot hold becomes AAC in any case.")),
     field(T("Colour depth"), select("bitDepth", [[10, T("10 bit (recommended)")], [8, "8 bit"]])),
     field(T("Converted by"), select("encoder", [["auto", T("The NVIDIA graphics card where it works (H.265, AV1 from RTX 40 on), else the processor")], ["cpu", T("Only the processor")]])),
     hevcOnly, av1Only,
