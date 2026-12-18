@@ -201,6 +201,51 @@ func TestInstallFromTheSecondAddress(t *testing.T) {
 	}
 }
 
+// An update that moves the pin leaves the earlier version installed: the
+// server then fetches the new one by itself (0.38.3).
+func TestOlderInstalled(t *testing.T) {
+	body := archive(t, "tar.xz", exeName(), "the program")
+	tool := testTool(t, "tar.xz", body, map[string][]byte{"/mirror/ffmpeg-test.tar.xz": body})
+	if tool.OlderInstalled() {
+		t.Fatal("nothing installed, nothing older")
+	}
+	// As 0.38.0 left it: 9.0.2 installed whole, the pin is now 9.1.
+	exe, err := tool.Install(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tool.OlderInstalled() {
+		t.Fatal("this version is installed")
+	}
+	old := filepath.Dir(exe)
+	tool.build.Version = "9.1"
+	if !tool.OlderInstalled() {
+		t.Fatal("the earlier version was not seen")
+	}
+	// An unfinished folder of an earlier version does not count.
+	if err := os.Remove(filepath.Join(old, marker)); err != nil {
+		t.Fatal(err)
+	}
+	if tool.OlderInstalled() {
+		t.Fatal("an earlier folder without its marker counted")
+	}
+	if err := writeMarker(filepath.Join(old, exeName()), filepath.Join(old, marker)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tool.Install(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if tool.OlderInstalled() {
+		t.Error("still older after the install")
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Errorf("the earlier version stayed: %v", err)
+	}
+	if Fixed(exe).OlderInstalled() {
+		t.Error("a fixed FFmpeg never fetches")
+	}
+}
+
 // An FFmpeg installed by 0.34 or earlier has no ffprobe: it still counts
 // as there, and InstallProbe takes only ffprobe from a new download.
 func TestInstallProbeAfterAnOldInstall(t *testing.T) {

@@ -329,6 +329,32 @@ func fileThere(p string) bool {
 	return err == nil && !fi.IsDir()
 }
 
+// OlderInstalled says whether an earlier version is installed whole while
+// this one is not: an update of the program moved the pin (0.38.1: 9.0.2 to
+// 9.1). The user said yes to FFmpeg once, so the server fetches the new one
+// by itself (0.38.3, the user's server: no preview picture of a new film
+// came until FFmpeg was installed again by hand).
+func (t *Tool) OlderInstalled() bool {
+	if t.fixed != "" || !t.ok {
+		return false
+	}
+	if _, ok := t.Path(); ok {
+		return false
+	}
+	entries, err := os.ReadDir(t.dir)
+	if err != nil {
+		return false
+	}
+	home := t.home()
+	for _, e := range entries {
+		dir := filepath.Join(t.dir, e.Name())
+		if e.IsDir() && dir != home && sized(filepath.Join(dir, t.exe), filepath.Join(dir, marker)) {
+			return true
+		}
+	}
+	return false
+}
+
 // dropOld removes other versions and leftovers in the folder of FFmpeg.
 func (t *Tool) dropOld(keep string) {
 	entries, err := os.ReadDir(t.dir)

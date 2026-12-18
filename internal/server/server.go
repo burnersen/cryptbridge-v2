@@ -164,6 +164,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	s.parts.sweep(time.Now())
 	a.SetArriving(s.parts.Arriving)
 	s.ffmpeg = ffmpeg.New(filepath.Join(opt.DataDir, "ffmpeg"))
+	s.followFFmpeg(ctx)
 	s.convertSlot = make(chan struct{}, 1)
 	s.shrinkSlot = make(chan struct{}, 1)
 	s.yield = yield.New()
@@ -181,6 +182,24 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 		return time.Duration(s.prefs.LockMinutes) * time.Minute
 	})
 	return s, nil
+}
+
+// followFFmpeg fetches the FFmpeg of this version in the background when
+// an earlier one was installed (0.38.3): an update that moves the pin must
+// not leave the server without preview pictures, live playing and
+// converting until someone clicks "Install" again.
+func (s *Server) followFFmpeg(ctx context.Context) {
+	if !s.ffmpeg.OlderInstalled() {
+		return
+	}
+	go func() {
+		s.log.Info("fetching the new FFmpeg", "version", s.ffmpeg.Info().Version)
+		if _, err := s.ffmpeg.Install(ctx, nil); err != nil {
+			s.log.Warn("new FFmpeg not fetched, the page offers it", "err", err)
+			return
+		}
+		s.log.Info("new FFmpeg ready", "version", s.ffmpeg.Info().Version)
+	}()
 }
 
 // URL is the address with the key, to open in the browser.
