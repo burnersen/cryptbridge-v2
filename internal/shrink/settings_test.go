@@ -43,7 +43,7 @@ func TestClean(t *testing.T) {
 		Windows: 3, WindowSec: 60, Keyframe: 0, FilmGrain: 51, MaxHours: 49}
 	if got := bad.Clean(); got != (Settings{
 		Codec: d.Codec, Container: d.Container, VMAF: d.VMAF, VMAFLow: d.VMAFLow, MinSaving: d.MinSaving,
-		MaxRes: d.MaxRes, Language: d.Language, BitDepth: d.BitDepth, Encoder: d.Encoder,
+		MaxRes: d.MaxRes, Language: d.Language, Sound: d.Sound, BitDepth: d.BitDepth, Encoder: d.Encoder,
 		PresetHEVC: d.PresetHEVC, PresetAV1: d.PresetAV1, PresetNVENC: d.PresetNVENC, Windows: d.Windows, WindowSec: d.WindowSec,
 		Keyframe: d.Keyframe, FilmGrain: d.FilmGrain, MaxHours: d.MaxHours,
 	}) {
@@ -69,7 +69,7 @@ func TestClean(t *testing.T) {
 		t.Fatalf("zero is a value: %+v", zero)
 	}
 	good := Settings{Codec: CodecAV1, Container: ContainerMKV, VMAF: 96, VMAFLow: 97, MinSaving: 0, MaxRes: 1080,
-		Language: "eng", BitDepth: 8, Encoder: EncoderCPU, PresetHEVC: "slow", PresetAV1: 0, PresetNVENC: "p7",
+		Language: "eng", Sound: SoundAAC, BitDepth: 8, Encoder: EncoderCPU, PresetHEVC: "slow", PresetAV1: 0, PresetNVENC: "p7",
 		Windows: 8, WindowSec: 5, FullCheck: true, Keyframe: 10, FilmGrain: 0, Variance: true, MaxHours: 48}
 	want = good
 	want.VMAFLow = 96 // never above the average
@@ -147,5 +147,32 @@ func TestSharpen(t *testing.T) {
 	}
 	if !Defaults().Kern("ffmpeg", "ffprobe", "work").MessfensterGezielt {
 		t.Fatal("the windows lie on the hardest scenes, as in CloudForge")
+	}
+}
+
+// The sound (0.38, ShrinkForge 1.2's tonArt): CloudForge's way by default,
+// settings of 0.37 keep it, the other two reach the core, nonsense does not.
+func TestSound(t *testing.T) {
+	if Defaults().Sound != SoundBoth {
+		t.Fatalf("default sound %q", Defaults().Sound)
+	}
+	var old Settings
+	if err := json.Unmarshal([]byte(`{"codec":"hevc"}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.Kern("ffmpeg", "ffprobe", "work").TonArt != kern.TonBeides {
+		t.Fatalf("settings of 0.37: %q", old.Sound)
+	}
+	for _, want := range []string{SoundCopy, SoundAAC} {
+		s := Defaults()
+		s.Sound = want
+		if got := s.Kern("ffmpeg", "ffprobe", "work").TonArt; got != want {
+			t.Fatalf("sound %q reached the core as %q", want, got)
+		}
+	}
+	bad := Defaults()
+	bad.Sound = "dolby"
+	if bad.Clean().Sound != SoundBoth {
+		t.Fatalf("unknown sound kept: %q", bad.Clean().Sound)
 	}
 }
