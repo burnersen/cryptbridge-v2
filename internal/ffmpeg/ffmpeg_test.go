@@ -34,7 +34,7 @@ import (
 )
 
 // kitVersion is FFMPEG_VERSION of the kit's tools/versions.env.
-const kitVersion = "9.0.2"
+const kitVersion = "9.1"
 
 func TestRuntimeJSON(t *testing.T) {
 	p := Runtime()
