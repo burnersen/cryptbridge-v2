@@ -6,7 +6,7 @@
 // CloudForge's core in the program (internal/shrink,
 // internal/server/shrink.go). This file is the page's side: the window
 // before a start (which videos are converted, which stay and why), the
-// owner's settings (CloudForge's, the rarer ones folded away under "For
+// settings of the owner and the administrators (CloudForge's, the rarer ones folded away under "For
 // the experienced"), and the live state of a running job in the panel of
 // the running tasks (step, Auto-CQ's tries, the CRF chosen, the expected
 // size, speed and time left, and what became of every video).
@@ -113,7 +113,6 @@ const Shrink = (() => {
     const ffBox = h("div", { class: "clean-ff", hidden: true });
     const errBox = h("div", { class: "error-box", hidden: true });
     const go = h("button", { type: "submit", class: "primary", disabled: true, text: T("Convert") });
-    const owner = !UI.mode.remote;
 
     const form = h("form", { onsubmit: async (ev) => {
       ev.preventDefault();
@@ -132,8 +131,8 @@ const Shrink = (() => {
       });
     } },
     h("h2", { text: T("Convert to {codec}", { codec: codecName(set.codec) }) }),
-    h("p", { class: "muted" }, settingsLine(set), owner ? " " : null,
-      owner ? h("button", { type: "button", class: "link", text: T("Settings"), onclick: () => { gen++; settings(() => start(vault, chosen, base)); } }) : null),
+    h("p", { class: "muted" }, settingsLine(set), " ",
+      h("button", { type: "button", class: "link", text: T("Settings"), onclick: () => { gen++; settings(() => start(vault, chosen, base)); } })),
     h("p", { text: T("Each video is measured first, then converted and checked. That takes long, often longer than the film runs. It runs at the lowest priority: films you stream go first.") }),
     chosen.some((e) => e.dir) ? h("label", { class: "check" }, deep, h("span", { text: T("Also the videos in the subfolders") })) : null,
     convHead, convList, stayHead, stayList, status, ffBox,
@@ -280,11 +279,11 @@ const Shrink = (() => {
     }
   }
 
-  // ---------- the owner's settings ----------
+  // ---------- the settings (owner and administrators, since 0.36.1) ----------
 
   const LANGUAGES = () => [["ger", T("German")], ["eng", T("English")], ["fre", T("French")], ["spa", T("Spanish")], ["ita", T("Italian")], ["jpn", T("Japanese")]];
 
-  // settings opens the owner's settings; after runs once they are saved
+  // settings opens the settings, also from the menu (Converting videos); after runs once they are saved
   // (or the window is left), else the window just closes.
   async function settings(after) {
     let res;

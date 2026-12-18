@@ -854,6 +854,7 @@
     menu("menu-clouds", Dialogs.clouds);
     menu("menu-transfer", Dialogs.transfer);
     menu("menu-tasks", Files.showPanel);
+    menu("menu-shrink", () => Shrink.settings());
     menu("menu-look", Look.open);
     menu("menu-settings", Dialogs.settings);
     menu("menu-accounts", Dialogs.accounts);
