@@ -346,6 +346,7 @@ const Shrink = (() => {
       field(T("Speed of the graphics card"), select("presetNvenc", res.presetsNvenc.map((p) => [p, p])),
         T("p1 is the fastest, p7 the most thorough: slower means smaller at the same quality.")),
       tick(check("fullCheck"), T("Check the whole result before it is saved (slower)")),
+      tick(check("sharpen"), T("Sharpen after making it smaller (much slower)")),
       field(T("AV1: film grain (0 is off)"), number("filmGrain", 0, 50)),
       tick(check("variance"), T("AV1: more bits for calm, dark areas")),
       reset),
@@ -477,6 +478,7 @@ const Shrink = (() => {
     const lines = [];
     if (l.encoder) lines.push(T("Encoder: {name}, speed {preset}", { name: encoderName(l.encoder), preset: l.preset || "" }));
     if (j.state === "running" && l.cardDecode) lines.push(T("The graphics card also decodes the video."));
+    if (j.state === "running" && l.hardest) lines.push(T("Measured at the hardest scenes of the video."));
     if (j.state === "running" && l.tries && l.tries.length) {
       lines.push(T("Measured (VMAF of the worst 5 % / on average): {tries}", { tries: l.tries.map((t) => "CRF " + t.crf + " → " + num(t.vmaf, 1) + " / " + num(t.mean, 1)).join(", ") }));
     }

@@ -1394,6 +1394,8 @@ const I18N = (() => {
     "Speed of SVT-AV1 (0 is the slowest, 13 the fastest)": "Tempo von SVT-AV1 (0 ist das langsamste, 13 das schnellste)",
     "Speed of x265": "Tempo von x265",
     "Speed of the graphics card": "Tempo der Grafikkarte",
+    "Measured at the hardest scenes of the video.": "Gemessen an den schwersten Stellen des Videos.",
+    "Sharpen after making it smaller (much slower)": "Nach dem Verkleinern nachschärfen (deutlich langsamer)",
     "p1 is the fastest, p7 the most thorough: slower means smaller at the same quality.": "p1 ist das schnellste, p7 das gründlichste: langsamer heißt kleiner bei gleicher Qualität.",
     "Converted by": "Umwandeln mit",
     "The NVIDIA graphics card where it works (H.265, AV1 from RTX 40 on), else the processor": "Der NVIDIA-Grafikkarte, wo sie geht (H.265, AV1 ab RTX 40), sonst dem Prozessor",

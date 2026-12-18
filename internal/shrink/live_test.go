@@ -28,6 +28,15 @@ func TestReporter(t *testing.T) {
 	if l := r.Live(); !l.CardDecode {
 		t.Fatalf("card decode: %+v", l)
 	}
+	r.Gewaehlt(kern.AutoCQErgebnis{CRF: 24, Gezielt: true})
+	if l := r.Live(); !l.Hardest || l.CRF != 24 {
+		t.Fatalf("measured at the hardest scenes: %+v", l)
+	}
+	r.StartFile(1, "a.mkv", 1000) // a new file starts without both
+	if l := r.Live(); l.Hardest || l.CardDecode {
+		t.Fatalf("not reset: %+v", l)
+	}
+	r.SetCardDecode(true)
 	r.SetStep(StepFetch, 0.5)
 	r.Stand(kern.Stand{Anteil: 0.25, Tempo: 3})
 	r.Schritt(kern.SchrittMessen, kern.SchritteGesamt, kern.NameMessen)
