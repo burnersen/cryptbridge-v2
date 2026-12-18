@@ -194,7 +194,7 @@ func TestConvertLeavesAShortH264(t *testing.T) {
 func noise(t *testing.T, ffmpeg, file string, seconds int) {
 	t.Helper()
 	cmd := exec.Command(ffmpeg, "-hide_banner", "-v", "error", "-y",
-		"-f", "lavfi", "-i", "nullsrc=size=1280x720:rate=25:duration="+strconv.Itoa(seconds)+",geq=lum='random(1)*255':cb=128:cr=128",
+		"-f", "lavfi", "-i", "nullsrc=size=1280x720:rate=8:duration="+strconv.Itoa(seconds)+",geq=lum='random(1)*255':cb=128:cr=128",
 		"-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-pix_fmt", "yuv420p", "-an", file)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
