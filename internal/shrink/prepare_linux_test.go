@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/burnersen/cloudForge/cloudforge/kern"
+	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
 )
 
 // A long run gets a session of its own, whose share of the processor is

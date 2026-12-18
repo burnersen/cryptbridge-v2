@@ -8,7 +8,7 @@ import (
 	"os/exec"
 	"sync"
 
-	"github.com/burnersen/cloudForge/cloudforge/kern"
+	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
 )
 
 var prepared sync.Once
