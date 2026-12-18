@@ -71,7 +71,8 @@ func (s *Server) apiShrinkSettings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// apiSetShrinkSettings: POST /api/shrink/settings {settings}, the owner only.
+// apiSetShrinkSettings: POST /api/shrink/settings {settings}, for the owner
+// and, since 0.36.1 (the user's wish), administrators.
 func (s *Server) apiSetShrinkSettings(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Settings shrink.Settings `json:"settings"`

@@ -99,16 +99,23 @@ func TestShrinkOnlyForAdministrators(t *testing.T) {
 	if code, body := admin.get("/api/shrink/settings"); code != http.StatusOK || !strings.Contains(string(body), `"codec":"hevc"`) {
 		t.Fatalf("settings as admin: %d %s", code, body)
 	}
-	if code, _ := admin.post("/api/shrink/settings", map[string]any{"settings": map[string]any{"codec": "av1"}}); code == http.StatusOK {
-		t.Fatal("an administrator changed the settings")
+	if code, _ := user.post("/api/shrink/settings", map[string]any{"settings": map[string]any{"codec": "av1"}}); code != http.StatusForbidden {
+		t.Fatalf("a user changed the settings: %d", code)
+	}
+	// Since 0.36.1 (the user's wish) administrators change them too.
+	if code, body := admin.post("/api/shrink/settings", map[string]any{"settings": map[string]any{"codec": "av1", "presetNvenc": "p7"}}); code != http.StatusOK {
+		t.Fatalf("an administrator could not change the settings: %d %s", code, body)
+	}
+	if set := p.srv.shrinkSettings(); set.Codec != shrink.CodecAV1 || set.PresetNVENC != "p7" {
+		t.Fatalf("not saved: %+v", set)
 	}
 	// Without ffprobe the look asks for FFmpeg first.
 	p.srv.ffmpeg = ffmpeg.Fixed(filepath.Join(t.TempDir(), "ffmpeg"))
 	if code, body := admin.post("/api/shrink/look", videos); code != http.StatusConflict {
 		t.Fatalf("look without ffprobe: %d %s", code, body)
 	}
-	if p.srv.shrinkSettings().Codec != shrink.CodecHEVC {
-		t.Fatal("settings changed")
+	if p.srv.shrinkSettings().Codec != shrink.CodecAV1 {
+		t.Fatal("settings changed by the look")
 	}
 }
 
