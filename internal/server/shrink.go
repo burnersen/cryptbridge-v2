@@ -32,6 +32,7 @@ import (
 
 	"github.com/rclone/rclone/lib/diskusage"
 
+	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
@@ -128,7 +129,7 @@ func (s *Server) apiShrinkLook(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	set := s.shrinkSettings()
+	set, rules := s.shrinkSettings(), s.nameRules()
 	names := folderNames{d: d}
 	out := map[string]shrinkLooked{}
 	for _, p := range req.Paths {
@@ -138,7 +139,7 @@ func (s *Server) apiShrinkLook(w http.ResponseWriter, r *http.Request) {
 			out[p] = shrinkLooked{Verdict: shrink.Verdict{Reason: shrink.StaysUnread}}
 			continue
 		}
-		v, err := s.shrinkLook(r.Context(), d, p, e.Modified, probe, set, names.taken(path.Dir(p)))
+		v, err := s.shrinkLook(r.Context(), d, p, e.Modified, probe, set, shrink.Ask{Rules: rules, Taken: names.taken(path.Dir(p))})
 		if err != nil && r.Context().Err() == nil {
 			s.log.Info("shrink: a video could not be read", "err", err)
 		}
@@ -155,7 +156,7 @@ func errNoProbe() error {
 // shrinkLook lets ffprobe read the headers of the video p through a local
 // address of its own, as FFmpeg reads films for the other jobs.
 func (s *Server) shrinkLook(ctx context.Context, d *drive.Drive, p string, modified time.Time, probe string,
-	set shrink.Settings, taken func(string) bool) (shrink.Verdict, error) {
+	set shrink.Settings, a shrink.Ask) (shrink.Verdict, error) {
 	if ctx.Err() != nil {
 		return shrink.Verdict{Reason: shrink.StaysUnread}, ctx.Err()
 	}
@@ -164,7 +165,7 @@ func (s *Server) shrinkLook(ctx context.Context, d *drive.Drive, p string, modif
 		return shrink.Verdict{Reason: shrink.StaysUnread}, err
 	}
 	defer stop()
-	return shrink.Look(probe, addr, path.Base(p), set, taken)
+	return shrink.Look(probe, addr, path.Base(p), set, a)
 }
 
 // folderNames lists each folder once and says which names it holds.
@@ -195,13 +196,16 @@ func (f *folderNames) taken(dir string) func(string) bool {
 	return func(name string) bool { return names[strings.ToLower(name)] }
 }
 
-// apiShrinkStart: POST /api/shrink/start {vault, paths, delete}: the job.
-// delete removes each original once its result is checked and saved.
+// apiShrinkStart: POST /api/shrink/start {vault, paths, delete, force}: the
+// job. delete removes each original once its result is checked and saved;
+// force are the paths that are measured although they carry CloudForge's
+// mark (the tick "Convert anyway" of a video measured before).
 func (s *Server) apiShrinkStart(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Vault  string   `json:"vault"`
 		Paths  []string `json:"paths"`
 		Delete bool     `json:"delete"`
+		Force  []string `json:"force"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -229,10 +233,14 @@ func (s *Server) apiShrinkStart(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	set := s.shrinkSettings()
+	force := map[string]bool{}
+	for _, p := range req.Force {
+		force[drive.MustClean(p)] = true
+	}
+	t := shrinkTask{d: d, vault: req.Vault, paths: paths, set: s.shrinkSettings(), rules: s.nameRules(), delete: req.Delete, force: force}
 	info := jobs.Job{Kind: "shrink", Vault: req.Vault, Count: len(paths), Title: path.Base(paths[0])}
 	id := s.jobs.StartLive(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps, live jobs.Live) error {
-		err := s.shrinkJob(ctx, shrinkTask{d: d, vault: req.Vault, paths: paths, set: set, delete: req.Delete}, steps, live)
+		err := s.shrinkJob(ctx, t, steps, live)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", "shrink", "err", err)
 		}
@@ -247,7 +255,9 @@ type shrinkTask struct {
 	vault  string
 	paths  []string
 	set    shrink.Settings
+	rules  cleanname.Rules // of the names of the results
 	delete bool
+	force  map[string]bool // measured although marked (CloudForge's .cf)
 }
 
 // shrinkJob converts the videos one after another. A video that fails
@@ -355,7 +365,8 @@ func (s *Server) shrinkOne(ctx context.Context, t shrinkTask, p string, number i
 
 	// A look at the headers first: what stays is not fetched.
 	rep.SetStep(shrink.StepProbe, -1)
-	v, err := s.shrinkLook(ctx, t.d, p, e.Modified, conv.Probe(), conv.Settings(), names.taken(dir))
+	ask := shrink.Ask{Rules: t.rules, Force: t.force[p], Taken: names.taken(dir)}
+	v, err := s.shrinkLook(ctx, t.d, p, e.Modified, conv.Probe(), conv.Settings(), ask)
 	if !v.Convert {
 		if err != nil && ctx.Err() == nil {
 			s.log.Info("shrink: a video could not be read", "err", err)
@@ -378,7 +389,7 @@ func (s *Server) shrinkOne(ctx context.Context, t shrinkTask, p string, number i
 		return fail("room", err)
 	}
 	defer os.RemoveAll(place) // ignore the error: the work folder goes at the end
-	res, err := conv.Convert(ctx, local, name, place, rep)
+	res, err := conv.Convert(ctx, local, name, place, rep, ask)
 	if err != nil {
 		var f *shrink.Failure
 		if errors.As(err, &f) {
@@ -388,6 +399,9 @@ func (s *Server) shrinkOne(ctx context.Context, t shrinkTask, p string, number i
 	}
 	if !res.Converted {
 		o.Reason, o.Saving = res.Reason, res.Saving
+		if res.Marked != "" {
+			o.Marked = s.shrinkMark(ctx, t, p, res.Marked)
+		}
 		return o
 	}
 	_ = os.Remove(local) // ignore: only room; the deferred remove tries again
@@ -429,6 +443,23 @@ func (s *Server) shrinkOne(ctx context.Context, t shrinkTask, p string, number i
 		}
 	}
 	return o
+}
+
+// shrinkMark gives the original p, measured and not worth converting, the
+// name marked with CloudForge's mark (0.35.1): the next look knows it at
+// once and fetches nothing. Nothing is written over: a name that is taken
+// leaves the original as it was. The places of the players follow. The
+// path it has now is the answer, "" when it kept its name.
+func (s *Server) shrinkMark(ctx context.Context, t shrinkTask, p, marked string) string {
+	moved, err := t.d.Rename(ctx, p, marked)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log.Info("shrink: a measured video kept its name", "err", err)
+		}
+		return ""
+	}
+	s.positionsMoved(t.vault, p, t.vault, moved)
+	return moved
 }
 
 // shrinkFetch copies the video p into local, past the VFS's cache

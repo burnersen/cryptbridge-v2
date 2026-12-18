@@ -139,6 +139,9 @@ type prefs struct {
 	FirstSteps firstSteps `json:"firstSteps"`
 	// Shrink are the settings of converting (shrink.go); nil: CloudForge's.
 	Shrink *shrink.Settings `json:"shrink,omitempty"`
+	// NameFilter are the words clean names leave out behind the title, as
+	// the owner typed them (names.go); nil: CloudForge's list.
+	NameFilter *string `json:"nameFilter,omitempty"`
 }
 
 const (

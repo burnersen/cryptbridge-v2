@@ -47,6 +47,7 @@ type Outcome struct {
 	Seconds   float64 `json:"seconds"`
 	Error     string  `json:"error,omitempty"`
 	Deleted   bool    `json:"deleted,omitempty"` // the original went, as asked
+	Marked    string  `json:"marked,omitempty"`  // measured, not worth it: the original's path with CloudForge's mark
 }
 
 // Live is the state of a running job for the page: the file now, its

@@ -117,12 +117,13 @@ const Shrink = (() => {
 
     const form = h("form", { onsubmit: async (ev) => {
       ev.preventDefault();
-      const paths = rows.filter((r) => r.v && r.v.convert && r.box.checked).map((r) => r.entry.path);
+      const paths = rows.filter((r) => ticked(r)).map((r) => r.entry.path);
+      const force = rows.filter((r) => ticked(r) && !r.v.convert).map((r) => r.entry.path);
       if (!paths.length) return;
       await busy(go, null, async () => {
         showError(errBox, null);
         try {
-          await Files.startJob("/api/shrink/start", { vault, paths, delete: del.checked });
+          await Files.startJob("/api/shrink/start", { vault, paths, delete: del.checked, force });
           gen++;
           closeDialog();
           Files.clear();
@@ -250,11 +251,18 @@ const Shrink = (() => {
         r.box.checked = true;
         what.textContent = (facts ? facts + " → " : "→ ") + v.target + (v.always ? " · " + T("converted even when it saves little") : "");
       } else {
-        r.box.disabled = true;
+        // Measured before (CloudForge's mark .cf): a tick measures it anyway.
+        r.box.disabled = v.reason !== "checked";
         r.box.checked = false;
-        what.textContent = (facts ? facts + " · " : "") + reasonText(v.reason);
+        what.textContent = (facts ? facts + " · " : "") + reasonText(v.reason) + (v.reason === "checked" ? " " + T("Tick it to measure it again.") : "");
         stayList.append(r.node);
       }
+    }
+
+    // ticked: a row to convert, or one measured before that is to be
+    // measured anyway.
+    function ticked(r) {
+      return !!(r.v && r.box.checked && (r.v.convert || r.v.reason === "checked"));
     }
 
     // count writes the headings and the number on the button.
@@ -266,7 +274,7 @@ const Shrink = (() => {
       convHead.hidden = !rows.length;
       stayHead.textContent = T("Stay as they are ({n})", { n: stay.length });
       stayHead.hidden = stayList.hidden = !stay.length;
-      const n = conv.filter((r) => r.box.checked).length;
+      const n = rows.filter(ticked).length;
       go.textContent = n ? T("Convert {n}", { n }) : T("Convert");
       go.disabled = reading || !n;
     }
@@ -400,6 +408,7 @@ const Shrink = (() => {
     }
     let s = reasonText(o.reason);
     if (o.reason === "pays" && o.saving) s += " " + T("Only {n} % smaller.", { n: num(o.saving, 1) });
+    if (o.marked) s += " " + T("Marked as measured: {name}", { name: o.marked.slice(o.marked.lastIndexOf("/") + 1) });
     return s;
   }
 

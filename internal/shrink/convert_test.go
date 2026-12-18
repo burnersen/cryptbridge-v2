@@ -12,11 +12,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/burnersen/cloudForge/cloudforge/kern"
+
+	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
 )
 
 // adopted counts the long runs handed to Prepare's adopt.
@@ -133,13 +136,13 @@ func TestConvertWithRealFFmpeg(t *testing.T) {
 	if name, preset := c.Encoder(); name != EncoderX265 && name != EncoderNVENC || preset == "" {
 		t.Fatalf("encoder %q %q", name, preset)
 	}
-	v, err := c.Look(src, filepath.Base(src), nil)
+	v, err := c.Look(src, filepath.Base(src), Ask{Rules: cleanname.Standard})
 	if err != nil || !v.Convert || !v.Always || v.Target != "Clip.2026.720p.h265.mp4" {
 		t.Fatalf("look: %+v %v", v, err)
 	}
 	before := adopted.Load()
 	r, seen := steps()
-	res, err := c.Convert(context.Background(), src, filepath.Base(src), work, r)
+	res, err := c.Convert(context.Background(), src, filepath.Base(src), work, r, Ask{Rules: cleanname.Standard})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,23 +168,66 @@ func TestConvertLeavesAShortH264(t *testing.T) {
 	src := filepath.Join(dir, "short.mp4")
 	clip(t, tl.FFmpeg, src, "libx264", 10)
 	c := NewConverter(Defaults(), tl, dir)
-	res, err := c.Convert(context.Background(), src, "short.mp4", dir, NewReporter(1, nil, nil))
+	res, err := c.Convert(context.Background(), src, "short.mp4", dir, NewReporter(1, nil, nil), Ask{})
 	if err != nil || res.Converted || res.Reason != StaysShort || res.File != "" {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if v, err := c.Look(src, "short.mp4", nil); err != nil || v.Convert || v.Reason != StaysShort {
+	if v, err := c.Look(src, "short.mp4", Ask{}); err != nil || v.Convert || v.Reason != StaysShort {
 		t.Fatalf("look: %+v %v", v, err)
 	}
 	text := filepath.Join(dir, "notes.mkv")
 	if err := os.WriteFile(text, []byte("not a video"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := c.Look(text, "notes.mkv", nil); err == nil || v.Reason != StaysUnread {
+	if v, err := c.Look(text, "notes.mkv", Ask{}); err == nil || v.Reason != StaysUnread {
 		t.Fatalf("not a video: %+v %v", v, err)
 	}
-	if _, err := c.Convert(context.Background(), text, "notes.mkv", dir, NewReporter(1, nil, nil)); err == nil {
+	if _, err := c.Convert(context.Background(), text, "notes.mkv", dir, NewReporter(1, nil, nil), Ask{}); err == nil {
 		t.Fatal("converted a text")
 	} else if f := (*Failure)(nil); !errors.As(err, &f) || f.Code != "read" {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// noise makes a test video of noise: hardly smaller in any codec, so
+// converting it never pays.
+func noise(t *testing.T, ffmpeg, file string, seconds int) {
+	t.Helper()
+	cmd := exec.Command(ffmpeg, "-hide_banner", "-v", "error", "-y",
+		"-f", "lavfi", "-i", "nullsrc=size=1280x720:rate=8:duration="+strconv.Itoa(seconds)+",geq=lum='random(1)*255':cb=128:cr=128",
+		"-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-pix_fmt", "yuv420p", "-an", file)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+}
+
+// A measured H.264 that would not save enough stays, nothing is made, and
+// Marked is its name with CloudForge's mark (0.35.1: the next look knows it
+// at once). With the mark the look says "checked"; asked to convert anyway
+// (Force), it is measured again.
+func TestConvertMarksWhatDoesNotPay(t *testing.T) {
+	tl := tools(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Noise.2026.1080p.x264.mp4")
+	noise(t, tl.FFmpeg, src, 30)
+	s := Defaults()
+	s.MinSaving, s.Windows, s.WindowSec, s.PresetHEVC, s.Encoder = 80, 4, 5, "ultrafast", EncoderCPU
+	s.VMAF, s.VMAFLow = 80, 70 // reached soon: measuring noise takes long
+	c := NewConverter(s, tl, dir)
+	res, err := c.Convert(context.Background(), src, filepath.Base(src), dir, NewReporter(1, nil, nil), Ask{Rules: cleanname.Standard})
+	if err != nil || res.Converted || res.Reason != StaysPays || res.File != "" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if res.Marked != "Noise.2026.cf.720p.h264.mp4" { // the clean name of what is inside, with the mark
+		t.Fatalf("marked %q", res.Marked)
+	}
+	if v, err := c.Look(src, res.Marked, Ask{}); err != nil || v.Convert || v.Reason != StaysChecked {
+		t.Fatalf("look with the mark: %+v %v", v, err)
+	}
+	if v, err := c.Look(src, res.Marked, Ask{Force: true}); err != nil || !v.Convert || strings.Contains(v.Target, ".cf.") {
+		t.Fatalf("look with the mark, forced: %+v %v", v, err)
+	}
+	if v, err := c.Look(src, "Noise.2026.1080p.h264.mp4", Ask{}); err != nil || !v.Convert {
+		t.Fatalf("a plain .h264 is measured: %+v %v", v, err)
 	}
 }
