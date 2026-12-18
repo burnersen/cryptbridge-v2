@@ -24,6 +24,10 @@ func TestReporter(t *testing.T) {
 	r := NewReporter(2, func(l Live) { mu.Lock(); seen = append(seen, l); mu.Unlock() }, func(s string) { lines = append(lines, s) })
 	r.SetEncoder(EncoderX265, "superfast")
 	r.StartFile(1, "a.mkv", 1000)
+	r.SetCardDecode(true)
+	if l := r.Live(); !l.CardDecode {
+		t.Fatalf("card decode: %+v", l)
+	}
 	r.SetStep(StepFetch, 0.5)
 	r.Stand(kern.Stand{Anteil: 0.25, Tempo: 3})
 	r.Schritt(kern.SchrittMessen, kern.SchritteGesamt, kern.NameMessen)
@@ -59,7 +63,7 @@ func TestReporter(t *testing.T) {
 	r.StartFile(2, "b.mkv", 2000)
 	l := r.Live()
 	if l.File != 2 || l.Files != 2 || l.Name != "b.mkv" || l.Size != 2000 || l.CRF != 0 || len(l.Tries) != 0 ||
-		l.Encoder != EncoderX265 || len(l.Done) != 1 || !l.Done[0].Converted {
+		l.Encoder != EncoderX265 || len(l.Done) != 1 || !l.Done[0].Converted || l.CardDecode {
 		t.Fatalf("second file: %+v", l)
 	}
 	r.SchrittFertig("alles in Ordnung")

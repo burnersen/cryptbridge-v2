@@ -30,15 +30,15 @@ type Converter struct {
 	e kern.Einstellungen
 }
 
-// NewConverter prepares a job: CloudForge's settings of s, and for H.265
-// the encoder, once (the graphics card when "auto" finds one that works,
-// as CloudForge does at every run). work is the folder for its measuring.
+// NewConverter prepares a job: CloudForge's settings of s, and the encoder,
+// once, as CloudForge does at every run: the NVIDIA card when "auto" finds
+// one that works (H.265, and AV1 from RTX 40 on), with what it can do and
+// its own quality scale (kern.GrafikkarteWaehlen, 0.36). work is the folder
+// for its measuring.
 func NewConverter(s Settings, t Tools, work string) *Converter {
 	s = s.Clean()
 	e := s.Kern(t.FFmpeg, t.FFprobe, work)
-	if e.Codec == kern.CodecHEVC {
-		e.HEVCEncoderAktiv = kern.HEVCEncoderWaehlen(e)
-	}
+	kern.GrafikkarteWaehlen(&e)
 	return &Converter{s: s, e: e}
 }
 
@@ -58,12 +58,12 @@ const (
 // Encoder names the encoder of the job and its preset, for the page.
 func (c *Converter) Encoder() (name, preset string) {
 	switch {
+	case kern.AufKarte(c.e):
+		return EncoderNVENC, kern.EncoderPreset(c.e)
 	case c.e.Codec == kern.CodecAV1:
 		return EncoderSVT, strconv.Itoa(c.e.Preset)
-	case c.e.HEVCEncoderAktiv == kern.EncoderX265 || c.e.HEVCEncoderAktiv == "":
-		return EncoderX265, c.e.HEVCPreset
 	}
-	return EncoderNVENC, "p5" // CloudForge's preset for NVENC (codec.go)
+	return EncoderX265, c.e.HEVCPreset
 }
 
 // Look reads the headers of the video name at src (a file, or an address
@@ -155,6 +155,7 @@ func (c *Converter) Convert(ctx context.Context, local, name, work string, r *Re
 		return out, nil
 	}
 	e := kern.Vorbereiten(k, ce, local, r)
+	r.SetCardDecode(kern.KarteEntpacken(e, info))
 	res, err := kern.Verarbeiten(ctx, kern.Auftrag{
 		Quelle: local, Arbeitsplatz: work, Kandidat: k, Einstellungen: e, Melder: r,
 		OhneUmpacken: true, // making an MP4 is a job of its own ("MP4 in one click")

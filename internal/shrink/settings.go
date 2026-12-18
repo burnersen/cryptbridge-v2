@@ -25,17 +25,18 @@ import (
 // (Defaults); the page shows the first group always and the rest under "For
 // the experienced".
 type Settings struct {
-	Codec      string  `json:"codec"`      // "hevc" or "av1"
-	Container  string  `json:"container"`  // "mp4" or "mkv"
-	VMAF       float64 `json:"vmaf"`       // quality wanted on average
-	VMAFLow    float64 `json:"vmafLow"`    // and in the worst 5 % of the pictures
-	MinSaving  float64 `json:"minSaving"`  // percent smaller at least, or the original stays
-	MaxRes     int     `json:"maxRes"`     // short edge at most; 0: as the source
-	Language   string  `json:"language"`   // main language of the sound (ISO 639-2: ger, eng ...)
-	BitDepth   int     `json:"bitDepth"`   // 10 or 8
-	Encoder    string  `json:"encoder"`    // H.265: "auto" (the graphics card when there is one) or "cpu"
-	PresetHEVC string  `json:"presetHevc"` // x265: ultrafast ... veryslow
-	PresetAV1  int     `json:"presetAv1"`  // SVT-AV1: 0 (slowest, smallest) to 13
+	Codec       string  `json:"codec"`       // "hevc" or "av1"
+	Container   string  `json:"container"`   // "mp4" or "mkv"
+	VMAF        float64 `json:"vmaf"`        // quality wanted on average
+	VMAFLow     float64 `json:"vmafLow"`     // and in the worst 5 % of the pictures
+	MinSaving   float64 `json:"minSaving"`   // percent smaller at least, or the original stays
+	MaxRes      int     `json:"maxRes"`      // short edge at most; 0: as the source
+	Language    string  `json:"language"`    // main language of the sound (ISO 639-2: ger, eng ...)
+	BitDepth    int     `json:"bitDepth"`    // 10 or 8
+	Encoder     string  `json:"encoder"`     // "auto" (the NVIDIA card when it works, H.265 and AV1) or "cpu"
+	PresetHEVC  string  `json:"presetHevc"`  // x265: ultrafast ... veryslow
+	PresetAV1   int     `json:"presetAv1"`   // SVT-AV1: 0 (slowest, smallest) to 13
+	PresetNVENC string  `json:"presetNvenc"` // the graphics card: p1 (fastest) to p7
 
 	// For the experienced.
 	Windows   int     `json:"windows"`   // measuring windows of Auto-CQ
@@ -65,6 +66,9 @@ const (
 // PresetsHEVC are x265's presets, fastest first.
 var PresetsHEVC = []string{"ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"}
 
+// PresetsNVENC are the presets of the graphics card, fastest first.
+var PresetsNVENC = kern.NVENCPresets
+
 // Resolutions are the short edges the page offers; 0 keeps the source's.
 var Resolutions = []int{0, 2160, 1440, 1080, 720}
 
@@ -74,24 +78,25 @@ var language = regexp.MustCompile(`^[a-z]{3}$`)
 func Defaults() Settings {
 	e := kern.Standard()
 	return Settings{
-		Codec:      e.Codec,
-		Container:  ContainerMP4, // the user's choice for CryptBridge-v2 (MP4 plays everywhere)
-		VMAF:       e.ZielVMAF,
-		VMAFLow:    e.ZielVMAFPerzentil,
-		MinSaving:  e.MindestErsparnisProzent,
-		MaxRes:     e.MaxAufloesung,
-		Language:   defaultLang,
-		BitDepth:   e.Bittiefe,
-		Encoder:    EncoderAuto,
-		PresetHEVC: e.HEVCPreset,
-		PresetAV1:  e.Preset,
-		Windows:    e.MessfensterAnzahl,
-		WindowSec:  e.MessfensterSek,
-		FullCheck:  e.Vollpruefung,
-		Keyframe:   e.KeyframeSek,
-		FilmGrain:  e.FilmKorn,
-		Variance:   e.VarianceBoost,
-		MaxHours:   e.MaxStundenProDatei,
+		Codec:       e.Codec,
+		Container:   ContainerMP4, // the user's choice for CryptBridge-v2 (MP4 plays everywhere)
+		VMAF:        e.ZielVMAF,
+		VMAFLow:     e.ZielVMAFPerzentil,
+		MinSaving:   e.MindestErsparnisProzent,
+		MaxRes:      e.MaxAufloesung,
+		Language:    defaultLang,
+		BitDepth:    e.Bittiefe,
+		Encoder:     EncoderAuto,
+		PresetHEVC:  e.HEVCPreset,
+		PresetAV1:   e.Preset,
+		PresetNVENC: e.NVENCPreset,
+		Windows:     e.MessfensterAnzahl,
+		WindowSec:   e.MessfensterSek,
+		FullCheck:   e.Vollpruefung,
+		Keyframe:    e.KeyframeSek,
+		FilmGrain:   e.FilmKorn,
+		Variance:    e.VarianceBoost,
+		MaxHours:    e.MaxStundenProDatei,
 	}
 }
 
@@ -145,6 +150,9 @@ func (s Settings) Clean() Settings {
 	if s.PresetAV1 < 0 || s.PresetAV1 > maxPresetAV1 {
 		s.PresetAV1 = d.PresetAV1
 	}
+	if !slices.Contains(PresetsNVENC, s.PresetNVENC) {
+		s.PresetNVENC = d.PresetNVENC
+	}
 	if s.Windows < minWindows || s.Windows > maxWindows {
 		s.Windows = d.Windows
 	}
@@ -185,7 +193,7 @@ func (s Settings) Kern(ffmpeg, ffprobe, work string) kern.Einstellungen {
 	if s.Encoder == EncoderCPU {
 		e.HEVCEncoder = kern.HEVCEncoderX265
 	}
-	e.HEVCPreset, e.Preset = s.PresetHEVC, s.PresetAV1
+	e.HEVCPreset, e.Preset, e.NVENCPreset = s.PresetHEVC, s.PresetAV1, s.PresetNVENC
 	e.MessfensterAnzahl, e.MessfensterSek = s.Windows, s.WindowSec
 	e.Vollpruefung = s.FullCheck
 	e.KeyframeSek = s.Keyframe

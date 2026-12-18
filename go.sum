@@ -123,6 +123,8 @@ github.com/burnersen/cloudForge/cloudforge v0.0.0-20261218045204-240a13fb52a6 h1
 github.com/burnersen/cloudForge/cloudforge v0.0.0-20261218045204-240a13fb52a6/go.mod h1:M50PEysmG3NbPbQngrmLm8F7aDGwTeok8gkrEFf+/0s=
 github.com/burnersen/cloudForge/cloudforge v0.0.0-20261218050236-37d85ea78ed2 h1:h//rGlt/BGeRxudeVNdjBj+zpFAGGLGhz/NS+bnD/8c=
 github.com/burnersen/cloudForge/cloudforge v0.0.0-20261218050236-37d85ea78ed2/go.mod h1:M50PEysmG3NbPbQngrmLm8F7aDGwTeok8gkrEFf+/0s=
+github.com/burnersen/cloudForge/cloudforge v0.0.0-20261218053454-be3c24f915d8 h1:/DGDVivSR6B1cXHhcPCMNaX6SZg44PJ1Oy1z7HOx0ko=
+github.com/burnersen/cloudForge/cloudforge v0.0.0-20261218053454-be3c24f915d8/go.mod h1:M50PEysmG3NbPbQngrmLm8F7aDGwTeok8gkrEFf+/0s=
 github.com/calebcase/tmpfile v1.0.3 h1:BZrOWZ79gJqQ3XbAQlihYZf/YCV0H4KPIdM5K5oMpJo=
 github.com/calebcase/tmpfile v1.0.3/go.mod h1:UAUc01aHeC+pudPagY/lWvt2qS9ZO5Zzof6/tIUzqeI=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
