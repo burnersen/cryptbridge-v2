@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	fyne.io/systray v1.12.2
-	github.com/burnersen/cloudForge/cloudforge v0.0.0-20261218053454-be3c24f915d8
+	github.com/burnersen/cloudForge/cloudforge v0.0.0-20261218065803-248444a3bf3b
 	github.com/godbus/dbus/v5 v5.1.0
 	github.com/rclone/rclone v1.76.0
 	github.com/t3rm1n4l/go-mega v0.0.0-20260717075258-c6acd6a5bd04

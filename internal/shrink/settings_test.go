@@ -126,3 +126,26 @@ func TestPresetNVENC(t *testing.T) {
 		t.Fatalf("settings of 0.35: %q", old.PresetNVENC)
 	}
 }
+
+// Sharpening (0.37, the user's wish 18.12.2026): off by default, NVENCForge's
+// strength when on, and settings of 0.36 keep it off.
+func TestSharpen(t *testing.T) {
+	if Defaults().Sharpen {
+		t.Fatal("sharpening must be off by default")
+	}
+	var old Settings
+	if err := json.Unmarshal([]byte(`{"codec":"hevc","maxRes":1080}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if old.Sharpen || old.Kern("ffmpeg", "ffprobe", "work").Nachschaerfen != 0 {
+		t.Fatalf("settings of 0.36 sharpen: %+v", old)
+	}
+	on := Defaults()
+	on.Sharpen = true
+	if e := on.Kern("ffmpeg", "ffprobe", "work"); e.Nachschaerfen != kern.NachschaerfenNVENCForge {
+		t.Fatalf("sharpening on: %v", e.Nachschaerfen)
+	}
+	if !Defaults().Kern("ffmpeg", "ffprobe", "work").MessfensterGezielt {
+		t.Fatal("the windows lie on the hardest scenes, as in CloudForge")
+	}
+}

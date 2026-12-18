@@ -46,6 +46,7 @@ type Settings struct {
 	FilmGrain int     `json:"filmGrain"` // AV1: film grain synthesis, 0 off
 	Variance  bool    `json:"variance"`  // AV1: more bits for calm, dark areas
 	MaxHours  int     `json:"maxHours"`  // a file that takes longer is stopped
+	Sharpen   bool    `json:"sharpen"`   // sharpen after scaling down (0.37, off: it costs much time)
 }
 
 // Codecs, containers and the main encoders the page offers.
@@ -97,6 +98,7 @@ func Defaults() Settings {
 		FilmGrain:   e.FilmKorn,
 		Variance:    e.VarianceBoost,
 		MaxHours:    e.MaxStundenProDatei,
+		Sharpen:     e.Nachschaerfen > 0,
 	}
 }
 
@@ -200,6 +202,10 @@ func (s Settings) Kern(ffmpeg, ffprobe, work string) kern.Einstellungen {
 	e.FilmKorn = s.FilmGrain
 	e.VarianceBoost = s.Variance
 	e.MaxStundenProDatei = s.MaxHours
+	e.Nachschaerfen = 0
+	if s.Sharpen {
+		e.Nachschaerfen = kern.NachschaerfenNVENCForge // only where MaxRes scales down
+	}
 	// One file at a time, and the server checks the space itself.
 	e.ParallelDateien, e.PlatzReserveGB = 1, 0
 	kern.CodecWerteAnwenden(&e)

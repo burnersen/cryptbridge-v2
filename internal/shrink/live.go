@@ -61,21 +61,24 @@ type Live struct {
 	Preset  string `json:"preset,omitempty"`
 	// CardDecode: the graphics card decodes the source of this file (it
 	// falls back to the processor by itself when that fails).
-	CardDecode bool      `json:"cardDecode,omitempty"`
-	Step       string    `json:"step"`
-	Share      float64   `json:"share"` // of the step, 0 to 1; -1 not known
-	Speed      float64   `json:"speed,omitempty"`
-	Left       float64   `json:"left,omitempty"` // seconds the step still takes
-	Fps        float64   `json:"fps,omitempty"`
-	Written    int64     `json:"written,omitempty"` // bytes of the result so far
-	Tries      []Try     `json:"tries,omitempty"`
-	Measuring  int       `json:"measuring,omitempty"` // the CRF Auto-CQ measures now
-	CRF        int       `json:"crf,omitempty"`       // chosen by Auto-CQ
-	VMAF       float64   `json:"vmaf,omitempty"`
-	VMAFMean   float64   `json:"vmafMean,omitempty"`
-	Expect     int64     `json:"expect,omitempty"`    // expected size of the result
-	Predicted  float64   `json:"predicted,omitempty"` // percent smaller, from the size probe
-	Done       []Outcome `json:"done,omitempty"`
+	CardDecode bool `json:"cardDecode,omitempty"`
+	// Hardest: Auto-CQ measured at the hardest scenes of the file
+	// (CloudForge 0.30, kern.AutoCQErgebnis.Gezielt).
+	Hardest   bool      `json:"hardest,omitempty"`
+	Step      string    `json:"step"`
+	Share     float64   `json:"share"` // of the step, 0 to 1; -1 not known
+	Speed     float64   `json:"speed,omitempty"`
+	Left      float64   `json:"left,omitempty"` // seconds the step still takes
+	Fps       float64   `json:"fps,omitempty"`
+	Written   int64     `json:"written,omitempty"` // bytes of the result so far
+	Tries     []Try     `json:"tries,omitempty"`
+	Measuring int       `json:"measuring,omitempty"` // the CRF Auto-CQ measures now
+	CRF       int       `json:"crf,omitempty"`       // chosen by Auto-CQ
+	VMAF      float64   `json:"vmaf,omitempty"`
+	VMAFMean  float64   `json:"vmafMean,omitempty"`
+	Expect    int64     `json:"expect,omitempty"`    // expected size of the result
+	Predicted float64   `json:"predicted,omitempty"` // percent smaller, from the size probe
+	Done      []Outcome `json:"done,omitempty"`
 }
 
 // Reporter gets what CloudForge's core says and keeps it as Live; publish
@@ -215,6 +218,7 @@ func (r *Reporter) Messung(crf int, vmaf, mittel float64) {
 func (r *Reporter) Gewaehlt(a kern.AutoCQErgebnis) {
 	r.change(func(l *Live) {
 		l.CRF, l.VMAF, l.VMAFMean = a.CRF, finite(a.ErwarteterWert()), finite(a.ErwarteterMittelwert())
+		l.Hardest = a.Gezielt
 		if finite(a.AnteilQuelle) > 0 {
 			l.Expect = int64(a.AnteilQuelle * float64(l.Size))
 		}
