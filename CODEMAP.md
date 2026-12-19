@@ -1,0 +1,198 @@
+# Code map
+
+Where things are in CryptBridge-v2, by topic. It is written for AI assistants (and for anyone new to the code): read this file, then open **only** the files of the topic at hand, instead of reading the whole repository. The rules of the project are in `CLAUDE.md`; this file only says where to look.
+
+Keep it current: a new file, package or page script gets its line here in the same commit. `TestCodeMapNamesEveryPart` (`codemap_test.go`) fails when a package, a file of `internal/server` or a script of the page is missing here.
+
+## How to look something up
+
+1. Find the topic in **Topics** below. It names the Go files, the page scripts and the tests.
+2. Inside a file, jump instead of reading it whole: `grep -n '^func\|^// ' FILE`, or `grep -rn 'Name' internal/` for a symbol.
+3. An address of the page (`/api/...`) leads to its handler through **API addresses**.
+4. History of a feature: `CLAUDE.md` (Structure, with the version that brought it) and `.github/release-notes/` (one file per version).
+
+## The way of a request
+
+```
+browser (page: internal/web/assets/*.js)
+  -> internal/server   guard.go (key cookie, host check) or remote.go (accounts from other devices)
+                       session.go (master password unlocked?), api.go and the topic's file
+  -> internal/app      what the page can do (vaults, drives, accounts, status)
+  -> internal/drive    an opened vault: rclone's VFS (reading, cache) and fs.Fs (changes)
+  -> rclone crypt -> the cloud or a local folder
+```
+
+Settings of the program: `config.go` (INI table). Keys, cloud connections, accounts, preferences of the page: `internal/keyring` (encrypted with the master password). Paths of data, log, cache: `paths.go`.
+
+## Topics
+
+| Topic | Go (backend) | Page | Tests and notes |
+|---|---|---|---|
+| Start, flags, exit codes | `main.go`, `serve.go`, `errors.go`, `output.go`, `logging.go`, `paths.go`, `config.go` | | `main_test.go`, `config_test.go` |
+| Lock screen, master password, sessions | `internal/server/session.go`, `api.go` (`apiSetup`, `apiUnlock`, `apiLock`), `internal/keyring/keyring.go` | `app.js` | `server_test.go` |
+| Key cookie, door for other browsers | `internal/server/guard.go`, `door.go`, `page.go`, `icons.go` | `index.html`, `sw.js` | `door_test.go`, `icons_test.go` |
+| Vaults: add, create, check, profiles | `internal/vault/*`, `internal/app/vaults.go`, `internal/tuning/tuning.go`, `internal/server/api.go` | `dialogs.js` | `internal/vault/*_test.go` |
+| Cloud connections, own apps, sign in | `internal/rcloneconf/*` (`services.go` the app table, `mega.go`, `signinlink.go`), `internal/app/remotes.go`, `cloudapps.go`, `asks.go`, `mega.go`, `remotespace.go`, `internal/server/signinaway.go` | `dialogs.js`, `cloudapps.js` | `asks_test.go`, `signinaway_test.go`, `docs/own-apps.md` |
+| Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `trash.go`, `openonce.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
+| Search | `internal/drive/query.go`, `search.go`, `internal/server/api.go` (`apiSearch`) | `app.js` (`searchHelp`) | `query_test.go` |
+| Changes made elsewhere (live list) | `internal/drive/notify.go`, `internal/server/api.go` (`apiChanges`) | `app.js` (`watchFolder`, `quietReload`) | `notify_test.go`, `changes_test.go`, `waiting_test.go` |
+| **Streaming films and music** | `internal/server/stream.go` (`/stream/`), `prefetch.go` (reading ahead for Safari), `live.go` (FFmpeg live, subtitles), `internal/ffmpeg/live.go`, `internal/drive/drive.go` (`OpenFile`), `internal/tuning/tuning.go` (VFS values per profile), `internal/yield/yield.go` (background work gives way) | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js` | `prefetch_test.go`; Caddy in front on a server: `write_caddy` in `linux/setup.sh` |
+| Player: bar, keys, subtitles, sound tracks | | `player.js`, `playerbar.js`, `tracks.js`, `picture.js` | |
+| Film check before playing, details | `internal/probe/*`, `internal/server/api.go` (`apiProbe`) | `playcheck.js` | `internal/probe/*_test.go` |
+| Continue watching, watched marks | `internal/library/library.go`, `internal/server/api.go` (`apiPosition`, `apiContinue`) | `app.js` (`watchedMark`), `browse.js` | `library_test.go` |
+| Preview pictures | `internal/thumbs/*`, `internal/ffmpeg/frame.go`, `internal/server/thumbs.go` | `thumbs.js` | `thumbs_test.go`, `thumbgate_test.go` |
+| Uploads (also in parts) | `internal/server/files.go` (`apiUpload`), `parts.go` | `files.js` (`putParts`) | `parts_test.go` |
+| Status, space, upload limits, tray dot | `internal/app/status.go`, `internal/server/status.go`, `internal/tray/badge.go` | `status.js` | `status_test.go`, `transfers_test.go` |
+| Background jobs (move, copy, delete, convert) | `internal/jobs/jobs.go`, `internal/server/files.go` (`apiJobs`) | `files.js` (`showPanel`) | |
+| Drives (WinFsp, FUSE), watcher, USB sticks | `internal/mount/*`, `internal/app/drives.go`, `watch.go`, `internal/folderid/*`, `internal/server/drives.go` | `drives.js` | `watch_test.go`, `drives_linux_test.go` |
+| Accounts for other devices, remote listener | `internal/access/access.go`, `internal/app/accounts.go`, `internal/server/remote.go`, `accounts.go`, `network.go`, `owner.go`, `internal/firewall/*` | `dialogs.js` (`Dialogs.accounts`) | `accounts_test.go`, `remote_test.go` |
+| WebDAV (Infuse and others) | `internal/server/dav.go` | | `dav_test.go`, `docs/home-network.md` |
+| Linux server setup, service, Caddy, fail2ban | `linux/setup.sh`, `linux/embed.go`, `setupscript.go`, `install.go`, `unattended.go`, `watchdog.go`, `takeover.go` | | `linux/tests/setup_test.sh`, `install_test.go`, `docs/linux-server.md` |
+| Terminal commands and menu | `commands.go`, `menu.go`, `trayclient.go`, `exportcmd.go`, `internal/control/*`, `internal/server/control.go` | | `commands_test.go`, `control_test.go` |
+| Tray and autostart | `desktop.go`, `internal/tray/*`, `internal/autostart/*` | | |
+| FFmpeg: download, pin, child processes | `internal/ffmpeg/ffmpeg.go`, `download.go`, `child*.go`, `serve.go`, `inspect.go`, `runtime.json` | | `.github/workflows/mirror-ffmpeg.yml` |
+| MP4 in one click | `internal/ffmpeg/remux.go`, `internal/server/convert.go` | `convert.js` | `convert_test.go` |
+| Cutting without loss | `internal/ffmpeg/cut.go`, `internal/server/cut.go` | `cut.js` | |
+| Converting to H.265 or AV1 | `internal/shrink/*` (core: ShrinkForge's `kern`, a module), `internal/server/shrink.go` | `shrink.js` | `shrink_test.go` |
+| Clean names | `internal/cleanname/cleanname.go` (rules: ShrinkForge's `namen`), `internal/drive/renamemany.go`, `internal/server/cleanname.go`, `names.go` | `cleanname.js` | `cleanname_test.go`, `names_test.go` |
+| Videos from the internet, portal logins | `internal/ytdlp/*`, `internal/server/fetch.go`, `internal/app/logins.go` | `fetch.js` | `fetch_test.go`; browser extension: `extension/` |
+| Export and import of vaults | `internal/keyring/export.go`, `internal/app/export.go`, `internal/server/export.go`, `exportcmd.go` | `dialogs.js` (`Dialogs.transfer`) | `export_test.go` |
+| Settings of the first CryptBridge | `internal/firstcb/*`, `internal/server/firstcb.go` | `dialogs.js` | `firstcb_test.go` |
+| Appearance | `internal/server/look.go` | `look.js`, `style.css` | `look_test.go` |
+| Several servers in one page | `internal/server/servers.go` | `servers.js` | `servers_test.go` |
+| First steps card | `internal/server/firststeps.go` | `firststeps.js` | `firststeps_test.go` |
+| Update on a click | `internal/update/*`, `internal/server/update.go`, `selfupdate.go`; on a server the helper in `linux/setup.sh` | `update.js` | `update_test.go` |
+| Problem report | `internal/report/report.go`, `report.go`, `internal/server/report.go` | | |
+| Rescue file (vaults without the program) | `rescue/src/*`, `rescue/build.mjs`, `internal/rescue/` (built file, embedded) | | `rescue/test/` (node tests, a small rclone) |
+| Texts and languages | `internal/userr/userr.go`, `internal/web/web.go` (`German`) | `i18n.js` (every text needs its German line) | `TestEveryTextIsTranslated` (`internal/web/web_test.go`) |
+| Small helpers of the page | | `ui.js` (elements, dialogs, `T()`) | |
+| Browsers of this computer | `internal/browsers/*`, `browser.go` | | |
+| Atomic writes | `internal/atomicfile/atomicfile.go`, `files.go` | | |
+
+## Directory index
+
+### Root (package `main`)
+
+`main.go` (head comment lists the files), `serve.go`, `browser.go`, `errors.go`, `output.go`, `logging.go`, `paths.go`, `config.go`, `files.go`, `console_*.go`, `detach_*.go`, `desktop.go`, `commands.go`, `menu.go`, `trayclient.go`, `exportcmd.go`, `takeover.go`, `report.go`, `selfupdate.go`, `setupscript.go`, `install.go`, `unattended.go`, `watchdog.go`. Build resources for Windows: `winres/`.
+
+### `internal/` packages
+
+| Package | What |
+|---|---|
+| `access` | accounts of other devices, Argon2id, rules per folder |
+| `app` | holds it all together: vaults, remotes, drives, accounts, status, export, watcher |
+| `atomicfile` | files that hold the old or the new content, never half |
+| `autostart` | start with the login (Windows Run key, XDG autostart) |
+| `browsers` | the browsers of this computer |
+| `cleanname` | clean names (rules from ShrinkForge's `namen`) |
+| `control` | Unix socket for the terminal commands |
+| `drive` | an opened vault: VFS, files, search, sizes, notify |
+| `ffmpeg` | FFmpeg pinned, child processes, remux, cut, live, frame |
+| `firewall` | the Windows firewall rule |
+| `firstcb` | reads the settings of the first CryptBridge (Windows) |
+| `folderid` | tells apart folders with the same path |
+| `jobs` | long changes in the background |
+| `keyring` | the encrypted keyring, export files |
+| `library` | positions for "continue watching" |
+| `mount` | a vault as a drive (WinFsp, FUSE) |
+| `probe` | reads MP4/MOV and Matroska headers |
+| `rcloneconf` | rclone's configuration in memory, services, MEGA, sign-in links |
+| `report` | the problem report, cleaned |
+| `rescue` | the embedded rescue file |
+| `server` | the web page, guard, API, streams, WebDAV, jobs (see below) |
+| `shrink` | converting with ShrinkForge's core |
+| `thumbs` | preview pictures, sealed cache |
+| `tray` | tray icon and its coloured dot |
+| `tuning` | rclone VFS values per profile (films, mixed, documents) |
+| `update` | the update on a click |
+| `userr` | errors the user can act on |
+| `vault` | open, check, find, create vaults |
+| `web` | the page, embedded (`internal/web/assets/`) |
+| `yield` | background work gives way to streaming |
+| `ytdlp` | videos from the internet, yt-dlp checked by signature |
+
+### `internal/server` files
+
+| File | What |
+|---|---|
+| `server.go` | the server, the route table of the owner's page |
+| `guard.go`, `door.go`, `session.go`, `page.go`, `icons.go` | key cookie, door form, unlock state, the page and its assets, icons |
+| `api.go` | state, unlock, vaults, list, search, open, probe, positions, remotes, settings |
+| `stream.go`, `prefetch.go`, `live.go` | streaming, reading ahead, FFmpeg live and subtitles |
+| `files.go`, `parts.go` | file changes, jobs, uploads, uploads in parts |
+| `remote.go`, `accounts.go`, `network.go`, `owner.go` | the listener for other devices, accounts, switching it, owner from other devices |
+| `dav.go` | WebDAV |
+| `thumbs.go` | preview pictures |
+| `convert.go`, `cut.go`, `shrink.go`, `cleanname.go`, `names.go`, `fetch.go` | MP4, cutting, converting, clean names, the owner's word list, videos from the internet |
+| `drives.go`, `status.go`, `control.go` | drives, status, the control socket |
+| `export.go`, `firstcb.go`, `firststeps.go`, `look.go`, `servers.go`, `signinaway.go`, `update.go`, `report.go` | one feature each, as named |
+
+### `internal/web/assets` (the page)
+
+| Script | What |
+|---|---|
+| `index.html`, `style.css`, `sw.js`, `manifest.webmanifest` | the page, its look, the service worker, the app manifest |
+| `app.js` | lock screen, start page, folder loading, search, watched marks |
+| `ui.js` | building elements, dialogs, `T()` |
+| `i18n.js` | German texts for every English source text |
+| `browse.js`, `files.js` | the table view, the file manager (select, bar, keys, uploads) |
+| `dialogs.js` | vaults, connections, accounts, settings, export |
+| `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js`, `picture.js` | the viewer |
+| `thumbs.js`, `status.js`, `drives.js`, `look.js`, `servers.js`, `update.js`, `firststeps.js`, `cloudapps.js` | one feature each |
+| `convert.js`, `cut.js`, `shrink.js`, `cleanname.js`, `fetch.js` | the FFmpeg and yt-dlp features |
+
+### Other folders
+
+| Path | What |
+|---|---|
+| `linux/` | `linux/setup.sh` (server setup, embedded), `linux/tests/setup_test.sh` |
+| `rescue/` | sources and build of the rescue file |
+| `extension/` | the browser extension for cookies.txt (`extension/build.js`, `extension/extension_check.js`, `extension/src/`) |
+| `docs/` | `linux-server.md`, `home-network.md`, `own-apps.md`, screenshots |
+| `tools/notices.py` | rewrites `THIRD_PARTY_NOTICES.md` |
+| `.github/workflows/` | `ci.yml` (checks), `release.yml`, `guard.yml` (daily security guard, `.github/guard/`), `mirror-ffmpeg.yml` |
+| `.github/release-notes/` | one file per version |
+
+## API addresses
+
+Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
+
+| Prefix | File |
+|---|---|
+| `/api/state`, `/api/setup`, `/api/unlock`, `/api/lock`, `/api/reset`, `/api/vaults` (add, create, update, remove, sheet, inspect), `/api/profiles`, `/api/list`, `/api/changes`, `/api/search`, `/api/refresh`, `/api/open`, `/api/link`, `/api/probe`, `/api/text`, `/api/position`, `/api/continue*`, `/api/remotes*`, `/api/backends`, `/api/browse`, `/api/settings`, `/api/browsers`, `/api/master/change`, `/api/autostart` | `api.go` |
+| `/stream/` | `stream.go` (with `live.go` for `?live=1` and `?sub=N`) |
+| `/api/status`, `/api/vaults/count*`, `/api/quit` | `status.go` |
+| `/api/files/*` (mkdir, rename, transfer, delete, zip, info, sizes), `/api/upload`, `/api/jobs*` | `files.go` |
+| `/api/upload/part`, `/api/upload/finish`, `/api/upload/forget` | `parts.go` |
+| `/api/files/names/*` | `cleanname.go` |
+| `/api/files/mp4`, `/api/ffmpeg` | `convert.go`; `/api/ffmpeg/install` in `live.go` |
+| `/api/files/cut` | `cut.go` |
+| `/api/shrink/*` | `shrink.go` |
+| `/api/files/fetch`, `/api/ytdlp`, `/api/logins*` | `fetch.go` |
+| `/api/thumb`, `/api/thumbs*` | `thumbs.go` |
+| `/api/drives*`, `/api/vaults/usefolder` | `drives.go` |
+| `/api/vaults/export`, `/api/vaults/import*` | `export.go` |
+| `/api/import/first` | `firstcb.go` |
+| `/api/accounts*` | `accounts.go` |
+| `/api/network`, `/api/firewall*` | `network.go` |
+| `/api/look` | `look.go` |
+| `/api/servers`, `/api/rescue` | `servers.go` |
+| `/api/firststeps` | `firststeps.go` |
+| `/api/update*` | `update.go` |
+| `/api/report` | `report.go` |
+| `/api/remotes/signinlink`, `/api/remotes/return` | `signinaway.go` |
+| `/api/account/*`, `/api/owner/unlock`, `/api/space`, routes of other devices | `remote.go`, `owner.go` |
+| `/dav/` | `dav.go` |
+
+## Numbers that decide speed
+
+| What | Where |
+|---|---|
+| VFS chunk size, read ahead, cache age per profile | `internal/tuning/tuning.go` (`profiles`) |
+| Reading ahead after a request (Safari) | `internal/server/prefetch.go` (`prefetchSize`, `prefetchIdle`) |
+| Stream address life, cache header of a stream | `internal/server/stream.go` |
+| FFmpeg live at once | `internal/server/live.go` (`maxLive`) |
+| Background work while streaming | `internal/yield/yield.go` (`Linger`, `Crawl`) |
+| Listings kept, cloud asked every n seconds | `internal/tuning/tuning.go` (`notifiedDirCacheTime`, `pollInterval`), `internal/drive/notify.go` |
+| Preview pictures at once, cache size | `internal/server/thumbs.go` (`thumbCacheMax`, the gate) |
+| Proxy in front on a server | `write_caddy` in `linux/setup.sh` (`flush_interval -1`, no HTTP/3) |

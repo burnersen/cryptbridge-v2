@@ -6,6 +6,7 @@ Applies to every AI working here (`AGENTS.md` points here). This file is public:
 
 - This project follows the **dev-starterkit** (`burnersen/dev-starterkit`, private). Kit version when created: **3.3**, template `go-cli`. Before larger work, fetch the kit, read `00-INDEX.md` and only the guides the task needs (`03` to `09`). If the kit is newer than the version above, say in one sentence what changed according to the newest entries at the top of `CHANGELOG.md`.
 - **Language**: everything written into this repo is English (code, comments, commits, README, docs, release notes). The chat with the user is German, casual, without dashes. The language of the program's user interface is in the profile below; for new user-facing text ask the user if it is not decided yet (`09-docs.md`, D1).
+- **Find your way with `CODEMAP.md`**: it says by topic which files, page scripts and tests to open, and which file answers an `/api/...` address. Read it first and open only what the task needs, not the whole repository. A new file, package or page script gets its line there in the same commit (`TestCodeMapNamesEveryPart`, `TestCodeMapPathsExist`).
 - First say how you understood the task, wait for an okay on anything larger.
 - Commands the user runs: one complete block to copy, with a backup first and the command to undo (`01-workflow.md`).
 
@@ -37,7 +38,7 @@ Release: write `.github/release-notes/1.2.3.md`, then push the tag `v1.2.3` or s
 
 ## Structure
 
-See the head comment in `main.go`. `os.Exit` is only in `main()`, errors are shown only in `finish()`, all paths come from `paths.go`, all settings from the table in `config.go`.
+See `CODEMAP.md` and the head comment in `main.go`. `os.Exit` is only in `main()`, errors are shown only in `finish()`, all paths come from `paths.go`, all settings from the table in `config.go`.
 
 - `internal/vault`: check, find and create vaults (CryptBridge's rules: never write into a folder that holds anything).
 - `internal/keyring`: the encrypted keyring (master password); `internal/rcloneconf`: rclone's configuration in memory, saved only in the keyring.
