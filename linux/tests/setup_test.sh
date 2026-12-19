@@ -347,6 +347,32 @@ unset -f install_update_helper
 rm -f "$BIN"
 unset -f load_user
 
+# --- the network for streaming (0.38.4) -------------------------------------
+mkdir -p "$(dirname "$NET_CC")"
+echo "reno cubic bbr" >"$NET_CC"
+tune_network >/dev/null 2>&1
+check "network: BBR and no slow start" "$MARKER
+# Faster streaming: see tune_network in cryptbridge-v2-setup. Removed on uninstall.
+net.ipv4.tcp_congestion_control = bbr
+net.ipv4.tcp_slow_start_after_idle = 0" "$(cat "$NET_TUNING")"
+check "network: BBR loaded at boot" "$MARKER
+tcp_bbr" "$(cat "$NET_MODULE")"
+tune_network >/dev/null 2>&1
+check "network again: nothing doubled" 4 "$(wc -l <"$NET_TUNING")"
+printf 'net.ipv4.tcp_congestion_control=cubic\n' >"$CB2_TEST_ROOT/etc/sysctl.d/99-own.conf"
+tune_network >/dev/null 2>&1
+check "network: the admin's congestion control stays" "no no" \
+	"$(yes_no grep -q bbr "$NET_TUNING") $(yes_no test -e "$NET_MODULE")"
+rm -f "$CB2_TEST_ROOT/etc/sysctl.d/99-own.conf"
+echo "reno cubic" >"$NET_CC"
+tune_network >/dev/null 2>&1
+check "network: a kernel without BBR keeps its own" "no yes" \
+	"$(yes_no grep -q bbr "$NET_TUNING") $(yes_no grep -q 'slow_start_after_idle = 0' "$NET_TUNING")"
+echo "reno cubic bbr" >"$NET_CC"
+untune_network
+check "network: taken back" "no no" "$(yes_no test -e "$NET_TUNING") $(yes_no test -e "$NET_MODULE")"
+tune_network >/dev/null 2>&1
+
 # --- the uninstall leaves a Caddyfile of one's own as it was -----------------
 confirm() { [[ "$1" == "Uninstall CryptBridge-v2?" ]]; }
 systemctl() { :; }
@@ -375,6 +401,7 @@ check "own Caddyfile after uninstall" "www.example.org {
 "
 check "everything of the setup gone" "no no no no no no no" \
 	"$(yes_no test -e "$CADDY_SITE") $(yes_no test -e "$UNIT") $(yes_no test -e "$F2B_JAIL") $(yes_no test -e "$F2B_FILTER") $(yes_no test -e "$CONF_DIR") $(yes_no test -e "$UNIT_DIR/cryptbridge-v2-update.path") $(yes_no test -e "$HELPER_DIR")"
+check "network settings gone with the uninstall" "no no" "$(yes_no test -e "$NET_TUNING") $(yes_no test -e "$NET_MODULE")"
 
 if ((failures)); then
 	printf '\n%d test(s) failed\n' "$failures"

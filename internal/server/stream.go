@@ -182,25 +182,34 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 		tw := &timedWriter{ResponseWriter: w}
 		began := time.Now()
 		http.ServeContent(tw, r, "", info.ModTime(), tf)
-		if took := time.Since(began); took > 5*time.Second && float64(tw.bytes)/took.Seconds() < 700<<10 {
-			// Slower than a 5 Mbit/s film needs: where the time went.
-			s.log.Info("stream piece slow", "bytes", tw.bytes, "took", took.Round(time.Millisecond),
-				"cloud", tf.readTime.Round(time.Millisecond), "network", tw.writeTime.Round(time.Millisecond), "player", playerOf(r))
-		}
-		if tf.firstWait > time.Second {
-			// For the problem report: a player that waits for the cloud.
-			s.log.Info("stream waited for the cloud", "wait", tf.firstWait.Round(time.Millisecond), "range", r.Header.Get("Range"), "player", playerOf(r))
-		}
-		s.prefetch.after(d, st.vault, st.path, tf.pos, info.Size())
+		s.logPiece(r, tf, tw, began)
+		s.prefetch.after(d, st.vault, st.path, tf.pos, info.Size(), info.ModTime())
 		return
 	}
 	http.ServeContent(w, r, "", info.ModTime(), f)
 }
 
-// playerOf names the kind of browser, for the log (never more).
+// logPiece writes where the time of a slow piece of a film went, for the
+// problem report and for anyone who reads the log of a server.
+func (s *Server) logPiece(r *http.Request, tf *trackedFile, tw *timedWriter, began time.Time) {
+	if took := time.Since(began); took > 5*time.Second && float64(tw.bytes)/took.Seconds() < 700<<10 {
+		// Slower than a 5 Mbit/s film needs: where the time went.
+		s.log.Info("stream piece slow", "bytes", tw.bytes, "took", took.Round(time.Millisecond),
+			"cloud", tf.readTime.Round(time.Millisecond), "network", tw.writeTime.Round(time.Millisecond), "player", playerOf(r))
+	}
+	if tf.firstWait > time.Second {
+		// A player that waits for the cloud.
+		s.log.Info("stream waited for the cloud", "wait", tf.firstWait.Round(time.Millisecond), "range", r.Header.Get("Range"), "player", playerOf(r))
+	}
+}
+
+// playerOf names the kind of browser or player app, for the log (never
+// more).
 func playerOf(r *http.Request) string {
 	ua := r.UserAgent()
 	switch {
+	case strings.Contains(ua, "Infuse"):
+		return "infuse"
 	case strings.Contains(ua, "Firefox/"):
 		return "firefox"
 	case strings.Contains(ua, "Edg/"):

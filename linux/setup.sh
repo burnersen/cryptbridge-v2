@@ -59,6 +59,10 @@ readonly CADDY_IMPORT="import /etc/caddy/cryptbridge-v2.caddy"
 readonly F2B_FILTER="$ROOT/etc/fail2ban/filter.d/cryptbridge-v2.conf"
 readonly F2B_JAIL="$ROOT/etc/fail2ban/jail.d/cryptbridge-v2.conf"
 readonly LOG_FILE="$ROOT/var/log/cryptbridge-v2-setup.log"
+# The network settings for streaming (tune_network).
+readonly NET_TUNING="$ROOT/etc/sysctl.d/90-cryptbridge-v2.conf"
+readonly NET_MODULE="$ROOT/etc/modules-load.d/cryptbridge-v2.conf"
+readonly NET_CC="$ROOT/proc/sys/net/ipv4/tcp_available_congestion_control"
 readonly UNIT_DIR="$ROOT/etc/systemd/system"
 # The update from the page (install_update_helper): the program asks by
 # putting a file into REQUESTS, systemd starts this script as root.
@@ -973,6 +977,54 @@ EOF
 # The end: the HTTPS check and what to do next
 # ==========================================================================
 
+# tune_network: two settings of the kernel for what the server sends
+# (films to players, uploads to the clouds), never for what it receives:
+#   - BBR measures the bandwidth of a connection instead of braking hard at
+#     every lost packet (Cubic, the standard). Films to a phone, over Wi-Fi
+#     or DSL start and recover faster.
+#   - No slow start after a pause: Safari and Infuse ask for a film in
+#     pieces with pauses between them, and each piece began slowly again.
+# A congestion control set elsewhere by the admin stays. Uninstall takes
+# both back.
+tune_network() {
+	step "Network for streaming"
+	local cc_own=""
+	cc_own="$(grep -rlsE '^[[:space:]]*net\.ipv4\.tcp_congestion_control' "$ROOT/etc/sysctl.conf" "$ROOT/etc/sysctl.d" | grep -vxF "$NET_TUNING" | head -n1 || true)"
+	[[ -n "$ROOT" ]] || modprobe tcp_bbr >>"$LOG_FILE" 2>&1 || true
+	local lines="net.ipv4.tcp_slow_start_after_idle = 0" what="No slow start after a pause"
+	rm -f "$NET_MODULE"
+	if [[ -n "$cc_own" ]]; then
+		info "Congestion control kept as set in $cc_own"
+	elif grep -qsw bbr "$NET_CC"; then
+		lines="net.ipv4.tcp_congestion_control = bbr"$'\n'"$lines"
+		what="BBR and no slow start after a pause"
+		install -d -m 0755 "$(dirname "$NET_MODULE")"
+		printf '%s\ntcp_bbr\n' "$MARKER" >"$NET_MODULE"
+	else
+		info "This kernel has no BBR: congestion control unchanged."
+	fi
+	install -d -m 0755 "$(dirname "$NET_TUNING")"
+	printf '%s\n# Faster streaming: see tune_network in cryptbridge-v2-setup. Removed on uninstall.\n%s\n' "$MARKER" "$lines" >"$NET_TUNING"
+	[[ -z "$ROOT" ]] || return 0
+	if sysctl -q -p "$NET_TUNING" >>"$LOG_FILE" 2>&1; then
+		ok "$what ($NET_TUNING)"
+	else
+		warn "The network settings could not be applied here (a container?). Streaming works without them."
+	fi
+}
+
+# untune_network: the settings of tune_network back to the kernel's.
+untune_network() {
+	[[ -f "$NET_TUNING" ]] || return 0
+	local had_bbr=no
+	if grep -qs 'tcp_congestion_control = bbr' "$NET_TUNING"; then had_bbr=yes; fi
+	rm -f "$NET_TUNING" "$NET_MODULE"
+	[[ -z "$ROOT" ]] || return 0
+	sysctl -q -w net.ipv4.tcp_slow_start_after_idle=1 >>"$LOG_FILE" 2>&1 || true
+	[[ "$had_bbr" == no ]] || sysctl -q -w net.ipv4.tcp_congestion_control=cubic >>"$LOG_FILE" 2>&1 || true
+	sysctl -q --system >>"$LOG_FILE" 2>&1 || true # the admin's own files again
+}
+
 check_https() {
 	[[ "$CB2_WEB" == caddy ]] || return 0
 	step "HTTPS check"
@@ -1639,6 +1691,7 @@ setup() {
 	nginx | apache) write_proxy_example "$CB2_WEB" ;;
 	esac
 	setup_firewall
+	tune_network
 	setup_desktop
 	check_https
 	next_steps
@@ -1667,6 +1720,7 @@ finish_update() {
 	# The unit of an older setup (Restart=on-failure before 0.23.2).
 	write_unit
 	install_update_helper
+	tune_network # since 0.38.4
 	restart_program
 }
 
@@ -1727,7 +1781,7 @@ status() {
 uninstall() {
 	load_settings
 	step "Uninstall"
-	info "Removes the service, the program, its Caddy site, fail2ban rule and kept master password."
+	info "Removes the service, the program, its Caddy site, fail2ban rule, network settings and kept master password."
 	info "Stays: your vaults in the clouds and on disk, and the keyring, settings and log of the program"
 	info "in the home of ${CB2_USER:-its user} (~/.config/cryptbridge-v2, ~/.local/state/cryptbridge-v2)."
 	confirm "Uninstall CryptBridge-v2?" n || exit 0
@@ -1744,6 +1798,7 @@ uninstall() {
 	done
 	rm -rf "${HELPER_DIR:?}"
 	systemctl daemon-reload || true
+	untune_network
 	rm -f "$F2B_FILTER" "$F2B_JAIL"
 	systemctl reload-or-restart fail2ban >>"$LOG_FILE" 2>&1 || true
 	if [[ -f "$CADDY_SITE" ]]; then

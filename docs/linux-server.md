@@ -382,6 +382,9 @@ A first CryptBridge older than 0.9 (one vault only) is not taken over: run its s
   and the ports of SSH and remote desktop (xrdp, VNC) found on the server stay open.
 - **fail2ban:** 8 refused sign-ins (accounts, WebDAV, master password) within 10 minutes block an
   address for one hour. A video player asking without a password first never counts.
+- **Network for streaming:** `/etc/sysctl.d/90-cryptbridge-v2.conf` switches on BBR and keeps a
+  connection at full speed after a pause (players ask for films in pieces). It changes only how the
+  server sends; a congestion control of your own stays. Uninstall takes it back.
 - **Desktop** (only with one): three icons, a bookmark, no film thumbnails in `~/CryptBridge-v2`, the
   tray icon (`~/.config/autostart/cryptbridge-v2-tray.desktop`); see
   [The desktop of the server](#the-desktop-of-the-server).
