@@ -140,15 +140,24 @@ func (rm *remote) serveDAV(w http.ResponseWriter, r *http.Request) {
 	case "MOVE", "COPY":
 		fsys.moveOrCopy(w, r)
 	default:
+		var tw *timedWriter
 		if kind := drive.KindOf(path.Base(r.URL.Path)); r.Method == http.MethodGet && (kind == "video" || kind == "audio") {
 			defer rm.s.yield.Begin()() // Infuse plays: a conversion gives way (shrink.go)
+			fsys.piece = &davPiece{}
+			tw = &timedWriter{ResponseWriter: w}
+			w = tw
 		}
 		h := &webdav.Handler{Prefix: davPrefix, FileSystem: fsys, LockSystem: rm.locks, Logger: func(r *http.Request, err error) {
 			if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrPermission) {
 				rm.s.log.Debug("webdav", "method", r.Method, "err", err)
 			}
 		}}
+		began := time.Now()
 		h.ServeHTTP(w, r)
+		if p := fsys.piece; p != nil && p.tf != nil {
+			rm.s.logPiece(r, p.tf, tw, began)
+			rm.s.prefetch.after(p.t.d, p.t.vault.id, p.t.p, p.tf.pos, p.info.Size(), p.info.ModTime())
+		}
 	}
 }
 
@@ -194,6 +203,17 @@ func (rm *remote) davAccount(w http.ResponseWriter, r *http.Request) (access.Acc
 type davFS struct {
 	s   *Server
 	who who
+	// piece is set for the GET of a film or a song: the file it opens is
+	// followed, so the read ahead goes on where the player stopped
+	// (prefetch.go, 0.38.4: Infuse asks in pieces, as Safari does).
+	piece *davPiece
+}
+
+// davPiece is the one file a GET of a film opened.
+type davPiece struct {
+	t    davTarget
+	info os.FileInfo
+	tf   *trackedFile
 }
 
 // davVault is a vault as a folder: its name, made unique.
@@ -322,6 +342,10 @@ func (f *davFS) OpenFile(ctx context.Context, name string, flag int, perm os.Fil
 	file, _, err := t.d.OpenFile(t.p)
 	if err != nil {
 		return nil, os.ErrNotExist
+	}
+	if p := f.piece; p != nil && p.tf == nil {
+		p.t, p.info, p.tf = t, info, &trackedFile{File: file}
+		return &davFile{File: p.tf, info: info}, nil
 	}
 	return &davFile{File: file, info: info}, nil
 }

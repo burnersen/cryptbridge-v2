@@ -13,59 +13,124 @@ package server
 // that plays smoothly on the computer stuttered on the iPhone with nothing
 // loaded ahead. After a request of a film or song ends, prefetch goes on
 // reading from where it stopped, a little ahead of the player, into the
-// VFS cache, so Safari's next range comes from the disk.
+// VFS cache, so Safari's next range comes from the disk. Video players
+// over WebDAV (Infuse) ask in pieces too and get the same (0.38.4).
+//
+// How far ahead goes by playing time, not by bytes (0.38.4): a fixed
+// 64 MB was a minute and a half of a 5 Mbit/s film but only seconds of a
+// 4K one. The bit rate comes from the size and the length of the film,
+// read from its header (package probe) once per file; the player's own
+// /api/probe tells it too. While the length is not known, it is 64 MB.
 
 import (
 	"context"
 	"io"
 	"net/http"
+	"path"
 	"sync"
 	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/probe"
 )
 
 const (
-	prefetchSize = 64 << 20        // about a minute and a half of a 5 Mbit/s film
+	// prefetchTime is how much of the film is read ahead: enough for a
+	// cloud that pauses for a few seconds (the user's server log of
+	// December 2026 showed waits of 1 to 14 s for a new place).
+	prefetchTime = 90 * time.Second
+	prefetchMin  = 64 << 20        // about a minute and a half of a 5 Mbit/s film; also while the length is unknown
+	prefetchMax  = 512 << 20       // 90 s of a 45 Mbit/s 4K film; the cache holds 10 GB by default
 	prefetchIdle = 2 * time.Minute // a read that nobody follows ends
+	// maxLengths files keep their length; then the list starts anew.
+	maxLengths = 500
 )
 
 type prefetchKey struct{ vault, path string }
 
 type prefetchRun struct {
 	from, to int64 // to grows while the player follows (guarded by prefetcher.mu)
+	ahead    int64 // how far this run reads ahead of the player
 	cancel   context.CancelFunc
 }
 
+// lengthKey is a file as it is now: a file written anew has another size
+// (or time) and is looked at again.
+type lengthKey struct {
+	vault, path string
+	size        int64
+	mod         int64
+}
+
 type prefetcher struct {
-	mu   sync.Mutex
-	runs map[prefetchKey]*prefetchRun
+	mu      sync.Mutex
+	runs    map[prefetchKey]*prefetchRun
+	lengths map[lengthKey]float64 // seconds; 0: no length in the header
+}
+
+// prefetchBytes is prefetchTime of a film of size bytes and seconds long,
+// within prefetchMin and prefetchMax.
+func prefetchBytes(size int64, seconds float64) int64 {
+	if seconds <= 0 || size <= 0 {
+		return prefetchMin
+	}
+	n := int64(float64(size) / seconds * prefetchTime.Seconds())
+	return min(max(n, prefetchMin), prefetchMax)
+}
+
+// noteLength keeps the length of a film. Called with the result of the
+// player's /api/probe and by the read ahead itself.
+func (p *prefetcher) noteLength(vault, file string, size int64, mod time.Time, seconds float64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.setLength(lengthKey{vault, file, size, mod.UnixNano()}, seconds)
+}
+
+// setLength keeps a length and lets a running read of that file go
+// further; call with p.mu held.
+func (p *prefetcher) setLength(k lengthKey, seconds float64) {
+	if p.lengths == nil || len(p.lengths) >= maxLengths {
+		p.lengths = map[lengthKey]float64{}
+	}
+	p.lengths[k] = seconds
+	if r, ok := p.runs[prefetchKey{k.vault, k.path}]; ok {
+		if ahead := prefetchBytes(k.size, seconds); ahead > r.ahead {
+			r.to = min(r.to+ahead-r.ahead, k.size)
+			r.ahead = ahead
+		}
+	}
 }
 
 // after is told that a request of the file ended at byte pos (of size).
 // Safari asks for picture and sound in turns at places some way apart, so
 // a place near the running read extends it instead of starting anew; only
 // a jump far away starts a new one.
-func (p *prefetcher) after(d *drive.Drive, vault, file string, pos, size int64) {
+func (p *prefetcher) after(d *drive.Drive, vault, file string, pos, size int64, mod time.Time) {
 	if pos <= 0 || pos >= size {
 		return
 	}
 	k := prefetchKey{vault, file}
+	lk := lengthKey{vault, file, size, mod.UnixNano()}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.runs == nil {
 		p.runs = map[prefetchKey]*prefetchRun{}
 	}
+	seconds, known := p.lengths[lk]
+	ahead := prefetchBytes(size, seconds)
 	if r, ok := p.runs[k]; ok {
-		if pos >= r.from-prefetchSize && pos <= r.to {
-			r.to = max(r.to, min(pos+prefetchSize, size))
+		if pos >= r.from-r.ahead && pos <= r.to {
+			r.to = max(r.to, min(pos+r.ahead, size))
 			return
 		}
 		r.cancel()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), prefetchIdle)
-	run := &prefetchRun{from: pos, to: min(pos+prefetchSize, size), cancel: cancel}
+	run := &prefetchRun{from: pos, to: min(pos+ahead, size), ahead: ahead, cancel: cancel}
 	p.runs[k] = run
+	if !known && isFilm(file) {
+		go p.lookLength(d, lk)
+	}
 	go func() {
 		defer cancel()
 		defer func() {
@@ -99,6 +164,28 @@ func (p *prefetcher) after(d *drive.Drive, vault, file string, pos, size int64) 
 			}
 		}
 	}()
+}
+
+// isFilm: only films and songs have a length worth reading.
+func isFilm(file string) bool {
+	kind := drive.KindOf(path.Base(file))
+	return kind == "video" || kind == "audio"
+}
+
+// lookLength reads the length of a film from its header, beside the read
+// ahead (WebDAV players never ask /api/probe). The header of a film made
+// for streaming is at its start, already in the cache. The length is kept
+// even when the read ahead ended first: the next piece uses it.
+func (p *prefetcher) lookLength(d *drive.Drive, k lengthKey) {
+	f, _, err := d.OpenFile(k.path)
+	if err != nil {
+		return
+	}
+	info, _ := probe.File(f, k.size, k.path) // ignore: a header not read leaves 0, the 64 MB stay
+	_ = f.Close()                            // ignore: read only, nothing to lose
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.setLength(k, info.Duration)
 }
 
 // trackedFile notes how far a request read, and how long its first read

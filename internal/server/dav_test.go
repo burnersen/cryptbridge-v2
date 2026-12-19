@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // davClient is a video player or a file app with a name and password.
@@ -176,4 +177,42 @@ func TestWebDAVWithAccounts(t *testing.T) {
 	if code, _ := a.listing("/dav/"); code != http.StatusUnauthorized {
 		t.Fatalf("old password after the change: %d", code)
 	}
+}
+
+// A video player over WebDAV asks in pieces as Safari does: after a piece
+// the read ahead goes on, and the film's length is read for it (0.38.4).
+func TestWebDAVReadsAhead(t *testing.T) {
+	p, id := vaultPage(t)
+	if code, out := p.upload(id, "Films/A.mp4", strings.Repeat("x", 4096), ""); code != http.StatusOK {
+		t.Fatalf("upload: %d %v", code, out)
+	}
+	acc, err := p.app.AddAccount("Infuse", "a password for the player", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.app.Tick(acc.ID, id, "Films", true); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(p.srv.RemoteHandler(RemoteOptions{}))
+	t.Cleanup(ts.Close)
+	c := davClient{t: t, base: ts.URL, name: "Infuse", pass: "a password for the player"}
+	if code, _ := c.do(http.MethodGet, "/dav/Films/Films/A.mp4", "", map[string]string{"Range": "bytes=0-99"}); code != http.StatusPartialContent {
+		t.Fatalf("range: %d", code)
+	}
+	for range 100 {
+		p.srv.prefetch.mu.Lock()
+		n := 0
+		for k := range p.srv.prefetch.lengths {
+			if k.vault == id && k.path == "Films/A.mp4" && k.size == 4096 {
+				n++
+			}
+		}
+		running := len(p.srv.prefetch.runs)
+		p.srv.prefetch.mu.Unlock()
+		if n == 1 && running == 0 { // the read ahead is done before the vault goes
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("the piece did not reach the read ahead")
 }
