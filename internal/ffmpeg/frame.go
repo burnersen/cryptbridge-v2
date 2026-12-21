@@ -17,13 +17,26 @@ import (
 )
 
 // frameArgs: the frame at second at, scaled to fit a square of side max.
-func frameArgs(src string, at float64, max int) []string {
+// quick takes the key frame before it instead (0.40): FFmpeg then decodes
+// one picture, not all from there to the second (up to ten seconds of a
+// film, read from the cloud); without "passthrough" it would throw that
+// picture away, as it lies before the second, and one thread does not
+// collect the next pictures first. -request_size: FFmpeg asks for the film
+// in parts, else several MB more than it needs run into its connection.
+func frameArgs(src string, at float64, max int, quick bool) []string {
 	m := strconv.Itoa(max)
 	args := []string{"-hide_banner", "-nostats", "-loglevel", "error"}
+	if quick {
+		args = append(args, "-threads", "1", "-noaccurate_seek")
+	}
 	if at > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(at, 'f', 3, 64))
 	}
-	return append(args, "-i", src, "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn",
+	args = append(args, "-request_size", "1048576", "-i", src, "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn")
+	if quick {
+		args = append(args, "-fps_mode", "passthrough")
+	}
+	return append(args,
 		"-vf", "scale='min("+m+",iw)':'min("+m+",ih)':force_original_aspect_ratio=decrease:flags=bilinear,format=yuvj420p",
 		"-q:v", "5", "-f", "image2pipe", "-c:v", "mjpeg", "pipe:1")
 }
@@ -33,8 +46,8 @@ func frameArgs(src string, at float64, max int) []string {
 var ErrNoFrame = errors.New("ffmpeg gave no frame")
 
 // Frame gives the picture of the film at second at as a JPEG whose longer
-// side is at most max pixels.
-func (t *Tool) Frame(ctx context.Context, open Opener, modTime time.Time, at float64, max int) ([]byte, error) {
+// side is at most max pixels; quick is content with the key frame before.
+func (t *Tool) Frame(ctx context.Context, open Opener, modTime time.Time, at float64, max int, quick bool) ([]byte, error) {
 	exe, ok := t.Path()
 	if !ok {
 		return nil, ErrNotInstalled
@@ -46,7 +59,7 @@ func (t *Tool) Frame(ctx context.Context, open Opener, modTime time.Time, at flo
 	defer stop()
 	var out bytes.Buffer
 	errs := &tail{max: 4 << 10}
-	if err := runChild(ctx, childOptions{Stdout: &out, Stderr: errs, Silence: silence, Idle: true}, exe, frameArgs(src, at, max)...); err != nil {
+	if err := runChild(ctx, childOptions{Stdout: &out, Stderr: errs, Silence: silence, Idle: true}, exe, frameArgs(src, at, max, quick)...); err != nil {
 		return nil, &Failed{Err: err, Output: errs.String()}
 	}
 	if out.Len() < 100 {

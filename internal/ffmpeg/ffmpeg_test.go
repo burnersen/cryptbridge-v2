@@ -809,7 +809,7 @@ func TestLiveFrame(t *testing.T) {
 	}
 	tool := Fixed(exe)
 	open := func() (io.ReadSeekCloser, error) { return os.Open(film) }
-	jpg, err := tool.Frame(context.Background(), open, time.Now(), 2, 320)
+	jpg, err := tool.Frame(context.Background(), open, time.Now(), 2, 320, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -817,7 +817,11 @@ func TestLiveFrame(t *testing.T) {
 	if err != nil || cfg.Width != 320 || cfg.Height != 180 {
 		t.Fatalf("frame %v: %+v", err, cfg)
 	}
-	if _, err := tool.Frame(context.Background(), open, time.Now(), 30, 320); err == nil {
+	// quick: the key frame before the second, and nothing read on to it.
+	if jpg, err := tool.Frame(context.Background(), open, time.Now(), 2.5, 320, true); err != nil || len(jpg) < 100 {
+		t.Fatalf("quick: %d bytes, %v", len(jpg), err)
+	}
+	if _, err := tool.Frame(context.Background(), open, time.Now(), 30, 320, false); err == nil {
 		t.Fatal("a second after the end must give no frame")
 	}
 }

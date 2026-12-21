@@ -212,3 +212,26 @@ func TestPicturesOfEarlierVersionsGo(t *testing.T) {
 		t.Fatal("new picture lost")
 	}
 }
+
+// "No picture" as kept until 0.39 is looked at once more: a hiccup of the
+// cloud could end like that too. Kept now, it counts.
+func TestOldNoPictureIsLookedAtAgain(t *testing.T) {
+	c, s := NewCache(t.TempDir(), 1<<20), fakeSealer{}
+	k := Key{Vault: "v", Size: 7, Mod: time.Unix(1700000000, 0)}
+	if err := c.Put(s, k, nil); err != nil {
+		t.Fatal(err)
+	}
+	if jpg, ok := c.Get(s, k); !ok || len(jpg) != 0 {
+		t.Fatalf("kept now: %v %v", jpg, ok)
+	}
+	old, err := s.Seal(label, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(c.file(s, k), old, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Get(s, k); ok {
+		t.Fatal("the old kind still counts")
+	}
+}

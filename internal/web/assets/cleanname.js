@@ -15,7 +15,8 @@
 const CleanNames = (() => {
   const { h, get, post, toast, openDialog, closeDialog, busy, size, showError } = UI;
   const BATCH = 200; // entries that are no video, asked in one request
-  const VIDEOS = 2;  // videos looked into at once
+  const VIDEOS = 4;  // videos asked for in one request, which looks into them side by side (0.40)
+  const LOOKERS = 2; // such requests at once
   const dirOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 
   // start opens the window for the chosen entries of the folder base.
@@ -117,20 +118,21 @@ const CleanNames = (() => {
       count();
     }
 
-    // videos looks into the videos, VIDEOS at a time.
+    // videos looks into the videos, a few at a time.
     async function videos(part, mine) {
       let next = 0, finished = 0;
       const step = () => { status.textContent = T("Looking into the videos: {done} of {n}", { done: finished, n: part.length }); };
       if (part.length) step();
       const worker = async () => {
         while (next < part.length && mine === gen) {
-          const r = part[next++];
-          await ask([r], mine);
-          finished++;
+          const some = part.slice(next, next + VIDEOS);
+          next += some.length;
+          await ask(some, mine);
+          finished += some.length;
           if (mine === gen) step();
         }
       };
-      await Promise.all(Array.from({ length: Math.min(VIDEOS, part.length) }, worker));
+      await Promise.all(Array.from({ length: Math.min(LOOKERS, part.length) }, worker));
     }
 
     // done marks names that two entries would get, and says what is left.

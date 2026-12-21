@@ -221,13 +221,27 @@ func (c *Cache) Get(s Sealer, k Key) (jpg []byte, ok bool) {
 	if err != nil {
 		return nil, false // another master password: made again
 	}
+	if len(plain) == 0 {
+		// "No picture" as kept until 0.39: a hiccup of the cloud could end
+		// like that too, so the file is looked at once more.
+		return nil, false
+	}
+	if bytes.Equal(plain, noPicture) {
+		plain = nil
+	}
 	now := time.Now()
 	_ = os.Chtimes(p, now, now) // ignore: only the order of what goes first when the cache is full
 	return plain, true
 }
 
+// noPicture stands in the cache for a file that gives no picture.
+var noPicture = []byte{0}
+
 // Put keeps a picture (nil: the file gives none).
 func (c *Cache) Put(s Sealer, k Key, jpg []byte) error {
+	if len(jpg) == 0 {
+		jpg = noPicture
+	}
 	sealed, err := s.Seal(label, jpg)
 	if err != nil {
 		return err

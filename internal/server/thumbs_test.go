@@ -112,3 +112,41 @@ func TestPreviewPictures(t *testing.T) {
 		t.Fatalf("after clearing all: %v bytes", u)
 	}
 }
+
+// A photo the cloud does not give right now is no photo without a picture
+// (0.40): the page is told to ask again, nothing is kept, and the next
+// question gets the picture. Before, the row stayed without one until the
+// page was loaded anew.
+func TestPictureIsAskedAgainAfterAHiccup(t *testing.T) {
+	p, id := vaultPage(t)
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 400, 300))); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := p.upload(id, "a.png", buf.String(), ""); code != http.StatusOK {
+		t.Fatalf("upload: %d %v", code, out)
+	}
+	if got := p.list(id, ""); got != "a.png" {
+		t.Fatal(got)
+	}
+	d, err := p.srv.app.Drive(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := d.Fs().Features().UnWrap().Root()
+	away := root + ".away"
+	if err := os.Rename(root, away); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if code, body := p.get("/api/thumb?vault=" + id + "&path=a.png"); code != http.StatusServiceUnavailable {
+			t.Fatalf("cloud away: %d %s, want 503", code, body)
+		}
+	}
+	if err := os.Rename(away, root); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := p.get("/api/thumb?vault=" + id + "&path=a.png"); code != http.StatusOK || len(body) == 0 {
+		t.Fatalf("cloud back: %d", code)
+	}
+}
