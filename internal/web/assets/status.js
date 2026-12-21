@@ -182,7 +182,7 @@ const Status = (() => {
     openDialog([
       h("h2", { text: T("Files are still on their way") }),
       h("p", { text: n === 1 ? T("1 file is still on its way into your vaults.") : n ? T("{n} files are still on their way into your vaults.", { n }) : T("Files are still on their way into your vaults.") }),
-      h("p", { class: "hint", text: T("If you end now, they wait on this computer and go on at the next start. Until then they are not in the vault.") }),
+      h("p", { class: "hint", text: T("If you end now, files from a drive go on at the next start. Those uploaded on the page must be chosen again, they then go on where they stopped.") }),
       h("div", { class: "dialog-buttons" },
         h("button", { type: "button", class: "ghost", text: T("Keep running"), onclick: () => answer("stay") }),
         h("button", { type: "button", class: "ghost danger", text: T("End now"), onclick: () => answer("now") }),

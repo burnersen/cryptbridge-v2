@@ -81,7 +81,7 @@ func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	info := jobs.Job{Kind: "fetch", Vault: req.Vault, Count: 1, Title: u.Hostname()}
+	info := jobOf(r, jobs.Job{Kind: "fetch", Vault: req.Vault, Count: 1, Title: u.Hostname()})
 	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
 		err := s.fetchVideo(ctx, d, folder, u.String(), req.Name, steps)
 		if err != nil && !errors.Is(err, context.Canceled) {

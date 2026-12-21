@@ -22,6 +22,10 @@ package server
 // browser the key. Only this page may send that form (Origin), and wrong
 // tries are slowed down as on the lock screen.
 //
+// A copied link (Copy link, stream.go) opens without the key, as it does
+// on a server: its address is a key of its own, for one file and 30
+// minutes. So VLC or another browser can open it (0.39).
+//
 // What stays: the Host header must be 127.0.0.1:<port> or localhost:<port>
 // (against DNS rebinding), the key is 32 random bytes and is checked on
 // every request, changing requests need POST with JSON, the server listens
@@ -102,15 +106,16 @@ func (g *guard) setCookie(w http.ResponseWriter) {
 // wrap puts the checks in front of every handler. Wrap the whole mux, not
 // single routes, so a new route can never be forgotten. Without the key
 // the browser gets the door (door.go): POST /door with the master password.
-func (g *guard) wrap(next http.Handler, door http.HandlerFunc) http.Handler {
+// isLink says whether a request opens a copied link that is still valid.
+func (g *guard) wrap(next http.Handler, door http.HandlerFunc, isLink func(*http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !g.hostOK(r.Host) {
 			http.Error(w, "Forbidden: unknown host name.", http.StatusForbidden)
 			return
 		}
 		// The icons are no secret: a bookmark or a tab asks for them
-		// without the key (icons.go).
-		if publicIcon(r) {
+		// without the key (icons.go). A copied link carries its own.
+		if publicIcon(r) || isLink(r) {
 			next.ServeHTTP(w, r)
 			return
 		}

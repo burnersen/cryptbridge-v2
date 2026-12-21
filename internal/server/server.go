@@ -98,9 +98,12 @@ type Server struct {
 	// ytdlp loads videos of portals (fetch.go); fetchSlot lets two load at a time.
 	ytdlp     *ytdlp.Tool
 	fetchSlot chan struct{}
-	mu        sync.Mutex
-	prefs     prefs
-	remote    *remote // remote.go: the access from other devices, nil without
+	// partSlot lets one file handed over by the page go into its vault at a
+	// time (parts.go).
+	partSlot chan struct{}
+	mu       sync.Mutex
+	prefs    prefs
+	remote   *remote // remote.go: the access from other devices, nil without
 	// liveRemote is the address the access from other devices listens on,
 	// "" while it is off (network.go).
 	liveRemote string
@@ -172,6 +175,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	s.liveSlot = make(chan struct{}, maxLive)
 	s.ytdlp = ytdlp.New(filepath.Join(opt.DataDir, "yt-dlp"), log)
 	s.fetchSlot = make(chan struct{}, 2)
+	s.partSlot = make(chan struct{}, 1)
 	if err := os.RemoveAll(s.workDir()); err != nil { // what a crash left
 		log.Warn("work folder not emptied", "err", err)
 	}
@@ -204,6 +208,16 @@ func (s *Server) followFFmpeg(ctx context.Context) {
 
 // URL is the address with the key, to open in the browser.
 func (s *Server) URL() string { return s.guard.URL() }
+
+// Address is the address to show: the bare one once there is a master
+// password (a new browser asks for it at the door), before that the one
+// with the key, because the first master password is only chosen there.
+func (s *Server) Address() string {
+	if s.app.HasKeyring() {
+		return "http://" + ListenAddr(s.opt.Port) + "/"
+	}
+	return s.URL()
+}
 
 // Browser is the browser chosen to open the page in; "" the default one.
 func (s *Server) Browser() string {
@@ -297,7 +311,7 @@ func (s *Server) savePrefs(p prefs) error {
 
 // Handler is the whole page behind the guard.
 func (s *Server) Handler() http.Handler {
-	return s.guard.wrap(s.ownerMux(), s.door)
+	return s.guard.wrap(s.ownerMux(), s.door, s.streams.isLink)
 }
 
 // ownerMux is the owner's page: behind the guard on this computer, and

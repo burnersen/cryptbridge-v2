@@ -103,7 +103,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 			if cfg.OpenBrowser {
 				openBrowser(srv.URL(), srv.Browser(), logger)
 			} else {
-				out.Info("Address: " + srv.URL())
+				out.Info("Address: " + srv.Address())
 			}
 			return errAlreadyRunning
 		}
@@ -147,8 +147,8 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		// The journal of a service is read by others too: no key in it.
 		out.OK("CryptBridge-v2 runs as a service. The page on this computer: http://" + server.ListenAddr(cfg.Port) + "/ (asks for the master password)")
 	} else {
-		out.OK("CryptBridge-v2 runs. The page: " + srv.URL())
-		out.Info("In any other browser on this computer: http://" + server.ListenAddr(cfg.Port) + "/ (asks for the master password)")
+		out.OK("CryptBridge-v2 runs. The page: " + srv.Address())
+		out.Info("Any browser on this computer opens http://" + server.ListenAddr(cfg.Port) + "/ (a new one asks for the master password once)")
 		out.Info("Keep this window open while you use the page. Closing it, or Ctrl+C, ends the program.")
 	}
 	if cfg.OpenBrowser {
