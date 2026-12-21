@@ -694,7 +694,7 @@ const Dialogs = (() => {
   async function settings() {
     let prefs = { lockMinutes: 15 };
     let auto = { supported: false, enabled: false };
-    let where = { browsers: [], address: "", link: "" };
+    let where = { browsers: [], address: "" };
     try {
       [prefs, auto, where] = await Promise.all([get("/api/settings"), get("/api/autostart"), get("/api/browsers")]);
     } catch (err) { toast(T(err.msg, err.args), true); return; }
@@ -761,9 +761,7 @@ const Dialogs = (() => {
       field(T("Open the page in"), browser, T("Browsers play different formats: when a film does not play in one, try another (Firefox, Chrome, Edge, Brave).")),
       h("details", {}, h("summary", { text: T("Open the page in another browser") }),
         h("p", { class: "hint", text: T("Type this address into any browser on this computer and enter the master password there:") }),
-        copyRow(where.address, T("Address")),
-        h("p", { class: "hint", text: T("Or open this link: it carries the key and needs no master password at the door. Keep it to yourself.") }),
-        copyRow(where.link, T("Link with the key"))),
+        copyRow(where.address, T("Address"))),
       h("details", {}, h("summary", { text: T("Clean names: words to leave out") }),
         h("p", { class: "hint", text: T("Clean names keep the title with year or episode, then resolution, hdr and codec. These words go when they stand behind the title, never inside it. Separate them by commas.") }),
         nameFilter, filterBack),

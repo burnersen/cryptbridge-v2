@@ -48,7 +48,12 @@ func TestJobsEndFailAndStop(t *testing.T) {
 	if r.Cancel(slow) {
 		t.Fatal("a finished job can not be stopped")
 	}
-	r.Clear()
+	all := len(r.List())
+	r.Clear(func(Job) bool { return false })
+	if len(r.List()) != all {
+		t.Fatalf("cleared what it may not: %+v", r.List())
+	}
+	r.Clear(func(Job) bool { return true })
 	if len(r.List()) != 0 {
 		t.Fatalf("cleared: %+v", r.List())
 	}

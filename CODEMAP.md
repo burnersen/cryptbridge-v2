@@ -41,9 +41,9 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Film check before playing, details | `internal/probe/*`, `internal/server/api.go` (`apiProbe`) | `playcheck.js` | `internal/probe/*_test.go` |
 | Continue watching, watched marks | `internal/library/library.go`, `internal/server/api.go` (`apiPosition`, `apiContinue`) | `app.js` (`watchedMark`), `browse.js` | `library_test.go` |
 | Preview pictures | `internal/thumbs/*`, `internal/ffmpeg/frame.go`, `internal/server/thumbs.go` | `thumbs.js` | `thumbs_test.go`, `thumbgate_test.go` |
-| Uploads (also in parts) | `internal/server/files.go` (`apiUpload`), `parts.go` | `files.js` (`putParts`) | `parts_test.go` |
+| Uploads (also in parts) | `internal/server/files.go` (`apiUpload`), `parts.go` (`savePart`: the job `upload`) | `files.js` (`putParts`) | `parts_test.go` |
 | Status, space, upload limits, tray dot | `internal/app/status.go`, `internal/server/status.go`, `internal/tray/badge.go` | `status.js` | `status_test.go`, `transfers_test.go` |
-| Background jobs (move, copy, delete, convert) | `internal/jobs/jobs.go`, `internal/server/files.go` (`apiJobs`) | `files.js` (`showPanel`) | |
+| Background jobs (move, copy, delete, convert) | `internal/jobs/jobs.go`, `internal/server/files.go` (`apiJobs`, `mayJob`: who sees whose) | `files.js` (`showPanel`, `panelRows`), `ui.js` (`patchChildren`) | `ownjobs_test.go` |
 | Drives (WinFsp, FUSE), watcher, USB sticks | `internal/mount/*`, `internal/app/drives.go`, `watch.go`, `internal/folderid/*`, `internal/server/drives.go` | `drives.js` | `watch_test.go`, `drives_linux_test.go` |
 | Accounts for other devices, remote listener | `internal/access/access.go`, `internal/app/accounts.go`, `internal/server/remote.go`, `accounts.go`, `network.go`, `owner.go`, `internal/firewall/*` | `dialogs.js` (`Dialogs.accounts`) | `accounts_test.go`, `remote_test.go` |
 | WebDAV (Infuse and others) | `internal/server/dav.go` | | `dav_test.go`, `docs/home-network.md` |

@@ -137,12 +137,12 @@ func (s *Server) positionsMoved(fromVault, from, toVault, to string) {
 }
 
 // startJob answers with the id of a new job.
-func (s *Server) startJob(w http.ResponseWriter, info jobs.Job, paths []string, fn func(ctx context.Context, prog *drive.Progress) error) {
+func (s *Server) startJob(w http.ResponseWriter, r *http.Request, info jobs.Job, paths []string, fn func(ctx context.Context, prog *drive.Progress) error) {
 	info.Count = len(paths)
 	if len(paths) > 0 {
 		info.Title = path.Base(paths[0])
 	}
-	id := s.jobs.Start(info, func(ctx context.Context, prog *drive.Progress) error {
+	id := s.jobs.Start(jobOf(r, info), func(ctx context.Context, prog *drive.Progress) error {
 		err := fn(ctx, prog)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", info.Kind, "err", err)
@@ -190,7 +190,7 @@ func (s *Server) apiTransfer(w http.ResponseWriter, r *http.Request) {
 	if req.Move {
 		kind = "move"
 	}
-	s.startJob(w, jobs.Job{Kind: kind, Vault: req.Vault, Target: req.ToVault, Dir: dir}, req.Paths, func(ctx context.Context, prog *drive.Progress) error {
+	s.startJob(w, r, jobs.Job{Kind: kind, Vault: req.Vault, Target: req.ToVault, Dir: dir}, req.Paths, func(ctx context.Context, prog *drive.Progress) error {
 		var done func(from, to string)
 		if req.Move {
 			done = func(from, to string) { s.positionsMoved(req.Vault, from, req.ToVault, to) }
@@ -234,7 +234,7 @@ func (s *Server) apiDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.startJob(w, jobs.Job{Kind: "delete", Vault: req.Vault}, req.Paths, func(ctx context.Context, prog *drive.Progress) error {
+	s.startJob(w, r, jobs.Job{Kind: "delete", Vault: req.Vault}, req.Paths, func(ctx context.Context, prog *drive.Progress) error {
 		return d.Delete(ctx, req.Paths, prog)
 	})
 }
@@ -244,6 +244,9 @@ func (s *Server) apiDelete(w http.ResponseWriter, r *http.Request) {
 // jobView is a job with its error as message and hint for the page.
 type jobView struct {
 	jobs.Job
+	// By names the account that started the job, for someone else who sees
+	// it; "" for one's own.
+	By    string `json:"by,omitempty"`
 	Error *struct {
 		Msg  string            `json:"msg"`
 		Hint string            `json:"hint"`
@@ -265,11 +268,45 @@ func viewOf(j jobs.Job) jobView {
 	return v
 }
 
+// jobOf notes in info who started the job: the sender of r.
+func jobOf(r *http.Request, info jobs.Job) jobs.Job {
+	if w := whoOf(r); !w.owner {
+		info.Owner, info.By = w.account.ID, w.account.Name
+	}
+	return info
+}
+
+// mayJob: whose jobs the sender sees, stops and clears (0.39, the user's
+// wish). The owner: every one. An administrator: the own ones and those of
+// accounts that only watch, never the owner's or another administrator's.
+// Everyone else: the own ones.
+func (s *Server) mayJob(w who, j jobs.Job) bool {
+	switch {
+	case w.owner:
+		return true
+	case w.account.ID == "" || j.Owner == "":
+		return false
+	case j.Owner == w.account.ID:
+		return true
+	case !w.account.Admin:
+		return false
+	}
+	acc, ok := s.app.Account(j.Owner)
+	return ok && !acc.Admin
+}
+
 func (s *Server) apiJobs(w http.ResponseWriter, r *http.Request) {
-	list := s.jobs.List()
+	list, me := s.jobs.List(), whoOf(r)
 	out := make([]jobView, 0, len(list))
 	for _, j := range list {
-		out = append(out, viewOf(j))
+		if !s.mayJob(me, j) {
+			continue
+		}
+		v := viewOf(j)
+		if j.Owner != me.accountID() {
+			v.By = j.By
+		}
+		out = append(out, v)
 	}
 	writeJSON(w, map[string]any{"jobs": out})
 }
@@ -280,7 +317,9 @@ func (s *Server) apiCancelJob(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, map[string]bool{"cancelled": s.jobs.Cancel(req.ID)})
+	// Someone else's job is as good as not there.
+	j, ok := s.jobs.Get(req.ID)
+	writeJSON(w, map[string]bool{"cancelled": ok && s.mayJob(whoOf(r), j) && s.jobs.Cancel(req.ID)})
 }
 
 func (s *Server) apiClearJobs(w http.ResponseWriter, r *http.Request) {
@@ -289,7 +328,8 @@ func (s *Server) apiClearJobs(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.jobs.Clear()
+	me := whoOf(r)
+	s.jobs.Clear(func(j jobs.Job) bool { return s.mayJob(me, j) })
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
@@ -347,11 +387,11 @@ func (s *Server) apiZip(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"url": url}
 	if req.Link {
-		out["minutes"] = int(linkLife / time.Minute)
+		writeJSON(w, s.linkAnswer(r, url))
+		return
 	}
-	writeJSON(w, out)
+	writeJSON(w, map[string]any{"url": url})
 }
 
 // countTime is how long the window "Info" may count a folder.

@@ -77,7 +77,7 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	info := jobs.Job{Kind: "mp4", Vault: req.Vault, Count: 1, Title: path.Base(p)}
+	info := jobOf(r, jobs.Job{Kind: "mp4", Vault: req.Vault, Count: 1, Title: path.Base(p)})
 	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
 		err := s.makeMP4(ctx, d, p, req.Sound, req.Trash, steps)
 		if err != nil && !errors.Is(err, context.Canceled) {

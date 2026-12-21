@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -77,9 +76,7 @@ func TestUploadInParts(t *testing.T) {
 	if code, out := p.putPart(q, have, content[have:]); code != http.StatusOK || out["have"] != float64(len(content)) {
 		t.Fatalf("last piece: %d %v", code, out)
 	}
-	if out := p.mustPost("/api/upload/finish", key); out["path"] != "Films/big.mkv" {
-		t.Fatalf("finish: %v", out)
-	}
+	p.job("/api/upload/finish", key)
 	if got := p.list(id, "Films"); got != "big.mkv" {
 		t.Fatalf("in the vault: %q", got)
 	}
@@ -113,8 +110,9 @@ func TestUploadInParts(t *testing.T) {
 		t.Fatalf("parts gone after the refusal: %v", out)
 	}
 	key["mode"] = "keep"
-	if out := p.mustPost("/api/upload/finish", key); out["path"] != "Films/big (2).mkv" {
-		t.Fatalf("keep both: %v", out)
+	p.job("/api/upload/finish", key)
+	if got := p.list(id, "Films"); got != "big (2).mkv big.mkv" {
+		t.Fatalf("keep both: %q", got)
 	}
 
 	// Stopped: the parts are dropped.
@@ -156,20 +154,64 @@ func TestOldPartsAreSwept(t *testing.T) {
 	}
 }
 
-// While a file goes from its parts into the vault, the state says how
-// much of it went; the page shows it as "into the vault: N %".
-func TestPartsTellHowMuchWentIntoTheVault(t *testing.T) {
-	ps := newParts(t.TempDir())
-	if _, ok := ps.sending("x"); ok {
-		t.Fatal("sending without a finish")
+// The whole file goes into the vault as a job: the page that sent it may be
+// closed. Until its turn comes it counts as an upload on its way, and the
+// same file chosen again is told to be on its way. Stopped, its parts go;
+// when the program ends, they stay.
+func TestHandedOverFileNeedsNoPage(t *testing.T) {
+	p, id := vaultPage(t)
+	content := "0123456789"
+	q := url.Values{"vault": {id}, "path": {"Films/a.mkv"}, "size": {strconv.Itoa(len(content))}, "modified": {"1"}}
+	key := map[string]any{"vault": id, "path": "Films/a.mkv", "size": len(content), "modified": 1}
+
+	p.srv.partSlot <- struct{}{} // another file goes first
+	p.putPart(q, 0, content)
+	job := p.mustPost("/api/upload/finish", key)["job"].(string) // answers at once
+	if n := p.app.PendingUploads(); n != 1 {
+		t.Fatalf("pending while it waits: %d", n)
 	}
-	n := new(atomic.Int64)
-	ps.sent["x"] = n
-	r := countReader{strings.NewReader("hello"), n}
-	buf := make([]byte, 3)
-	r.Read(buf)
-	if got, ok := ps.sending("x"); !ok || got != 3 {
-		t.Fatalf("sent: %d %v", got, ok)
+	if _, out := p.partState(q); out["saving"] != true || out["wait"] != nil {
+		t.Fatalf("state while it waits: %v", out)
+	}
+	if code, _ := p.post("/api/upload/finish", key); code != http.StatusConflict {
+		t.Fatalf("handed over twice: %d", code)
+	}
+	<-p.srv.partSlot
+	if j := p.waitJob(job); j["state"] != "done" || j["kind"] != "upload" || j["title"] != "a.mkv" {
+		t.Fatalf("job: %v", j)
+	}
+	if got := p.list(id, "Films"); got != "a.mkv" {
+		t.Fatalf("in the vault: %q", got)
+	}
+
+	// Stopped while it waits.
+	key["mode"] = "keep"
+	p.srv.partSlot <- struct{}{}
+	p.putPart(q, 0, content)
+	job = p.mustPost("/api/upload/finish", key)["job"].(string)
+	p.mustPost("/api/jobs/cancel", map[string]string{"id": job})
+	p.srv.jobs.Wait()
+	if _, out := p.partState(q); out["have"] != 0.0 || out["saving"] != nil {
+		t.Fatalf("stopped: %v", out)
+	}
+
+	// The program ends while it waits.
+	p.putPart(q, 0, content)
+	p.mustPost("/api/upload/finish", key)
+	p.srv.Close()
+	if _, out := p.partState(q); out["have"] != float64(len(content)) || out["saving"] != nil {
+		t.Fatalf("after the end of the program: %v", out)
+	}
+	if n := p.app.PendingUploads(); n != 0 {
+		t.Fatalf("pending at the end: %d", n)
+	}
+}
+
+// Files that do not fit wait only while others make room.
+func TestPartsFit(t *testing.T) {
+	ps := newParts(t.TempDir())
+	if !ps.fits(1) || ps.fits(1<<60) {
+		t.Fatal("room for a byte and none for an exabyte expected")
 	}
 }
 
@@ -192,7 +234,7 @@ func TestArrivingPiecesCountAsUploads(t *testing.T) {
 		t.Fatalf("status while pieces come: %+v", st.Uploads)
 	}
 	p.putPart(q, 4, content[4:])
-	p.mustPost("/api/upload/finish", key)
+	p.job("/api/upload/finish", key)
 	if n := p.app.PendingUploads(); n != 0 {
 		t.Fatalf("pending after the finish: %d", n)
 	}

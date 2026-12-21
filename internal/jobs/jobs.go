@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"sort"
 	"sync"
 	"time"
@@ -32,10 +33,19 @@ const (
 	Cancelled = "cancelled"
 )
 
+// ErrStopped is the cause of a job's context when the user stopped it
+// (Cancel), so the job can tell that from the end of the program.
+var ErrStopped = errors.New("the job was stopped")
+
 // Job is what the page sees of a job.
 type Job struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"` // move, copy, trash, delete, restore, purge, empty, mp4, cut
+	ID   string `json:"id"`
+	Kind string `json:"kind"` // move, copy, delete, rename, mp4, cut, fetch, shrink, upload
+	// Owner is the id of the account that started the job, "" for the
+	// owner of the program; By is the account's name then. Who sees a job
+	// is decided by the server (mayJob), which also tells the page By.
+	Owner  string `json:"-"`
+	By     string `json:"-"`
 	Vault  string `json:"vault"`
 	Target string `json:"target,omitempty"` // vault the files go to
 	Dir    string `json:"dir,omitempty"`    // folder they go to
@@ -62,7 +72,7 @@ type Job struct {
 type job struct {
 	Job
 	prog   drive.Progress
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 }
 
 // Runner holds the jobs.
@@ -106,7 +116,7 @@ func (r *Runner) StartLive(info Job, fn func(ctx context.Context, prog *drive.Pr
 	b := make([]byte, 8)
 	_, _ = rand.Read(b) // never fails (Go 1.24 and newer)
 	id := hex.EncodeToString(b)
-	ctx, cancel := context.WithCancel(accounting.WithStatsGroup(r.ctx, GroupPrefix+id))
+	ctx, cancel := context.WithCancelCause(accounting.WithStatsGroup(r.ctx, GroupPrefix+id))
 	j := &job{Job: info, cancel: cancel}
 	j.ID, j.State, j.Started = id, Running, time.Now()
 	steps := func(step string, share float64) {
@@ -128,7 +138,7 @@ func (r *Runner) StartLive(info Job, fn func(ctx context.Context, prog *drive.Pr
 		defer r.wg.Done()
 		err := fn(ctx, &j.prog, steps, live)
 		moved := accounting.StatsGroup(ctx, GroupPrefix+id).GetBytes()
-		cancel()
+		cancel(nil)
 		r.mu.Lock()
 		j.Moved = moved
 		j.Ended = time.Now()
@@ -207,16 +217,16 @@ func (r *Runner) Cancel(id string) bool {
 		return false
 	}
 	j.State = Cancelled
-	j.cancel()
+	j.cancel(ErrStopped)
 	return true
 }
 
-// Clear forgets the finished jobs.
-func (r *Runner) Clear() {
+// Clear forgets the finished jobs that may says yes to.
+func (r *Runner) Clear(may func(Job) bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for id, j := range r.jobs {
-		if j.State != Running {
+		if j.State != Running && may(j.Job) {
 			delete(r.jobs, id)
 		}
 	}

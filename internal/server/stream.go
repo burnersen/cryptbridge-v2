@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"mime"
+	"net"
 	"net/http"
 	"path"
 	"strings"
@@ -25,7 +26,8 @@ import (
 //
 // A link that leaves the page (the home screen app of an iPhone hands a
 // download to Safari, or the user copies it) is a key of its own: one
-// file or one ZIP, valid for linkLife, always a download (kit 12, iOS
+// file or one ZIP, valid for linkLife, opened without the key cookie (any
+// browser, a video player), always a download (kit 12, iOS
 // downloads). The page never hands out its long stream addresses for it.
 
 const (
@@ -104,6 +106,77 @@ func (s *streams) lookup(token string) (streamTarget, bool) {
 		return streamTarget{}, false
 	}
 	return st, true
+}
+
+// isLink reports whether r opens a copied link that is still valid. Only
+// links count, never the stream addresses of the page.
+func (s *streams) isLink(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, "/stream/")
+	if !ok {
+		return false
+	}
+	token, _, _ := strings.Cut(rest, "/")
+	st, ok := s.lookup(token)
+	return ok && st.link
+}
+
+// linkAnswer is the answer with a link that leaves the page. Copied on the
+// page of this computer (127.0.0.1) it would open nowhere else: while the
+// access from other devices is on, it gets their address; else "here"
+// tells the page that the link is good on this computer only.
+func (s *Server) linkAnswer(r *http.Request, url string) map[string]any {
+	out := map[string]any{"url": url, "minutes": int(linkLife / time.Minute)}
+	if !s.guard.hostOK(r.Host) {
+		return out // asked from another device: its address is the right one
+	}
+	if base := s.linkBase(); base != "" {
+		out["url"] = base + url
+	} else {
+		out["here"] = true
+	}
+	return out
+}
+
+// linkBase is where other devices reach this program ("http://IP:PORT"),
+// "" when they cannot. With several network cards (a virtual one of WSL,
+// for example) the one that leads out counts.
+func (s *Server) linkBase() string {
+	s.mu.Lock()
+	live, rm := s.liveRemote, s.remote
+	s.mu.Unlock()
+	if live == "" || rm == nil {
+		return ""
+	}
+	links := remoteLinks(live, rm.opt, interfaceAddrs)
+	if len(links) == 0 {
+		return ""
+	}
+	best := links[0]
+	if ip := outwardIP(); ip != "" && len(rm.opt.Hosts) == 0 {
+		for _, l := range links {
+			if strings.HasPrefix(l, "http://"+ip+":") {
+				best = l
+			}
+		}
+	}
+	return strings.TrimSuffix(best, "/")
+}
+
+// outwardIP is this computer's address on the card that leads out, "" when
+// there is none. Nothing is sent: a UDP "connection" only picks the route.
+var outwardIP = func() string {
+	c, err := net.Dial("udp4", "192.0.2.1:9") // an address for documentation (RFC 5737)
+	if err != nil {
+		return ""
+	}
+	defer c.Close() // ignore the error: nothing was sent
+	if a, ok := c.LocalAddr().(*net.UDPAddr); ok {
+		return a.IP.String()
+	}
+	return ""
 }
 
 func escapeName(n string) string {

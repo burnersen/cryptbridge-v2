@@ -88,11 +88,11 @@ func (s *Server) apiQuit(w http.ResponseWriter, r *http.Request) {
 	default:
 		if n == 1 {
 			s.fail(w, r, userr.New(http.StatusConflict, "1 file is still on its way into your vaults.",
-				"It goes on at the next start if you end now. Better wait until it is in the vault."))
+				"A file from a drive goes on at the next start if you end now. One uploaded on the page must be chosen again, it then goes on where it stopped. Better wait."))
 			return
 		}
 		s.fail(w, r, userr.New(http.StatusConflict, "{n} files are still on their way into your vaults.",
-			"They go on at the next start if you end now. Better wait until they are in the vault.").With("n", strconv.Itoa(n)))
+			"Files from a drive go on at the next start if you end now. Those uploaded on the page must be chosen again, they then go on where they stopped. Better wait.").With("n", strconv.Itoa(n)))
 	}
 }
 

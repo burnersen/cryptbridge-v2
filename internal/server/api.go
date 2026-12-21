@@ -423,7 +423,7 @@ func (s *Server) apiLink(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, map[string]any{"url": url, "minutes": int(linkLife / time.Minute)})
+	writeJSON(w, s.linkAnswer(r, url))
 }
 
 // readFile reads {vault, path} of a file the asker may see and that is
@@ -892,8 +892,9 @@ func (s *Server) apiSaveSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiBrowsers is what "Open in another browser" needs: the browsers of
-// this computer, the bare address (any browser, then the master password)
-// and the address with the key (no question).
+// this computer and the bare address (any browser, then the master
+// password). The address with the key is not told any more (0.39): nobody
+// needs it once there is a master password.
 func (s *Server) apiBrowsers(w http.ResponseWriter, r *http.Request) {
 	list := browsers.List()
 	if list == nil {
@@ -902,7 +903,6 @@ func (s *Server) apiBrowsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"browsers": list,
 		"address":  "http://" + ListenAddr(s.opt.Port) + "/",
-		"link":     s.guard.URL(),
 	})
 }
 

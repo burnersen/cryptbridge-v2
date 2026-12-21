@@ -83,7 +83,7 @@ func (s *Server) apiCut(w http.ResponseWriter, r *http.Request) {
 	if req.Format == "" {
 		req.Format = ffmpeg.CutFormat(p)
 	}
-	info := jobs.Job{Kind: "cut", Vault: req.Vault, Count: 1, Title: path.Base(p)}
+	info := jobOf(r, jobs.Job{Kind: "cut", Vault: req.Vault, Count: 1, Title: path.Base(p)})
 	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
 		err := s.cutFilm(ctx, d, p, req, steps)
 		if err != nil && !errors.Is(err, context.Canceled) {

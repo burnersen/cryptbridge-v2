@@ -272,7 +272,7 @@ func (s *Server) apiCleanApply(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.startJob(w, jobs.Job{Kind: "rename", Vault: req.Vault}, paths, func(ctx context.Context, prog *drive.Progress) error {
+	s.startJob(w, r, jobs.Job{Kind: "rename", Vault: req.Vault}, paths, func(ctx context.Context, prog *drive.Progress) error {
 		out := d.RenameMany(ctx, req.Renames, prog, func(from, to string) { s.positionsMoved(req.Vault, from, req.Vault, to) })
 		taken, failed := 0, 0
 		for _, o := range out {

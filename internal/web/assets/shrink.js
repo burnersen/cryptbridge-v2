@@ -17,7 +17,7 @@ const Shrink = (() => {
   const LOOK = 2;    // videos one look asks for
   const LOOKERS = 2; // looks at once
   const dirOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
-  const opened = new Set(); // jobs whose details are open
+  const opened = new Set(); // jobs whose finished videos are shown
 
   // num writes a number with d decimals, with a comma in German.
   function num(x, d) {
@@ -426,73 +426,72 @@ const Shrink = (() => {
     return s;
   }
 
-  // live gives the nodes of a shrink job's row in the panel.
-  function live(j, stopButton) {
+  // live gives the nodes of a shrink job's row in the panel: everything
+  // about the video converted now, without a click (0.39, the user's wish).
+  // Nothing in them listens for itself (Files.panelClick does).
+  function live(j) {
     const l = j.live || {};
     const done = l.done || [];
     const out = [];
+    const line = (text, cls) => out.push(h("small", { class: cls || "muted", text }));
     if (j.state === "running") {
-      if (l.files > 1 && l.file) out.push(h("small", { class: "shrink-file", text: T("Video {file} of {files}: {name}", { file: l.file, files: l.files, name: l.name }) }));
+      if (l.files > 1 && l.file) line(T("Video {file} of {files}", { file: l.file, files: l.files }), "muted shrink-file");
       const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(l.share, 1))) });
       if (!(l.share >= 0)) bar.removeAttribute("value");
       const parts = [stepText(l.step || j.step)];
       if (l.share >= 0) parts.push(Math.floor(l.share * 100) + " %");
       if (l.speed > 0) parts.push(num(l.speed, 1) + "×");
       if (l.left > 0) parts.push(left(l.left));
-      out.push(bar, h("small", { class: "muted", text: parts.join(" · ") }));
-      if (l.step === "measure") {
-        const t = l.tries && l.tries.length ? l.tries[l.tries.length - 1] : null;
-        const said = [];
-        if (t) said.push(T("CRF {crf} gives VMAF {vmaf}", { crf: t.crf, vmaf: num(t.vmaf, 1) }));
-        if (l.measuring) said.push(T("measuring CRF {crf}…", { crf: l.measuring }));
-        if (said.length) out.push(h("small", { class: "muted", text: said.join(" · ") }));
-      }
-      if (l.crf && ["probe", "convert", "check"].includes(l.step)) {
+      out.push(bar);
+      line(parts.join(" · "), "shrink-step");
+      if (l.crf) {
         let s = l.vmaf > 0 ? T("CRF {crf}, expected VMAF {vmaf}", { crf: l.crf, vmaf: num(l.vmaf, 1) }) : "CRF " + l.crf;
         if (l.expect > 0 && l.size > 0) s += " · " + T("about {size} ({saving} % smaller)", { size: size(l.expect), saving: num(100 - (l.expect / l.size) * 100, 0) });
-        out.push(h("small", { class: "muted", text: s }));
+        line(s);
+      } else if (l.measuring) {
+        line(T("measuring CRF {crf}…", { crf: l.measuring }));
       }
-      out.push(stopButton);
-    } else if (done.length) {
-      out.push(h("small", { class: j.state === "done" ? "ok" : "muted", text: balance(done) }));
+      if (l.tries && l.tries.length) {
+        line(T("Measured (VMAF of the worst 5 % / on average): {tries}", { tries: l.tries.map((t) => "CRF " + t.crf + " → " + num(t.vmaf, 1) + " / " + num(t.mean, 1)).join(", ") }));
+      }
+      if (l.predicted) line(T("The size probe expects {n} % smaller.", { n: num(l.predicted, 1) }));
+      if (l.encoder && l.name) {
+        const s = [T("Encoder: {name}, speed {preset}", { name: encoderName(l.encoder), preset: l.preset || "" })];
+        if (l.fps > 0) s.push(T("{n} pictures a second", { n: num(l.fps, 0) }));
+        line(s.join(" · "));
+      }
+      if (l.cardDecode) line(T("The graphics card also decodes the video."));
+      if (l.hardest) line(T("Measured at the hardest scenes of the video."));
     }
-    if (j.state === "cancelled") out.push(h("small", { class: "muted", text: T("Stopped. What was done until then stays done.") }));
+    if (done.length) line(balance(done), j.state === "done" ? "ok" : "muted");
+    if (j.state === "cancelled") line(T("Stopped. What was done until then stays done."));
     if (j.state === "failed" && j.error) {
       const box = h("div", { class: "error-box" });
       showError(box, j.error);
       out.push(box);
     }
-    if (done.length || l.tries || l.encoder) out.push(details(j, l, done));
+    if (done.length) out.push(finished(j, done));
     return out;
   }
 
-  // details: the encoder, Auto-CQ's tries and every video done, on a click.
-  function details(j, l, done) {
+  // finished: every video done, the last one on top, on a click.
+  function finished(j, done) {
     const open = opened.has(j.id);
-    const btn = h("button", { type: "button", class: "link", text: open ? T("Hide details") : T("Details") });
-    btn.addEventListener("click", () => {
-      if (opened.has(j.id)) opened.delete(j.id); else opened.add(j.id);
-      Files.relabel();
-    });
-    const wrap = h("div", { class: "shrink-details" }, btn);
-    if (!open) return wrap;
-    const lines = [];
-    if (l.encoder) lines.push(T("Encoder: {name}, speed {preset}", { name: encoderName(l.encoder), preset: l.preset || "" }));
-    if (j.state === "running" && l.cardDecode) lines.push(T("The graphics card also decodes the video."));
-    if (j.state === "running" && l.hardest) lines.push(T("Measured at the hardest scenes of the video."));
-    if (j.state === "running" && l.tries && l.tries.length) {
-      lines.push(T("Measured (VMAF of the worst 5 % / on average): {tries}", { tries: l.tries.map((t) => "CRF " + t.crf + " → " + num(t.vmaf, 1) + " / " + num(t.mean, 1)).join(", ") }));
-    }
-    if (j.state === "running" && l.predicted) lines.push(T("The size probe expects {n} % smaller.", { n: num(l.predicted, 1) }));
-    if (j.state === "running" && l.fps > 0) lines.push(T("{n} pictures a second", { n: num(l.fps, 0) }));
-    for (const line of lines) wrap.append(h("small", { class: "muted", text: line }));
-    if (done.length) {
-      wrap.append(h("ul", { class: "shrink-done" }, ...done.map((o) => h("li", { class: o.error ? "danger-text" : "" },
+    const wrap = h("div", { class: "shrink-details", "data-k": "finished" }, h("button", {
+      type: "button", class: "link", "data-act": "shrink-done", "data-id": j.id,
+      text: open ? T("Hide the finished videos") : T("Show the finished videos ({n})", { n: done.length }),
+    }));
+    if (open) {
+      wrap.append(h("ul", { class: "shrink-done" }, ...done.map((o, i) => h("li", { class: o.error ? "danger-text" : "", "data-k": "d" + i },
         h("span", { text: o.converted && o.result ? o.result.split("/").pop() : o.name }),
-        h("small", { class: "muted", text: outcomeText(o) })))));
+        h("small", { class: "muted", text: outcomeText(o) }))).reverse()));
     }
     return wrap;
   }
 
-  return { start, settings, live };
+  function toggle(id) {
+    if (opened.has(id)) opened.delete(id); else opened.add(id);
+  }
+
+  return { start, settings, live, toggle };
 })();

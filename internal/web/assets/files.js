@@ -15,6 +15,7 @@ const Files = (() => {
   const { el, h, get, post, call, showError, toast, openDialog, closeDialog, confirmDialog, busy, size, date } = UI;
   const JOBS_EVERY = 800;   // ms between looks at running jobs
   const DRAG_TYPE = "application/x-cryptbridge-v2";
+  const JOBS_WAIT = 15000;  // ms a look may take
   const PANEL_STAYS = 6000; // ms the panel stays after everything went well
   const PART = 16 * 1000 * 1000; // bytes of one piece; bigger files go in pieces (parts.go)
   const PART_TRIES = 8;          // tries of one piece before the upload pauses
@@ -29,6 +30,7 @@ const Files = (() => {
   let knownJobs = new Map(); // id -> state, to see a job end
   let uploads = [];         // upload batches, shown in the panel
   let uploadRunning = false;
+  let uploadCount = 0;
 
   const route = () => app.route();
   const base = (p) => p.slice(p.lastIndexOf("/") + 1);
@@ -444,12 +446,12 @@ const Files = (() => {
     const url = new URL(res.url, location.href).href, n = res.minutes || 30;
     try {
       await navigator.clipboard.writeText(url);
-      toast(T("Link copied. It is valid for {n} minutes.", { n }));
+      toast(res.here ? T("Link copied. It is valid for {n} minutes, on this computer only.", { n }) : T("Link copied. It is valid for {n} minutes.", { n }));
     } catch (err) {
       // No clipboard (plain HTTP in the home network): the link to copy by hand.
       const field = h("textarea", { class: "selectable mono", readonly: true, rows: "4" });
       field.value = url;
-      openDialog(h("div", {}, h("h2", { text: T("Copy link") }), h("p", { text: T("Valid for {n} minutes.", { n }) }), field,
+      openDialog(h("div", {}, h("h2", { text: T("Copy link") }), h("p", { text: res.here ? T("Valid for {n} minutes, on this computer only.", { n }) : T("Valid for {n} minutes.", { n }) }), field,
         h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", onclick: closeDialog, text: T("Close") }))));
       field.select();
     }
@@ -530,24 +532,46 @@ const Files = (() => {
       case "cut": return T("Cut of {name}", { name });
       case "fetch": return T("Video from {name}", { name });
       case "shrink": return T("Converting {name}", { name });
+      case "upload": return T("Into the vault: {name}", { name });
       default: return T("Working");
     }
   }
 
+  // The rows are patched, not built anew (UI.patchChildren): a button has
+  // data-act and data-id, and the list listens (panelClick).
+  const stopRow = (act, id) => h("button", { type: "button", class: "ghost", "data-k": "stop", "data-act": act, "data-id": id, text: T("Stop") });
+
+  async function panelClick(ev) {
+    const b = ev.target.closest("[data-act]");
+    if (!b) return;
+    const id = b.dataset.id;
+    if (b.dataset.act === "stop-job") {
+      try { await post("/api/jobs/cancel", { id }); } catch (err) { toast(err2text(err), true); }
+      watchJobs();
+    } else if (b.dataset.act === "stop-upload") {
+      const u = uploads.find((x) => x.id === id);
+      if (u) { u.stopped = true; if (u.xhr) u.xhr.abort(); }
+    } else if (b.dataset.act === "shrink-done") {
+      Shrink.toggle(id);
+      renderPanel();
+    }
+  }
+
   function jobRow(j) {
-    let title = jobTitle(j);
-    if (j.count > 1) title += " " + T("and {n} more", { n: j.count - 1 });
-    const li = h("li", { class: "transfer " + j.state }, h("span", { class: "name", text: title }));
+    const now = j.kind === "shrink" && j.state === "running" && j.live && j.live.name; // the video converted now, not the first one
+    let title = now ? jobTitle(Object.assign({}, j, { title: now })) : jobTitle(j);
+    if (!now && j.count > 1) title += " " + T("and {n} more", { n: j.count - 1 });
+    const li = h("li", { class: "transfer " + j.state + (now ? " now" : ""), "data-k": "j" + j.id }, h("span", { class: "name", text: title }));
+    if (j.state === "running") li.append(stopRow("stop-job", j.id));
+    if (j.by) li.append(h("small", { class: "muted", "data-k": "by", text: T("Started by {name}", { name: j.by }) }));
     if (j.kind === "shrink" && j.live) {
-      li.append(...Shrink.live(j, stopButton(j))); // the live state of converting (shrink.js)
+      li.append(...Shrink.live(j)); // the live state of converting (shrink.js)
     } else if (j.state === "running" && j.step) {
       li.append(...stepRow(j));
     } else if (j.state === "running") {
       const bar = h("progress", { max: String(Math.max(j.bytes, 1)), value: String(Math.min(j.moved, j.bytes)) });
       if (!j.bytes) bar.removeAttribute("value");
-      const stop = h("button", { type: "button", class: "ghost", text: T("Stop") });
-      stop.addEventListener("click", async () => { try { await post("/api/jobs/cancel", { id: j.id }); } catch (err) { toast(err2text(err), true); } });
-      li.append(bar, h("small", { class: "muted", text: j.files ? T("{done} of {files} files", { done: j.done, files: j.files }) + (j.bytes ? " · " + size(j.moved) + " / " + size(j.bytes) : "") : "" }), stop);
+      li.append(bar, h("small", { class: "muted", text: j.files ? T("{done} of {files} files", { done: j.done, files: j.files }) + (j.bytes ? " · " + size(j.moved) + " / " + size(j.bytes) : "") : "" }));
     } else if (j.state === "done") {
       li.append(h("small", { class: "ok", text: T("Done") }));
     } else if (j.state === "cancelled") {
@@ -563,31 +587,23 @@ const Files = (() => {
   // stepRow: a job of several steps (mp4) shows the step and its share.
   function stepRow(j) {
     const what = { download: T("Downloading FFmpeg"), wait: T("Waiting for the conversion before it"), convert: T("Converting"), cut: T("Cutting"), join: T("Joining the parts"),
-      queue: T("Waiting for the downloads before it"), tool: T("Getting the newest yt-dlp"), load: T("Loading the video"),
+      queue: T("Waiting for the downloads before it"), turn: T("Waiting for the upload before it"), tool: T("Getting the newest yt-dlp"), load: T("Loading the video"),
       save: T("Saving into the vault"), trash: T("Deleting the original"), delete: T("Deleting the original") }[j.step] || T("Working");
     const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(j.share, 1))) });
     if (j.share < 0) bar.removeAttribute("value");
-    return [bar, h("small", { class: "muted", text: what + (j.share >= 0 ? " · " + Math.floor(j.share * 100) + " %" : "") }), stopButton(j)];
-  }
-
-  // stopButton stops the job j.
-  function stopButton(j) {
-    const stop = h("button", { type: "button", class: "ghost", text: T("Stop") });
-    stop.addEventListener("click", async () => { try { await post("/api/jobs/cancel", { id: j.id }); } catch (err) { toast(err2text(err), true); } });
-    return stop;
+    return [bar, h("small", { class: "muted", text: what + (j.share >= 0 ? " · " + Math.floor(j.share * 100) + " %" : "") })];
   }
 
   function uploadRow(u) {
     let title = u.files.length === 1 ? T("Uploading {name}", { name: u.files[0].path }) : T("Uploading {n} files", { n: u.files.length });
-    const li = h("li", { class: "transfer " + u.state }, h("span", { class: "name", text: title }));
+    const li = h("li", { class: "transfer " + u.state, "data-k": "u" + u.id }, h("span", { class: "name", text: title }));
     if (u.state === "running") {
-      const stop = h("button", { type: "button", class: "ghost", text: T("Stop") });
-      stop.addEventListener("click", () => { u.stopped = true; if (u.xhr) u.xhr.abort(); });
       const doing = u.note ? " · " + u.note : "";
       li.append(h("progress", { max: String(Math.max(u.total, 1)), value: String(u.sent) }),
-        h("small", { class: "muted", text: T("{done} of {files} files", { done: u.done, files: u.files.length }) + " · " + size(u.sent) + " / " + size(u.total) + doing }), stop);
+        h("small", { class: "muted", text: T("{done} of {files} files", { done: u.done, files: u.files.length }) + " · " + size(u.sent) + " / " + size(u.total) + doing }), stopRow("stop-upload", u.id),
+        h("small", { class: "muted", "data-k": "stay", text: T("Keep this window open until the program has the files.") }));
     } else if (u.state === "done") {
-      li.append(h("small", { class: "ok", text: u.skipped ? T("Done, {n} skipped", { n: u.skipped }) : T("Done") }));
+      li.append(h("small", { class: "ok", text: u.skipped ? T("Done, {n} skipped", { n: u.skipped }) : u.handed ? T("The program has the files and puts them into the vault. You can close this window.") : T("Done") }));
     } else if (u.state === "cancelled") {
       li.append(h("small", { class: "muted", text: T("Stopped. What was done until then stays done.") }));
     } else {
@@ -598,14 +614,30 @@ const Files = (() => {
     return li;
   }
 
+  // rows: what runs first (converting on top), then what waits, the next one
+  // first, then what has ended.
+  function panelRows() {
+    const waits = (j) => ["wait", "queue", "turn"].includes(j.step);
+    const running = lastJobs.filter((j) => j.state === "running");
+    const active = running.filter((j) => !waits(j));
+    return [
+      ...active.filter((j) => j.kind === "shrink").map(jobRow),
+      ...uploads.filter((u) => u.state === "running").map(uploadRow),
+      ...active.filter((j) => j.kind !== "shrink").map(jobRow),
+      ...running.filter(waits).reverse().map(jobRow),
+      ...uploads.filter((u) => u.state !== "running").reverse().map(uploadRow),
+      ...lastJobs.filter((j) => j.state !== "running").map(jobRow),
+    ];
+  }
+
   let lastJobs = [];
   let hideTimer = 0;
   let asked = false; // opened from the menu: stays until it is closed
   let dismissed = false; // closed by hand: stays away until something new starts or the menu asks
   function renderPanel() {
-    const rows = [...uploads.slice().reverse().map(uploadRow), ...lastJobs.map(jobRow)];
-    if (!rows.length && asked) rows.push(h("li", { class: "transfer" }, h("small", { class: "muted", text: T("Nothing is running right now.") })));
-    el("transfers-list").replaceChildren(...rows);
+    const rows = panelRows();
+    if (!rows.length && asked) rows.push(h("li", { class: "transfer", "data-k": "none" }, h("small", { class: "muted", text: T("Nothing is running right now.") })));
+    UI.patchChildren(el("transfers-list"), h("ul", {}, rows));
     if (!rows.length) el("transfers").hidden = true;
     // When all went well the panel goes away by itself; a failure stays.
     const all = [...uploads, ...lastJobs];
@@ -625,10 +657,21 @@ const Files = (() => {
     watchJobs();
   }
 
+  // Only the newest look counts: a late answer of an older one must not
+  // bring back an old state, and one that never comes (a phone that changed
+  // its network) must not stop the watching.
+  let look = 0;
   async function watchJobs() {
     clearTimeout(jobsTimer);
+    const mine = ++look;
     let list;
-    try { list = (await get("/api/jobs")).jobs || []; } catch (err) { jobsTimer = setTimeout(watchJobs, JOBS_EVERY * 4); return; }
+    try {
+      list = (await Promise.race([get("/api/jobs"), wait(JOBS_WAIT).then(() => { throw new Error("no answer"); })])).jobs || [];
+    } catch (err) {
+      if (mine === look) jobsTimer = setTimeout(watchJobs, JOBS_EVERY * 4);
+      return;
+    }
+    if (mine !== look) return;
     lastJobs = list;
     const r = route();
     let changed = false;
@@ -636,6 +679,7 @@ const Files = (() => {
       const before = knownJobs.get(j.id);
       if (before === "running" && j.state !== "running") {
         if (j.vault === r.vault || j.target === r.vault) changed = true;
+        if (j.by) { knownJobs.set(j.id, j.state); continue; } // someone else's: no message
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
         if (j.state === "done" && j.kind === "cut") toast(T("The cut is ready, next to the original."));
         if (j.state === "done" && j.kind === "fetch") toast(T("The video is loaded and in its folder."));
@@ -655,8 +699,8 @@ const Files = (() => {
   function upload(items, dir) {
     const r = route();
     if (!items.files.length && !items.dirs.length) return;
-    const u = { vault: r.vault, dir, files: items.files, dirs: items.dirs, total: items.files.reduce((n, f) => n + f.file.size, 0),
-      sent: 0, done: 0, skipped: 0, state: "running", error: null, xhr: null, stopped: false, mode: null };
+    const u = { id: String(++uploadCount), vault: r.vault, dir, files: items.files, dirs: items.dirs, total: items.files.reduce((n, f) => n + f.file.size, 0),
+      sent: 0, done: 0, skipped: 0, handed: 0, state: "running", error: null, xhr: null, stopped: false, mode: null };
     uploads.push(u);
     while (uploads.length > 10 && uploads[0].state !== "running") uploads.shift();
     dismissed = false;
@@ -727,7 +771,8 @@ const Files = (() => {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   // putParts sends a big file in pieces. The program keeps them until the
-  // last one is there, then puts the file into the vault. A piece lost on
+  // last one is there, then puts the file into the vault as a job of its
+  // own, also when this page is closed. A piece lost on
   // the way is sent again after a pause; when the page was reloaded or the
   // program started again, choosing the same file again goes on where it
   // stopped. A taken name is asked about before anything is sent.
@@ -735,6 +780,16 @@ const Files = (() => {
     const key = { vault: u.vault, path: target, size: file.size, modified: file.lastModified || 0 };
     const query = (extra) => new URLSearchParams(Object.assign({}, key, extra));
     let state = await get("/api/upload/part", query());
+    // Its disk is nearly full of files that go into the vault now: they make room.
+    while (state.wait) {
+      u.note = T("waiting until there is room on the computer …");
+      renderPanel();
+      await wait(3000);
+      if (u.stopped) return;
+      try { state = await get("/api/upload/part", query()); } catch (e) { /* asked again in 3 seconds */ }
+    }
+    u.note = "";
+    if (state.saving) { u.handed++; return; } // the program has it already
     if (state.exists && !mode) throw new UI.ApiError(409, { error: { msg: "This name is taken in this folder.", hint: "Choose another name." } });
     let have = state.have;
     if (have > 0) u.note = T("goes on at {percent} %", { percent: Math.floor((100 * have) / file.size) });
@@ -762,29 +817,12 @@ const Files = (() => {
         u.sent = before + have;
         renderPanel();
       }
-      // The program now puts the whole file into the vault, into the cloud
-      // that can take long: how far it is, asked every 2 seconds.
-      u.note = T("into the vault …");
-      renderPanel();
-      let asking = true;
-      (async () => {
-        while (asking) {
-          await wait(2000);
-          if (!asking) break;
-          try {
-            const st = await get("/api/upload/part", query());
-            if (asking && st.sent >= 0) {
-              u.note = T("into the vault: {percent} %", { percent: Math.min(100, Math.floor((100 * st.sent) / file.size)) });
-              renderPanel();
-            }
-          } catch (e) { /* asked again in 2 seconds */ }
-        }
-      })();
-      try {
-        return await post("/api/upload/finish", Object.assign({ mode }, key));
-      } finally {
-        asking = false; // a last answer on its way is not shown
-      }
+      // The program has the whole file now and puts it into the vault as a
+      // job of its own; the next file follows at once.
+      const res = await post("/api/upload/finish", Object.assign({ mode }, key));
+      u.handed++;
+      knownJobs.set(res.job, "running");
+      watchJobs();
     } catch (err) {
       // Stopped on purpose: the pieces are of no use any more.
       if (u.stopped) { try { await post("/api/upload/forget", key); } catch (e) { /* removed after a week anyway */ } }
@@ -934,6 +972,17 @@ const Files = (() => {
     menu("row-delete", () => remove());
     document.addEventListener("click", (ev) => {
       if (!el("row-menu").hidden && !el("row-menu").contains(ev.target)) { hideRowMenu(); menuEntry = null; }
+    });
+    el("transfers-list").addEventListener("click", panelClick);
+    // A browser hands over files only while the page is open.
+    window.addEventListener("beforeunload", (ev) => {
+      if (!uploads.some((u) => u.state === "running")) return;
+      ev.preventDefault();
+      ev.returnValue = ""; // Chrome before 119
+    });
+    // Back on the page (a phone, another tab): the state now, at once.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && UI.mode.change && lastJobs.some((j) => j.state === "running")) watchJobs();
     });
     el("transfers-hide").addEventListener("click", () => { asked = false; dismissed = true; el("transfers").hidden = true; });
     el("transfers-clear").addEventListener("click", async () => {

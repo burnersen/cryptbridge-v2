@@ -5,6 +5,7 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -13,38 +14,43 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
+	"github.com/rclone/rclone/lib/diskusage"
+
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
 
 // Uploads in parts: the page sends a big file in pieces. They are kept in
 // <data>/uploads until the last one has arrived; then the whole file goes
-// into the vault like an upload in one piece. When a piece is lost on the
-// way, the page is reloaded or the program starts again, the page asks how
-// much is here and goes on from there: a file is known by its vault, path,
-// size and time, so choosing the same file again finds its parts.
+// into the vault as a job of its own, also when the page is closed. When a
+// piece is lost on the way, the page is reloaded or the program starts
+// again, the page asks how much is here and goes on from there: a file is
+// known by its vault, path, size and time, so choosing the same file again
+// finds its parts.
 //
-//	GET  /api/upload/part?vault=&path=&size=&modified=          {have, exists, sent}
+//	GET  /api/upload/part?vault=&path=&size=&modified=          {have, exists, saving, wait}
 //	PUT  /api/upload/part?vault=&path=&size=&modified=&offset=  a piece; {have}
-//	POST /api/upload/finish  {vault, path, size, modified, mode} into the vault
+//	POST /api/upload/finish  {vault, path, size, modified, mode} into the vault; {job}
 //	POST /api/upload/forget  {vault, path, size, modified}      drop the parts
 const (
 	partMax     = 64 << 20           // the biggest piece taken at once
 	partsKeep   = 7 * 24 * time.Hour // parts nobody went on with are removed after this
 	partsFolder = "uploads"
+	partsRoom   = 1 << 30 // bytes that stay free beside a file on its way
 )
 
 // parts are the files on their way in pieces. busy keeps two requests of
 // one file apart (a piece still arriving while the page already asks).
-// sent counts, while a file goes from here into the vault (finish), how
-// much of it went: the page shows it, the cloud can take long for a film.
+// handed holds the whole files a job puts into their vault, true while one
+// waits for its turn (once it goes, the drive counts it).
 // arriving holds the files whose pieces are coming, with their vault and
 // the time of the last piece: the tray shows them as uploads on their way
 // (App.SetArriving); a file without a piece for arrivingIdle no longer counts.
@@ -52,9 +58,14 @@ type parts struct {
 	dir      string
 	mu       sync.Mutex
 	busy     map[string]bool
-	sent     map[string]*atomic.Int64
+	handed   map[string]handed
 	arriving map[string]arrival
 	now      func() time.Time
+}
+
+type handed struct {
+	vault   string
+	waiting bool
 }
 
 type arrival struct {
@@ -67,12 +78,12 @@ type arrival struct {
 const arrivingIdle = 45 * time.Second
 
 func newParts(dataDir string) *parts {
-	return &parts{dir: filepath.Join(dataDir, partsFolder), busy: map[string]bool{}, sent: map[string]*atomic.Int64{},
+	return &parts{dir: filepath.Join(dataDir, partsFolder), busy: map[string]bool{}, handed: map[string]handed{},
 		arriving: map[string]arrival{}, now: time.Now}
 }
 
 // arrive notes a piece of the file name of vault; gone ends the count
-// (finished: the drive counts it from there; or dropped).
+// (handed over or dropped).
 func (ps *parts) arrive(name, vault string) {
 	ps.mu.Lock()
 	ps.arriving[name] = arrival{vault: vault, last: ps.now()}
@@ -85,7 +96,38 @@ func (ps *parts) gone(name string) {
 	ps.mu.Unlock()
 }
 
-// Arriving counts, by vault, the files whose pieces are coming now.
+// handOver notes a whole file a job takes over, saving that it goes into
+// its vault now, saved that the job has ended.
+func (ps *parts) handOver(name, vault string) {
+	ps.mu.Lock()
+	delete(ps.arriving, name)
+	ps.handed[name] = handed{vault: vault, waiting: true}
+	ps.mu.Unlock()
+}
+
+func (ps *parts) saving(name string) {
+	ps.mu.Lock()
+	ps.handed[name] = handed{vault: ps.handed[name].vault}
+	ps.mu.Unlock()
+}
+
+func (ps *parts) saved(name string) {
+	ps.mu.Lock()
+	delete(ps.handed, name)
+	ps.mu.Unlock()
+}
+
+// inHand reports whether a job has the file name, and how many files jobs
+// have in all.
+func (ps *parts) inHand(name string) (bool, int) {
+	ps.mu.Lock()
+	defer ps.mu.Unlock()
+	_, ok := ps.handed[name]
+	return ok, len(ps.handed)
+}
+
+// Arriving counts, by vault, the files whose pieces are coming now and the
+// whole ones that wait for their turn.
 func (ps *parts) Arriving() map[string]int {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
@@ -98,30 +140,12 @@ func (ps *parts) Arriving() map[string]int {
 		}
 		out[a.vault]++
 	}
-	return out
-}
-
-// sending gives how much of the file name went into the vault; false when
-// it is not on its way there.
-func (ps *parts) sending(name string) (int64, bool) {
-	ps.mu.Lock()
-	defer ps.mu.Unlock()
-	if n, ok := ps.sent[name]; ok {
-		return n.Load(), true
+	for _, h := range ps.handed {
+		if h.waiting {
+			out[h.vault]++
+		}
 	}
-	return 0, false
-}
-
-// countReader counts what is read through it.
-type countReader struct {
-	r io.Reader
-	n *atomic.Int64
-}
-
-func (c countReader) Read(b []byte) (int, error) {
-	n, err := c.r.Read(b)
-	c.n.Add(int64(n))
-	return n, err
+	return out
 }
 
 // sweep removes parts older than partsKeep. Called at the start.
@@ -218,25 +242,42 @@ func (s *Server) apiPartState(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	exists := false
-	dir, name := "", k.Path
-	if i := strings.LastIndex(k.Path, "/"); i >= 0 {
-		dir, name = k.Path[:i], k.Path[i+1:]
-	}
-	if list, err := d.List(dir); err == nil {
-		for _, e := range list {
-			if strings.EqualFold(e.Name, name) {
-				exists = true
-				break
-			}
-		}
-	}
 	file := k.file(s.parts)
-	out := map[string]any{"have": have(file), "exists": exists}
-	if n, ok := s.parts.sending(file); ok {
-		out["sent"] = n
+	here := have(file)
+	mine, all := s.parts.inHand(file)
+	out := map[string]any{"have": here, "exists": nameTaken(d, k.Path)}
+	if mine {
+		out["saving"] = true // whole, on its way into the vault already
+	} else if all > 0 && !s.parts.fits(k.Size-here) {
+		out["wait"] = true // the files before it make room once they are in their vault
 	}
 	writeJSON(w, out)
+}
+
+// fits reports whether the disk has room for n more bytes of a file. Files
+// come from this computer much faster than they go into a cloud: without
+// it a folder of films would fill the disk.
+func (ps *parts) fits(n int64) bool {
+	du, err := diskusage.New(filepath.Dir(ps.dir))
+	return err != nil || int64(du.Available) >= n+partsRoom // not known: a full disk is said when it comes
+}
+
+// nameTaken reports whether p, in any case, is in the vault already.
+func nameTaken(d *drive.Drive, p string) bool {
+	dir, name := "", p
+	if i := strings.LastIndex(p, "/"); i >= 0 {
+		dir, name = p[:i], p[i+1:]
+	}
+	list, err := d.List(dir)
+	if err != nil {
+		return false // a folder that is not there yet
+	}
+	for _, e := range list {
+		if strings.EqualFold(e.Name, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // apiPartPut takes one piece. It must start where the parts end; what
@@ -307,8 +348,8 @@ func errPartKeep(err error) error {
 	return userr.Wrap(err, http.StatusInsufficientStorage, "The upload could not be kept on this computer.", "Is its disk full? Make room and choose the file again: the upload goes on where it stopped.")
 }
 
-// apiPartFinish puts the whole file into the vault once every piece is
-// here, and drops the parts. Refused for a name that is taken (without a
+// apiPartFinish hands the whole file over to a job once every piece is
+// here (savePart). Refused for a name that is taken (without a
 // mode), the parts stay: the page asks and finishes again.
 func (s *Server) apiPartFinish(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -334,34 +375,92 @@ func (s *Server) apiPartFinish(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errPartBusy())
 		return
 	}
-	defer s.parts.unlock(name)
+	started := false // the job gives the lock back then
+	defer func() {
+		if !started {
+			s.parts.unlock(name)
+		}
+	}()
 	if have(name) != k.Size {
 		s.fail(w, r, userr.New(http.StatusConflict, "The upload is not complete yet.", "Choose the same file again in the same folder: it goes on where it stopped."))
 		return
 	}
-	f, err := os.Open(name)
-	if err != nil {
-		s.fail(w, r, errPartKeep(err))
+	// A taken name is asked about now, while the page is there to ask.
+	if mode == drive.UploadRefuse && nameTaken(d, k.Path) {
+		s.fail(w, r, fileErr(drive.ErrExists))
 		return
 	}
-	s.parts.gone(name) // from here the drive counts it (Drive.Sending)
-	sent := new(atomic.Int64)
-	s.parts.mu.Lock()
-	s.parts.sent[name] = sent
-	s.parts.mu.Unlock()
-	p, err := d.Upload(r.Context(), k.Path, countReader{f, sent}, k.Size, time.UnixMilli(k.Modified), mode)
-	s.parts.mu.Lock()
-	delete(s.parts.sent, name)
-	s.parts.mu.Unlock()
-	_ = f.Close() // ignore: only read
-	if err != nil {
-		s.fail(w, r, fileErr(err))
-		return
+	dir := path.Dir(k.Path)
+	if dir == "." {
+		dir = ""
 	}
-	if err := os.Remove(name); err != nil {
-		s.log.Warn("upload parts not removed", "err", err) // removed at a later start
+	s.parts.handOver(name, k.Vault)
+	started = true
+	info := jobOf(r, jobs.Job{Kind: "upload", Vault: k.Vault, Dir: dir, Count: 1, Title: path.Base(k.Path)})
+	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
+		defer s.parts.unlock(name)
+		defer s.parts.saved(name)
+		err := s.savePart(ctx, d, k, name, mode, steps)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			s.log.Warn("job failed", "kind", "upload", "err", err)
+		}
+		return err
+	})
+	writeJSON(w, map[string]string{"job": id})
+}
+
+// savePart is the job: the whole file goes from here into the vault, also
+// when the page that sent it is closed (0.39: before, it went with the
+// request and stopped with it). One file at a time, the others wait. When it
+// fails or the program ends, the parts stay: choosing the same file again
+// goes on with them.
+func (s *Server) savePart(ctx context.Context, d *drive.Drive, k partKey, name string, mode drive.UploadMode, steps jobs.Steps) error {
+	drop := func() {
+		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			s.log.Warn("upload parts not removed", "err", err) // removed at a later start
+		}
 	}
-	writeJSON(w, map[string]string{"path": p})
+	steps("turn", -1)
+	select {
+	case s.partSlot <- struct{}{}:
+		defer func() { <-s.partSlot }()
+	case <-ctx.Done():
+		if context.Cause(ctx) == jobs.ErrStopped {
+			drop()
+		}
+		return ctx.Err()
+	}
+	if s.beforeSave != nil {
+		s.beforeSave()
+	}
+	steps("save", 0)
+	s.parts.saving(name)
+	put := func(mode drive.UploadMode) error {
+		f, err := os.Open(name)
+		if err != nil {
+			return errPartKeep(err)
+		}
+		defer f.Close() // read only
+		_, err = d.Upload(ctx, k.Path, &counting{r: f, size: k.Size, steps: steps}, k.Size, time.UnixMilli(k.Modified), mode)
+		return err
+	}
+	err := put(mode)
+	if errors.Is(err, drive.ErrExists) && mode == drive.UploadRefuse {
+		// The name was taken since the page asked, and nobody may be there
+		// to answer now: both files stay.
+		err = put(drive.UploadKeep)
+	}
+	switch {
+	case err == nil:
+		drop()
+		return nil
+	case ctx.Err() != nil:
+		if context.Cause(ctx) == jobs.ErrStopped {
+			drop() // stopped on purpose: the parts are of no use any more
+		}
+		return ctx.Err()
+	}
+	return userr.Wrap(err, http.StatusBadGateway, "The file did not get into the vault.", "Choose the same file again in the same folder: it goes on where it stopped.")
 }
 
 // apiPartForget drops the parts of a file: the upload was stopped.

@@ -77,6 +77,35 @@ const UI = (() => {
     if (!(err instanceof ApiError)) console.error(err);
   }
   const errorBox = (err) => { const b = h("div", { class: "error-box" }); showError(b, err); return b; };
+  // patch makes the element old look like fresh and keeps it in the page: a
+  // list drawn anew every second would jump back to its top and lose a
+  // click whose button is replaced while it is pressed. So nothing in fresh
+  // may listen for itself; the list listens and reads data-act. Children
+  // with a data-k stay the same element wherever they stand.
+  function patch(old, fresh) {
+    if (old.nodeType === Node.TEXT_NODE) {
+      if (old.data !== fresh.data) old.data = fresh.data;
+      return;
+    }
+    for (const a of [...old.attributes]) if (!fresh.hasAttribute(a.name)) old.removeAttribute(a.name);
+    for (const a of fresh.attributes) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+    patchChildren(old, fresh);
+  }
+  function patchChildren(old, fresh) {
+    const key = (n) => (n.dataset && n.dataset.k) || "";
+    const left = [...old.childNodes];
+    const pairs = [...fresh.childNodes].map((f) => {
+      const i = left.findIndex((o) => o.nodeName === f.nodeName && key(o) === key(f));
+      return [f, i < 0 ? null : left.splice(i, 1)[0]];
+    });
+    left.forEach((n) => n.remove());
+    let at = old.firstChild;
+    for (const [f, o] of pairs) {
+      if (!o) { old.insertBefore(f, at); continue; }
+      if (o === at) at = at.nextSibling; else old.insertBefore(o, at);
+      patch(o, f);
+    }
+  }
 
   let toastTimer = 0;
   function toast(text, bad) {
@@ -263,7 +292,7 @@ const UI = (() => {
     document.body.classList.toggle("watch-only", !change);
   }
 
-  return {
+  return { patchChildren,
     mode, setMode,
     el, h, call, get, post, ApiError, showError, errorBox, toast, openDialog, closeDialog, dialogOpen,
     confirmDialog, busy, download, appleApp, size, date, dateTime, clock, remember, recall, setTheme, showTheme, nextTheme, themeNow,

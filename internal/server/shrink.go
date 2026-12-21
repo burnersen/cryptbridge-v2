@@ -240,7 +240,7 @@ func (s *Server) apiShrinkStart(w http.ResponseWriter, r *http.Request) {
 		force[drive.MustClean(p)] = true
 	}
 	t := shrinkTask{d: d, vault: req.Vault, paths: paths, set: s.shrinkSettings(), rules: s.nameRules(), delete: req.Delete, force: force}
-	info := jobs.Job{Kind: "shrink", Vault: req.Vault, Count: len(paths), Title: path.Base(paths[0])}
+	info := jobOf(r, jobs.Job{Kind: "shrink", Vault: req.Vault, Count: len(paths), Title: path.Base(paths[0])})
 	id := s.jobs.StartLive(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps, live jobs.Live) error {
 		err := s.shrinkJob(ctx, t, steps, live)
 		if err != nil && !errors.Is(err, context.Canceled) {
