@@ -95,7 +95,7 @@ func (t *Tool) Inspect(ctx context.Context, open Opener, modTime time.Time) (Ins
 	defer cancel()
 	out := &tail{max: 64 << 10}
 	// FFmpeg ends with an error, as no output is named: its report is the answer.
-	_ = runChild(ctx, childOptions{Stderr: out, Silence: silence, Idle: true}, exe, "-hide_banner", "-nostdin", "-i", src) // ignore: see above
+	_ = runChild(ctx, childOptions{Stderr: out, Silence: silence, Idle: true}, exe, "-hide_banner", "-nostdin", "-request_size", "1048576", "-i", src) // ignore: see above
 	if ctx.Err() != nil {
 		return Inspection{}, false, ctx.Err()
 	}

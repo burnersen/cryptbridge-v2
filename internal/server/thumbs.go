@@ -6,9 +6,10 @@ package server
 
 // The preview pictures of the rows (0.30, package thumbs). The page asks
 // for the rows it shows, a few at a time; the server makes a picture once
-// and keeps it sealed in <data>/thumbs. Photos are decoded here (two at a
-// time), films go through FFmpeg (one at a time, its own place: a long
-// conversion never holds them up), and only when FFmpeg is installed: the
+// and keeps it sealed in <data>/thumbs. Photos are decoded here, films go
+// through FFmpeg (places of their own: a long conversion never holds them
+// up), up to four of each at a time since 0.40: most of the time goes into
+// waiting for the cloud. Films only when FFmpeg is installed: the
 // rows never start its download. A picture chosen for a film in the
 // cutting bar (POST /api/thumbs/pick) is kept by vault and path in
 // <data>/thumb-picks, sealed too, and stays when the cache is emptied.
@@ -17,7 +18,7 @@ package server
 // user's server: the rest of a list asked by one page held the one place
 // of the films while another page waited for the rows it shows). A
 // request for the rest of a list (bg=1) waits until no request for a row
-// in view waits or works, only one at a time, and gives way at once when
+// in view waits or works, only quietAtOnce at a time, and gives way at once when
 // one comes (503, the page asks again later). A stopped request stops
 // reading the file (ctxReader), so its place is free at once.
 
@@ -29,14 +30,17 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/keyring"
+	"github.com/burnersen/cryptbridge-v2/internal/probe"
 	"github.com/burnersen/cryptbridge-v2/internal/thumbs"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
@@ -44,6 +48,9 @@ import (
 // thumbCacheMax: the cache of preview pictures stays below this (the
 // oldest looked at go first). About 15 000 pictures.
 const thumbCacheMax = 300 << 20
+
+// quietAtOnce: requests for the rest of a list worked on at once.
+const quietAtOnce = 3
 
 type thumbWork struct {
 	once  sync.Once
@@ -63,9 +70,10 @@ func (s *Server) thumbWork() *thumbWork {
 	t := &s.thumbs
 	t.once.Do(func() {
 		t.cache = thumbs.NewCache(filepath.Join(s.opt.DataDir, "thumbs"), thumbCacheMax)
-		t.pics = newGate(2)
-		t.films = newGate(1)
-		t.quiet = make(chan struct{}, 1)
+		places := min(4, max(2, runtime.NumCPU()))
+		t.pics = newGate(places)
+		t.films = newGate(places)
+		t.quiet = make(chan struct{}, quietAtOnce)
 		t.stops = map[*int]context.CancelFunc{}
 	})
 	return t
@@ -84,7 +92,7 @@ func (t *thumbWork) inFront() (done func()) {
 }
 
 // quietTurn waits for the turn of a request for the rest of a list: no
-// other such request, no request for a row in view, a free place in slot.
+// more such requests than quietAtOnce, no request for a row in view, a free place in slot.
 // ctx of the turn ends when a request for a row in view comes; done gives
 // everything back. ok is false when the page went on or the turn was
 // taken away while waiting.
@@ -262,6 +270,22 @@ func filmAt(duration float64) float64 {
 	return at
 }
 
+// quickFrom: from this second on the key frame before the chosen second
+// is good enough as the picture of a film. Earlier it could be the first
+// picture of the film, which is often black.
+const quickFrom = 15
+
+// gapOf is the time between two key frames of the picture, 0 when the
+// header does not say it.
+func gapOf(info probe.Info) float64 {
+	for _, st := range info.Streams {
+		if st.Type == "video" {
+			return st.Keyframes
+		}
+	}
+	return 0
+}
+
 // apiThumb: GET /api/thumb?vault=&path= gives the preview picture of a
 // file as a JPEG, or 204 No Content when there is none (not a photo or a
 // film, FFmpeg missing, locked). Never kept by the browser on disk.
@@ -282,6 +306,10 @@ func (s *Server) apiThumb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := d.Stat(p)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		later(w, r)
+		return
+	}
 	if err != nil || e.Dir {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -334,7 +362,7 @@ func (s *Server) apiThumb(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(turn, 45*time.Second)
 	defer cancel()
-	jpg, err := s.makeThumb(ctx, d, p, e, key.At)
+	jpg, err := s.makeThumb(ctx, d, id, p, e, key.At)
 	if quiet && turn.Err() != nil {
 		busy(w, r) // gave way to a row in view
 		return
@@ -347,10 +375,10 @@ func (s *Server) apiThumb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		if ctx.Err() == nil {
+		if turn.Err() == nil {
 			s.log.Info("preview picture not made", "err", err)
 		}
-		w.WriteHeader(http.StatusNoContent) // not kept: a hiccup of the cloud may pass
+		later(w, r) // not kept: a hiccup of the cloud may pass
 		return
 	}
 	if err := t.cache.Put(k, key, jpg); err != nil {
@@ -368,6 +396,17 @@ func busy(w http.ResponseWriter, r *http.Request) {
 	http.Error(w, "busy with the rows in view", http.StatusServiceUnavailable)
 }
 
+// later: the cloud did not give the picture this time (0.40). 204 would
+// say that the file has none, and the page did not ask again until it was
+// loaded anew; so it asks once more after a while.
+func later(w http.ResponseWriter, r *http.Request) {
+	if r.Context().Err() != nil {
+		return // the page went on
+	}
+	w.Header().Set("Retry-After", "5")
+	http.Error(w, "the cloud did not answer", http.StatusServiceUnavailable)
+}
+
 func writeThumb(w http.ResponseWriter, jpg []byte) {
 	if len(jpg) == 0 {
 		w.WriteHeader(http.StatusNoContent)
@@ -381,7 +420,7 @@ func writeThumb(w http.ResponseWriter, jpg []byte) {
 }
 
 // makeThumb makes the picture of a photo or a film.
-func (s *Server) makeThumb(ctx context.Context, d *drive.Drive, p string, e drive.Entry, at float64) ([]byte, error) {
+func (s *Server) makeThumb(ctx context.Context, d *drive.Drive, vault, p string, e drive.Entry, at float64) ([]byte, error) {
 	if e.Kind != "video" {
 		f, _, err := d.OpenFile(p)
 		if err != nil {
@@ -392,32 +431,63 @@ func (s *Server) makeThumb(ctx context.Context, d *drive.Drive, p string, e driv
 		if errors.Is(err, thumbs.ErrNoPicture) {
 			// Too big or a kind Go does not read: FFmpeg, where it is there.
 			if _, ok := s.ffmpeg.Path(); ok {
-				if j, err := s.ffmpeg.Frame(ctx, s.opener(d, p), e.Modified, 0, thumbs.Size); err == nil {
+				if j, err := s.ffmpeg.Frame(ctx, s.opener(d, p), e.Modified, 0, thumbs.Size, false); err == nil {
 					return j, nil
 				}
 			}
 		}
 		return jpg, err
 	}
+	return s.filmFrame(ctx, d, vault, p, e, at)
+}
+
+// filmFrame gives the picture of a film at second at, or at the place
+// filmAt chooses (0). Only the places needed are read, straight from the
+// cloud (drive.Pieces); the program's own reader and FFmpeg share them.
+// ErrNoFrame says the film gives none; an error of the cloud on the way is
+// given as such, so it never counts as "no picture".
+func (s *Server) filmFrame(ctx context.Context, d *drive.Drive, vault, p string, e drive.Entry, at float64) ([]byte, error) {
+	film, _, err := d.OpenPieces(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	defer film.Close() // read only
+	open := func() (io.ReadSeekCloser, error) { return film.Reader(), nil }
+	type try struct {
+		at    float64
+		quick bool
+	}
+	tries := []try{{at, false}, {0, false}}
 	if at <= 0 {
-		film, _, err := s.probeFilm(d, p)
+		info, err := probe.File(film, e.Size, p)
 		if err != nil {
+			s.log.Info("film: header not readable", "err", err)
+		} else if facts, ok := cleanname.FromProbe(info); ok {
+			s.facts.put(factsKey(vault, p, e.Size, e.Modified), facts) // for the clean names
+		}
+		at = filmAt(info.Duration)
+		tries = []try{{at, false}, {0, false}}
+		if at >= quickFrom || gapOf(info) > 0 && gapOf(info) <= at {
+			tries = append([]try{{at, true}}, tries...)
+		}
+	}
+	for _, t := range tries {
+		if err := errors.Join(ctx.Err(), film.Failed()); err != nil {
 			return nil, err
 		}
-		if err := ctx.Err(); err != nil {
+		jpg, err := s.ffmpeg.Frame(ctx, open, e.Modified, t.at, thumbs.Size, t.quick)
+		if err == nil {
+			return jpg, nil
+		}
+		var failed *ffmpeg.Failed
+		if !errors.Is(err, ffmpeg.ErrNoFrame) && !errors.As(err, &failed) {
 			return nil, err
 		}
-		at = filmAt(film.Duration)
 	}
-	jpg, err := s.ffmpeg.Frame(ctx, s.opener(d, p), e.Modified, at, thumbs.Size)
-	if errors.Is(err, ffmpeg.ErrNoFrame) && at > 0 {
-		jpg, err = s.ffmpeg.Frame(ctx, s.opener(d, p), e.Modified, 0, thumbs.Size)
+	if err := errors.Join(ctx.Err(), film.Failed()); err != nil {
+		return nil, err
 	}
-	var failed *ffmpeg.Failed
-	if errors.As(err, &failed) && ctx.Err() == nil {
-		return nil, ffmpeg.ErrNoFrame // FFmpeg cannot read it: not tried again until it changes
-	}
-	return jpg, err
+	return nil, ffmpeg.ErrNoFrame // not tried again until it changes
 }
 
 // apiThumbsClear: POST /api/thumbs/clear {vault, path} forgets the
@@ -538,7 +608,7 @@ func (s *Server) apiThumbPick(w http.ResponseWriter, r *http.Request) {
 	defer t.films.leave()
 	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 	defer cancel()
-	jpg, err := s.makeThumb(ctx, d, p, e, at)
+	jpg, err := s.makeThumb(ctx, d, req.Vault, p, e, at)
 	if err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusUnprocessableEntity, "No picture at this point of the film.", "Choose another point."))
 		return

@@ -13,10 +13,13 @@ package server
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
@@ -105,30 +108,54 @@ func (s *Server) apiCleanList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"entries": out, "truncated": truncated})
 }
 
-// cleanWalk hands every entry below dir to add, until add says enough;
-// true when it stopped early.
+// cleanListsAtOnce: folders read at once below a chosen one; one after the
+// other took long on a cloud (0.40).
+const cleanListsAtOnce = 6
+
+// cleanWalk hands every entry below dir to add, one depth after the other,
+// until add says enough; true when it stopped early.
 func (s *Server) cleanWalk(ctx context.Context, d *drive.Drive, dir string, add func(drive.Entry) bool) bool {
-	queue := []string{dir}
-	for len(queue) > 0 {
+	level := []string{dir}
+	for len(level) > 0 {
 		if ctx.Err() != nil {
 			return true
 		}
-		current := queue[0]
-		queue = queue[1:]
-		list, err := d.List(current)
-		if err != nil {
-			continue // a folder that vanished meanwhile
-		}
-		for _, e := range list {
-			if !add(e) {
-				return true
+		lists := make([][]drive.Entry, len(level))
+		inParallel(len(level), cleanListsAtOnce, func(i int) {
+			if ctx.Err() == nil {
+				lists[i], _ = d.List(level[i]) // ignore: a folder that vanished meanwhile
 			}
-			if e.Dir && !strings.HasPrefix(e.Name, ".") {
-				queue = append(queue, e.Path)
+		})
+		var next []string
+		for _, list := range lists {
+			for _, e := range list {
+				if !add(e) {
+					return true
+				}
+				if e.Dir && !strings.HasPrefix(e.Name, ".") {
+					next = append(next, e.Path)
+				}
 			}
 		}
+		level = next
 	}
-	return false
+	return ctx.Err() != nil
+}
+
+// inParallel calls do with 0 to n-1, at most atOnce at the same time.
+func inParallel(n, atOnce int, do func(i int)) {
+	slot := make(chan struct{}, atOnce)
+	var wg sync.WaitGroup
+	for i := range n {
+		slot <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-slot }()
+			do(i)
+		}()
+	}
+	wg.Wait()
 }
 
 // cleanInside hands what lies right in dir to add, until add says enough;
@@ -152,6 +179,9 @@ type cleanName struct {
 	Look  string `json:"look,omitempty"` // video: "read" (looked into), "unread", "ffmpeg" (FFmpeg is missing)
 	Taken bool   `json:"taken,omitempty"`
 }
+
+// cleanLooksAtOnce: videos of one request looked into at the same time.
+const cleanLooksAtOnce = 4
 
 // apiCleanNames: POST /api/files/names/look {vault, entries}: the clean
 // name of each entry. The page asks a few videos at a time, the rest at once.
@@ -180,8 +210,16 @@ func (s *Server) apiCleanNames(w http.ResponseWriter, r *http.Request) {
 	who := whoOf(r)
 	rules := s.nameRules()
 	out := map[string]cleanName{}
+	videos := make([]cleanName, len(req.Entries)) // looked into side by side, below
+	inParallel(len(req.Entries), cleanLooksAtOnce, func(i int) {
+		e := req.Entries[i]
+		p := drive.MustClean(e.Path)
+		if !e.Dir && cleanname.IsVideo(path.Base(p)) && who.sees(req.Vault, p) {
+			videos[i] = s.cleanVideoName(r.Context(), d, req.Vault, p, rules)
+		}
+	})
 	listed := map[string]map[string]string{} // folder -> lower-case name -> path
-	for _, e := range req.Entries {
+	for i, e := range req.Entries {
 		p := drive.MustClean(e.Path)
 		if !who.sees(req.Vault, p) {
 			s.fail(w, r, errNotShared())
@@ -193,7 +231,7 @@ func (s *Server) apiCleanNames(w http.ResponseWriter, r *http.Request) {
 		case e.Dir || !cleanname.IsVideo(name):
 			c.Name = cleanname.Plain(name, e.Dir, rules)
 		default:
-			c = s.cleanVideoName(r.Context(), d, p, rules)
+			c = videos[i]
 		}
 		dir := path.Dir(p)
 		if dir == "." {
@@ -216,29 +254,71 @@ func (s *Server) apiCleanNames(w http.ResponseWriter, r *http.Request) {
 }
 
 // cleanVideoName looks into a video for its clean name after the rules.
-func (s *Server) cleanVideoName(ctx context.Context, d *drive.Drive, p string, rules cleanname.Rules) cleanName {
+// What was found is kept (filmFacts): the list is often read twice, and the
+// preview pictures read the same headers.
+func (s *Server) cleanVideoName(ctx context.Context, d *drive.Drive, vault, p string, rules cleanname.Rules) cleanName {
 	name := path.Base(p)
-	if f, fi, err := d.OpenFile(p); err == nil {
-		info, perr := probe.File(f, fi.Size(), p)
-		_ = f.Close() // ignore: read only, nothing to lose
-		if facts, ok := cleanname.FromProbe(info); ok && perr == nil {
-			return cleanName{Name: cleanname.Video(name, facts, rules), Look: "read"}
+	f, fi, err := d.OpenPieces(ctx, p)
+	if err != nil {
+		return cleanName{Name: cleanname.Video(name, cleanname.Facts{}, rules), Look: "unread"}
+	}
+	defer f.Close() // read only
+	key := factsKey(vault, p, fi.Size(), fi.ModTime())
+	if facts, ok := s.facts.get(key); ok {
+		return cleanName{Name: cleanname.Video(name, facts, rules), Look: "read"}
+	}
+	info, perr := probe.File(f, fi.Size(), p)
+	if facts, ok := cleanname.FromProbe(info); ok && perr == nil {
+		s.facts.put(key, facts)
+		return cleanName{Name: cleanname.Video(name, facts, rules), Look: "read"}
+	}
+	if _, ok := s.ffmpeg.Path(); !ok {
+		return cleanName{Name: cleanname.Video(name, cleanname.Facts{}, rules), Look: "ffmpeg"}
+	}
+	in, found, err := s.ffmpeg.Inspect(ctx, func() (io.ReadSeekCloser, error) { return f.Reader(), nil }, fi.ModTime())
+	if err == nil && found {
+		facts := cleanname.Facts{
+			Codec: in.Codec, Breite: in.Width, Hoehe: in.Height,
+			HDRBekannt: in.HDRKnown, HDR: in.HDR, Behaelter: cleanname.Container(in.Format, name),
 		}
-		if _, ok := s.ffmpeg.Path(); !ok {
-			return cleanName{Name: cleanname.Video(name, cleanname.Facts{}, rules), Look: "ffmpeg"}
-		}
-		in, found, err := s.ffmpeg.Inspect(ctx, s.opener(d, p), fi.ModTime())
-		if err == nil && found {
-			return cleanName{Name: cleanname.Video(name, cleanname.Facts{
-				Codec: in.Codec, Breite: in.Width, Hoehe: in.Height,
-				HDRBekannt: in.HDRKnown, HDR: in.HDR, Behaelter: cleanname.Container(in.Format, name),
-			}, rules), Look: "read"}
-		}
-		if err != nil && ctx.Err() == nil {
-			s.log.Info("clean name: FFmpeg could not read a video", "err", err)
-		}
+		s.facts.put(key, facts)
+		return cleanName{Name: cleanname.Video(name, facts, rules), Look: "read"}
+	}
+	if err != nil && ctx.Err() == nil {
+		s.log.Info("clean name: FFmpeg could not read a video", "err", err)
 	}
 	return cleanName{Name: cleanname.Video(name, cleanname.Facts{}, rules), Look: "unread"}
+}
+
+// filmFacts keeps what the headers of videos said (codec, size, HDR: no
+// names), in memory only. The state of a file is its size and time; the
+// ending counts, as the container is judged with it.
+type filmFacts struct {
+	mu sync.Mutex
+	m  map[string]cleanname.Facts
+}
+
+// maxFacts: more and the list starts anew.
+const maxFacts = 20000
+
+func factsKey(vault, p string, size int64, mod time.Time) string {
+	return strings.Join([]string{vault, strings.ToLower(path.Ext(p)), strconv.FormatInt(size, 10), strconv.FormatInt(mod.UnixNano(), 10)}, "|")
+}
+
+func (f *filmFacts) get(key string) (cleanname.Facts, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	facts, ok := f.m[key]
+	return facts, ok
+}
+
+func (f *filmFacts) put(key string, facts cleanname.Facts) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.m == nil || len(f.m) >= maxFacts {
+		f.m = map[string]cleanname.Facts{}
+	}
+	f.m[key] = facts
 }
 
 // apiCleanApply: POST /api/files/names/apply {vault, renames}: renames

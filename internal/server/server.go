@@ -93,6 +93,7 @@ type Server struct {
 	liveSlot chan struct{}
 	subs     subCache
 	thumbs   thumbWork // the preview pictures of the rows (thumbs.go)
+	facts    filmFacts // what the headers of videos said (cleanname.go)
 	// beforeSave, only in tests, runs when a job of FFmpeg starts saving.
 	beforeSave func()
 	// ytdlp loads videos of portals (fetch.go); fetchSlot lets two load at a time.

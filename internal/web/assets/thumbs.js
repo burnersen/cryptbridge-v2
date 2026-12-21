@@ -4,7 +4,7 @@
 //
 // The preview pictures of the rows (0.30): a photo or a film shows a small
 // picture instead of its symbol. Only rows on the screen ask (and those
-// just below it), three at a time, so a folder of a thousand films does not
+// just below it), a few at a time, so a folder of a thousand films does not
 // keep the program busy; a row scrolled away before its turn asks nothing.
 // The pictures stay in this page's memory only (no cache of the browser on
 // disk, server.go: no-store); the program keeps them sealed. With the
@@ -14,7 +14,8 @@
 
 const Thumbs = (() => {
   const { h } = UI;
-  const AT_ONCE = 3;
+  const AT_ONCE = 4;     // rows in view asked for at once (the browser has six connections)
+  const REST_AT_ONCE = 3; // the same for the rest of the list
   const MAX_KEPT = 1500; // pictures kept in memory (object URLs), the oldest go
 
   const kept = new Map(); // key -> object URL, or "" when there is none
@@ -90,11 +91,39 @@ const Thumbs = (() => {
     job.box._thumb = null;
   }
 
+  // A row that got no answer (the cloud had a hiccup, the program was busy)
+  // is asked again after a while, longer each time. Until 0.39 it kept its
+  // symbol until the page was loaded anew.
+  const WAITS = [2, 5, 15, 30, 60]; // seconds
+  let againTimer = 0;
+
+  function again(job, gaveWay) {
+    if (gaveWay) job.after = Date.now() + 500; // no fault: only its turn went to another row
+    else if (job.tries >= WAITS.length && !inView.has(job)) job.after = Infinity; // not again until it is seen
+    else job.after = Date.now() + 1000 * WAITS[Math.min(job.tries++, WAITS.length - 1)];
+    clearTimeout(againTimer);
+    againTimer = setTimeout(retry, 500);
+  }
+
+  // retry puts the rows in view whose wait is over back into the queue.
+  function retry() {
+    let next = Infinity;
+    for (const job of inView) {
+      if (!job.box.isConnected) { inView.delete(job); continue; }
+      if (queue.includes(job) || loading.has(job.key)) continue;
+      if (job.after > Date.now()) next = Math.min(next, job.after);
+      else queue.push(job);
+    }
+    clearTimeout(againTimer);
+    if (next < Infinity) againTimer = setTimeout(retry, next - Date.now() + 50);
+    pump();
+  }
+
   // When nothing in view waits any more, the rest of the folder follows by
-  // itself, one at a time, the rows nearest to the view first (the user's
+  // itself, a few at a time, the rows nearest to the view first (the user's
   // wish: leave it alone and every row gets its picture). A row coming into
   // view stops that at once (bg requests are stopped and asked again later).
-  let bgRunning = null; // the job of the quiet request on its way
+  const quietly = new Set(); // the jobs of the quiet requests on their way
   let bgTimer = 0;
   const QUIET = 800;    // ms without anything in view to do before the rest starts
 
@@ -104,34 +133,43 @@ const Thumbs = (() => {
   }
 
   function rest() {
-    if (!on() || bgRunning || running > 0 || queue.length) return;
-    const mid = window.innerHeight / 2;
-    let best = null, bestD = Infinity;
+    if (!on() || running > 0 || queue.length) return;
+    const mid = window.innerHeight / 2, now = Date.now();
+    let wait = Infinity;
+    const open = [];
     for (const box of document.querySelectorAll(".thumb:not(.has-pic)")) {
       const job = box._thumb;
       if (!job || loading.has(job.key) || inView.has(job)) continue;
       const r = box.getBoundingClientRect();
       if (!r.height) continue; // hidden (another view of the page)
-      const d = Math.abs(r.top - mid);
-      if (d < bestD) { best = job; bestD = d; }
+      if (job.after > now) { wait = Math.min(wait, job.after - now); continue; }
+      open.push({ job, d: Math.abs(r.top - mid) });
     }
-    if (!best) return;
-    if (kept.has(best.key)) { const u = kept.get(best.key); if (u) show(best.box, u); done(best); rest(); return; }
-    bgRunning = best;
-    // The next one right after, as long as nothing in view came meanwhile.
-    // bg=1: the program puts it behind the rows in view of every page and
-    // device, and answers 503 when it gave way; the row is asked again.
-    load(best, true).finally(() => { bgRunning = null; restLater(queue.length || running ? QUIET : 30); });
+    open.sort((a, b) => a.d - b.d);
+    for (const { job } of open) {
+      if (quietly.size >= REST_AT_ONCE) return;
+      if (kept.has(job.key)) { const u = kept.get(job.key); if (u) show(job.box, u); done(job); continue; }
+      if (loading.has(job.key)) continue; // the same file in another row
+      quietly.add(job);
+      // The next one right after, as long as nothing in view came meanwhile.
+      // bg=1: the program puts it behind the rows in view of every page and
+      // device, and answers 503 when it gave way; the row is asked again.
+      load(job, true).finally(() => { quietly.delete(job); restLater(queue.length || running ? QUIET : 30); });
+    }
+    if (!quietly.size && wait < Infinity) restLater(wait + 50);
   }
 
   function pump() {
     // Drop what went away (a list shown anew), then the rows from the top.
     for (let i = queue.length - 1; i >= 0; i--) if (!queue[i].box.isConnected || !inView.has(queue[i])) queue.splice(i, 1);
     queue.sort((a, b) => b.box.getBoundingClientRect().top - a.box.getBoundingClientRect().top);
-    // A quiet request gives way to the rows in view (unless it is for one of them).
-    if (queue.length && bgRunning && !queue.some((j) => j.key === bgRunning.key)) {
-      const l = loading.get(bgRunning.key);
-      if (l) l.ctrl.abort();
+    // The quiet requests give way to the rows in view (unless one is for them).
+    if (queue.length) {
+      for (const job of quietly) {
+        if (queue.some((j) => j.key === job.key)) continue;
+        const l = loading.get(job.key);
+        if (l) l.ctrl.abort();
+      }
     }
     if (!queue.length && running === 0) restLater();
     while (running < AT_ONCE && queue.length) {
@@ -149,7 +187,7 @@ const Thumbs = (() => {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) return;
     for (const l of loading.values()) l.ctrl.abort();
-    for (const job of inView) if (!queue.includes(job)) queue.push(job);
+    for (const job of inView) { job.after = 0; if (!queue.includes(job)) queue.push(job); }
     pump();
   });
 
@@ -163,18 +201,22 @@ const Thumbs = (() => {
       resp = await fetch(quiet || document.hidden ? job.url + "&bg=1" : job.url, { credentials: "same-origin", cache: "no-store", signal: l.ctrl.signal });
       if (resp.ok && resp.status !== 204) blob = await resp.blob();
     } catch (err) {
-      // stopped because the row left the view, or the program does not
-      // answer now: the symbol stays, the row asks again when it is seen
-      return;
+      resp = null; // stopped because the row left the view, or no answer now
+      blob = null;
     } finally {
       loading.delete(job.key);
+    }
+    if (!resp || (!blob && resp.status !== 204)) {
+      // The symbol stays for now. A row out of view asks again when it is seen.
+      const gaveWay = l.ctrl.signal.aborted || (resp && resp.headers.get("Retry-After") === "1");
+      for (const b of l.boxes) if (b._thumb && b.isConnected) again(b._thumb, gaveWay);
+      return;
     }
     if (resp.status === 204) {
       remember(job.key, "");
       for (const b of l.boxes) if (b._thumb) done(b._thumb);
       return;
     }
-    if (!blob) return;
     const url = URL.createObjectURL(blob);
     remember(job.key, url);
     // The same file may stand in several rows (a search, the start page).
@@ -195,7 +237,7 @@ const Thumbs = (() => {
     if (known === "") return symbol;
     const box = h("span", { class: "thumb", "aria-hidden": "true" }, symbol);
     if (known) { show(box, known); return box; }
-    box._thumb = { key, box, url: "/api/thumb?" + new URLSearchParams({ vault, path: e.path }) };
+    box._thumb = { key, box, tries: 0, after: 0, url: "/api/thumb?" + new URLSearchParams({ vault, path: e.path }) };
     watch(box);
     return box;
   }
