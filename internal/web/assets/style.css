@@ -455,6 +455,17 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 /* Portal logins (fetch.js) */
 .logins { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .logins li { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.fetch-text { width: 100%; resize: vertical; }
+.fetch-list { margin: 4px 0 12px; border: 1px solid var(--border); border-radius: 8px; padding: 4px 12px; }
+.fetch-source { padding: 6px 0; }
+.fetch-source + .fetch-source { border-top: 1px solid var(--border); }
+.fetch-source p { margin: 2px 0; font-size: 13px; overflow-wrap: anywhere; }
+.fetch-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; cursor: pointer; }
+.fetch-row input { flex: none; }
+.fetch-row small { flex: none; }
+.fetch-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fetch-videos { max-height: min(30vh, 300px); overflow: auto; padding-left: 4px; }
+.transfer .fetch-which, .transfer .fetch-failed { grid-column: 1 / 3; }
 .cookies-text { width: 100%; min-height: 80px; margin-top: 10px; font: 12px var(--mono); }
 .dialog-buttons.start { justify-content: flex-start; margin-top: 4px; }
 .bad-text { color: var(--danger); }

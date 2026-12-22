@@ -111,7 +111,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `vault` | open, check, find, create vaults |
 | `web` | the page, embedded (`internal/web/assets/`) |
 | `yield` | background work gives way to streaming |
-| `ytdlp` | videos from the internet, yt-dlp checked by signature |
+| `ytdlp` | videos from the internet: yt-dlp checked by signature, loading (`load.go`), a look before it (`look.go`), Deno for YouTube (`deno.go`, `deno.json`) |
 
 ### `internal/server` files
 
@@ -152,7 +152,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `extension/` | the browser extension for cookies.txt (`extension/build.js`, `extension/extension_check.js`, `extension/src/`) |
 | `docs/` | `linux-server.md`, `home-network.md`, `own-apps.md`, screenshots |
 | `tools/notices.py` | rewrites `THIRD_PARTY_NOTICES.md` |
-| `.github/workflows/` | `ci.yml` (checks), `release.yml`, `guard.yml` (daily security guard, `.github/guard/`), `mirror-ffmpeg.yml` |
+| `.github/workflows/` | `ci.yml` (checks), `release.yml`, `guard.yml` (daily security guard, `.github/guard/`), `mirror-ffmpeg.yml`, `mirror-deno.yml` |
 | `.github/release-notes/` | one file per version |
 
 ## API addresses

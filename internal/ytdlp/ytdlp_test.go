@@ -5,10 +5,13 @@
 package ytdlp
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
 
@@ -250,7 +254,7 @@ func TestDirect(t *testing.T) {
 	defer srv.Close()
 	load := func(p, cookies string) (string, error) {
 		u, _ := url.Parse(srv.URL + p)
-		return Direct(context.Background(), u, cookies, t.TempDir(), func(float64) {})
+		return Direct(context.Background(), u, cookies, t.TempDir(), func(Report) {})
 	}
 	host := strings.TrimPrefix(srv.URL, "http://")
 	host = host[:strings.LastIndex(host, ":")]
@@ -273,7 +277,7 @@ func TestDirect(t *testing.T) {
 	}
 	dir := t.TempDir()
 	u, _ := url.Parse(srv.URL + "/short")
-	if _, err := Direct(context.Background(), u, "", dir, func(float64) {}); err == nil {
+	if _, err := Direct(context.Background(), u, "", dir, func(Report) {}); err == nil {
 		t.Error("a download that broke off counted as done")
 	}
 	if left, _ := os.ReadDir(dir); len(left) != 0 {
@@ -296,33 +300,229 @@ func TestPortal(t *testing.T) {
 		return exe
 	}
 	var shares []float64
+	title := ""
 	dir := t.TempDir()
+	// Two parts without sizes: each counts half.
 	exe := fake(`echo "$@" > args.txt
+echo 'CBI [{"format_id": "1"}, {"format_id": "2"}] A film: part [1]'
 echo "CBP 50 100 NA"; echo "CBP 100 100 NA"; echo "CBP 10 NA 40"
 printf video > dl/Film.mp4; printf x > dl/Film.f1.mp4.part
 `)
-	file, err := Portal(context.Background(), exe, "https://example.org/watch?v=1", "/c/cookies.txt", "/ff/ffmpeg", dir, func(f float64) { shares = append(shares, f) })
-	if err != nil || filepath.Base(file) != "Film.mp4" {
-		t.Fatalf("%q %v", file, err)
+	page := Page{URL: "https://example.org/watch?v=1", Exe: exe, Cookies: "/c/cookies.txt", FFmpeg: "/ff/ffmpeg", Deno: "/d/deno", Item: 3, Quality: Best}
+	file, err := Portal(context.Background(), page, dir, func(r Report) {
+		title = r.Title
+		if r.Share >= 0 {
+			shares = append(shares, r.Share)
+		}
+	})
+	if err != nil || filepath.Base(file) != "Film.mp4" || title != "A film: part [1]" {
+		t.Fatalf("%q %q %v", file, title, err)
 	}
 	args := content(t, filepath.Join(dir, "args.txt"))
-	for _, want := range []string{"--ignore-config", "--no-playlist", "--ffmpeg-location /ff", "--cookies /c/cookies.txt", "--abort-on-unavailable-fragments", "-- https://example.org/watch?v=1"} {
+	for _, want := range []string{"--ignore-config", "--no-playlist", "--playlist-items 3", "-S res:2160,", "--js-runtimes deno:/d/deno", "--concurrent-fragments 4",
+		"--ffmpeg-location /ff", "--cookies /c/cookies.txt", "--abort-on-unavailable-fragments", "-- https://example.org/watch?v=1"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("args lack %q: %s", want, args)
 		}
 	}
-	if len(shares) != 3 || shares[0] != 0.5 || shares[1] != 0.99 || shares[2] != 0.625 {
+	if len(shares) != 3 || shares[0] != 0.25 || shares[1] != 0.5 || shares[2] != 0.625 {
 		t.Errorf("shares: %v", shares)
 	}
-	_, err = Portal(context.Background(), fake(`echo "ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies" >&2; exit 1`), "https://example.org/", "", "", t.TempDir(), func(float64) {})
-	if e, ok := userr.As(err); !ok || e.Msg != "The site only shows this video to logged-in users." {
+	// Without a choice it is the quality that plays everywhere, as before.
+	if args := strings.Join(Page{URL: "x"}.loadArgs("dl"), " "); !strings.Contains(args, "-S vcodec:h264,res,acodec:m4a") || strings.Contains(args, "--js-runtimes") || strings.Contains(args, "--cookies") {
+		t.Errorf("args: %s", args)
+	}
+	fail := func(script string) error {
+		_, err := Portal(context.Background(), Page{URL: "https://example.org/", Exe: fake(script)}, t.TempDir(), func(Report) {})
+		return err
+	}
+	err = fail(`echo "ERROR: [youtube] abc: Sign in to confirm you're not a bot. Use --cookies" >&2; exit 1`)
+	if e, ok := userr.As(err); !ok || e.Msg != "The site takes this internet connection for a robot." {
 		t.Errorf("login: %v", err)
 	}
-	_, err = Portal(context.Background(), fake(`echo "ERROR: [generic] Something odd (caused by X)" >&2; exit 1`), "https://example.org/", "", "", t.TempDir(), func(float64) {})
+	err = fail(`echo "ERROR: [generic] Something odd (caused by X)" >&2; exit 1`)
 	if e, ok := userr.As(err); !ok || e.Msg != "yt-dlp could not load this video." || e.Args["said"] != "Something odd" {
 		t.Errorf("other: %v %+v", err, e)
 	}
-	if _, err = Portal(context.Background(), fake("exit 0"), "https://example.org/", "", "", t.TempDir(), func(float64) {}); err == nil {
+	if fail("exit 0") == nil {
 		t.Error("no file counted as done")
+	}
+}
+
+// The sizes a site tells make the bar exact; an estimate never pulls it back.
+func TestPortalProgress(t *testing.T) {
+	var got []Report
+	p := &portalProgress{fn: func(r Report) { got = append(got, r) }}
+	io.WriteString(p, `CBI [{"format_id":"v","filesize":900},{"format_id":"a","filesize_approx":100.0}] Film`+"\nCBP 450 900 NA\nCBP 900 900 NA\nCBP 50 100 NA\nCBP 100 100")
+	io.WriteString(p, " NA\n")
+	want := []float64{-1, 0.45, 0.9, 0.95, 0.99}
+	if len(got) != len(want) {
+		t.Fatalf("%+v", got)
+	}
+	for i, r := range got {
+		if r.Share != want[i] || r.Title != "Film" {
+			t.Errorf("%d: %+v, want %v", i, r, want[i])
+		}
+	}
+	got = nil
+	io.WriteString(p, "CBI NA NA\nCBP 50 NA 100\nCBP 60 NA 200\nCBP 70 NA NA\n")
+	if len(got) != 4 || got[0].Title != "" || got[1].Share != 0.5 || got[2].Share != 0.5 || got[3].Share != -1 {
+		t.Errorf("one part, estimates: %+v", got)
+	}
+}
+
+func TestMeter(t *testing.T) {
+	m, at := &meter{}, time.Unix(1000, 0)
+	if m.speed(at, 0) != 0 || m.speed(at.Add(500*time.Millisecond), 1000) != 0 {
+		t.Error("a speed before the first second")
+	}
+	for i := range 200 { // 100 bytes every 100 ms, later 300
+		n := float64(i) * 100
+		if i > 100 {
+			n = 10000 + float64(i-100)*300
+		}
+		at = at.Add(100 * time.Millisecond)
+		m.speed(at, n)
+	}
+	if got := m.speed(at, 10000+99*300); got < 2700 || got > 3300 {
+		t.Errorf("speed %v, want about 3000", got)
+	}
+	if len(m.at) > 30 {
+		t.Errorf("%d samples kept", len(m.at))
+	}
+}
+
+func TestLook(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake yt-dlp is a shell script")
+	}
+	look := func(address string, list bool, answer string) (*Found, string, error) {
+		dir := t.TempDir()
+		exe := filepath.Join(dir, "yt-dlp")
+		os.WriteFile(filepath.Join(dir, "answer"), []byte(answer), 0o600)
+		os.WriteFile(exe, []byte("#!/bin/sh\necho \"$@\" > args.txt\n[ -s answer ] || { echo 'ERROR: [x] 1: Video unavailable' >&2; exit 1; }\ncat answer\n"), 0o700)
+		f, err := Look(context.Background(), Page{URL: address, Exe: exe}, dir, list)
+		return f, content(t, filepath.Join(dir, "args.txt")), err
+	}
+	f, args, err := look("https://www.youtube.com/watch?v=1&list=2", false, `{"_type":"video","title":"Film","duration":61.5,"height":2160,"filesize":null,"filesize_approx":7,"requested_formats":[{"filesize":900},{"filesize_approx":100.7}]}`)
+	if err != nil || f.List || !f.InList || len(f.Videos) != 1 || f.Videos[0] != (Video{URL: "https://www.youtube.com/watch?v=1&list=2", Title: "Film", Length: 61.5, Size: 1000, Height: 2160}) {
+		t.Fatalf("one: %+v %v", f, err)
+	}
+	if !strings.Contains(args, "--no-playlist") || !strings.Contains(args, "--flat-playlist") {
+		t.Errorf("args: %s", args)
+	}
+	// A list: entries with an address of their own, one without (a page with
+	// several videos), one that is gone.
+	f, args, err = look("https://example.org/page", true, `{"_type":"playlist","title":"My list","playlist_count":600,"entries":[
+		{"_type":"url","url":"https://example.org/a","title":"A","duration":10},
+		{"_type":"url","url":"https://example.org/x","title":"[Private video]"}, null,
+		{"id":"page-4","url":"https://example.org/files/b.mp4"},
+		{"_type":"url","url":"file:///etc/passwd","title":"Local"}]}`)
+	if err != nil || !f.List || f.InList || f.Title != "My list" || f.Count != 598 || len(f.Videos) != 3 {
+		t.Fatalf("list: %+v %v", f, err)
+	}
+	want := []Video{{URL: "https://example.org/a", Title: "A", Length: 10}, {URL: "https://example.org/page", Item: 4, Title: "page-4"}, {URL: "https://example.org/page", Item: 5, Title: "Local"}}
+	for i, v := range f.Videos {
+		if v != want[i] {
+			t.Errorf("entry %d: %+v, want %+v", i, v, want[i])
+		}
+	}
+	if !strings.Contains(args, "--yes-playlist") {
+		t.Errorf("args: %s", args)
+	}
+	// The start page of a channel stands for its videos.
+	if _, args, _ = look("https://www.youtube.com/@somebody", false, `{"title":"x"}`); !strings.Contains(args, "/@somebody/videos") {
+		t.Errorf("channel: %s", args)
+	}
+	if _, _, err = look("https://example.org/gone", false, ""); err == nil || !strings.Contains(err.Error(), "gone") {
+		t.Errorf("gone: %v", err)
+	}
+	if _, _, err = look("https://example.org/none", false, `{"_type":"playlist","entries":[]}`); err == nil {
+		t.Error("an empty list counted as found")
+	}
+}
+
+func TestDenoJSON(t *testing.T) {
+	p := denoPinned()
+	for _, key := range []string{"windows-amd64", "windows-arm64", "linux-amd64", "linux-arm64"} {
+		b, ok := p.Builds[key]
+		if !ok || b.Version != p.Version || b.Size < 30<<20 || !sha256Hex.MatchString(b.SHA256) || len(b.URLs) != 2 ||
+			!strings.HasPrefix(b.URLs[0], "https://github.com/burnersen/cryptbridge-v2/releases/download/deno-"+p.Version+"/") ||
+			!strings.HasPrefix(b.URLs[1], "https://github.com/denoland/deno/releases/download/v"+p.Version+"/") {
+			t.Errorf("%s: %+v", key, b)
+		}
+	}
+}
+
+// With CRYPTBRIDGE_V2_TEST_DENO=original the real Deno for this computer is
+// downloaded from its own release page and runs a line of JavaScript
+// (.github/workflows/mirror-deno.yml).
+func TestLiveDeno(t *testing.T) {
+	if os.Getenv("CRYPTBRIDGE_V2_TEST_DENO") != "original" {
+		t.Skip("only when asked")
+	}
+	d := NewDeno(filepath.Join(t.TempDir(), "deno"))
+	d.build.URLs = d.build.URLs[1:]
+	exe, err := d.install(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := ffmpeg.RunTool(context.Background(), &out, &out, time.Minute, t.TempDir(), exe, "eval", "console.log(6 * 7)"); err != nil || strings.TrimSpace(out.String()) != "42" {
+		t.Fatalf("%q %v", out.String(), err)
+	}
+}
+
+func TestDenoInstall(t *testing.T) {
+	d := NewDeno(filepath.Join(t.TempDir(), "deno"))
+	if !d.ok {
+		t.Skip("no Deno for this computer")
+	}
+	var pack bytes.Buffer
+	z := zip.NewWriter(&pack)
+	w, _ := z.Create(filepath.Base(d.exe()))
+	w.Write([]byte("the program"))
+	z.Close()
+	loads := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		loads++
+		if r.URL.Path == "/bad" {
+			w.Write(bytes.Repeat([]byte("x"), pack.Len()))
+			return
+		}
+		w.Write(pack.Bytes())
+	}))
+	defer srv.Close()
+	sum := sha256.Sum256(pack.Bytes())
+	d.build = ffmpeg.Build{File: "deno.zip", Version: "2.0.0", Size: int64(pack.Len()), SHA256: hex.EncodeToString(sum[:]), URLs: []string{srv.URL + "/bad"}}
+	at := func(s string) *url.URL { u, _ := url.Parse(s); return u }
+	ctx := context.Background()
+	// Only YouTube needs it; a file that is not the pinned one never stays.
+	if exe, err := d.For(ctx, at("https://example.org/film"), nil); exe != "" || err != nil || loads != 0 {
+		t.Errorf("other site: %q %v, %d loads", exe, err, loads)
+	}
+	if exe, err := d.For(ctx, at("https://youtu.be/x"), nil); exe != "" || err == nil {
+		t.Errorf("a wrong file: %q %v", exe, err)
+	}
+	old := filepath.Join(d.dir, "1.0.0")
+	os.MkdirAll(old, 0o700)
+	d.build.URLs = append(d.build.URLs, srv.URL+"/good")
+	exe, err := d.For(ctx, at("https://www.youtube.com/watch?v=1"), nil)
+	if err != nil || content(t, exe) != "the program" {
+		t.Fatalf("install: %q %v", exe, err)
+	}
+	if _, err := os.Stat(old); err == nil {
+		t.Error("the old version stayed")
+	}
+	before := loads
+	if again, err := d.For(ctx, at("https://example.org/film"), nil); again != exe || err != nil || loads != before {
+		t.Errorf("again: %q %v", again, err)
+	}
+	os.WriteFile(exe, []byte("cut off"), 0o700)
+	if _, ok := d.Path(); ok {
+		t.Error("a damaged program counted as installed")
+	}
+	if exe, err := NoDeno().For(ctx, at("https://youtu.be/x"), nil); exe != "" || err != nil {
+		t.Errorf("no build: %q %v", exe, err)
 	}
 }

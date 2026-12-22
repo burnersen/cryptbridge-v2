@@ -8,11 +8,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
 )
 
@@ -26,6 +29,7 @@ func videoSite(t *testing.T) string {
 		switch r.URL.Path {
 		case "/Film.mp4":
 			w.Header().Set("Content-Type", "video/mp4")
+			w.Header().Set("Content-Length", strconv.Itoa(len(big)))
 			w.Write([]byte(big))
 		case "/small.mp4":
 			w.Header().Set("Content-Type", "video/mp4")
@@ -156,5 +160,124 @@ head -c 6291456 /dev/zero > "dl/A portal video.mp4"
 	}
 	if got := p.list(id, ""); got != "A portal video.mp4" {
 		t.Fatalf("vault: %s", got)
+	}
+}
+
+// Several videos in one job: a page where the second is chosen, a file, and
+// one that is gone. What did not load is listed, the others are there.
+func TestFetchSeveral(t *testing.T) {
+	p, id := vaultPage(t)
+	site := videoSite(t)
+	args := filepath.Join(t.TempDir(), "args.txt")
+	fakeYtDlp(t, p, `echo "$@" >> "`+args+`"
+echo "CBI NA Second film"
+echo "CBP 1 2 NA"
+head -c 6291456 /dev/zero > "dl/Second film.mp4"
+`)
+	fakeFFmpeg(t, p, "exit 0\n")
+	out := p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "quality": "best", "videos": []map[string]any{
+		{"url": site + "/watch", "item": 2, "title": "Second"},
+		{"url": site + "/gone", "title": "Lost"},
+		{"url": site + "/Film.mp4", "title": "Film.mp4"},
+	}})
+	j := p.waitJob(out["job"].(string))
+	e, _ := j["error"].(map[string]any)
+	if j["state"] != "failed" || j["title"] != "Second" || j["count"] != 3.0 || e == nil || e["msg"] != "{failed} of {n} videos did not load." {
+		t.Fatalf("job %v", j)
+	}
+	live := j["live"].(map[string]any)
+	failed := live["failed"].([]any)
+	if live["n"] != 3.0 || live["of"] != 3.0 || len(failed) != 1 || failed[0].(map[string]any)["title"] != "Lost" || failed[0].(map[string]any)["msg"] != "The site answered with an error ({code})." {
+		t.Errorf("live %v", live)
+	}
+	if got := p.list(id, ""); got != "Film.mp4 Second film.mp4" {
+		t.Errorf("vault: %s", got)
+	}
+	b, _ := os.ReadFile(args)
+	if !strings.Contains(string(b), "--playlist-items 2") || !strings.Contains(string(b), "-S res:2160") {
+		t.Errorf("yt-dlp got: %s", b)
+	}
+	if left, _ := os.ReadDir(p.srv.workDir()); len(left) != 0 {
+		t.Errorf("left in the work folder: %v", left)
+	}
+	for _, body := range []map[string]any{
+		{"vault": id, "path": "", "quality": "huge", "url": site + "/Film.mp4"},
+		{"vault": id, "path": "", "videos": []map[string]any{{"url": site + "/Film.mp4"}, {"url": "ftp://example.org/x"}}},
+		{"vault": id, "path": "", "videos": make([]map[string]any, ytdlp.ListMax+1)},
+	} {
+		if code, out := p.post("/api/files/fetch", body); code != http.StatusBadRequest {
+			t.Errorf("%d %v", code, out)
+		}
+	}
+}
+
+func TestFetchLook(t *testing.T) {
+	p, _ := vaultPage(t)
+	site := videoSite(t)
+	fakeYtDlp(t, p, `echo '{"_type":"playlist","title":"Evening","entries":[{"_type":"url","url":"https://example.org/a","title":"A","duration":90},{"title":"B"}]}'`)
+	one := p.mustPost("/api/files/fetch/look", map[string]any{"url": site + "/Film.mp4"})
+	v := one["videos"].([]any)[0].(map[string]any)
+	if one["list"] != false || v["title"] != "Film.mp4" || v["size"] != float64(6<<20) {
+		t.Errorf("file: %v", one)
+	}
+	list := p.mustPost("/api/files/fetch/look", map[string]any{"url": site + "/watch", "quality": "best"})
+	videos := list["videos"].([]any)
+	if list["list"] != true || list["title"] != "Evening" || len(videos) != 2 || videos[0].(map[string]any)["length"] != 90.0 || videos[1].(map[string]any)["item"] != 2.0 {
+		t.Errorf("list: %v", list)
+	}
+	fakeYtDlp(t, p, `echo "ERROR: Unsupported URL: x" >&2; exit 1`)
+	if code, out := p.post("/api/files/fetch/look", map[string]any{"url": site + "/watch"}); code != http.StatusUnprocessableEntity {
+		t.Errorf("no video: %d %v", code, out)
+	}
+	if left, _ := os.ReadDir(p.srv.workDir()); len(left) != 0 {
+		t.Errorf("left in the work folder: %v", left)
+	}
+	ytdlp.AllowLocal = false
+	if code, _ := p.post("/api/files/fetch/look", map[string]any{"url": "http://192.168.0.1/"}); code != http.StatusForbidden {
+		t.Errorf("own network: %d", code)
+	}
+}
+
+// With a real yt-dlp (CRYPTBRIDGE_V2_TEST_YTDLP) and the FFmpeg of this
+// computer: a film in parts (HLS), its quality, title and progress, and a
+// page with two films of which the second is chosen.
+func TestFetchWithRealYtDlp(t *testing.T) {
+	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_YTDLP")
+	ff, err := exec.LookPath("ffmpeg")
+	if exe == "" || err != nil {
+		t.Skip("no real yt-dlp and FFmpeg")
+	}
+	p, id := vaultPage(t)
+	ytdlp.AllowLocal = true
+	t.Cleanup(func() { ytdlp.AllowLocal = false })
+	p.srv.ytdlp, p.srv.ffmpeg = ytdlp.Fixed(exe), ffmpeg.Fixed(ff)
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command(ff, append([]string{"-v", "error"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	one, two := filepath.Join(dir, "one.mp4"), filepath.Join(dir, "two.mp4")
+	run("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25", "-f", "lavfi", "-i", "sine", "-t", "20", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "4M", "-minrate", "4M", "-maxrate", "4M", "-bufsize", "4M", "-c:a", "aac", one)
+	run("-i", one, "-map", "0", "-c", "copy", "-metadata", "title=two", two)
+	run("-i", one, "-c", "copy", "-hls_time", "2", "-hls_list_size", "0", filepath.Join(dir, "Stream.m3u8"))
+	os.WriteFile(filepath.Join(dir, "page.html"), []byte(`<html><title>Two films</title><video src="/one.mp4"></video><video src="/two.mp4"></video>`), 0o600)
+	srv := httptest.NewServer(http.FileServer(http.Dir(dir)))
+	defer srv.Close()
+
+	found := p.mustPost("/api/files/fetch/look", map[string]any{"url": srv.URL + "/page.html"})
+	videos := found["videos"].([]any)
+	if found["list"] != true || len(videos) != 2 || videos[1].(map[string]any)["item"] != 2.0 {
+		t.Fatalf("look: %v", found)
+	}
+	out := p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "quality": "best", "videos": []any{
+		map[string]any{"url": srv.URL + "/Stream.m3u8"}, videos[1]}})
+	j := p.waitJob(out["job"].(string))
+	if j["state"] != "done" {
+		t.Fatalf("job %v", j)
+	}
+	if got := p.list(id, ""); got != "Stream.mp4 Two films (2).mp4" {
+		t.Errorf("vault: %s", got)
 	}
 }
