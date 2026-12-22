@@ -359,7 +359,8 @@ const Player = (() => {
   // Delete: twice (button or the Delete key), the second time between
   // armPause and 3 seconds after the first: a quick double tap or a held
   // key does not count, the second tap must be meant. The file is deleted
-  // for good (no trash), then the next file opens.
+  // for good (or into the trash of the computer, in a folder without
+  // encryption), then the next file opens.
   const armPause = 800;
   let armedFrom = 0;
   let armedUntil = 0;
@@ -371,7 +372,9 @@ const Player = (() => {
     const b = el("viewer-delete");
     b.classList.remove("armed");
     b.textContent = T("Delete");
-    b.title = T("Delete for good: tap twice, with a short pause (or press Delete twice).");
+    b.title = current && Files.toTrash(current.vault)
+      ? T("Into the trash: tap twice, with a short pause (or press Delete twice).")
+      : T("Delete for good: tap twice, with a short pause (or press Delete twice).");
   }
   function arm() {
     const c = current, b = el("viewer-delete");
@@ -397,7 +400,7 @@ const Player = (() => {
     b.disabled = true;
     finish(); // the file is let go before it is deleted
     try {
-      await Files.runNow("/api/files/delete", { vault: c.vault, paths: [c.entry.path] });
+      await Files.runNow("/api/files/delete", { vault: c.vault, paths: [c.entry.path], forGood: !Files.toTrash(c.vault) });
     } catch (err) {
       showError(el("viewer-error"), err);
       return;

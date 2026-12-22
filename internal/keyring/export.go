@@ -76,7 +76,7 @@ func (d Data) MakeExport(ids []string, from string, now time.Time) Export {
 	}
 	var queue []string
 	for _, v := range d.Vaults {
-		if !want[v.ID] {
+		if !want[v.ID] || v.Plain { // a folder of this computer alone
 			continue
 		}
 		e.Vaults = append(e.Vaults, v.Portable())

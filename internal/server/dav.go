@@ -277,12 +277,15 @@ func (f *davFS) resolve(name string) (davTarget, error) {
 			continue
 		}
 		p, err := drive.Clean(rest)
-		if err != nil || drive.Internal(p) {
+		if err != nil {
 			return davTarget{}, os.ErrNotExist
 		}
 		d, err := f.s.app.Drive(v.id)
 		if err != nil {
 			return davTarget{}, err
+		}
+		if d.Internal(p) {
+			return davTarget{}, os.ErrNotExist
 		}
 		return davTarget{vault: v, d: d, p: p}, nil
 	}
@@ -526,7 +529,8 @@ func (f *davFS) remove(w http.ResponseWriter, r *http.Request) {
 		davFail(w, os.ErrNotExist)
 		return
 	}
-	// Deleted for good, as from the page (no trash since 0.27).
+	// As from the page: for good, in a folder without encryption into the
+	// trash of the computer.
 	if err := t.d.Delete(r.Context(), []string{t.p}, nil); err != nil {
 		davFail(w, err)
 		return

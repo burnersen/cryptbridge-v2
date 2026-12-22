@@ -73,14 +73,10 @@ func ValidName(n string) bool {
 // count as the content of a vault: the top, the check file, the trash.
 func Protected(p string) bool { return protected(p) }
 
-// protected are the paths the user can not change.
+// protected is Drive.protected for a vault.
 func protected(p string) bool {
 	return p == "" || p == checkFile || p == TrashDir || strings.HasPrefix(p, TrashDir+"/")
 }
-
-// Internal reports whether p is the check file or in the trash: no file of
-// the user, never shown or changed from outside (WebDAV).
-func Internal(p string) bool { return p != "" && protected(p) }
 
 // Progress counts the work of a long change. Safe to use from several
 // goroutines; a nil Progress counts nothing.
@@ -229,7 +225,7 @@ func (d *Drive) Mkdir(ctx context.Context, dir, name string) (string, error) {
 		return "", ErrBadName
 	}
 	p := path.Join(dir, name)
-	if protected(p) || strings.HasPrefix(dir, TrashDir) {
+	if d.protected(p) || d.Internal(dir) {
 		return "", ErrProtected
 	}
 	f := d.Fs()
@@ -255,7 +251,7 @@ func (d *Drive) Rename(ctx context.Context, p, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if protected(p) {
+	if d.protected(p) {
 		return "", ErrProtected
 	}
 	if !ValidName(name) {
@@ -266,7 +262,7 @@ func (d *Drive) Rename(ctx context.Context, p, name string) (string, error) {
 	if to == p {
 		return p, nil
 	}
-	if protected(to) {
+	if d.protected(to) {
 		return "", ErrProtected
 	}
 	f := d.Fs()
@@ -319,7 +315,7 @@ func (d *Drive) Transfer(ctx context.Context, paths []string, target *Drive, dir
 	if err != nil {
 		return err
 	}
-	if strings.HasPrefix(dir+"/", TrashDir+"/") {
+	if target.Internal(dir) {
 		return ErrProtected
 	}
 	src, dst := d.Fs(), target.Fs()
@@ -334,7 +330,7 @@ func (d *Drive) Transfer(ctx context.Context, paths []string, target *Drive, dir
 		if err != nil {
 			return err
 		}
-		if protected(p) {
+		if d.protected(p) {
 			return ErrProtected
 		}
 		if target == d && (dir == p || strings.HasPrefix(dir+"/", p+"/")) {
@@ -486,6 +482,9 @@ func sameFs(a, b fs.Fs) bool {
 // No folder is listed again for it. A folder is purged with one call; only
 // the folder it was in is read afresh. The cloud is asked first only for
 // what the VFS does not know.
+//
+// In a folder without encryption it goes into the trash of the computer
+// (deletePlain).
 func (d *Drive) Delete(ctx context.Context, paths []string, prog *Progress) error {
 	defer d.forgetSizes(paths...)
 
@@ -494,7 +493,7 @@ func (d *Drive) Delete(ctx context.Context, paths []string, prog *Progress) erro
 		if err != nil {
 			return err
 		}
-		if protected(p) {
+		if d.protected(p) {
 			return ErrProtected
 		}
 		if err := ctx.Err(); err != nil {
@@ -512,6 +511,9 @@ func (d *Drive) Delete(ctx context.Context, paths []string, prog *Progress) erro
 
 // deleteOne deletes one file or folder.
 func (d *Drive) deleteOne(ctx context.Context, p string) error {
+	if d.Plain() {
+		return d.deletePlain(p)
+	}
 	node, err := d.vfs.Stat(p)
 	switch {
 	case err != nil:
@@ -577,7 +579,7 @@ func (d *Drive) Upload(ctx context.Context, p string, body io.Reader, size int64
 	if err != nil {
 		return "", err
 	}
-	if p == "" || protected(p) {
+	if p == "" || d.protected(p) {
 		return "", ErrProtected
 	}
 	for _, part := range strings.Split(p, "/") {

@@ -361,6 +361,9 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 		a.rememberPlace(k, id, *place)
 	}
 	a.log.Info("vault opened", "vault", id, "where", v.Location.String())
+	if v.Plain {
+		return d, nil // its trash folders are those of the computer
+	}
 	go func() {
 		// Deleting is for good: trash folders left in the vault (of file
 		// managers, of the first CryptBridge) go (0.29.13, drive/notrash.go).

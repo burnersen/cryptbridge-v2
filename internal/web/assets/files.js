@@ -327,18 +327,29 @@ const Files = (() => {
     if (list.length) Shrink.start(route().vault, list, route().path);
   }
 
+  // toTrash: what is deleted there goes into the trash of the computer the
+  // program runs on (a folder without encryption); in a vault it is for good.
+  const vaultOf = (id) => app.vaults().find((v) => v.id === id) || {};
+  const toTrash = (id) => !!vaultOf(id).trash;
+
   // remove deletes for good, after a question (the same on every cloud:
-  // nothing goes into the trash of the vault any more, since 0.27).
+  // nothing goes into the trash of the vault any more, since 0.27), or
+  // moves into the trash of the computer (toTrash).
   async function remove() {
     const list = targets();
     if (!list.length) return;
     const r = route();
     const what = list.length === 1 ? list[0].name : T("{n} items", { n: list.length });
-    const ok = await confirmDialog(T("Delete {name} for good?", { name: what }), T("This can not be undone. A cloud may still keep it in its own trash for a while."), T("Delete for good"), true);
+    const trash = toTrash(r.vault);
+    const ok = trash
+      ? await confirmDialog(T("Move {name} into the trash?", { name: what }), T("It goes into the trash of the computer the folder is on. You can bring it back from there."), T("Into the trash"), true)
+      : await confirmDialog(T("Delete {name} for good?", { name: what }), vaultOf(r.vault).plain
+        ? T("This can not be undone: the disk of this folder has no trash.")
+        : T("This can not be undone. A cloud may still keep it in its own trash for a while."), T("Delete for good"), true);
     if (!ok) return;
     const paths = list.map((e) => e.path);
     try {
-      await startJob("/api/files/delete", { vault: r.vault, paths });
+      await startJob("/api/files/delete", { vault: r.vault, paths, forGood: !trash });
       clear();
     } catch (err) { toast(err2text(err), true); }
   }
@@ -1037,5 +1048,5 @@ const Files = (() => {
     showSelection();
   }
 
-  return { init, setShown, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, showPanel, relabel: renderPanel };
+  return { init, setShown, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, showPanel, relabel: renderPanel };
 })();

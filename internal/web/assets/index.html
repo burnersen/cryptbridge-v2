@@ -87,9 +87,13 @@
         </div>
         <div id="first-steps" hidden></div>
         <div id="vaults-block">
-          <div class="section-title"><h2 data-t>Vaults</h2></div>
+          <div class="section-title"><h2 data-t>Vaults</h2><button type="button" class="ghost" id="add-folder-button" data-owner>+ <span data-t>Add folder</span></button></div>
           <p id="no-vaults" class="note" hidden data-t>No vault yet. Add one with "Add vault": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.</p>
           <ul id="vault-list" class="cards"></ul>
+          <div id="folders-block" hidden>
+            <div class="section-title"><h2 data-t>Folders without encryption</h2></div>
+            <ul id="folder-list" class="cards"></ul>
+          </div>
         </div>
         <div id="home-hits-block" hidden>
           <div class="section-title"><h2 data-t>Found in all vaults</h2><span id="home-hits-info" class="muted"></span></div>

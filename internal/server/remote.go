@@ -473,10 +473,13 @@ func (rm *remote) apiSignOut(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
-// RemoteVault is what an account learns about a vault: its name.
+// RemoteVault is what an account learns about a vault: its name, and
+// whether it is a folder without encryption (where deleted files go).
 type RemoteVault struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Plain bool   `json:"plain,omitempty"`
+	Trash bool   `json:"trash,omitempty"`
 }
 
 // apiSpace gives an administrator how full every vault it reaches is and
@@ -547,7 +550,7 @@ func (rm *remote) apiVaults(w http.ResponseWriter, r *http.Request) {
 	out := []RemoteVault{}
 	for _, v := range list {
 		if who.reaches(v.ID, "") {
-			out = append(out, RemoteVault{ID: v.ID, Name: v.Name})
+			out = append(out, RemoteVault{ID: v.ID, Name: v.Name, Plain: v.Plain, Trash: v.Trash})
 		}
 	}
 	writeJSON(w, map[string]any{"vaults": out})

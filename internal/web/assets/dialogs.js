@@ -24,6 +24,37 @@ const Dialogs = (() => {
     return Array.from(b, (x) => abc[x % abc.length]).join("");
   }
 
+  // ---------- a folder without encryption ----------
+
+  async function addFolder(onDone) {
+    const name = h("input", { type: "text", placeholder: T("for example Films") });
+    const path = h("input", { type: "text", placeholder: T("for example D:\\Films or /home/me/Films"), spellcheck: "false" });
+    const errBox = h("div", { class: "error-box", hidden: true });
+    const add = h("button", { type: "submit", class: "primary", text: T("Add folder") });
+    const choose = h("button", { type: "button", class: "ghost", text: T("Choose …"), onclick: async () => {
+      const picked = await pickFolder("", path.value);
+      openDialog(form); // the picker took its place
+      if (picked !== null) path.value = picked;
+      path.focus();
+    } });
+    const form = h("form", { onsubmit: (e) => { e.preventDefault(); busy(add, T("Checking …"), async () => {
+      showError(errBox, null);
+      try {
+        await post("/api/folders/add", { name: name.value.trim(), path: path.value.trim() });
+        closeDialog();
+        toast(T("Folder added."));
+        onDone();
+      } catch (err) { showError(errBox, err); }
+    }); } },
+      h("h2", { text: T("Add folder without encryption") }),
+      h("p", { class: "muted", text: T("An ordinary folder of this computer. You play, rename, convert and search in it as in a vault. What you copy from it into a vault is encrypted on the way.") }),
+      h("p", { class: "warn-box", text: T("Nothing in it is encrypted: whoever gets to the disk can read the files.") }),
+      h("div", { class: "field-row" }, field(T("Folder"), path), choose),
+      field(T("Name in the list"), name, T("Leave it empty to use the name of the folder.")),
+      errBox, buttons(cancel(), add));
+    openDialog(form);
+  }
+
   // ---------- add or create a vault ----------
 
   async function addVault(onDone, mode, startWhere) {
@@ -269,15 +300,15 @@ const Dialogs = (() => {
         onDone();
       } catch (err) { showError(errBox, err); }
     }); } },
-      h("h2", { text: T("Vault settings") }),
+      h("h2", { text: v.plain ? T("Folder settings") : T("Vault settings") }),
       h("p", { class: "muted selectable", text: v.where }),
       field(T("Name in the list"), name),
-      field(T("Use"), profile), use, custom,
-      h("p", { class: "hint", text: T("The values decide how much is read at once and kept on this computer. A change takes effect when the vault is opened next.") }),
+      v.plain ? null : [field(T("Use"), profile), use, custom],
+      v.plain ? null : h("p", { class: "hint", text: T("The values decide how much is read at once and kept on this computer. A change takes effect when the vault is opened next.") }),
       errBox,
       buttons(
         h("button", { type: "button", class: "ghost danger-text", text: T("Remove from the list"), onclick: () => removeVault(v, onDone) }),
-        h("button", { type: "button", class: "ghost", text: T("Emergency sheet"), onclick: () => sheetAsk(v) }),
+        v.plain ? null : h("button", { type: "button", class: "ghost", text: T("Emergency sheet"), onclick: () => sheetAsk(v) }),
         cancel(), save));
     showUse();
     openDialog(form);
@@ -285,7 +316,8 @@ const Dialogs = (() => {
 
   async function removeVault(v, onDone) {
     const ok = await confirmDialog(T("Remove {name} from the list?", { name: v.name }),
-      T("Only the entry goes: the files of the vault stay where they are, untouched. To add it again you need its password and salt."), T("Remove"), true);
+      v.plain ? T("Only the entry goes: the folder and its files stay where they are, untouched.")
+        : T("Only the entry goes: the files of the vault stay where they are, untouched. To add it again you need its password and salt."), T("Remove"), true);
     if (!ok) return;
     try {
       await post("/api/vaults/remove", { id: v.id });
@@ -1054,7 +1086,7 @@ const Dialogs = (() => {
 
   async function exportVaults() {
     let list = [];
-    try { list = (await get("/api/vaults")).vaults || []; } catch (err) { toast(T(err.msg, err.args), true); return; }
+    try { list = ((await get("/api/vaults")).vaults || []).filter((v) => !v.plain); } catch (err) { toast(T(err.msg, err.args), true); return; }
     const ticks = list.map((v) => h("input", { type: "checkbox", value: v.id, checked: true }));
     const master = h("input", { type: "password", autocomplete: "current-password", required: true });
     const pass = h("input", { type: "password", autocomplete: "new-password", minlength: "8", required: true });
@@ -1127,5 +1159,5 @@ const Dialogs = (() => {
       buttons(h("button", { type: "button", class: "ghost", text: T("Back"), onclick: transfer }), go)));
   }
 
-  return { addVault, vaultSettings, clouds, newRemote, importFirst, accounts, settings, forgot, sheet, sheetAsk, transfer };
+  return { addVault, addFolder, vaultSettings, clouds, newRemote, importFirst, accounts, settings, forgot, sheet, sheetAsk, transfer };
 })();

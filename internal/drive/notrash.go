@@ -38,6 +38,13 @@ func (n noTrash) Mkdir(ctx context.Context, dir string) error {
 	return n.Fs.Mkdir(ctx, dir)
 }
 
+// Features are those of f; a folder still moves in one step.
+func (n noTrash) Features() *fs.Features {
+	ft := *n.Fs.Features()
+	ft.DirMove = dirMove(ft.DirMove)
+	return &ft
+}
+
 // desktopTrash reports whether p is a trash folder of a file manager at the
 // top of a vault: ".Trash" or ".Trash-" and a number (the user id).
 func desktopTrash(p string) bool {
@@ -61,6 +68,9 @@ func desktopTrash(p string) bool {
 // deleted by the user; the cloud's own trash still has them. It gives the
 // names of the folders removed.
 func (d *Drive) DropTrashes(ctx context.Context) ([]string, error) {
+	if d.Plain() {
+		return nil, nil // the trash of the computer, in use
+	}
 	f := d.Fs()
 	entries, err := f.List(ctx, "")
 	if err != nil {

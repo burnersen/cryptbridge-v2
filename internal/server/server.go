@@ -343,6 +343,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/vaults/inspect":     requireJSON(s.apiInspect),
 		"POST /api/vaults/add":         requireJSON(s.apiAddVault),
 		"POST /api/vaults/create":      requireJSON(s.apiCreateVault),
+		"POST /api/folders/add":        requireJSON(s.apiAddFolder),
 		"POST /api/vaults/update":      requireJSON(s.apiUpdateVault),
 		"POST /api/vaults/remove":      requireJSON(s.apiRemoveVault),
 		"POST /api/vaults/sheet":       requireJSON(s.apiSheet),

@@ -405,7 +405,7 @@ func (a *App) count(ctx context.Context, v keyring.Vault, run *countRun) {
 	var files, bytes int64
 	err = walk.ListR(ctx, f, "", true, -1, walk.ListObjects, func(entries fs.DirEntries) error {
 		entries.ForObject(func(o fs.Object) {
-			if drive.Protected(o.Remote()) {
+			if !v.Plain && drive.Protected(o.Remote()) {
 				return
 			}
 			files++
