@@ -170,6 +170,9 @@ func (a *App) connectLocked(id, point string) (string, error) {
 	if !ok {
 		return "", errNoVault()
 	}
+	if v.Plain {
+		return "", userr.New(http.StatusBadRequest, "This is an ordinary folder.", "Every program opens it already, it needs no drive.")
+	}
 	if at := a.driveOf(id); at != "" {
 		return at, nil
 	}

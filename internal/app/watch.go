@@ -264,6 +264,8 @@ func (a *App) checkPlace(v keyring.Vault) (*folderid.ID, error) {
 	switch {
 	case errors.Is(err, folderid.ErrMissing):
 		return nil, errFolderMissing(path)
+	case v.Plain:
+		return nil, nil // whatever folder is there now is the one meant
 	case err != nil:
 		return nil, nil // rclone says what is wrong when it reads
 	case !id.Comparable:

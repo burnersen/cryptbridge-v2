@@ -32,8 +32,9 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Lock screen, master password, sessions | `internal/server/session.go`, `api.go` (`apiSetup`, `apiUnlock`, `apiLock`), `internal/keyring/keyring.go` | `app.js` | `server_test.go` |
 | Key cookie, door for other browsers | `internal/server/guard.go`, `door.go`, `page.go`, `icons.go` | `index.html`, `sw.js` | `door_test.go`, `icons_test.go` |
 | Vaults: add, create, check, profiles | `internal/vault/*`, `internal/app/vaults.go`, `internal/tuning/tuning.go`, `internal/server/api.go` | `dialogs.js` | `internal/vault/*_test.go` |
+| Folders without encryption, trash of the computer | `internal/app/folders.go`, `internal/drive/plain.go`, `internal/recycle/*` | `dialogs.js` (`addFolder`), `files.js` (`toTrash`), `app.js` (`drawCards`) | `folders_test.go`, `plain_test.go`, `internal/recycle/*_test.go` |
 | Cloud connections, own apps, sign in | `internal/rcloneconf/*` (`services.go` the app table, `mega.go`, `signinlink.go`), `internal/app/remotes.go`, `cloudapps.go`, `asks.go`, `mega.go`, `remotespace.go`, `internal/server/signinaway.go` | `dialogs.js`, `cloudapps.js` | `asks_test.go`, `signinaway_test.go`, `docs/own-apps.md` |
-| Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `trash.go`, `openonce.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
+| Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `trash.go`, `openonce.go`, `plain.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
 | Search | `internal/drive/query.go`, `search.go`, `internal/server/api.go` (`apiSearch`) | `app.js` (`searchHelp`) | `query_test.go` |
 | Changes made elsewhere (live list) | `internal/drive/notify.go`, `internal/server/api.go` (`apiChanges`) | `app.js` (`watchFolder`, `quietReload`) | `notify_test.go`, `changes_test.go`, `waiting_test.go` |
 | **Streaming films and music** | `internal/server/stream.go` (`/stream/`), `prefetch.go` (reading ahead by playing time for Safari and WebDAV players), `live.go` (FFmpeg live, subtitles), `internal/ffmpeg/live.go`, `internal/drive/drive.go` (`OpenFile`), `internal/drive/reading.go` (what the VFS loads from a cloud: connections, stop after a jump), `internal/tuning/tuning.go` (VFS values per profile), `internal/yield/yield.go` (background work gives way) | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js` | `prefetch_test.go`, `internal/drive/reading_test.go`; Caddy in front on a server: `write_caddy`, network: `tune_network` in `linux/setup.sh` |
@@ -96,6 +97,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `library` | positions for "continue watching" |
 | `mount` | a vault as a drive (WinFsp, FUSE) |
 | `probe` | reads MP4/MOV and Matroska headers |
+| `recycle` | the trash of the computer: recycle bin (Windows), freedesktop trash (Linux) |
 | `rcloneconf` | rclone's configuration in memory, services, MEGA, sign-in links |
 | `report` | the problem report, cleaned |
 | `rescue` | the embedded rescue file |

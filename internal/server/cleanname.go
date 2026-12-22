@@ -66,7 +66,7 @@ func (s *Server) apiCleanList(w http.ResponseWriter, r *http.Request) {
 	var out []cleanEntry
 	truncated := false
 	add := func(e drive.Entry) bool {
-		if strings.HasPrefix(e.Name, ".") || drive.Internal(e.Path) || !who.sees(req.Vault, e.Path) {
+		if strings.HasPrefix(e.Name, ".") || d.Internal(e.Path) || !who.sees(req.Vault, e.Path) {
 			return true
 		}
 		if len(out) >= cleanListMax {

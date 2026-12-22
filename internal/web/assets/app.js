@@ -270,16 +270,15 @@
     document.title = "CryptBridge-v2";
     await loadVaults();
     el("search").hidden = vaults.length === 0;
-    const list = el("vault-list");
-    list.replaceChildren(...vaults.map(vaultCard));
+    drawCards();
     window.scrollTo(0, 0);
     // A search through all vaults that was cut short by another search runs again.
     if (home.q && !home.done && homeRun !== searchRun) searchAll(home.q); else showHomeHits();
-    focusCameFrom(list);
+    focusCameFrom(el("vaults-block"));
     if (remote() && UI.mode.change) Status.look(); // an administrator: the space at once
     else Status.paint();
     el("no-vaults").hidden = vaults.length > 0;
-    if (!remote()) FirstSteps.show(el("first-steps"), vaults, () => render(), !!state.service).then((shown) => { if (shown) el("no-vaults").hidden = true; });
+    if (!remote()) FirstSteps.show(el("first-steps"), vaults.filter((v) => !v.plain), () => render(), !!state.service).then((shown) => { if (shown) el("no-vaults").hidden = true; });
     else el("first-steps").hidden = true;
     el("no-vaults").textContent = remote()
       ? T("Nothing is shared with this account yet. Ask the owner of CryptBridge-v2 to tick folders for it.")
@@ -287,6 +286,17 @@
     loadContinue();
     if (!driveChecks && !remote()) watchDrives();
   }
+
+  // The vaults, and below them the ordinary folders (0.42).
+  function drawCards() {
+    const plain = vaults.filter((v) => v.plain);
+    el("vault-list").replaceChildren(...vaults.filter((v) => !v.plain).map(vaultCard));
+    el("folder-list").replaceChildren(...plain.map(vaultCard));
+    el("folders-block").hidden = plain.length === 0;
+  }
+
+  // The mark of a folder without encryption.
+  const openMark = () => h("span", { class: "badge open", title: T("The files in it lie on the disk as they are."), text: T("not encrypted") });
 
   async function loadVaults() {
     try {
@@ -302,7 +312,7 @@
       // Another device learns only the name of a vault; an administrator
       // also sees how full it and its cloud are (0.29.12).
       const card = h("li", { class: "card vault-card", tabindex: "0", "data-path": v.id, onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.target === card && e.key === "Enter") go(v.id, ""); } },
-        h("div", { class: "title" }, icon("vault"), h("span", { text: v.name })),
+        h("div", { class: "title" }, icon(v.plain ? "dir" : "vault"), h("span", { text: v.name }), v.plain ? openMark() : null),
         UI.mode.change ? h("div", { class: "vault-status", "data-id": v.id }) : null);
       return card;
     }
@@ -311,9 +321,9 @@
       Dialogs.vaultSettings(v, render);
     } });
     const card = h("li", { class: "card vault-card", tabindex: "0", "data-path": v.id, onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.target === card && e.key === "Enter") go(v.id, ""); } },
-      h("div", { class: "title" }, icon("vault"), h("span", { text: v.name }), more),
+      h("div", { class: "title" }, icon(v.plain ? "dir" : "vault"), h("span", { text: v.name }), more),
       h("div", { class: "where", text: v.where }),
-      h("div", { class: "drive-row" }, Drives.chip(v, render)),
+      h("div", { class: "drive-row" }, v.plain ? openMark() : Drives.chip(v, render)),
       h("div", { class: "vault-status", "data-id": v.id }));
     return card;
   }
@@ -328,7 +338,7 @@
     setTimeout(async () => {
       if (el("home-view").hidden) { driveChecks = 0; return; }
       await loadVaults();
-      el("vault-list").replaceChildren(...vaults.map(vaultCard));
+      drawCards();
       Status.paint();
       watchDrives();
     }, 2000);
@@ -501,6 +511,7 @@
       nodes.push(h("span", { class: "sep", text: "›" }));
       nodes.push(crumb(part, parts.slice(0, i + 1).join("/")));
     });
+    if ((vaults.find((v) => v.id === route.vault) || {}).plain) nodes.push(openMark());
     el("crumbs").replaceChildren(...nodes);
   }
 
@@ -846,6 +857,7 @@
     document.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => setLang(b.dataset.lang)));
     el("home-button").addEventListener("click", goHome);
     el("add-vault-button").addEventListener("click", () => Dialogs.addVault(() => render()));
+    el("add-folder-button").addEventListener("click", () => Dialogs.addFolder(() => render()));
     el("theme-button").addEventListener("click", UI.nextTheme);
     el("menu-button").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
     document.addEventListener("click", (e) => { if (!el("menu").hidden && !el("menu").contains(e.target)) el("menu").hidden = true; });

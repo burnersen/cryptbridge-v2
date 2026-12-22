@@ -165,6 +165,24 @@ func (s *Server) apiAddVault(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"vault": v})
 }
 
+// apiAddFolder adds an ordinary folder without encryption.
+func (s *Server) apiAddFolder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+		Path string `json:"path"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	v, err := s.app.AddFolder(req.Name, req.Path)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, map[string]any{"vault": v})
+}
+
 func (s *Server) apiCreateVault(w http.ResponseWriter, r *http.Request) {
 	var spec app.VaultSpec
 	if err := readJSON(r, &spec); err != nil {

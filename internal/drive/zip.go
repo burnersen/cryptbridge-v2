@@ -28,7 +28,7 @@ func (d *Drive) WriteZip(ctx context.Context, w io.Writer, paths []string) error
 		if err != nil {
 			return err
 		}
-		if protected(p) && p != "" {
+		if d.Internal(p) {
 			return ErrProtected
 		}
 		obj, isDir, err := stat(ctx, f, p)
@@ -48,7 +48,7 @@ func (d *Drive) WriteZip(ctx context.Context, w io.Writer, paths []string) error
 		err = walk.ListR(ctx, f, p, true, -1, walk.ListAll, func(entries fs.DirEntries) error {
 			for _, e := range entries {
 				rel := strings.TrimPrefix(strings.TrimPrefix(e.Remote(), p), "/")
-				if p == "" && (rel == checkFile || rel == TrashDir || strings.HasPrefix(rel, TrashDir+"/")) {
+				if p == "" && d.Internal(rel) {
 					continue
 				}
 				name := path.Join(top, rel)

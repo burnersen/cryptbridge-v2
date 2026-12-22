@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"sort"
 	"strings"
@@ -98,6 +99,22 @@ func Detect(ctx context.Context, loc Location) ([]Candidate, error) {
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].Path < found[j].Path })
 	return found, nil
+}
+
+// FolderLooksEncrypted reports whether the names in the folder dir of this
+// computer are those of a vault. It looks at this one folder only.
+func FolderLooksEncrypted(dir string) bool {
+	list, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	var entries []rawEntry
+	for _, e := range list {
+		if !ignoredNames[strings.ToLower(e.Name())] {
+			entries = append(entries, rawEntry{name: e.Name(), isDir: e.IsDir()})
+		}
+	}
+	return mostlyEncrypted(entries, DefaultCrypt())
 }
 
 // hasMagic reads the first bytes of the first file in a folder.

@@ -74,9 +74,12 @@ type Vault struct {
 	Location vault.Location `json:"location"`
 	Crypt    vault.Crypt    `json:"crypt"`
 	Keys     vault.Keys     `json:"keys"`
-	Profile  string         `json:"profile"`          // tuning profile
-	Custom   *tuning.Values `json:"custom,omitempty"` // own values for the profile "custom"
-	Added    time.Time      `json:"added"`
+	// Plain marks an ordinary folder of this computer without encryption
+	// (0.42): no keys, never a drive, not exported.
+	Plain   bool           `json:"plain,omitempty"`
+	Profile string         `json:"profile"`          // tuning profile
+	Custom  *tuning.Values `json:"custom,omitempty"` // own values for the profile "custom"
+	Added   time.Time      `json:"added"`
 	// Mount is where the vault was last connected as a drive: a drive
 	// letter ("Z:") on Windows, a folder on Linux. Empty: never.
 	Mount string `json:"mount,omitempty"`

@@ -13,6 +13,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"os"
 	"path"
 	"strconv"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
+	"github.com/burnersen/cryptbridge-v2/internal/recycle"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
 
@@ -45,6 +47,10 @@ func fileErr(err error) error {
 		return userr.Wrap(err, http.StatusBadRequest, "The request is not valid.", "Reload the page.")
 	case errors.Is(err, drive.ErrNotFound), errors.Is(err, fs.ErrorObjectNotFound), errors.Is(err, fs.ErrorDirNotFound):
 		return userr.Wrap(err, http.StatusNotFound, "This file or folder was not found.", "It may have been moved or deleted. Read the folder afresh.")
+	case errors.Is(err, recycle.ErrNoTrash):
+		return userr.Wrap(err, http.StatusConflict, "It could not go into the trash of this computer.", "Nothing was deleted. Delete it in the file manager of the computer.")
+	case errors.Is(err, os.ErrPermission):
+		return userr.Wrap(err, http.StatusForbidden, "The computer does not allow the change.", "Check the rights of the folder, and whether another program has the file open.")
 	case errors.Is(err, context.Canceled):
 		return userr.Wrap(err, http.StatusConflict, "Stopped.", "What was done until then stays done.")
 	default:
@@ -204,6 +210,8 @@ type pathsRequest struct {
 	Vault string   `json:"vault"`
 	Paths []string `json:"paths"`
 	Link  bool     `json:"link"` // apiZip: a link that leaves the page (stream.go)
+	// ForGood: the page asked whether to delete for good (apiDelete).
+	ForGood bool `json:"forGood"`
 }
 
 func (s *Server) readPaths(w http.ResponseWriter, r *http.Request) (*drive.Drive, pathsRequest, bool) {
@@ -232,6 +240,11 @@ func (s *Server) apiTrash(w http.ResponseWriter, r *http.Request) { s.apiDelete(
 func (s *Server) apiDelete(w http.ResponseWriter, r *http.Request) {
 	d, req, ok := s.readPaths(w, r)
 	if !ok {
+		return
+	}
+	if d.Plain() && !req.ForGood && !d.HasTrash() {
+		// The page promised the trash, but there is none (any more).
+		s.fail(w, r, userr.New(http.StatusConflict, "This disk has no trash.", "Nothing was deleted. Reload the page and delete again: it then asks whether to delete for good."))
 		return
 	}
 	s.startJob(w, r, jobs.Job{Kind: "delete", Vault: req.Vault}, req.Paths, func(ctx context.Context, prog *drive.Progress) error {

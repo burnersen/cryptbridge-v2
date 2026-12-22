@@ -16,8 +16,10 @@ import (
 
 	"github.com/rclone/rclone/fs"
 
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/keyring"
 	"github.com/burnersen/cryptbridge-v2/internal/mount"
+	"github.com/burnersen/cryptbridge-v2/internal/recycle"
 	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 	"github.com/burnersen/cryptbridge-v2/internal/vault"
@@ -33,6 +35,10 @@ type VaultInfo struct {
 	Profile  string         `json:"profile"`
 	Custom   *tuning.Values `json:"custom,omitempty"`
 	HasSalt  bool           `json:"hasSalt"`
+	// Plain: an ordinary folder without encryption (folders.go); Trash:
+	// what is deleted in it goes into the trash of this computer.
+	Plain bool `json:"plain,omitempty"`
+	Trash bool `json:"trash,omitempty"`
 	// Drive is where the vault is connected as a drive now ("" if not);
 	// Mount is where it was last, or where it would go.
 	Drive        string   `json:"drive"`
@@ -48,11 +54,15 @@ type VaultInfo struct {
 func infoOf(v keyring.Vault) VaultInfo {
 	return VaultInfo{ID: v.ID, Name: v.Name, Where: v.Location.String(), Location: v.Location,
 		Crypt: v.Crypt, Profile: v.Profile, Custom: v.Custom, HasSalt: v.Keys.Salt != "",
-		Mount: v.Mount, AutoConnect: v.AutoConnect}
+		Plain: v.Plain, Mount: v.Mount, AutoConnect: v.AutoConnect}
 }
 
 // withDrive adds what the app knows about the vault's drive.
 func (a *App) withDrive(info VaultInfo, v keyring.Vault, letters bool) VaultInfo {
+	if v.Plain {
+		info.Trash = recycle.Has(v.Location.CleanPath())
+		return info
+	}
 	info.Drive = a.driveOf(v.ID)
 	if info.Drive != "" {
 		info.Mount = info.Drive
@@ -86,6 +96,7 @@ type VaultSpec struct {
 	Crypt    vault.Crypt    `json:"crypt"`
 	Keys     vault.Keys     `json:"keys"`
 	Profile  string         `json:"profile"`
+	plain    bool           // only from AddFolder
 }
 
 func (s *VaultSpec) check() error {
@@ -218,7 +229,7 @@ func (a *App) CreateVault(ctx context.Context, s VaultSpec) (VaultInfo, error) {
 
 func (a *App) saveNewVault(k *keyring.Keyring, s VaultSpec) (VaultInfo, error) {
 	nv := keyring.Vault{ID: newID(), Name: s.Name, Location: s.Location, Crypt: s.Crypt, Keys: s.Keys,
-		Profile: s.Profile, Added: a.now()}
+		Plain: s.plain, Profile: s.Profile, Added: a.now()}
 	if nv.Name == "" {
 		nv.Name = lastPart(s.Location.CleanPath())
 	}
@@ -356,12 +367,22 @@ func (a *App) Sheet(id, master string) (Sheet, error) {
 	if !ok {
 		return Sheet{}, errNoVault()
 	}
+	if v.Plain {
+		return Sheet{}, userr.New(http.StatusBadRequest, "This is an ordinary folder.", "It has no password, so it needs no emergency sheet.")
+	}
 	a.log.Info("emergency sheet shown", "vault", id)
 	return Sheet{Name: v.Name, Where: v.Location.String(), Crypt: v.Crypt, Keys: v.Keys, Location: v.Location, Made: a.now()}, nil
 }
 
 // openVaultFs opens the decrypted vault for a drive.
 func openVaultFs(ctx context.Context, v keyring.Vault) (fs.Fs, error) {
+	if v.Plain {
+		f, err := drive.LocalFolder(ctx, v.Location.CleanPath())
+		if err != nil {
+			return nil, rcloneErr(err, v.Location.String())
+		}
+		return f, nil
+	}
 	f, err := vault.Open(ctx, "vault-"+v.ID, v.Location, v.Crypt, v.Keys)
 	if err != nil {
 		return nil, rcloneErr(err, v.Location.String())

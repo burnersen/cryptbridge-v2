@@ -36,6 +36,7 @@ var ErrBadPath = errors.New("invalid path")
 type Drive struct {
 	vfs    *vfs.VFS
 	f      fs.Fs  // the vault as the page changes it
+	plain  string // the folder on the disk, for one without encryption (plain.go); "": a vault
 	reads  *reads // the downloads of the VFS and who waits for them (reading.go); nil: a folder of this computer
 	opened time.Time
 	// sending counts the uploads of the page (Upload) on their way into
@@ -58,13 +59,18 @@ func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
 	// own (vfs.New copies it from ctx), so page and drive both skip it.
 	fi, err := filter.NewFilter(nil)
 	if err == nil {
-		err = fi.AddRule("- /" + checkFile)
+		if _, plain := f.(localFolder); !plain {
+			err = fi.AddRule("- /" + checkFile)
+		}
 	}
 	if err != nil {
 		return nil, err
 	}
 	o := opt
 	d := &Drive{f: noTrash{f}, opened: time.Now()} // no desktop trash inside (notrash.go)
+	if l, ok := f.(localFolder); ok {
+		d.f, d.plain = f, l.dir
+	}
 	seen := d.f
 	if o.CacheMode == vfscommon.CacheModeFull { // a cloud
 		d.reads = &reads{streams: o.ChunkStreams, ahead: int64(o.ReadAhead), files: map[string]*fileReads{}}
@@ -223,7 +229,7 @@ func (d *Drive) List(dir string) ([]Entry, error) {
 	}
 	out := make([]Entry, 0, len(infos))
 	for _, fi := range infos {
-		if dir == "" && (fi.Name() == checkFile || fi.Name() == TrashDir) {
+		if d.hidden(dir, fi.Name()) {
 			continue
 		}
 		out = append(out, entryOf(dir, fi))
@@ -315,7 +321,7 @@ func (d *Drive) CountDir(ctx context.Context, dir string) (Count, error) {
 	var c Count
 	err := walk.ListR(ctx, d.Fs(), dir, true, -1, walk.ListAll, func(entries fs.DirEntries) error {
 		for _, e := range entries {
-			if Protected(e.Remote()) {
+			if d.protected(e.Remote()) {
 				continue
 			}
 			switch x := e.(type) {
