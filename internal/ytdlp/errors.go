@@ -37,7 +37,9 @@ func explain(said string) error {
 	low := strings.ToLower(said)
 	const status = http.StatusUnprocessableEntity
 	switch {
-	case has(low, "sign in to confirm", "not a bot", "login required", "http error 401", "unauthorized", "requires authentication",
+	case has(low, "not a bot"):
+		return userr.Wrap(cause, status, "The site takes this internet connection for a robot.", "Wait an hour, or save the cookies of the site under Menu > Portal logins. Servers in a data center often need that.")
+	case has(low, "sign in to confirm", "login required", "http error 401", "unauthorized", "requires authentication",
 		"registered users", "you need to log in", "private video", "this video is private", "members-only", "join this channel",
 		"premium", "subscriber", "purchase", "confirm your age", "age-restricted", "age restricted", "inappropriate for some users"):
 		return userr.Wrap(cause, status, "The site only shows this video to logged-in users.", "Save the cookies of the site under Menu > Portal logins and try again.")

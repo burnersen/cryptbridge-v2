@@ -7,8 +7,8 @@ package ytdlp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"mime"
 	"net"
@@ -50,14 +50,24 @@ func errLocal() error {
 	return userr.New(http.StatusForbidden, "Addresses in the own network are not loaded.", "Only addresses on the internet can be loaded.")
 }
 
-// PublicURL checks an address before anything is loaded from it: http or
-// https, and a host on the internet. An address in the own network would
-// reach services of this computer or of the home network.
-func PublicURL(ctx context.Context, raw string) (*url.URL, error) {
+// ParseURL reads an address: http or https, with a host. Whether the host
+// is on the internet is for PublicURL.
+func ParseURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if raw == "" || len(raw) > URLMax || strings.ContainsAny(raw, "\r\n\t ") || err != nil ||
 		(u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
 		return nil, userr.New(http.StatusBadRequest, "This is not an address that can be loaded.", "Paste an address that starts with https:// or http://.")
+	}
+	return u, nil
+}
+
+// PublicURL checks an address before anything is loaded from it: http or
+// https, and a host on the internet. An address in the own network would
+// reach services of this computer or of the home network.
+func PublicURL(ctx context.Context, raw string) (*url.URL, error) {
+	u, err := ParseURL(raw)
+	if err != nil {
+		return nil, err
 	}
 	if AllowLocal {
 		return u, nil
@@ -136,8 +146,49 @@ func client() *http.Client {
 	}}
 }
 
-// Progress gets the share loaded so far, 0 to 1; -1 when the size is not known.
-type Progress func(share float64)
+// Report is how far a download is.
+type Report struct {
+	Share float64 // 0 to 1; -1 when the size is not known
+	Speed float64 // bytes a second over the last seconds; 0: not known yet
+	Left  float64 // seconds; -1: not known
+	Title string  // of the video, when the site names it
+}
+
+// Progress gets the state of a download again and again.
+type Progress func(Report)
+
+// speedOver is the time the shown speed is measured over.
+const speedOver = 5 * time.Second
+
+// meter measures the speed from the bytes loaded so far.
+type meter struct {
+	at    []time.Time
+	bytes []float64
+}
+
+// speed notes the bytes loaded until now and gives the bytes a second.
+func (m *meter) speed(now time.Time, bytes float64) float64 {
+	if n := len(m.at); n == 0 || now.Sub(m.at[n-1]) >= speedOver/20 {
+		m.at, m.bytes = append(m.at, now), append(m.bytes, bytes)
+	}
+	for len(m.at) > 2 && now.Sub(m.at[1]) >= speedOver {
+		m.at, m.bytes = m.at[1:], m.bytes[1:]
+	}
+	took := now.Sub(m.at[0]).Seconds()
+	if took < 1 {
+		return 0
+	}
+	return max((bytes-m.bytes[0])/took, 0)
+}
+
+// report puts share, speed and the time left together.
+func (m *meter) report(share, bytes float64) Report {
+	r := Report{Share: share, Speed: m.speed(time.Now(), bytes), Left: -1}
+	if r.Speed > 0 && share > 0 {
+		r.Left = bytes * (1 - share) / share / r.Speed
+	}
+	return r
+}
 
 // mediaType says whether a Content-Type is a film or a song itself (and
 // not a page, a list of parts or anything else, which is for yt-dlp).
@@ -176,19 +227,14 @@ func nameOf(resp *http.Response) string {
 	return name
 }
 
-// Direct loads the video file at u into dir and gives its path. It gives
-// "" when the address is not a video file itself (a web page, a list of
-// parts, or a site that refuses plain requests): then it is one for
-// yt-dlp. cookies is the text of a cookies.txt, or "".
-func Direct(ctx context.Context, u *url.URL, cookies, dir string, progress Progress) (string, error) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	var stalled atomic.Bool // the idle timer ended it, not the user
-	stall := time.AfterFunc(idle, func() { stalled.Store(true); cancel() })
-	defer stall.Stop()
+// openDirect asks for u and gives the answer when it is a video file
+// itself; nil when it is not (a web page, a list of parts, or a site that
+// refuses plain requests): then it is one for yt-dlp. cookies is the text
+// of a cookies.txt, or "".
+func openDirect(ctx context.Context, u *url.URL, cookies string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (CryptBridge-v2)")
 	req.Header.Set("Accept", "*/*")
@@ -198,26 +244,42 @@ func Direct(ctx context.Context, u *url.URL, cookies, dir string, progress Progr
 	resp, err := client().Do(req)
 	if err != nil {
 		var ue *userr.Error
-		switch {
-		case ctx.Err() != nil && !stalled.Load():
-			return "", ctx.Err()
-		case errors.As(err, &ue):
-			return "", ue
+		if errors.As(err, &ue) {
+			return nil, ue
 		}
-		return "", userr.Wrap(err, http.StatusBadGateway, "The site did not answer.", "Check the address and try again.")
+		return nil, userr.Wrap(err, http.StatusBadGateway, "The site did not answer.", "Check the address and try again.")
 	}
-	defer resp.Body.Close() // read only
 	switch resp.StatusCode {
 	case http.StatusOK:
+		if mediaType(resp.Header.Get("Content-Type"), nameOf(resp)) {
+			return resp, nil
+		}
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusNotAcceptable:
-		return "", nil // some portals refuse plain requests; yt-dlp knows them
+		// some portals refuse plain requests; yt-dlp knows them
 	default:
-		return "", userr.New(http.StatusUnprocessableEntity, "The site answered with an error ({code}).", "Check the address in your browser.").With("code", strconv.Itoa(resp.StatusCode))
+		err = userr.New(http.StatusUnprocessableEntity, "The site answered with an error ({code}).", "Check the address in your browser.").With("code", strconv.Itoa(resp.StatusCode))
 	}
+	_ = resp.Body.Close() // ignore: read only
+	return nil, err
+}
+
+// Direct loads the video file at u into dir and gives its path; "" when
+// the address is one for yt-dlp (openDirect).
+func Direct(ctx context.Context, u *url.URL, cookies, dir string, progress Progress) (string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var stalled atomic.Bool // the idle timer ended it, not the user
+	stall := time.AfterFunc(idle, func() { stalled.Store(true); cancel() })
+	defer stall.Stop()
+	resp, err := openDirect(ctx, u, cookies)
+	if err != nil && ctx.Err() != nil && !stalled.Load() {
+		return "", ctx.Err()
+	}
+	if err != nil || resp == nil {
+		return "", err
+	}
+	defer resp.Body.Close() // read only
 	name := nameOf(resp)
-	if !mediaType(resp.Header.Get("Content-Type"), name) {
-		return "", nil
-	}
 	if name == "" {
 		name = "video"
 	}
@@ -227,6 +289,7 @@ func Direct(ctx context.Context, u *url.URL, cookies, dir string, progress Progr
 		return "", err
 	}
 	total, done := resp.ContentLength, int64(0)
+	speed := &meter{}
 	buf := make([]byte, 256<<10)
 	for err == nil {
 		n, rerr := resp.Body.Read(buf)
@@ -237,9 +300,9 @@ func Direct(ctx context.Context, u *url.URL, cookies, dir string, progress Progr
 				break
 			}
 			if total > 0 {
-				progress(float64(done) / float64(total))
+				progress(speed.report(float64(done)/float64(total), float64(done)))
 			} else {
-				progress(-1)
+				progress(speed.report(-1, float64(done)))
 			}
 		}
 		if errors.Is(rerr, io.EOF) {
@@ -265,31 +328,86 @@ func Direct(ctx context.Context, u *url.URL, cookies, dir string, progress Progr
 	return target, nil
 }
 
-// portalArgs are yt-dlp's arguments: one video, best as MP4 with H.264
-// (plays on the iPhone and the Apple TV), no settings of the user, no
-// cache, a file with a part missing is never written as done.
-func portalArgs(u, out, cookies, ffmpegDir string) []string {
-	args := []string{"--ignore-config", "--no-playlist", "--no-cache-dir", "--newline", "--no-mtime", "--no-colors",
-		"--progress-template", "download:CBP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
-		"-S", "vcodec:h264,res,acodec:m4a", "--merge-output-format", "mp4",
-		"--retry-sleep", "fragment:exp=1:20", "--abort-on-unavailable-fragments",
-		"--windows-filenames", "--trim-filenames", "150", "-o", filepath.Join(out, "%(title)s.%(ext)s")}
-	if ffmpegDir != "" {
-		args = append(args, "--ffmpeg-location", ffmpegDir)
-	}
-	if cookies != "" {
-		args = append(args, "--cookies", cookies)
-	}
-	return append(args, "--", u)
+// The quality the user chooses.
+const (
+	// Everywhere: H.264 with AAC first, which every device plays (the
+	// iPhone and the Apple TV too). On YouTube that ends at 1080p.
+	Everywhere = "everywhere"
+	// Best: the highest resolution up to 4K, in whatever codec the site has
+	// it (AV1, VP9); newer devices play it.
+	Best = "best"
+)
+
+// sorts are yt-dlp's orders of the formats by quality.
+var sorts = map[string]string{
+	Everywhere: "vcodec:h264,res,acodec:m4a",
+	Best:       "res:2160,fps,acodec:m4a",
 }
 
-// portalProgress reads yt-dlp's progress lines. A video comes in parts
-// (the picture, then the sound): each new part starts at 0 again.
+// atOnce: so many parts of a video that comes in parts are loaded at a time.
+const atOnce = "4"
+
+// Page is a page of a video portal and what yt-dlp gets for it.
+type Page struct {
+	URL     string
+	Item    int    // which video of the page or list, from 1; 0: the one there
+	Quality string // Everywhere (also "") or Best
+	Exe     string // the checked yt-dlp (Tool.Ready)
+	Deno    string // the JavaScript runtime (Deno.For), or ""
+	FFmpeg  string // the FFmpeg that joins picture and sound, or ""
+	Cookies string // a cookies.txt, or ""
+}
+
+// args are the arguments for every call: no settings of the user, no
+// cache, the choice of the format.
+func (p Page) args(more ...string) []string {
+	order := sorts[p.Quality]
+	if order == "" {
+		order = sorts[Everywhere]
+	}
+	args := append([]string{"--ignore-config", "--no-cache-dir", "--no-colors", "-S", order}, more...)
+	if p.Deno != "" {
+		args = append(args, "--js-runtimes", "deno:"+p.Deno)
+	}
+	if p.FFmpeg != "" {
+		args = append(args, "--ffmpeg-location", filepath.Dir(p.FFmpeg))
+	}
+	if p.Cookies != "" {
+		args = append(args, "--cookies", p.Cookies)
+	}
+	return append(args, "--", p.URL)
+}
+
+// loadArgs load one video as an MP4; a file with a part missing is never
+// written as done. Several videos on a page without a choice (Item 0): the
+// first ones are loaded and the largest is taken (Portal).
+func (p Page) loadArgs(out string) []string {
+	items := "1:10"
+	if p.Item > 0 {
+		items = strconv.Itoa(p.Item)
+	}
+	return p.args("--no-playlist", "--playlist-items", items, "--newline", "--no-mtime", "--progress",
+		"--print", "before_dl:CBI %(requested_formats.:.{format_id,filesize,filesize_approx})j %(title)s",
+		"--progress-template", "download:CBP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
+		"--merge-output-format", "mp4", "--concurrent-fragments", atOnce,
+		"--retry-sleep", "fragment:exp=1:20", "--abort-on-unavailable-fragments",
+		"--windows-filenames", "--trim-filenames", "150", "-o", filepath.Join(out, "%(title)s.%(ext)s"))
+}
+
+// portalProgress reads yt-dlp's lines. A video comes in parts (the
+// picture, then the sound): CBI names them with their sizes, as far as the
+// site tells them, and the title; CBP is how far the part now is, and each
+// new part starts at 0 again.
 type portalProgress struct {
-	fn   Progress
-	line []byte
-	part int
-	last float64
+	fn    Progress
+	line  []byte
+	title string
+	sizes []float64 // of the parts; 0: not known
+	part  int
+	last  float64 // bytes of the part now
+	whole float64 // bytes of the parts before
+	share float64
+	speed meter
 }
 
 func (p *portalProgress) Write(b []byte) (int, error) {
@@ -302,13 +420,17 @@ func (p *portalProgress) Write(b []byte) (int, error) {
 		p.read(strings.TrimSpace(string(p.line[:i])))
 		p.line = p.line[i+1:]
 	}
-	if len(p.line) > 8192 {
+	if len(p.line) > 64<<10 {
 		p.line = p.line[:0]
 	}
 	return len(b), nil
 }
 
 func (p *portalProgress) read(line string) {
+	if rest, ok := strings.CutPrefix(line, "CBI "); ok {
+		p.begin(rest)
+		return
+	}
 	f := strings.Fields(line)
 	if len(f) < 2 || f[0] != "CBP" {
 		return
@@ -326,13 +448,63 @@ func (p *portalProgress) read(line string) {
 	}
 	if got < p.last {
 		p.part++
+		p.whole += p.last
 	}
 	p.last = got
-	if total <= 0 {
-		p.fn(-1)
-		return
+	share := p.shareOf(got, total)
+	if share >= 0 {
+		// An estimate goes up and down, the bar only on.
+		p.share = min(max(p.share, share), 0.99)
+		share = p.share
 	}
-	p.fn(min((float64(p.part)+min(got/total, 1))/float64(p.part+1), 0.99))
+	r := p.speed.report(share, p.whole+got)
+	r.Title = p.title
+	p.fn(r)
+}
+
+// begin reads what CBI says of the video that comes now: the list of its
+// parts ("NA" or empty: one part) and the title.
+func (p *portalProgress) begin(said string) {
+	*p = portalProgress{fn: p.fn, line: p.line}
+	var parts []struct {
+		Size   float64 `json:"filesize"`
+		Approx float64 `json:"filesize_approx"`
+	}
+	dec := json.NewDecoder(strings.NewReader(said))
+	if strings.HasPrefix(said, "[") && dec.Decode(&parts) == nil {
+		said = said[dec.InputOffset():]
+	} else {
+		said = strings.TrimPrefix(said, "NA")
+	}
+	for _, part := range parts {
+		p.sizes = append(p.sizes, max(part.Size, part.Approx))
+	}
+	if p.title = strings.TrimSpace(said); p.title == "NA" {
+		p.title = ""
+	}
+	p.fn(Report{Share: -1, Left: -1, Title: p.title})
+}
+
+// shareOf is the share of the whole video when got of total bytes of the
+// part now are there: by the sizes when the site told all, else every part
+// counts the same.
+func (p *portalProgress) shareOf(got, total float64) float64 {
+	var all, before float64
+	known := p.part < len(p.sizes)
+	for i, size := range p.sizes {
+		known = known && size > 0
+		all += size
+		if i < p.part {
+			before += size
+		}
+	}
+	if known {
+		return (before + min(got, p.sizes[p.part])) / all
+	}
+	if total <= 0 {
+		return -1
+	}
+	return (float64(p.part) + min(got/total, 1)) / float64(max(len(p.sizes), p.part+1))
 }
 
 // lastLines keeps the ERROR lines of yt-dlp, and its last lines.
@@ -370,28 +542,30 @@ func (l *lastLines) said() string {
 	return strings.Join(lines, " ")
 }
 
-// Portal loads the video of a page of a video portal with yt-dlp into
-// dir and gives its path. exe is the checked yt-dlp (Ready), cookiesFile
-// a cookies.txt or "", ffmpegExe the FFmpeg that joins picture and sound.
-func Portal(ctx context.Context, exe, u, cookiesFile, ffmpegExe, dir string, progress Progress) (string, error) {
+// run starts yt-dlp for p; what it says when it fails becomes the error.
+func (p Page) run(ctx context.Context, stdout io.Writer, silence time.Duration, dir string, args []string) error {
+	said := &lastLines{}
+	err := ffmpeg.RunTool(ctx, stdout, said, silence, dir, p.Exe, args...)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
+		if s := said.said(); s != "" {
+			return explain(s)
+		}
+		return explain(err.Error())
+	}
+	return nil
+}
+
+// Portal loads the video of p with yt-dlp into dir and gives its path.
+func Portal(ctx context.Context, p Page, dir string, progress Progress) (string, error) {
 	out := filepath.Join(dir, "dl")
 	if err := os.MkdirAll(out, 0o700); err != nil {
 		return "", err
 	}
-	ffmpegDir := ""
-	if ffmpegExe != "" {
-		ffmpegDir = filepath.Dir(ffmpegExe)
-	}
-	said := &lastLines{}
-	err := ffmpeg.RunTool(ctx, &portalProgress{fn: progress}, said, 10*time.Minute, dir, exe, portalArgs(u, out, cookiesFile, ffmpegDir)...)
-	if ctx.Err() != nil {
-		return "", ctx.Err()
-	}
-	if err != nil {
-		if s := said.said(); s != "" {
-			return "", explain(s)
-		}
-		return "", explain(err.Error())
+	if err := p.run(ctx, &portalProgress{fn: progress}, 10*time.Minute, dir, p.loadArgs(out)); err != nil {
+		return "", err
 	}
 	entries, err := os.ReadDir(out)
 	if err != nil {
@@ -408,7 +582,7 @@ func Portal(ctx context.Context, exe, u, cookiesFile, ffmpegExe, dir string, pro
 		}
 	}
 	if best == "" {
-		return "", explain("Unsupported URL: " + fmt.Sprint(u))
+		return "", explain("Unsupported URL: " + p.URL)
 	}
 	return best, nil
 }

@@ -543,7 +543,7 @@ const Files = (() => {
       case "rename": return T("Renaming {name}", { name });
       case "mp4": return T("MP4 of {name}", { name });
       case "cut": return T("Cut of {name}", { name });
-      case "fetch": return T("Video from {name}", { name });
+      case "fetch": return T("Video: {name}", { name });
       case "shrink": return T("Converting {name}", { name });
       case "upload": return T("Into the vault: {name}", { name });
       default: return T("Working");
@@ -571,16 +571,17 @@ const Files = (() => {
   }
 
   function jobRow(j) {
-    const now = j.kind === "shrink" && j.state === "running" && j.live && j.live.name; // the video converted now, not the first one
+    // the video converted or loaded now, not the first one
+    const now = j.live && ((j.kind === "shrink" && j.state === "running" && j.live.name) || (j.kind === "fetch" && (j.state === "running" || j.count === 1) && j.live.title));
     let title = now ? jobTitle(Object.assign({}, j, { title: now })) : jobTitle(j);
     if (!now && j.count > 1) title += " " + T("and {n} more", { n: j.count - 1 });
-    const li = h("li", { class: "transfer " + j.state + (now ? " now" : ""), "data-k": "j" + j.id }, h("span", { class: "name", text: title }));
+    const li = h("li", { class: "transfer " + j.state + (now && j.kind === "shrink" ? " now" : ""), "data-k": "j" + j.id }, h("span", { class: "name", text: title }));
     if (j.state === "running") li.append(stopRow("stop-job", j.id));
     if (j.by) li.append(h("small", { class: "muted", "data-k": "by", text: T("Started by {name}", { name: j.by }) }));
     if (j.kind === "shrink" && j.live) {
       li.append(...Shrink.live(j)); // the live state of converting (shrink.js)
     } else if (j.state === "running" && j.step) {
-      li.append(...stepRow(j));
+      li.append(...stepRow(j), ...(j.kind === "fetch" ? Fetch.jobLines(j) : []));
     } else if (j.state === "running") {
       const bar = h("progress", { max: String(Math.max(j.bytes, 1)), value: String(Math.min(j.moved, j.bytes)) });
       if (!j.bytes) bar.removeAttribute("value");
@@ -592,7 +593,7 @@ const Files = (() => {
     } else {
       const box = h("div", { class: "error-box" });
       showError(box, j.error || { msg: "Something went wrong." });
-      li.append(box);
+      li.append(box, ...(j.kind === "fetch" ? Fetch.jobLines(j) : []));
     }
     return li;
   }
@@ -604,7 +605,7 @@ const Files = (() => {
       save: T("Saving into the vault"), trash: T("Deleting the original"), delete: T("Deleting the original") }[j.step] || T("Working");
     const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(j.share, 1))) });
     if (j.share < 0) bar.removeAttribute("value");
-    return [bar, h("small", { class: "muted", text: what + (j.share >= 0 ? " · " + Math.floor(j.share * 100) + " %" : "") })];
+    return [bar, h("small", { class: "muted", text: what + (j.share >= 0 ? " · " + Math.floor(j.share * 100) + " %" : "") + (j.kind === "fetch" ? Fetch.pace(j) : "") })];
   }
 
   function uploadRow(u) {
@@ -695,7 +696,7 @@ const Files = (() => {
         if (j.by) { knownJobs.set(j.id, j.state); continue; } // someone else's: no message
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
         if (j.state === "done" && j.kind === "cut") toast(T("The cut is ready, next to the original."));
-        if (j.state === "done" && j.kind === "fetch") toast(T("The video is loaded and in its folder."));
+        if (j.state === "done" && j.kind === "fetch") toast(j.count > 1 ? T("The videos are loaded and in their folder.") : T("The video is loaded and in its folder."));
         if (j.state === "done" && j.kind === "rename") toast(T("The names are clean."));
         if (j.state === "done" && j.kind === "shrink") toast(T("Converting has ended. The results are next to the originals."));
       }

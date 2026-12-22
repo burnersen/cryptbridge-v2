@@ -57,6 +57,11 @@ func download(ctx context.Context, dir string, b Build, progress func(done, tota
 	return "", fmt.Errorf("download of %s failed: %s", b.File, strings.Join(problems, "; "))
 }
 
+// Download is download for another pinned helper program (yt-dlp's Deno).
+func Download(ctx context.Context, dir string, b Build, progress func(done, total int64)) (string, error) {
+	return download(ctx, dir, b, progress)
+}
+
 // short is an address for the log: host and path, no query.
 func short(u string) string {
 	p, err := url.Parse(u)

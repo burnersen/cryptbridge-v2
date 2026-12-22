@@ -1,0 +1,79 @@
+# CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Fills the own mirror of Deno (kit 08 S4): the release deno-<version> of
+# this repo, which the program tries first (internal/ytdlp/deno.json).
+#
+#   Actions > Mirror Deno > Run workflow
+#
+# First the program's own code downloads, checks and unpacks the build on
+# every kind of computer and Deno runs a line of JavaScript there
+# (TestLiveDeno). Then every file is loaded from the original, checked and
+# put into the mirror, a pre-release that never becomes "latest".
+name: Mirror Deno
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-deno
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: download, unpack and run the real Deno
+        env:
+          CRYPTBRIDGE_V2_TEST_DENO: original
+        run: go test -count=1 -timeout 10m -v -run 'TestLiveDeno|TestDenoJSON' ./internal/ytdlp
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: load, check and mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin=internal/ytdlp/deno.json
+          version=$(jq -r .deno.version "$pin")
+          tag="deno-$version"
+          mkdir -p mirror
+          {
+            echo "The Deno $version that CryptBridge-v2 downloads for yt-dlp, unchanged, as a mirror of the original builds."
+            echo "The program checks size and SHA-256 of every file ($pin). License: $(jq -r .deno.license "$pin")."
+            echo
+            echo "| File | For | Size | SHA-256 | Build | Source code |"
+            echo "|---|---|---|---|---|---|"
+          } > notes.md
+          for key in $(jq -r '.deno.builds | keys[]' "$pin"); do
+            IFS=$'\t' read -r file size sha url build source < <(jq -r ".deno.builds[\"$key\"] | [.file, .size, .sha256, .urls[-1], .build, .source] | @tsv" "$pin")
+            curl -fsSL --retry 3 -o "mirror/$file" "$url"
+            got_size=$(stat -c %s "mirror/$file")
+            got_sha=$(sha256sum "mirror/$file" | cut -d' ' -f1)
+            if [ "$got_size" != "$size" ] || [ "$got_sha" != "$sha" ]; then
+              echo "::error::$file: size $got_size and SHA-256 $got_sha, pinned $size and $sha"; exit 1
+            fi
+            echo "| \`$file\` | $key | $size | \`$sha\` | $build | $source |" >> notes.md
+          done
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Deno $version (mirror)" --notes-file notes.md --prerelease --latest=false
+          fi
+          gh release upload "$tag" mirror/* --clobber

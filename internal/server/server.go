@@ -96,9 +96,12 @@ type Server struct {
 	facts    filmFacts // what the headers of videos said (cleanname.go)
 	// beforeSave, only in tests, runs when a job of FFmpeg starts saving.
 	beforeSave func()
-	// ytdlp loads videos of portals (fetch.go); fetchSlot lets two load at a time.
+	// ytdlp loads videos of portals (fetch.go), with deno for YouTube;
+	// fetchSlot lets two load at a time, lookSlot two looks at an address.
 	ytdlp     *ytdlp.Tool
+	deno      *ytdlp.Deno
 	fetchSlot chan struct{}
+	lookSlot  chan struct{}
 	// partSlot lets one file handed over by the page go into its vault at a
 	// time (parts.go).
 	partSlot chan struct{}
@@ -175,7 +178,9 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	shrink.Prepare(ffmpeg.Adopt)
 	s.liveSlot = make(chan struct{}, maxLive)
 	s.ytdlp = ytdlp.New(filepath.Join(opt.DataDir, "yt-dlp"), log)
+	s.deno = ytdlp.NewDeno(filepath.Join(opt.DataDir, "deno"))
 	s.fetchSlot = make(chan struct{}, 2)
+	s.lookSlot = make(chan struct{}, 2)
 	s.partSlot = make(chan struct{}, 1)
 	if err := os.RemoveAll(s.workDir()); err != nil { // what a crash left
 		log.Warn("work folder not emptied", "err", err)
@@ -414,6 +419,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/shrink/look":        requireJSON(s.apiShrinkLook),
 		"POST /api/shrink/start":       requireJSON(s.apiShrinkStart),
 		"POST /api/files/fetch":        requireJSON(s.apiFetch),
+		"POST /api/files/fetch/look":   requireJSON(s.apiFetchLook),
 		"GET /api/ytdlp":               s.apiYtDlp,
 		"GET /api/servers":             s.apiServers,
 		"GET /api/look":                s.apiLook,

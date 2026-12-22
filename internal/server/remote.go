@@ -359,6 +359,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/shrink/look":       requireJSON(s.apiShrinkLook),
 		"POST /api/shrink/start":      requireJSON(s.apiShrinkStart),
 		"POST /api/files/fetch":       requireJSON(s.apiFetch),
+		"POST /api/files/fetch/look":  requireJSON(s.apiFetchLook),
 		"GET /api/ytdlp":              s.apiYtDlp,
 		"PUT /api/upload":             s.apiUpload,
 		"GET /api/upload/part":        s.apiPartState,
