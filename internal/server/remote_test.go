@@ -541,7 +541,7 @@ func downloadLink(t *testing.T, p *page, d *device, id string) {
 	}
 
 	p.srv.streams.mu.Lock()
-	p.srv.streams.now = func() time.Time { return time.Now().Add(31 * time.Minute) }
+	p.srv.streams.now = func() time.Time { return time.Now().Add(linkUsedLife + time.Minute) } // it was used just now
 	p.srv.streams.mu.Unlock()
 	defer func() {
 		p.srv.streams.mu.Lock()
@@ -551,7 +551,7 @@ func downloadLink(t *testing.T, p *page, d *device, id string) {
 	resp = safari(link.URL)
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("link after 31 minutes: %d", resp.StatusCode)
+		t.Fatalf("link long after its last use: %d", resp.StatusCode)
 	}
 	resp = safari(player.URL)
 	resp.Body.Close()

@@ -110,7 +110,7 @@ func (p *Progress) Counts() (done, files, bytes int64) {
 }
 
 // Fs is rclone's file system of the vault.
-func (d *Drive) Fs() fs.Fs { return d.vfs.Fs() }
+func (d *Drive) Fs() fs.Fs { return d.f }
 
 // forget tells the VFS that p changed: its folder is read afresh, and for
 // a folder also everything below it.

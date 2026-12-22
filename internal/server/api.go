@@ -411,8 +411,8 @@ func (s *Server) apiOpen(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiLink gives a link of one file that leaves the page: the home screen
-// app of an iPhone hands it to Safari, which asks where to save. Short
-// and for this file only (stream.go).
+// app of an iPhone hands it to Safari, which asks where to save. Short,
+// longer only while somebody watches it, and for this file only (stream.go).
 func (s *Server) apiLink(w http.ResponseWriter, r *http.Request) {
 	vault, p, ok := s.readFile(w, r)
 	if !ok {
@@ -423,7 +423,9 @@ func (s *Server) apiLink(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, s.linkAnswer(r, url))
+	out := s.linkAnswer(r, url)
+	out["whileUsed"] = true // streams.use
+	writeJSON(w, out)
 }
 
 // readFile reads {vault, path} of a file the asker may see and that is
