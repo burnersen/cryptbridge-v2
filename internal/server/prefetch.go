@@ -21,6 +21,11 @@ package server
 // 4K one. The bit rate comes from the size and the length of the film,
 // read from its header (package probe) once per file; the player's own
 // /api/probe tells it too. While the length is not known, it is 64 MB.
+//
+// A jump ends the read ahead of the place left (begin, 0.41): it went on
+// beside the film and took its share of the line. Chrome, Edge and Firefox
+// get none: when their one long request ends, they jumped or closed the
+// film.
 
 import (
 	"context"
@@ -50,6 +55,7 @@ type prefetchKey struct{ vault, path string }
 
 type prefetchRun struct {
 	from, to int64 // to grows while the player follows (guarded by prefetcher.mu)
+	at       int64 // read so far (guarded by prefetcher.mu)
 	ahead    int64 // how far this run reads ahead of the player
 	cancel   context.CancelFunc
 }
@@ -66,6 +72,33 @@ type prefetcher struct {
 	mu      sync.Mutex
 	runs    map[prefetchKey]*prefetchRun
 	lengths map[lengthKey]float64 // seconds; 0: no length in the header
+	turn    int64
+	latest  map[prefetchKey]begun // the newest request of a file
+}
+
+// begun is where a request began to read, and which one it was.
+type begun struct{ turn, pos int64 }
+
+// apart: a request at pos is a jump away from what was read from..at (the
+// picture and the sound of a film may lie some way apart, that is none).
+func apart(pos, from, at int64) bool { return pos < from-prefetchMin || pos > at+prefetchMin }
+
+// begin is told that a request begins to read the file at byte pos. A read
+// ahead somewhere else ends. The turn it gives goes to after.
+func (p *prefetcher) begin(vault, file string, pos int64) int64 {
+	k := prefetchKey{vault, file}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.latest == nil || len(p.latest) >= maxLengths {
+		p.latest = map[prefetchKey]begun{}
+	}
+	p.turn++
+	p.latest[k] = begun{p.turn, pos}
+	if r, ok := p.runs[k]; ok && apart(pos, r.from, r.at) {
+		r.cancel()
+		delete(p.runs, k)
+	}
+	return p.turn
 }
 
 // prefetchBytes is prefetchTime of a film of size bytes and seconds long,
@@ -104,8 +137,9 @@ func (p *prefetcher) setLength(k lengthKey, seconds float64) {
 // after is told that a request of the file ended at byte pos (of size).
 // Safari asks for picture and sound in turns at places some way apart, so
 // a place near the running read extends it instead of starting anew; only
-// a jump far away starts a new one.
-func (p *prefetcher) after(d *drive.Drive, vault, file string, pos, size int64, mod time.Time) {
+// a jump far away starts a new one. turn is what begin gave the request:
+// when a newer one reads somewhere else, the player jumped away from here.
+func (p *prefetcher) after(d *drive.Drive, turn int64, vault, file string, pos, size int64, mod time.Time) {
 	if pos <= 0 || pos >= size {
 		return
 	}
@@ -118,6 +152,9 @@ func (p *prefetcher) after(d *drive.Drive, vault, file string, pos, size int64, 
 	}
 	seconds, known := p.lengths[lk]
 	ahead := prefetchBytes(size, seconds)
+	if l, ok := p.latest[k]; ok && l.turn > turn && apart(l.pos, pos, pos) {
+		return
+	}
 	if r, ok := p.runs[k]; ok {
 		if pos >= r.from-r.ahead && pos <= r.to {
 			r.to = max(r.to, min(pos+r.ahead, size))
@@ -126,7 +163,7 @@ func (p *prefetcher) after(d *drive.Drive, vault, file string, pos, size int64, 
 		r.cancel()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), prefetchIdle)
-	run := &prefetchRun{from: pos, to: min(pos+ahead, size), ahead: ahead, cancel: cancel}
+	run := &prefetchRun{from: pos, at: pos, to: min(pos+ahead, size), ahead: ahead, cancel: cancel}
 	p.runs[k] = run
 	if !known && isFilm(file) {
 		go p.lookLength(d, lk)
@@ -152,6 +189,7 @@ func (p *prefetcher) after(d *drive.Drive, vault, file string, pos, size int64, 
 		buf := make([]byte, 1<<20)
 		for ctx.Err() == nil {
 			p.mu.Lock()
+			run.at = at
 			to := run.to
 			p.mu.Unlock()
 			if at >= to {
@@ -192,6 +230,7 @@ func (p *prefetcher) lookLength(d *drive.Drive, k lengthKey) {
 // waited (for the cloud).
 type trackedFile struct {
 	drive.File
+	begin     func(pos int64) // called before the first read; may be nil
 	pos       int64
 	reads     int
 	firstWait time.Duration
@@ -199,6 +238,9 @@ type trackedFile struct {
 }
 
 func (t *trackedFile) Read(b []byte) (int, error) {
+	if t.reads == 0 && t.begin != nil {
+		t.begin(t.pos)
+	}
 	start := time.Now()
 	n, err := t.File.Read(b)
 	took := time.Since(start)

@@ -35,6 +35,8 @@ var ErrBadPath = errors.New("invalid path")
 // Drive is one opened vault.
 type Drive struct {
 	vfs    *vfs.VFS
+	f      fs.Fs  // the vault as the page changes it
+	reads  *reads // the downloads of the VFS and who waits for them (reading.go); nil: a folder of this computer
 	opened time.Time
 	// sending counts the uploads of the page (Upload) on their way into
 	// the vault now. They do not go through the VFS, so its cache does
@@ -62,8 +64,17 @@ func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
 		return nil, err
 	}
 	o := opt
-	v := vfs.New(filter.ReplaceConfig(ctx, fi), noTrash{f}, &o) // no desktop trash inside (notrash.go)
-	d := &Drive{vfs: v, opened: time.Now()}
+	d := &Drive{f: noTrash{f}, opened: time.Now()} // no desktop trash inside (notrash.go)
+	seen := d.f
+	if o.CacheMode == vfscommon.CacheModeFull { // a cloud
+		d.reads = &reads{streams: o.ChunkStreams, ahead: int64(o.ReadAhead), files: map[string]*fileReads{}}
+		seen = cloud{Fs: d.f, r: d.reads}
+		if o.ChunkStreams > 1 {
+			// reading.go asks for the parts of a file itself.
+			o.ChunkStreams, o.ChunkSize = 0, -1
+		}
+	}
+	d.vfs = vfs.New(filter.ReplaceConfig(ctx, fi), seen, &o)
 	d.follow(ctx, f, time.Duration(o.PollInterval))
 	return d, nil
 }
@@ -261,6 +272,9 @@ func (d *Drive) OpenFile(p string) (File, os.FileInfo, error) {
 	h, err := d.vfs.OpenFile(p, os.O_RDONLY, 0)
 	if err != nil {
 		return nil, nil, err
+	}
+	if d.reads != nil {
+		return d.reads.follow(node.Path(), h), node, nil
 	}
 	return h, node, nil
 }

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -76,5 +77,85 @@ func TestLengthWidensTheRunningRead(t *testing.T) {
 	}
 	if p.lengths[lengthKey{"v", "a.mkv", size, mod.UnixNano()}] != 36000 {
 		t.Fatal("length not kept")
+	}
+}
+
+// A jump ends the read ahead of the place left, and a request that ended
+// late starts none behind the player's back.
+func TestJumpEndsTheReadAhead(t *testing.T) {
+	var p prefetcher
+	key := prefetchKey{"v", "/film.mkv"}
+	ended := false
+	p.runs = map[prefetchKey]*prefetchRun{key: {from: 0, at: 10 << 20, to: 64 << 20, ahead: 64 << 20, cancel: func() { ended = true }}}
+	old := p.begin("v", "/film.mkv", 20<<20)
+	if ended {
+		t.Fatal("going on is no jump")
+	}
+	p.begin("v", "/film.mkv", 900<<20)
+	if !ended || len(p.runs) != 0 {
+		t.Fatal("the read ahead of the old place goes on after a jump")
+	}
+	p.after(nil, old, "v", "/film.mkv", 30<<20, 2<<30, time.Now()) // would need the drive, were it to begin
+	if len(p.runs) != 0 {
+		t.Fatal("a request from before the jump began to read ahead")
+	}
+}
+
+// A link somebody watches through stays valid, but not for ever.
+func TestLinkInUseStaysValid(t *testing.T) {
+	now := time.Now()
+	s := newStreams()
+	s.now = func() time.Time { return now }
+	token := func(u string) string { return strings.Split(u, "/")[2] }
+	valid := func(tok string) bool { _, ok := s.lookup(tok); return ok }
+
+	u, err := s.linkURL("v", "/film.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unused, err := s.linkURL("v", "/other.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := token(u)
+	now = now.Add(29 * time.Minute)
+	done := s.use(tok)
+	now = now.Add(5 * time.Hour) // one long request
+	if !valid(tok) {
+		t.Fatal("ended while a request runs")
+	}
+	if valid(token(unused)) {
+		t.Fatal("a link nobody used is valid after 30 minutes")
+	}
+	done()
+	now = now.Add(linkUsedLife - time.Minute)
+	if !valid(tok) {
+		t.Fatal("ended in a pause")
+	}
+	now = now.Add(2 * time.Minute)
+	if valid(tok) {
+		t.Fatal("still valid long after the last use")
+	}
+
+	u, err = s.linkURL("v", "/film.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 30 {
+		s.use(token(u))()
+		now = now.Add(time.Hour)
+	}
+	if valid(token(u)) {
+		t.Fatal("valid for more than a day")
+	}
+
+	zip, err := s.zipURL("v", []string{"/a"}, "a.zip", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.use(token(zip))()
+	now = now.Add(31 * time.Minute)
+	if valid(token(zip)) {
+		t.Fatal("a ZIP link lives longer by using it")
 	}
 }

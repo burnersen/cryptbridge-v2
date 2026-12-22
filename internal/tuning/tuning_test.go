@@ -20,10 +20,11 @@ func TestProfilesAreValid(t *testing.T) {
 	}
 }
 
-// The film values are CryptBridge's (internal/tuning/tuning.go there): a
-// vault must stream the same in both programs.
+// The film values are CryptBridge's (internal/tuning/tuning.go there), but
+// for the parallel downloads: since 0.41 this program does them itself,
+// one connection first (drive/reading.go), and they are on.
 func TestProfilesMatchCryptBridge(t *testing.T) {
-	want := Values{ChunkSize: "64M", ChunkSizeLimit: "1G", ReadAhead: "128M", ChunkStreams: 0, WriteBack: "5s", CacheMaxAge: "1h"}
+	want := Values{ChunkSize: "64M", ChunkSizeLimit: "1G", ReadAhead: "128M", ChunkStreams: 4, WriteBack: "5s", CacheMaxAge: "1h"}
 	if got := Of(Films, nil); got != want {
 		t.Fatalf("films: %+v", got)
 	}
@@ -40,7 +41,6 @@ func TestCheckRefusesBadValues(t *testing.T) {
 		func(v *Values) { v.ChunkSizeLimit = "1M" },
 		func(v *Values) { v.ReadAhead = "8G" },
 		func(v *Values) { v.ChunkStreams = 17 },
-		func(v *Values) { v.ChunkStreams = 16 },
 		func(v *Values) { v.WriteBack = "2h" },
 		func(v *Values) { v.CacheMaxAge = "10s" },
 	} {
@@ -59,10 +59,16 @@ func TestVFSOptions(t *testing.T) {
 		local.CacheMaxAge != fs.Duration(time.Minute) || local.DirCacheTime != fs.Duration(10*time.Second) {
 		t.Fatalf("local: %+v", local)
 	}
+	if local.ChunkStreams != 0 {
+		t.Fatal("parallel downloads of a folder of this computer")
+	}
 	remote := Of(Films, nil).VFS(true, true, 10<<30)
 	if remote.CacheMode != vfscommon.CacheModeFull || remote.ReadAhead != 128<<20 || remote.CacheMaxSize != 10<<30 ||
 		remote.CacheMaxAge != fs.Duration(time.Hour) || remote.DirCacheTime != fs.Duration(5*time.Minute) {
 		t.Fatalf("remote: %+v", remote)
+	}
+	if remote.ChunkStreams != 4 {
+		t.Fatalf("parallel downloads of a cloud: %d, want 4", remote.ChunkStreams)
 	}
 	quiet := Of(Films, nil).VFS(true, false, 10<<30)
 	if quiet.DirCacheTime != fs.Duration(time.Minute) {

@@ -28,14 +28,20 @@ import (
 // download to Safari, or the user copies it) is a key of its own: one
 // file or one ZIP, valid for linkLife, opened without the key cookie (any
 // browser, a video player), always a download (kit 12, iOS
-// downloads). The page never hands out its long stream addresses for it.
+// downloads). A file somebody watches through its link stays open to it
+// (use, 0.41): a player asks anew at every jump, also after half an hour.
+// The page never hands out its long stream addresses for it.
 
 const (
 	// streamTokenLife covers a long film paused for a while.
 	streamTokenLife = 12 * time.Hour
 	// linkLife is long enough to switch to Safari, short enough that a
 	// link someone saw is worth little.
-	linkLife        = 30 * time.Minute
+	linkLife = 30 * time.Minute
+	// linkUsedLife: a link in use stays valid this long after its last
+	// request ended (a pause, a meal), but never longer than linkMost.
+	linkUsedLife    = 2 * time.Hour
+	linkMost        = 24 * time.Hour
 	maxStreamTokens = 5000
 )
 
@@ -44,6 +50,8 @@ type streamTarget struct {
 	zip         []string // a ZIP file of these paths instead of one file
 	link        bool     // a link that leaves the page: always a download
 	expires     time.Time
+	made        time.Time
+	open        int // requests of a link running now: it does not expire meanwhile
 }
 
 type streams struct {
@@ -83,7 +91,7 @@ func (s *streams) add(st streamTarget, name string) (string, error) {
 	now := s.now()
 	if len(s.tokens) >= maxStreamTokens {
 		for t, st := range s.tokens {
-			if now.After(st.expires) {
+			if st.over(now) {
 				delete(s.tokens, t)
 			}
 		}
@@ -92,7 +100,7 @@ func (s *streams) add(st streamTarget, name string) (string, error) {
 	if st.link {
 		life = linkLife
 	}
-	st.expires = now.Add(life)
+	st.made, st.expires = now, now.Add(life)
 	s.tokens[token] = st
 	return "/stream/" + token + "/" + escapeName(name), nil
 }
@@ -101,11 +109,36 @@ func (s *streams) lookup(token string) (streamTarget, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, ok := s.tokens[token]
-	if !ok || s.now().After(st.expires) {
+	if !ok || st.over(s.now()) {
 		delete(s.tokens, token)
 		return streamTarget{}, false
 	}
 	return st, true
+}
+
+// over: the address is no longer valid.
+func (st streamTarget) over(now time.Time) bool {
+	return (now.After(st.expires) && st.open == 0) || (st.link && now.After(st.made.Add(linkMost)))
+}
+
+// use keeps the link of a file valid while a request of it runs and for
+// linkUsedLife after it. Call done when the request ended.
+func (s *streams) use(token string) (done func()) {
+	add := func(n int) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		st, ok := s.tokens[token]
+		if !ok || !st.link || st.zip != nil {
+			return
+		}
+		st.open += n
+		if until := s.now().Add(linkUsedLife); until.After(st.expires) {
+			st.expires = until
+		}
+		s.tokens[token] = st
+	}
+	add(1)
+	return func() { add(-1) }
 }
 
 // isLink reports whether r opens a copied link that is still valid. Only
@@ -210,6 +243,9 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 		s.serveZip(w, r, d, st, rest)
 		return
 	}
+	if r.Method == http.MethodGet {
+		defer s.streams.use(token)()
+	}
 	if kind := drive.KindOf(path.Base(st.path)); (kind == "video" || kind == "audio") && !st.link {
 		defer s.yield.Begin()() // a conversion gives way (shrink.go)
 	}
@@ -251,12 +287,15 @@ func (s *Server) serveStream(w http.ResponseWriter, r *http.Request) {
 	}
 	if (kind == "video" || kind == "audio") && !st.link {
 		// Read on ahead of the player once this request ends (prefetch.go).
-		tf := &trackedFile{File: f}
+		var turn int64
+		tf := &trackedFile{File: f, begin: func(pos int64) { turn = s.prefetch.begin(st.vault, st.path, pos) }}
 		tw := &timedWriter{ResponseWriter: w}
 		began := time.Now()
 		http.ServeContent(tw, r, "", info.ModTime(), tf)
 		s.logPiece(r, tf, tw, began)
-		s.prefetch.after(d, st.vault, st.path, tf.pos, info.Size(), info.ModTime())
+		if asksInPieces(r) && turn > 0 {
+			s.prefetch.after(d, turn, st.vault, st.path, tf.pos, info.Size(), info.ModTime())
+		}
 		return
 	}
 	http.ServeContent(w, r, "", info.ModTime(), f)
@@ -274,6 +313,16 @@ func (s *Server) logPiece(r *http.Request, tf *trackedFile, tw *timedWriter, beg
 		// A player that waits for the cloud.
 		s.log.Info("stream waited for the cloud", "wait", tf.firstWait.Round(time.Millisecond), "range", r.Header.Get("Range"), "player", playerOf(r))
 	}
+}
+
+// asksInPieces: every player but the browsers that read a film through one
+// long request.
+func asksInPieces(r *http.Request) bool {
+	switch playerOf(r) {
+	case "chrome", "edge", "firefox":
+		return false
+	}
+	return true
 }
 
 // playerOf names the kind of browser or player app, for the log (never

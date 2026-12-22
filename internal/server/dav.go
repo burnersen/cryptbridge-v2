@@ -146,6 +146,8 @@ func (rm *remote) serveDAV(w http.ResponseWriter, r *http.Request) {
 			fsys.piece = &davPiece{}
 			tw = &timedWriter{ResponseWriter: w}
 			w = tw
+			// Known, or every piece would first read the head of the film.
+			w.Header().Set("Content-Type", drive.MimeOf(path.Base(r.URL.Path)))
 		}
 		h := &webdav.Handler{Prefix: davPrefix, FileSystem: fsys, LockSystem: rm.locks, Logger: func(r *http.Request, err error) {
 			if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrPermission) {
@@ -156,7 +158,9 @@ func (rm *remote) serveDAV(w http.ResponseWriter, r *http.Request) {
 		h.ServeHTTP(w, r)
 		if p := fsys.piece; p != nil && p.tf != nil {
 			rm.s.logPiece(r, p.tf, tw, began)
-			rm.s.prefetch.after(p.t.d, p.t.vault.id, p.t.p, p.tf.pos, p.info.Size(), p.info.ModTime())
+		}
+		if p := fsys.piece; p != nil && p.turn > 0 {
+			rm.s.prefetch.after(p.t.d, p.turn, p.t.vault.id, p.t.p, p.tf.pos, p.info.Size(), p.info.ModTime())
 		}
 	}
 }
@@ -214,6 +218,7 @@ type davPiece struct {
 	t    davTarget
 	info os.FileInfo
 	tf   *trackedFile
+	turn int64 // of prefetcher.begin
 }
 
 // davVault is a vault as a folder: its name, made unique.
@@ -344,7 +349,8 @@ func (f *davFS) OpenFile(ctx context.Context, name string, flag int, perm os.Fil
 		return nil, os.ErrNotExist
 	}
 	if p := f.piece; p != nil && p.tf == nil {
-		p.t, p.info, p.tf = t, info, &trackedFile{File: file}
+		p.t, p.info = t, info
+		p.tf = &trackedFile{File: file, begin: func(pos int64) { p.turn = f.s.prefetch.begin(t.vault.id, t.p, pos) }}
 		return &davFile{File: p.tf, info: info}, nil
 	}
 	return &davFile{File: file, info: info}, nil

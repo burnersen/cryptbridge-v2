@@ -428,8 +428,9 @@ const Files = (() => {
       list.length === 1 ? list[0].name + ".zip" : T("{n} items as ZIP", { n: list.length }));
   }
 
-  // copyLink puts a short link (30 minutes) of the file, or of a ZIP of
-  // folders and several entries, on the clipboard.
+  // copyLink puts a short link (30 minutes; of a file longer while it is
+  // being watched) of the file, or of a ZIP of folders and several entries,
+  // on the clipboard.
   async function copyLink() {
     const list = targets();
     if (!list.length) return;
@@ -444,14 +445,15 @@ const Files = (() => {
       return;
     }
     const url = new URL(res.url, location.href).href, n = res.minutes || 30;
+    const longer = res.whileUsed ? " " + T("While it is being watched it stays valid.") : "";
     try {
       await navigator.clipboard.writeText(url);
-      toast(res.here ? T("Link copied. It is valid for {n} minutes, on this computer only.", { n }) : T("Link copied. It is valid for {n} minutes.", { n }));
+      toast((res.here ? T("Link copied. It is valid for {n} minutes, on this computer only.", { n }) : T("Link copied. It is valid for {n} minutes.", { n })) + longer);
     } catch (err) {
       // No clipboard (plain HTTP in the home network): the link to copy by hand.
       const field = h("textarea", { class: "selectable mono", readonly: true, rows: "4" });
       field.value = url;
-      openDialog(h("div", {}, h("h2", { text: T("Copy link") }), h("p", { text: res.here ? T("Valid for {n} minutes, on this computer only.", { n }) : T("Valid for {n} minutes.", { n }) }), field,
+      openDialog(h("div", {}, h("h2", { text: T("Copy link") }), h("p", { text: (res.here ? T("Valid for {n} minutes, on this computer only.", { n }) : T("Valid for {n} minutes.", { n })) + longer }), field,
         h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", onclick: closeDialog, text: T("Close") }))));
       field.select();
     }

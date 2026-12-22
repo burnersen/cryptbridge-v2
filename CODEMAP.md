@@ -33,10 +33,10 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Key cookie, door for other browsers | `internal/server/guard.go`, `door.go`, `page.go`, `icons.go` | `index.html`, `sw.js` | `door_test.go`, `icons_test.go` |
 | Vaults: add, create, check, profiles | `internal/vault/*`, `internal/app/vaults.go`, `internal/tuning/tuning.go`, `internal/server/api.go` | `dialogs.js` | `internal/vault/*_test.go` |
 | Cloud connections, own apps, sign in | `internal/rcloneconf/*` (`services.go` the app table, `mega.go`, `signinlink.go`), `internal/app/remotes.go`, `cloudapps.go`, `asks.go`, `mega.go`, `remotespace.go`, `internal/server/signinaway.go` | `dialogs.js`, `cloudapps.js` | `asks_test.go`, `signinaway_test.go`, `docs/own-apps.md` |
-| Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `trash.go`, `openonce.go`, `pieces.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
+| Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `trash.go`, `openonce.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
 | Search | `internal/drive/query.go`, `search.go`, `internal/server/api.go` (`apiSearch`) | `app.js` (`searchHelp`) | `query_test.go` |
 | Changes made elsewhere (live list) | `internal/drive/notify.go`, `internal/server/api.go` (`apiChanges`) | `app.js` (`watchFolder`, `quietReload`) | `notify_test.go`, `changes_test.go`, `waiting_test.go` |
-| **Streaming films and music** | `internal/server/stream.go` (`/stream/`), `prefetch.go` (reading ahead by playing time for Safari and WebDAV players), `live.go` (FFmpeg live, subtitles), `internal/ffmpeg/live.go`, `internal/drive/drive.go` (`OpenFile`), `internal/tuning/tuning.go` (VFS values per profile), `internal/yield/yield.go` (background work gives way) | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js` | `prefetch_test.go`; Caddy in front on a server: `write_caddy`, network: `tune_network` in `linux/setup.sh` |
+| **Streaming films and music** | `internal/server/stream.go` (`/stream/`), `prefetch.go` (reading ahead by playing time for Safari and WebDAV players), `live.go` (FFmpeg live, subtitles), `internal/ffmpeg/live.go`, `internal/drive/drive.go` (`OpenFile`), `internal/drive/reading.go` (what the VFS loads from a cloud: connections, stop after a jump), `internal/tuning/tuning.go` (VFS values per profile), `internal/yield/yield.go` (background work gives way) | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js` | `prefetch_test.go`, `internal/drive/reading_test.go`; Caddy in front on a server: `write_caddy`, network: `tune_network` in `linux/setup.sh` |
 | Player: bar, keys, subtitles, sound tracks | | `player.js`, `playerbar.js`, `tracks.js`, `picture.js` | |
 | Film check before playing, details | `internal/probe/*`, `internal/server/api.go` (`apiProbe`) | `playcheck.js` | `internal/probe/*_test.go` |
 | Continue watching, watched marks | `internal/library/library.go`, `internal/server/api.go` (`apiPosition`, `apiContinue`) | `app.js` (`watchedMark`), `browse.js` | `library_test.go` |
@@ -189,6 +189,8 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | What | Where |
 |---|---|
 | VFS chunk size, read ahead, cache age per profile | `internal/tuning/tuning.go` (`profiles`) |
+| Connections per film, their parts, when an old download stops | `internal/drive/reading.go` (`segmentSize`, `rampStep`, `nearBy`, `sweepAfterClose`) |
+| How long a copied link is valid | `internal/server/stream.go` (`linkLife`, `linkUsedLife`, `linkMost`) |
 | Reading ahead after a request (Safari, Infuse) | `internal/server/prefetch.go` (`prefetchTime`, `prefetchMin`, `prefetchMax`, `prefetchIdle`) |
 | Stream address life, cache header of a stream | `internal/server/stream.go` |
 | FFmpeg live at once | `internal/server/live.go` (`maxLive`) |

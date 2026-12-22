@@ -36,7 +36,7 @@ type Values struct {
 	ChunkSize      string `json:"chunkSize"`      // --vfs-read-chunk-size: size of the first read request
 	ChunkSizeLimit string `json:"chunkSizeLimit"` // --vfs-read-chunk-size-limit: read requests grow up to this size
 	ReadAhead      string `json:"readAhead"`      // --vfs-read-ahead: read this far ahead into the cache
-	ChunkStreams   int    `json:"chunkStreams"`   // --vfs-read-chunk-streams: parallel downloads of one file; 0: off
+	ChunkStreams   int    `json:"chunkStreams"`   // parallel downloads of one file, at most; 0: off (drive/reading.go does them, in parts of 8 to 16 MB, not rclone)
 	WriteBack      string `json:"writeBack"`      // --vfs-write-back: wait this long after the last use before uploading
 	CacheMaxAge    string `json:"cacheMaxAge"`    // --vfs-cache-max-age: a file leaves the cache this long after its last use
 }
@@ -56,14 +56,14 @@ var profiles = []Profile{
 		Name: "Films and large files",
 		Use: "For streaming films, also in 4K, and for large files that are read from start to end. " +
 			"Reads far ahead, so playback does not stutter.",
-		Values: Values{ChunkSize: "64M", ChunkSizeLimit: "1G", ReadAhead: "128M", ChunkStreams: 0, WriteBack: "5s", CacheMaxAge: "1h"},
+		Values: Values{ChunkSize: "64M", ChunkSizeLimit: "1G", ReadAhead: "128M", ChunkStreams: 4, WriteBack: "5s", CacheMaxAge: "1h"},
 	},
 	{
 		ID:   Mixed,
 		Name: "Mixed",
 		Use: "For a vault with a bit of everything: photos, music, documents and a film now and then. " +
 			"Films still play well, and opening a file fetches less than with the film profile.",
-		Values: Values{ChunkSize: "32M", ChunkSizeLimit: "512M", ReadAhead: "32M", ChunkStreams: 0, WriteBack: "15s", CacheMaxAge: "24h"},
+		Values: Values{ChunkSize: "32M", ChunkSizeLimit: "512M", ReadAhead: "32M", ChunkStreams: 4, WriteBack: "15s", CacheMaxAge: "24h"},
 	},
 	{
 		ID:   Documents,
@@ -110,12 +110,11 @@ func Known(profile string) bool {
 // Limits of the values (CryptBridge's). They keep typing mistakes from
 // making a vault unusable or from eating the computer's memory.
 const (
-	minChunkSize    = 1 << 20   // 1M: smaller requests only add round trips to the cloud
-	maxChunkSize    = 1 << 30   // 1G
-	maxChunkLimit   = 16 << 30  // 16G
-	maxReadAhead    = 4 << 30   // 4G
-	maxChunkStreams = 16        // rclone's own suggestion for the fastest stores
-	maxStreamMemory = 512 << 20 // 512M: parallel downloads hold their chunks in memory
+	minChunkSize    = 1 << 20  // 1M: smaller requests only add round trips to the cloud
+	maxChunkSize    = 1 << 30  // 1G
+	maxChunkLimit   = 16 << 30 // 16G
+	maxReadAhead    = 4 << 30  // 4G
+	maxChunkStreams = 16       // rclone's own suggestion for the fastest stores
 	minWriteBack    = time.Second
 	maxWriteBack    = time.Hour // a file that waits longer is too easily forgotten in the cache
 	minCacheMaxAge  = time.Minute
@@ -209,10 +208,6 @@ func (v Values) Check() error {
 	if v.ChunkStreams < 0 || v.ChunkStreams > maxChunkStreams {
 		return userr.New(bad, "Parallel downloads per file must be between 0 and 16.", "0 switches them off.")
 	}
-	if int64(v.ChunkStreams)*chunk > maxStreamMemory {
-		return userr.New(bad, "Parallel downloads keep their parts in memory: that is more than 512M per open file.",
-			"Choose fewer downloads or a smaller first read size.")
-	}
 	if wait, ok := parseDuration(v.WriteBack); !ok || wait < minWriteBack || wait > maxWriteBack {
 		return userr.New(bad, "The wait before uploading must be between 1s and 1h.", `Write it like "5s" or "2m".`)
 	}
@@ -262,6 +257,9 @@ func (v Values) VFS(remote, notifies bool, cacheMax int64) vfscommon.Options {
 	opt.WriteBack = fs.Duration(wait)
 	opt.CacheMaxSize = fs.SizeSuffix(cacheMax)
 	if !remote {
+		// No connections to share out, and rclone's own parallel reader
+		// waits for ever for a folder that went away.
+		opt.ChunkStreams = 0
 		opt.CacheMode = vfscommon.CacheModeWrites
 		opt.CacheMaxAge = fs.Duration(localCacheMaxAge)
 		opt.DirCacheTime = fs.Duration(localDirCacheTime)
