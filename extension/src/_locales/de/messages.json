@@ -15,6 +15,7 @@
   "failed": {"message": "Das hat nicht geklappt: $1", "placeholders": {"1": {"content": "$1"}}},
   "needAccess": {"message": "Die Erweiterung darf die Cookies dieser Seite noch nicht lesen."},
   "grant": {"message": "Zugriff auf diese Seite erlauben"},
-  "found": {"message": "$1 Cookies dieser Seite sind bereit.", "placeholders": {"1": {"content": "$1"}}},
+  "found": {"message": "$1 Cookies sind bereit.", "placeholders": {"1": {"content": "$1"}}},
+  "players": {"message": "Player von anderen Seiten auf dieser Seite. Mit Haken kommen auch ihre Cookies in die Datei:"},
   "textLabel": {"message": "Die cookies.txt (alles markieren und kopieren, falls die Knöpfe nicht gehen):"}
 }

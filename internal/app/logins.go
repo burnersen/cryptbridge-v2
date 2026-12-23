@@ -51,6 +51,13 @@ func (a *App) SaveLogins(text string) ([]string, error) {
 		if d.Logins == nil {
 			d.Logins = map[string]keyring.Login{}
 		}
+		// Until 0.44.2 "www.zdf.de" counted as a site of its own beside
+		// "zdf.de": such an old entry goes with the new cookies.
+		for old := range d.Logins {
+			if site := ytdlp.SiteOf(old); site != old && sites[site] != nil {
+				delete(d.Logins, old)
+			}
+		}
 		for site, lines := range sites {
 			d.Logins[site] = keyring.Login{Cookies: strings.Join(lines, "\n"), Saved: now, Agent: agent}
 		}
