@@ -122,6 +122,8 @@ type Data struct {
 type Login struct {
 	Cookies string `json:"cookies"`
 	Saved   int64  `json:"saved"` // Unix seconds
+	// Agent is the User-Agent of the browser they come from ("": not known).
+	Agent string `json:"agent,omitempty"`
 }
 
 // Clone returns a deep copy, so callers never change the keyring by

@@ -70,6 +70,24 @@ func ParseCookies(text string) map[string][]string {
 	return sites
 }
 
+// agentLine is what the browser extension writes about the browser the
+// cookies come from: some are only good for a browser that names itself so.
+const agentLine = "# User-Agent: "
+
+var agentText = regexp.MustCompile(`^Mozilla/[ -~]{4,400}$`)
+
+// CookieAgent is the User-Agent a cookies.txt names, or "".
+func CookieAgent(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		if agent, ok := strings.CutPrefix(line, agentLine); ok {
+			if agent = strings.TrimSpace(agent); agentText.MatchString(agent) {
+				return agent
+			}
+		}
+	}
+	return ""
+}
+
 // CookieStats counts the cookies in lines and gives the latest end of
 // one (Unix seconds; 0: all are for the session).
 func CookieStats(lines string) (count int, expires int64) {

@@ -254,7 +254,7 @@ func TestDirect(t *testing.T) {
 	defer srv.Close()
 	load := func(p, cookies string) (string, error) {
 		u, _ := url.Parse(srv.URL + p)
-		return Direct(context.Background(), u, cookies, t.TempDir(), func(Report) {})
+		return Direct(context.Background(), u, cookies, "", t.TempDir(), func(Report) {})
 	}
 	host := strings.TrimPrefix(srv.URL, "http://")
 	host = host[:strings.LastIndex(host, ":")]
@@ -277,7 +277,7 @@ func TestDirect(t *testing.T) {
 	}
 	dir := t.TempDir()
 	u, _ := url.Parse(srv.URL + "/short")
-	if _, err := Direct(context.Background(), u, "", dir, func(Report) {}); err == nil {
+	if _, err := Direct(context.Background(), u, "", "", dir, func(Report) {}); err == nil {
 		t.Error("a download that broke off counted as done")
 	}
 	if left, _ := os.ReadDir(dir); len(left) != 0 {

@@ -46,13 +46,13 @@ func (a *App) SaveLogins(text string) ([]string, error) {
 	if len(sites) == 0 {
 		return nil, userr.New(http.StatusUnprocessableEntity, "No cookies found.", "Export them as cookies.txt (Netscape format), for example with the browser extension of CryptBridge-v2.")
 	}
-	now := time.Now().Unix()
+	now, agent := time.Now().Unix(), ytdlp.CookieAgent(text)
 	err = k.Update(func(d *keyring.Data) error {
 		if d.Logins == nil {
 			d.Logins = map[string]keyring.Login{}
 		}
 		for site, lines := range sites {
-			d.Logins[site] = keyring.Login{Cookies: strings.Join(lines, "\n"), Saved: now}
+			d.Logins[site] = keyring.Login{Cookies: strings.Join(lines, "\n"), Saved: now, Agent: agent}
 		}
 		return nil
 	})
@@ -120,4 +120,14 @@ func (a *App) CookieFile() string {
 		sites[site] = l.Cookies
 	}
 	return ytdlp.CookieFile(sites)
+}
+
+// LoginAgent is the User-Agent of the browser the kept cookies of the site
+// of host come from; "" when there are none or it is not known.
+func (a *App) LoginAgent(host string) string {
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return ""
+	}
+	return k.Data().Logins[ytdlp.SiteOf(host)].Agent
 }

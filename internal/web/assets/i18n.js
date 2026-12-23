@@ -1141,7 +1141,7 @@ const I18N = (() => {
     "This file name cannot be used.": "Dieser Dateiname geht nicht.",
     "Leave it empty, or choose a name without / \\ : * ? \" < > |.": "Lass ihn leer oder wähle einen Namen ohne / \\ : * ? \" < > |.",
     "The site checks for a real browser and did not let the program in.": "Die Seite prüft auf einen echten Browser und hat das Programm nicht hereingelassen.",
-    "Save the cookies of the site under Menu > Portal logins right after the video played in your browser, and try again.": "Speichere die Cookies der Seite unter Menü > Portal-Logins, gleich nachdem das Video in deinem Browser lief, und versuch es noch einmal.",
+    "Play the video in your browser, save the cookies of the site right after with the browser extension of CryptBridge-v2 under Menu > Portal logins, and try again. If the program runs on a server, the site often refuses all the same: there, VideoCatcher on your PC helps.": "Spiel das Video in deinem Browser ab, speichere direkt danach die Cookies der Seite mit der Browser-Erweiterung von CryptBridge-v2 unter Menü > Portal-Logins und versuch es noch mal. Läuft das Programm auf einem Server, lehnt die Seite oft trotzdem ab: Dann hilft VideoCatcher auf deinem PC.",
     "Save the cookies of the site under Menu > Portal logins and try again.": "Speichere die Cookies der Seite unter Menü > Portal-Logins und versuch es noch einmal.",
     "The site only shows this video to logged-in users.": "Die Seite zeigt dieses Video nur angemeldeten Nutzern.",
     "The site is limiting downloads right now.": "Die Seite bremst Downloads gerade.",

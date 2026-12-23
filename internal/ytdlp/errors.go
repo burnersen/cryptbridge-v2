@@ -53,7 +53,7 @@ func explain(said string) error {
 	case has(low, "unsupported url"):
 		return userr.Wrap(cause, status, "No video was found at this address.", "Some sites give the video only to a real browser: VideoCatcher with its browser extension can catch it there. Or try the address of the video file itself.")
 	case has(low, "cloudflare", "anti-bot", "impersonate"):
-		return userr.Wrap(cause, status, "The site checks for a real browser and did not let the program in.", "Save the cookies of the site under Menu > Portal logins right after the video played in your browser, and try again.")
+		return userr.Wrap(cause, status, "The site checks for a real browser and did not let the program in.", "Play the video in your browser, save the cookies of the site right after with the browser extension of CryptBridge-v2 under Menu > Portal logins, and try again. If the program runs on a server, the site often refuses all the same: there, VideoCatcher on your PC helps.")
 	case has(low, "http error 429", "too many requests", "rate-limit", "rate limit"):
 		return userr.Wrap(cause, status, "The site is limiting downloads right now.", "Wait a few minutes and try again.")
 	case has(low, "http error 403", "forbidden"):

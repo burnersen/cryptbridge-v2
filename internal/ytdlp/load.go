@@ -237,13 +237,16 @@ func nameOf(resp *http.Response) string {
 // openDirect asks for u and gives the answer when it is a video file
 // itself; nil when it is not (a web page, a list of parts, or a site that
 // refuses plain requests): then it is one for yt-dlp. cookies is the text
-// of a cookies.txt, or "".
-func openDirect(ctx context.Context, u *url.URL, cookies string) (*http.Response, error) {
+// of a cookies.txt, or ""; agent is as Page.Agent.
+func openDirect(ctx context.Context, u *url.URL, cookies, agent string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (CryptBridge-v2)")
+	if agent == "" {
+		agent = "Mozilla/5.0 (CryptBridge-v2)"
+	}
+	req.Header.Set("User-Agent", agent)
 	req.Header.Set("Accept", "*/*")
 	if c := cookiesFor(cookies, u, time.Now()); c != "" {
 		req.Header.Set("Cookie", c)
@@ -272,13 +275,13 @@ func openDirect(ctx context.Context, u *url.URL, cookies string) (*http.Response
 
 // Direct loads the video file at u into dir and gives its path; "" when
 // the address is one for yt-dlp (openDirect).
-func Direct(ctx context.Context, u *url.URL, cookies, dir string, progress Progress) (string, error) {
+func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progress Progress) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var stalled atomic.Bool // the idle timer ended it, not the user
 	stall := time.AfterFunc(idle, func() { stalled.Store(true); cancel() })
 	defer stall.Stop()
-	resp, err := openDirect(ctx, u, cookies)
+	resp, err := openDirect(ctx, u, cookies, agent)
 	if err != nil && ctx.Err() != nil && !stalled.Load() {
 		return "", ctx.Err()
 	}
@@ -363,6 +366,7 @@ type Page struct {
 	Deno    string // the JavaScript runtime (Deno.For), or ""
 	FFmpeg  string // the FFmpeg that joins picture and sound, or ""
 	Cookies string // a cookies.txt, or ""
+	Agent   string // the User-Agent of the browser the site's cookies come from, or ""
 	Plugins string // the folder of VideoCatcher's part of yt-dlp (Plugin.Ready), or ""
 
 	// Another, when not nil, is told of every further way that is tried
@@ -409,7 +413,7 @@ func (p Page) loadArgs(out string) []string {
 	if p.Item > 0 {
 		items = strconv.Itoa(p.Item)
 	}
-	return p.args(append(p.ways.args(true), "--no-playlist", "--playlist-items", items, "--newline", "--no-mtime", "--progress", "--no-quiet",
+	return p.args(append(p.ways.args(true, p.Agent), "--no-playlist", "--playlist-items", items, "--newline", "--no-mtime", "--progress", "--no-quiet",
 		"--print", "before_dl:CBL %(live_status)s",
 		"--print", "before_dl:CBI %(requested_formats.:.{format_id,filesize,filesize_approx})j %(title)s",
 		"--progress-template", "download:CBP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",

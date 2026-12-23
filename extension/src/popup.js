@@ -43,7 +43,7 @@
 
   async function load() {
     $("access-part").hidden = true;
-    got = vp.netscape(await vp.cookiesOf(site, tab), site);
+    got = vp.netscape(await vp.cookiesOf(site, tab), site, navigator.userAgent);
     if (!got.count) {
       show(t("noCookies"), true);
       return;
