@@ -2,7 +2,10 @@
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# Checks every push and pull request. Nothing is published here.
+# Checks every pull request and main after a merge; a branch without a pull
+# request is not checked, or everything would run twice. A change of texts
+# only (no test reads them) needs no run: the release checks for itself.
+# Nothing is published here.
 #
 # Linux runs the tests: the program logic is platform neutral, so it runs
 # anywhere, and Linux runners are fast. The Windows code is vetted from
@@ -16,7 +19,20 @@ name: CI
 
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'MANUAL.md'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - '.github/release-notes/**'
   pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'MANUAL.md'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - '.github/release-notes/**'
 
 permissions:
   contents: read
@@ -24,6 +40,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -98,6 +115,7 @@ jobs:
   windows:
     runs-on: windows-latest
     needs: test
+    timeout-minutes: 20
     # The runner has a C compiler: with cgo, cgofuse would want WinFsp's
     # headers. Without cgo it loads WinFsp's DLL at run time, as the
     # cross-compiled release builds do.
