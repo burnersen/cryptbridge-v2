@@ -15,6 +15,7 @@
   "failed": {"message": "That did not work: $1", "placeholders": {"1": {"content": "$1"}}},
   "needAccess": {"message": "The extension may not read the cookies of this site yet."},
   "grant": {"message": "Allow access to this site"},
-  "found": {"message": "$1 cookies of this site are ready.", "placeholders": {"1": {"content": "$1"}}},
+  "found": {"message": "$1 cookies are ready.", "placeholders": {"1": {"content": "$1"}}},
+  "players": {"message": "Players from other sites in this page. With the tick their cookies go into the file too:"},
   "textLabel": {"message": "The cookies.txt (select it all and copy it if the buttons do not work):"}
 }

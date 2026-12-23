@@ -27,11 +27,20 @@ var cookieDomain = regexp.MustCompile(`^\.?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0
 var siteName = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 var number = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
 
+// secondLevel are the words countries put before their own ending ("co.uk",
+// "com.br"). A list, not a length: "zdf" in "www.zdf.de" is short too, and
+// is the site. The same list as in extension/src/cookies.js.
+var secondLevel = map[string]bool{
+	"ac": true, "co": true, "com": true, "edu": true, "gob": true, "gouv": true, "gov": true, "gub": true, "gv": true,
+	"ltd": true, "mil": true, "ne": true, "net": true, "nom": true, "or": true, "org": true, "plc": true, "sch": true,
+}
+
 // SiteOf is the site a cookie belongs to: "www.example.org" and
-// ".example.org" are "example.org", "news.bbc.co.uk" is "bbc.co.uk".
+// ".example.org" are "example.org", "news.bbc.co.uk" is "bbc.co.uk",
+// "www.zdf.de" is "zdf.de".
 func SiteOf(domain string) string {
 	labels := strings.FieldsFunc(strings.ToLower(domain), func(r rune) bool { return r == '.' })
-	if n := len(labels); n >= 3 && len(labels[n-1]) == 2 && len(labels[n-2]) <= 3 {
+	if n := len(labels); n >= 3 && len(labels[n-1]) == 2 && secondLevel[labels[n-2]] {
 		return strings.Join(labels[n-3:], ".")
 	}
 	if len(labels) > 2 {

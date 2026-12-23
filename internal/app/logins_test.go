@@ -4,7 +4,11 @@
 
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/burnersen/cryptbridge-v2/internal/keyring"
+)
 
 // The browser the cookies come from is kept with them, for every host of
 // the site, and goes when cookies without it take their place.
@@ -23,5 +27,29 @@ func TestLoginAgent(t *testing.T) {
 		if got := a.LoginAgent(c.host); got != c.want {
 			t.Errorf("%s: %q, not %q", c.host, got, c.want)
 		}
+	}
+}
+
+// An entry of an earlier version under "www.zdf.de" does not stay beside
+// the new one of the site: its old cookies would win in the download.
+func TestSaveLoginsReplacesOldNames(t *testing.T) {
+	a := freshApp(t)
+	k, err := a.keyringOrErr()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := keyring.Login{Cookies: "www.zdf.de\tFALSE\t/\tTRUE\t0\tsession\told"}
+	if err := k.Update(func(d *keyring.Data) error {
+		d.Logins = map[string]keyring.Login{"www.zdf.de": old, "www.ard.de": old}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.SaveLogins(".zdf.de\tTRUE\t/\tTRUE\t0\tlogin\tx\nwww.zdf.de\tFALSE\t/\tTRUE\t0\tsession\tnew\n"); err != nil {
+		t.Fatal(err)
+	}
+	got := k.Data().Logins
+	if len(got) != 2 || got["zdf.de"].Cookies == "" || got["www.ard.de"].Cookies == "" {
+		t.Errorf("kept: %v", got)
 	}
 }

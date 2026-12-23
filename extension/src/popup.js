@@ -4,7 +4,9 @@
 //
 // The popup: the cookies of the site in the current tab as cookies.txt,
 // saved as a file or copied, for "Portal logins" in CryptBridge-v2. Nothing
-// is sent anywhere: the user carries the file over.
+// is sent anywhere: the user carries the file over. A player embedded from
+// another site has cookies of its own; it is listed with a tick, set where
+// a player was really seen, so nobody hands over a login without seeing it.
 //
 // The cookies are read as soon as the popup opens, so a click only saves or
 // copies text that is already there. Asking for access at the click did not
@@ -21,6 +23,8 @@
   let site = "";
   let tab = null;
   let got = null;
+  let own = [];
+  let players = [];
 
   function show(text, bad) {
     $("result").textContent = text;
@@ -43,14 +47,41 @@
 
   async function load() {
     $("access-part").hidden = true;
-    got = vp.netscape(await vp.cookiesOf(site, tab), site, navigator.userAgent);
+    own = await vp.cookiesOf(site, tab, tab.url);
+    players = [];
+    // The site first, usable at once; a slow page may take its time to say
+    // what is in its frames.
+    write();
+    for (const p of await vp.playersOf(tab, site)) {
+      const list = await vp.cookiesOf(p.site, tab, p.url);
+      if (list.length) players.push({ site: p.site, list, on: p.player });
+    }
+    $("players").replaceChildren(...players.map(row));
+    $("players-part").hidden = !players.length;
+    if (players.length) write();
+  }
+
+  // row is the tick of one embedded player.
+  function row(p) {
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = p.on;
+    box.addEventListener("change", () => { p.on = box.checked; write(); });
+    const label = document.createElement("label");
+    label.append(box, " " + p.site);
+    return label;
+  }
+
+  // write makes the text from the site and the ticked players.
+  function write() {
+    const on = players.filter((p) => p.on);
+    got = vp.netscape(own.concat(...on.map((p) => p.list)), [site, ...on.map((p) => p.site)].join(", "), navigator.userAgent);
+    $("text-part").hidden = $("ready-part").hidden = !got.count;
     if (!got.count) {
       show(t("noCookies"), true);
       return;
     }
     $("text").value = got.text;
-    $("text-part").hidden = false;
-    $("ready-part").hidden = false;
     show(t("found", got.count));
   }
 

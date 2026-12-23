@@ -27,8 +27,9 @@ function load(api) {
 (async () => {
   const vp = load();
   const sites = ["https://www.youtube.com/watch?v=x", "https://news.bbc.co.uk/a", "http://example.org", "https://a.b.example.com/",
+    "https://www.zdf.de/x", "https://www.ok.ru/video/1", "https://zdf.de/", "https://a.b.com.br/",
     "chrome://extensions", "https://127.0.0.1/x", "http://localhost:8080/", "about:blank"].map((u) => vp.siteOf(u));
-  check("site of an address (like the server's site_of)", JSON.stringify(sites) === JSON.stringify(["youtube.com", "bbc.co.uk", "example.org", "example.com", "", "", "", ""]), sites);
+  check("site of an address (like the server's SiteOf)", JSON.stringify(sites) === JSON.stringify(["youtube.com", "bbc.co.uk", "example.org", "example.com", "zdf.de", "ok.ru", "zdf.de", "b.com.br", "", "", "", ""]), sites);
 
   const got = vp.netscape([
     { domain: ".youtube.com", path: "/", secure: true, httpOnly: true, expirationDate: 4102444800.5, name: "SID", value: "abc" },
@@ -56,9 +57,36 @@ function load(api) {
   check("cookies of a site: falls back to words the browser knows, keeps the tab's store",
     list.length === 1 && list[0].storeId === "1" && asked.length === 2 && asked[1] === "domain,partitionKey,storeId", asked);
 
+  // The same name three times: as a page of its own, embedded in the open
+  // page, embedded in some other page. The open page's is the right one.
+  const place = { domain: ".player.example", path: "/", name: "s" };
+  const vp3 = load({
+    cookies: {
+      getAllCookieStores: async () => [],
+      getAll: async (q) => (q.url ? [{ ...place, name: "url", value: "4" }] : [{ ...place, value: "other", partitionKey: { topLevelSite: "https://else.example" } },
+        { ...place, value: "own" }, { ...place, value: "here", partitionKey: { topLevelSite: "https://portal.example" } }]),
+    },
+    scripting: { executeScript: async () => [
+      { result: { url: "https://www.portal.example/film", player: false, large: true } },
+      { result: { url: "https://ads.example/1", player: false, large: false } },
+      { result: { url: "https://chat.example/1", player: false, large: true } },
+      { result: { url: "https://cdn.player.example/e/1", player: false, large: true } },
+      { result: { url: "https://www.player.example/e/2", player: true, large: true } },
+      { result: { url: "about:blank", player: true, large: true } }, { result: null }, {},
+    ] },
+  });
+  const tab3 = { id: 1, url: "https://www.portal.example/film" };
+  const both = vp3.netscape(await vp3.cookiesOf("player.example", tab3, "https://www.player.example/e/2"), "player.example");
+  check("cookies of an embedded player: the ones of this page win, the address is asked too",
+    both.count === 2 && both.text.includes("\ts\there\n") && both.text.includes("\turl\t4\n"), both.text);
+  const players = await vp3.playersOf(tab3, "portal.example");
+  check("players of other sites: the real player first, no small frames, not the page itself",
+    JSON.stringify(players) === JSON.stringify([{ site: "player.example", url: "https://www.player.example/e/2", player: true }, { site: "chat.example", url: "https://chat.example/1", player: false }]), players);
+  check("players: a page nobody may look into has none", (await vp2.playersOf(tab3, "portal.example")).length === 0);
+
   const m = JSON.parse(fs.readFileSync(path.join(src, "manifest.json"), "utf8"));
   check("manifest: version 3, only the permissions it needs, site access given at install (a question at the click closes the popup)", m.manifest_version === 3 &&
-    JSON.stringify(m.permissions) === JSON.stringify(["activeTab", "cookies", "downloads", "clipboardWrite"]) &&
+    JSON.stringify(m.permissions) === JSON.stringify(["activeTab", "cookies", "scripting", "downloads", "clipboardWrite"]) &&
     JSON.stringify(m.host_permissions) === JSON.stringify(["http://*/*", "https://*/*"]) && !m.optional_host_permissions, m);
   for (const f of ["popup.html", "popup.js", "popup.css", "cookies.js", ...Object.values(m.icons)]) {
     check("file exists: " + f, fs.existsSync(path.join(src, f)));
