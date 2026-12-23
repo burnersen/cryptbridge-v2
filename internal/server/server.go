@@ -100,6 +100,7 @@ type Server struct {
 	// fetchSlot lets two load at a time, lookSlot two looks at an address.
 	ytdlp     *ytdlp.Tool
 	deno      *ytdlp.Deno
+	reader    *ytdlp.Plugin
 	fetchSlot chan struct{}
 	lookSlot  chan struct{}
 	// partSlot lets one file handed over by the page go into its vault at a
@@ -179,6 +180,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	s.liveSlot = make(chan struct{}, maxLive)
 	s.ytdlp = ytdlp.New(filepath.Join(opt.DataDir, "yt-dlp"), log)
 	s.deno = ytdlp.NewDeno(filepath.Join(opt.DataDir, "deno"))
+	s.reader = ytdlp.NewPlugin(filepath.Join(opt.DataDir, "yt-dlp-plugin"))
 	s.fetchSlot = make(chan struct{}, 2)
 	s.lookSlot = make(chan struct{}, 2)
 	s.partSlot = make(chan struct{}, 1)
@@ -452,6 +454,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/firewall/allow":     requireJSON(s.apiAllowFirewall),
 		"GET /api/jobs":                s.apiJobs,
 		"POST /api/jobs/cancel":        requireJSON(s.apiCancelJob),
+		"POST /api/jobs/finish":        requireJSON(s.apiFinishJob),
 		"POST /api/jobs/clear":         requireJSON(s.apiClearJobs),
 	} {
 		mux.HandleFunc(pattern, s.needSession(h))

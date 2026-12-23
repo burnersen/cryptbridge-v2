@@ -62,7 +62,7 @@ const Fetch = (() => {
       show();
     }
 
-    const details = (v) => [v.length ? UI.clock(v.length) : "", v.height ? v.height + "p" : "", v.size ? UI.size(v.size) : ""].filter(Boolean).join(" · ");
+    const details = (v) => [v.live ? T("live, is recorded") : "", v.length ? UI.clock(v.length) : "", v.height ? v.height + "p" : "", v.size ? UI.size(v.size) : ""].filter(Boolean).join(" · ");
     function row(s, i, title, small) {
       const box = h("input", { type: "checkbox", checked: s.picked.has(i) });
       box.addEventListener("change", () => { if (box.checked) s.picked.add(i); else s.picked.delete(i); count(s); });
@@ -220,6 +220,14 @@ const Fetch = (() => {
   function jobLines(j) {
     const l = j.live || {}, out = [];
     if (j.state === "running" && l.of > 1) out.push(h("small", { class: "muted fetch-which", "data-k": "which", text: T("Video {file} of {files}", { file: l.n, files: l.of }) }));
+    if (j.state === "running" && l.live) {
+      out.push(h("small", { class: "muted fetch-which", "data-k": "live", text: T("A live stream is recorded until it ends, for 12 hours at most. You can end it whenever you like, what is there is kept.") }),
+        h("button", { type: "button", class: "ghost fetch-finish", "data-k": "finish", "data-act": "finish-job", "data-id": j.id, text: T("End and keep") }));
+    }
+    for (const [i, g] of (l.gaps || []).entries()) {
+      out.push(h("small", { class: "muted fetch-which", "data-k": "gap" + i, text: g.parts === 1 ? T("{title}: one part is missing on the site's server. The picture may jump there.", { title: g.title }) :
+        T("{title}: {n} parts are missing on the site's server. The picture may jump there.", { title: g.title, n: g.parts }) }));
+    }
     if ((l.failed || []).length) {
       out.push(h("ul", { class: "shrink-done fetch-failed", "data-k": "failed" }, l.failed.map((f, i) => h("li", { "data-k": "f" + i },
         h("span", { text: f.title }), h("small", { class: "bad-text", text: err2text(f) })))));
@@ -227,9 +235,11 @@ const Fetch = (() => {
     return out;
   }
 
-  // pace: " · 5.2 MB/s · 1:20 left" while a video loads.
+  // pace: " · 5.2 MB/s · 1:20 left" while a video loads, " · 12:30 · 210 MB"
+  // while a live stream is recorded.
   function pace(j) {
     const l = j.live || {};
+    if (j.step === "load" && l.live) return " · " + UI.clock(l.live) + " · " + UI.size(l.bytes || 0);
     if (j.step !== "load" || !l.speed) return "";
     return " · " + UI.size(l.speed) + "/s" + (l.left > 0 ? " · " + T("{time} left", { time: UI.clock(l.left) }) : "");
   }

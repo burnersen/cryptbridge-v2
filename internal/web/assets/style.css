@@ -697,6 +697,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .transfer small { grid-column: 1; font-size: 12px; }
 .transfer small.ok { color: var(--ok); }
 .transfer .ghost { grid-column: 2; grid-row: 1 / 3; align-self: start; padding: 4px 10px; font-size: 13px; }
+.transfer .ghost.fetch-finish { grid-column: 1 / 3; grid-row: auto; justify-self: start; }
 .transfer .error-box { grid-column: 1 / 3; margin: 0; }
 
 /* Trash */

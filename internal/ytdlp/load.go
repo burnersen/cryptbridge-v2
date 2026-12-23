@@ -152,6 +152,13 @@ type Report struct {
 	Speed float64 // bytes a second over the last seconds; 0: not known yet
 	Left  float64 // seconds; -1: not known
 	Title string  // of the video, when the site names it
+	// Missing counts the parts the site does not have; the video is loaded
+	// without them.
+	Missing int
+	// Live is how long a live stream is being recorded (0: it is none) and
+	// Bytes how much of it there is.
+	Live  time.Duration
+	Bytes int64
 }
 
 // Progress gets the state of a download again and again.
@@ -356,6 +363,15 @@ type Page struct {
 	Deno    string // the JavaScript runtime (Deno.For), or ""
 	FFmpeg  string // the FFmpeg that joins picture and sound, or ""
 	Cookies string // a cookies.txt, or ""
+	Plugins string // the folder of VideoCatcher's part of yt-dlp (Plugin.Ready), or ""
+
+	// Another, when not nil, is told of every further way that is tried
+	// after a failure, and why (for the log).
+	Another func(way string, err error)
+	// Finish ends the recording of a live stream and keeps it; may be nil.
+	Finish <-chan struct{}
+
+	ways ways
 }
 
 // args are the arguments for every call: no settings of the user, no
@@ -365,7 +381,12 @@ func (p Page) args(more ...string) []string {
 	if order == "" {
 		order = sorts[Everywhere]
 	}
-	args := append([]string{"--ignore-config", "--no-cache-dir", "--no-colors", "-S", order}, more...)
+	// yt-dlp.exe writes in the code page of Windows unless it is told: titles
+	// with umlauts would arrive garbled, other letters not at all.
+	args := append([]string{"--ignore-config", "--encoding", "utf-8", "--no-cache-dir", "--no-colors", "-S", order}, more...)
+	if p.Plugins != "" {
+		args = append(args, "--plugin-dirs", p.Plugins)
+	}
 	if p.Deno != "" {
 		args = append(args, "--js-runtimes", "deno:"+p.Deno)
 	}
@@ -378,26 +399,29 @@ func (p Page) args(more ...string) []string {
 	return append(args, "--", p.URL)
 }
 
-// loadArgs load one video as an MP4; a file with a part missing is never
-// written as done. Several videos on a page without a choice (Item 0): the
-// first ones are loaded and the largest is taken (Portal).
+// loadArgs load one video as an MP4. Parts missing on the server are left
+// out only when the run before stopped at one (ways), and are counted;
+// --no-quiet, because --print alone hides what partsWatch reads. Several
+// videos on a page without a choice (Item 0): the first ones are loaded and
+// the largest is taken (Portal).
 func (p Page) loadArgs(out string) []string {
 	items := "1:10"
 	if p.Item > 0 {
 		items = strconv.Itoa(p.Item)
 	}
-	return p.args("--no-playlist", "--playlist-items", items, "--newline", "--no-mtime", "--progress",
+	return p.args(append(p.ways.args(true), "--no-playlist", "--playlist-items", items, "--newline", "--no-mtime", "--progress", "--no-quiet",
+		"--print", "before_dl:CBL %(live_status)s",
 		"--print", "before_dl:CBI %(requested_formats.:.{format_id,filesize,filesize_approx})j %(title)s",
 		"--progress-template", "download:CBP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
 		"--merge-output-format", "mp4", "--concurrent-fragments", atOnce,
-		"--retry-sleep", "fragment:exp=1:20", "--abort-on-unavailable-fragments",
-		"--windows-filenames", "--trim-filenames", "150", "-o", filepath.Join(out, "%(title)s.%(ext)s"))
+		"--retry-sleep", "fragment:exp=1:20",
+		"--windows-filenames", "--trim-filenames", "150", "-o", filepath.Join(out, "%(title)s.%(ext)s"))...)
 }
 
 // portalProgress reads yt-dlp's lines. A video comes in parts (the
 // picture, then the sound): CBI names them with their sizes, as far as the
 // site tells them, and the title; CBP is how far the part now is, and each
-// new part starts at 0 again.
+// new part starts at 0 again. CBL before it says whether it is live.
 type portalProgress struct {
 	fn    Progress
 	line  []byte
@@ -408,6 +432,10 @@ type portalProgress struct {
 	whole float64 // bytes of the parts before
 	share float64
 	speed meter
+	parts partsWatch
+	stop  func()     // ends the run (partsWatch); may be nil
+	live  *recording // begins when the video is a live stream; may be nil
+	isNow bool       // the video that comes now is one
 }
 
 func (p *portalProgress) Write(b []byte) (int, error) {
@@ -431,8 +459,15 @@ func (p *portalProgress) read(line string) {
 		p.begin(rest)
 		return
 	}
+	if rest, ok := strings.CutPrefix(line, "CBL "); ok {
+		p.isNow = rest == "is_live"
+		return
+	}
 	f := strings.Fields(line)
 	if len(f) < 2 || f[0] != "CBP" {
+		if p.parts.line(line) && p.stop != nil {
+			p.stop()
+		}
 		return
 	}
 	got, err := strconv.ParseFloat(f[1], 64)
@@ -458,14 +493,14 @@ func (p *portalProgress) read(line string) {
 		share = p.share
 	}
 	r := p.speed.report(share, p.whole+got)
-	r.Title = p.title
+	r.Title, r.Missing = p.title, p.parts.all()
 	p.fn(r)
 }
 
 // begin reads what CBI says of the video that comes now: the list of its
 // parts ("NA" or empty: one part) and the title.
 func (p *portalProgress) begin(said string) {
-	*p = portalProgress{fn: p.fn, line: p.line}
+	*p = portalProgress{fn: p.fn, line: p.line, stop: p.stop, live: p.live, isNow: p.isNow, parts: partsWatch{skipping: p.parts.skipping}}
 	var parts []struct {
 		Size   float64 `json:"filesize"`
 		Approx float64 `json:"filesize_approx"`
@@ -483,6 +518,10 @@ func (p *portalProgress) begin(said string) {
 		p.title = ""
 	}
 	p.fn(Report{Share: -1, Left: -1, Title: p.title})
+	if p.isNow && p.live != nil && p.live.quit == nil {
+		p.live.title = p.title
+		p.live.start()
+	}
 }
 
 // shareOf is the share of the whole video when got of total bytes of the
@@ -543,9 +582,10 @@ func (l *lastLines) said() string {
 }
 
 // run starts yt-dlp for p; what it says when it fails becomes the error.
-func (p Page) run(ctx context.Context, stdout io.Writer, silence time.Duration, dir string, args []string) error {
+// alive: see ffmpeg.RunTool.
+func (p Page) run(ctx context.Context, stdout io.Writer, silence time.Duration, alive func() bool, dir string, args []string) error {
 	said := &lastLines{}
-	err := ffmpeg.RunTool(ctx, stdout, said, silence, dir, p.Exe, args...)
+	err := ffmpeg.RunTool(ctx, stdout, said, silence, alive, dir, p.Exe, args...)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -558,15 +598,86 @@ func (p Page) run(ctx context.Context, stdout io.Writer, silence time.Duration, 
 	return nil
 }
 
+// load is one run of yt-dlp that loads into out. It gives the file when it
+// was finished here (a live stream), else "": it is in out. gone: the run
+// ended because a part of the video is not on the server.
+func (p Page) load(ctx context.Context, dir, out string, progress Progress) (file string, gone bool, err error) {
+	ctx2, stop := context.WithCancel(ctx)
+	defer stop()
+	var mu sync.Mutex // a live stream is reported by its watcher
+	said := &portalProgress{stop: stop, parts: partsWatch{skipping: p.ways.skipGaps}, fn: func(r Report) {
+		mu.Lock()
+		defer mu.Unlock()
+		progress(r)
+	}}
+	said.live = &recording{out: out, finish: p.Finish, fn: said.fn, stop: stop}
+	size := int64(0)
+	grows := func() bool {
+		before := size
+		size = folderSize(out)
+		return size > before
+	}
+	err = p.run(ctx2, said, 10*time.Minute, grows, dir, p.loadArgs(out))
+	live := said.live.quit != nil
+	if live {
+		said.live.wait()
+	}
+	switch {
+	case ctx.Err() != nil:
+		return "", false, ctx.Err()
+	case said.parts.gone, said.parts.tooMany:
+		return "", said.parts.gone, explain("ERROR: parts of the video are missing on the server")
+	case live && said.live.noRoom:
+		return "", false, explain("ERROR: no space left on device")
+	case live && (err != nil || said.live.ended):
+		file, kerr := p.keepRecorded(ctx, out)
+		if kerr != nil && !said.live.ended {
+			return "", false, err // it never began; what yt-dlp said counts
+		}
+		return file, false, kerr
+	}
+	// Were all other parts there already, no line about the progress came
+	// after the one that names the missing part.
+	if n := said.parts.all(); err == nil && n > 0 {
+		said.fn(Report{Share: 0.99, Left: -1, Title: said.title, Missing: n})
+	}
+	return "", false, err
+}
+
 // Portal loads the video of p with yt-dlp into dir and gives its path.
+// After a failure it tries what else may help (ways). A live stream is
+// recorded (live.go).
 func Portal(ctx context.Context, p Page, dir string, progress Progress) (string, error) {
 	out := filepath.Join(dir, "dl")
-	if err := os.MkdirAll(out, 0o700); err != nil {
-		return "", err
+	for {
+		if err := os.MkdirAll(out, 0o700); err != nil {
+			return "", err
+		}
+		file, gone, err := p.load(ctx, dir, out, progress)
+		if err == nil && file != "" {
+			return file, nil
+		}
+		if err == nil {
+			return largest(out, p.URL)
+		}
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if err := p.next(err, gone); err != nil {
+			return "", err
+		}
+		// Every try begins anew. Going on where the last one stopped would
+		// lose parts without a word: with several parts at a time yt-dlp
+		// notes the wrong place in its .ytdl file (it counts the parts that
+		// arrived, not the ones that are in the file).
+		if err := os.RemoveAll(out); err != nil {
+			return "", err
+		}
 	}
-	if err := p.run(ctx, &portalProgress{fn: progress}, 10*time.Minute, dir, p.loadArgs(out)); err != nil {
-		return "", err
-	}
+}
+
+// largest is the largest finished file in out: a page can hold several videos.
+func largest(out, address string) (string, error) {
 	entries, err := os.ReadDir(out)
 	if err != nil {
 		return "", err
@@ -582,7 +693,7 @@ func Portal(ctx context.Context, p Page, dir string, progress Progress) (string,
 		}
 	}
 	if best == "" {
-		return "", explain("Unsupported URL: " + p.URL)
+		return "", explain("Unsupported URL: " + address)
 	}
 	return best, nil
 }

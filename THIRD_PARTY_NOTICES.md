@@ -59,7 +59,7 @@ This list is made from the program files for Windows and Linux with `go version 
 | github.com/coreos/go-systemd/v22 | v22.6.0 | Apache-2.0 |
 | github.com/dropbox/dropbox-sdk-go-unofficial/v6 | v6.6.2 | MIT |
 | github.com/felixge/httpsnoop | v1.1.0 | MIT |
-| github.com/gabriel-vasile/mimetype | v1.4.15 | MIT |
+| github.com/gabriel-vasile/mimetype | v1.4.16 | MIT |
 | github.com/geoffgarside/ber | v1.2.0 | BSD-3-Clause |
 | github.com/go-chi/chi/v5 | v5.5.0 | MIT |
 | github.com/go-git/go-billy/v5 | v5.9.2 | Apache-2.0 |

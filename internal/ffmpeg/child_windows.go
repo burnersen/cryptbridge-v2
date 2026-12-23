@@ -28,6 +28,7 @@ var (
 	chCreateJobObject = chKernel32.NewProc("CreateJobObjectW")
 	chSetJobInfo      = chKernel32.NewProc("SetInformationJobObject")
 	chAssignToJob     = chKernel32.NewProc("AssignProcessToJobObject")
+	chTerminateJob    = chKernel32.NewProc("TerminateJobObject")
 )
 
 // chJobLimits is JOBOBJECT_EXTENDED_LIMIT_INFORMATION of 64 bit Windows
@@ -53,7 +54,11 @@ type chJobLimits struct {
 // closed: Windows closes it when this program ends, also after a crash, and
 // then ends every child in it (kill on job close). Windows itself keeps the
 // children of an ended program running.
-var childJob = sync.OnceValue(func() syscall.Handle {
+var childJob = sync.OnceValue(newChildJob)
+
+// newChildJob makes a job object that ends what is in it when its handle
+// is closed; 0 when Windows does not give one.
+func newChildJob() syscall.Handle {
 	h, _, _ := chCreateJobObject.Call(0, 0)
 	if h == 0 {
 		return 0
@@ -64,29 +69,43 @@ var childJob = sync.OnceValue(func() syscall.Handle {
 		return 0
 	}
 	return syscall.Handle(h)
-})
+}
 
 // childPrepare: no console window, and the lowest priority if asked.
-func childPrepare(cmd *exec.Cmd, idle bool) {
+func childPrepare(cmd *exec.Cmd, opt childOptions) {
 	flags := uint32(chCreateNoWindow)
-	if idle {
+	if opt.Idle {
 		flags |= chIdlePriorityClass
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: flags}
 }
 
-// childStarted puts the child into the job object. Without a job object
-// (very old Windows, or this program is in a job that forbids it) the child
-// still runs, it only does not end with this program.
-func childStarted(cmd *exec.Cmd, _ bool) {
-	job := childJob()
+// childStarted puts the child into the job object, one with children of its
+// own into one of its own: yt-dlp.exe unpacks itself and starts itself once
+// more, and ending only the first would leave the other loading. Without a
+// job object (very old Windows, or this program is in a job that forbids
+// it) the child still runs, it only does not end with this program.
+func childStarted(cmd *exec.Cmd, opt childOptions) (kill, cleanup func()) {
+	kill, cleanup = func() { _ = cmd.Process.Kill() }, func() {} // ignore: it may have ended a moment ago
+	newJob := childJob
+	if opt.Group {
+		newJob = newChildJob
+	}
+	job := newJob()
 	if job == 0 {
-		return
+		return kill, cleanup
+	}
+	if opt.Group {
+		cleanup = func() { _ = syscall.CloseHandle(job) } // ignore: closing ends what is left, which is the point
 	}
 	p, err := syscall.OpenProcess(chProcessSetQuota|chProcessTerminate, false, uint32(cmd.Process.Pid))
 	if err != nil {
-		return
+		return kill, cleanup
 	}
-	defer syscall.CloseHandle(p)                 // ignore: closing a handle after use
-	chAssignToJob.Call(uintptr(job), uintptr(p)) // ignore: see above, the child runs either way
+	defer syscall.CloseHandle(p) // ignore: closing a handle after use
+	r, _, _ := chAssignToJob.Call(uintptr(job), uintptr(p))
+	if r != 0 && opt.Group {
+		return func() { chTerminateJob.Call(uintptr(job), 1) }, cleanup // ignore: it may have ended a moment ago
+	}
+	return kill, cleanup
 }

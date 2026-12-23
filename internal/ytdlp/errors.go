@@ -5,7 +5,6 @@
 package ytdlp
 
 import (
-	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -33,7 +32,7 @@ var causedBy = regexp.MustCompile(`\s*\(caused by .*\)$`)
 // explain turns what yt-dlp said (its ERROR lines, or its last lines)
 // into an error for the user.
 func explain(said string) error {
-	cause := errors.New("yt-dlp: " + said)
+	cause := toolSaid(said)
 	low := strings.ToLower(said)
 	const status = http.StatusUnprocessableEntity
 	switch {
@@ -47,8 +46,12 @@ func explain(said string) error {
 		return userr.Wrap(cause, status, "The video is protected against copying (DRM).", "yt-dlp cannot load protected videos.")
 	case has(low, "not available in your country", "geo restrict", "geo-restrict", "blocked it in your country"):
 		return userr.Wrap(cause, status, "The video is not available in the country of this computer.", "The site decides this by the location of the internet connection.")
+	case has(low, "parts of the video are missing"):
+		return userr.Wrap(cause, status, "Too many parts of this video are missing on the site's server.", "Try again later, or look for the same video elsewhere.")
+	case has(low, "live event will begin", "premieres in", "will begin in", "stream has not started"):
+		return userr.Wrap(cause, status, "The live stream has not started yet.", "Try again when it is on.")
 	case has(low, "unsupported url"):
-		return userr.Wrap(cause, status, "No video was found at this address.", "yt-dlp does not know this site. Try the address of the video file itself.")
+		return userr.Wrap(cause, status, "No video was found at this address.", "Some sites give the video only to a real browser: VideoCatcher with its browser extension can catch it there. Or try the address of the video file itself.")
 	case has(low, "cloudflare", "anti-bot", "impersonate"):
 		return userr.Wrap(cause, status, "The site checks for a real browser and did not let the program in.", "Save the cookies of the site under Menu > Portal logins right after the video played in your browser, and try again.")
 	case has(low, "http error 429", "too many requests", "rate-limit", "rate limit"):

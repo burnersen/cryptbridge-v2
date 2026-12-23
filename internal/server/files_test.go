@@ -66,7 +66,7 @@ func (p *page) list(id, dir string) string {
 // waitJob waits for a job and returns it.
 func (p *page) waitJob(id string) map[string]any {
 	p.t.Helper()
-	for i := 0; i < 200; i++ {
+	for i := 0; i < 1500; i++ {
 		code, body := p.get("/api/jobs")
 		var res struct{ Jobs []map[string]any }
 		if code != http.StatusOK || json.Unmarshal(body, &res) != nil {

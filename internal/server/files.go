@@ -335,6 +335,17 @@ func (s *Server) apiCancelJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"cancelled": ok && s.mayJob(whoOf(r), j) && s.jobs.Cancel(req.ID)})
 }
 
+// apiFinishJob ends the recording of a live stream and keeps it.
+func (s *Server) apiFinishJob(w http.ResponseWriter, r *http.Request) {
+	var req idRequest
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	j, ok := s.jobs.Get(req.ID)
+	writeJSON(w, map[string]bool{"finishing": ok && s.mayJob(whoOf(r), j) && s.jobs.Finish(req.ID)})
+}
+
 func (s *Server) apiClearJobs(w http.ResponseWriter, r *http.Request) {
 	var req struct{}
 	if err := readJSON(r, &req); err != nil {

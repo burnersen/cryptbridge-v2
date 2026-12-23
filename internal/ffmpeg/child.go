@@ -43,8 +43,14 @@ type childOptions struct {
 	Grace          time.Duration // after Stop, wait this long before the hard end; 0 = 10 seconds
 	Stop           func(stdin io.Writer) error
 	Idle           bool // lowest priority
-	Dir            string
-	Env            []string // nil: the environment of this program
+	// Group: the child starts programs of its own (yt-dlp starts FFmpeg, on
+	// Windows also itself once more), and the hard end reaches them too.
+	Group bool
+	// Alive is asked before the watchdog ends a silent child: true, it works
+	// all the same (its file grows).
+	Alive func() bool
+	Dir   string
+	Env   []string // nil: the environment of this program
 }
 
 // ffmpegStop is the clean stop for FFmpeg: it finishes the file it writes.
@@ -73,11 +79,12 @@ func runChild(ctx context.Context, opt childOptions, program string, args ...str
 			return fmt.Errorf("start %s: %w", name, err)
 		}
 	}
-	childPrepare(cmd, opt.Idle)
+	childPrepare(cmd, opt)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start %s: %w", name, err)
 	}
-	childStarted(cmd, opt.Idle)
+	kill, cleanup := childStarted(cmd, opt)
+	defer cleanup()
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -93,17 +100,21 @@ func runChild(ctx context.Context, opt childOptions, program string, args ...str
 		case err := <-done:
 			return childResult(name, err)
 		case <-ctx.Done():
-			return childStop(cmd, stdin, opt, done, fmt.Errorf("%s stopped: %w", name, ctx.Err()))
+			return childStop(kill, stdin, opt, done, fmt.Errorf("%s stopped: %w", name, ctx.Err()))
 		case <-ticker.C:
 			if opt.Silence > 0 && act.silentFor() > opt.Silence {
-				return childStop(cmd, stdin, opt, done, fmt.Errorf("%s stopped after %s without output: %w", name, opt.Silence, errSilent))
+				if opt.Alive != nil && opt.Alive() {
+					act.noted()
+					continue
+				}
+				return childStop(kill, stdin, opt, done, fmt.Errorf("%s stopped after %s without output: %w", name, opt.Silence, errSilent))
 			}
 		}
 	}
 }
 
 // childStop asks the child to stop, waits Grace, then ends it for good.
-func childStop(cmd *exec.Cmd, stdin io.WriteCloser, opt childOptions, done <-chan error, reason error) error {
+func childStop(kill func(), stdin io.WriteCloser, opt childOptions, done <-chan error, reason error) error {
 	grace := opt.Grace
 	if grace <= 0 {
 		grace = 10 * time.Second
@@ -119,7 +130,7 @@ func childStop(cmd *exec.Cmd, stdin io.WriteCloser, opt childOptions, done <-cha
 		return reason
 	case <-time.After(grace):
 	}
-	_ = cmd.Process.Kill() // ignore: it may have ended a moment ago
+	kill()
 	<-done
 	return reason
 }
@@ -181,26 +192,31 @@ func (a *childActivity) silentFor() time.Duration {
 	return time.Since(a.last)
 }
 
+func (a *childActivity) noted() {
+	a.mu.Lock()
+	a.last = time.Now()
+	a.mu.Unlock()
+}
+
 type childActivityWriter struct {
 	a *childActivity
 	w io.Writer
 }
 
 func (c childActivityWriter) Write(p []byte) (int, error) {
-	c.a.mu.Lock()
-	c.a.last = time.Now()
-	c.a.mu.Unlock()
+	c.a.noted()
 	return c.w.Write(p)
 }
 
 // RunTool runs another helper program of this program (yt-dlp) the way
 // FFmpeg runs: no window, its children end with it, lowest priority, and
-// it is stopped after silence without a line of output.
-func RunTool(ctx context.Context, stdout, stderr io.Writer, silence time.Duration, dir, program string, args ...string) error {
-	return runChild(ctx, childOptions{Stdout: stdout, Stderr: stderr, Silence: silence, Idle: true, Dir: dir}, program, args...)
+// it is stopped after silence without a line of output, unless alive (may
+// be nil) says that it works all the same.
+func RunTool(ctx context.Context, stdout, stderr io.Writer, silence time.Duration, alive func() bool, dir, program string, args ...string) error {
+	return runChild(ctx, childOptions{Stdout: stdout, Stderr: stderr, Silence: silence, Alive: alive, Idle: true, Group: true, Dir: dir}, program, args...)
 }
 
 // Adopt makes a child that another package started (CloudForge's core)
 // end with this program: on Windows it goes into the job object of
 // FFmpeg's children; elsewhere nothing changes.
-func Adopt(cmd *exec.Cmd) { childStarted(cmd, false) }
+func Adopt(cmd *exec.Cmd) { childStarted(cmd, childOptions{}) }
