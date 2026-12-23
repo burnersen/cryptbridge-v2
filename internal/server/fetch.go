@@ -259,7 +259,7 @@ func (s *Server) loadVideo(ctx context.Context, work string, v wanted, quality s
 	cookies := s.app.CookieFile()
 	steps("load", -1)
 	if v.Item == 0 {
-		file, err := ytdlp.Direct(ctx, u, cookies, direct, report)
+		file, err := ytdlp.Direct(ctx, u, cookies, s.app.LoginAgent(u.Hostname()), direct, report)
 		if err != nil || file != "" {
 			return file, err
 		}
@@ -318,6 +318,7 @@ func (s *Server) portalPage(ctx context.Context, work string, u *url.URL, cookie
 	if page.Plugins, err = s.reader.Ready(); err != nil { // the sites yt-dlp knows do not need it
 		s.log.Warn("yt-dlp goes on without the closer look at pages", "err", err)
 	}
+	page.Agent = s.app.LoginAgent(u.Hostname())
 	if cookies != "" {
 		page.Cookies = filepath.Join(work, "cookies.txt")
 		if err := os.WriteFile(page.Cookies, []byte(cookies), 0o600); err != nil {
@@ -368,7 +369,7 @@ func (s *Server) lookAt(ctx context.Context, address, quality string, list bool)
 		return nil, err
 	}
 	cookies := s.app.CookieFile()
-	if found, err := ytdlp.LookDirect(ctx, u, cookies); err != nil || found != nil {
+	if found, err := ytdlp.LookDirect(ctx, u, cookies, s.app.LoginAgent(u.Hostname())); err != nil || found != nil {
 		return found, err
 	}
 	work, err := s.newWork("look-")

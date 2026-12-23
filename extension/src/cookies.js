@@ -33,10 +33,13 @@
   }
 
   // netscape writes cookies in the format of cookies.txt. A cookie with a
-  // tab or a line break in it could break the file: it is left out.
-  function netscape(list, site) {
+  // tab or a line break in it could break the file: it is left out. agent is
+  // the browser's User-Agent: what a site hands a browser that passed its
+  // check is only good for one with the same name.
+  function netscape(list, site, agent) {
     const seen = new Set();
     const lines = ["# Netscape HTTP Cookie File", "# The login of " + site + " for CryptBridge-v2. Like a password: keep it secret, delete it after loading."];
+    if (agent && /^[ -~]+$/.test(agent)) lines.push("# User-Agent: " + agent);
     let count = 0;
     for (const c of list || []) {
       const key = [c.domain, c.path, c.name].join("\u0000");

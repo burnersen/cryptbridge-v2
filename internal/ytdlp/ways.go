@@ -23,16 +23,18 @@ func (s toolSaid) Error() string { return "yt-dlp: " + string(s) }
 
 // ways are the ones a Page has taken.
 type ways struct {
-	skipGaps  bool // leave parts out that are missing on the server
-	asBrowser bool // answer like a browser (--impersonate)
-	checked   bool // take a quality that really loads
-	before    error
+	skipGaps bool // leave parts out that are missing on the server
+	browsers int  // answer like a browser (--impersonate): 1 the login's, else Chrome; 2 another one
+	checked  bool // take a quality that really loads
+	before   error
+	wall     error // the site said that it checks for a real browser
 }
 
 // The names of the ways, for the log.
 const (
 	wayGaps    = "without the missing parts"
 	wayBrowser = "as a browser"
+	waySecond  = "as another browser"
 	wayOther   = "another quality"
 )
 
@@ -41,11 +43,20 @@ const (
 // not on the server.
 func (p *Page) next(err error, gone bool) error {
 	var said toolSaid
-	if p.ways.before != nil && errors.As(err, &said) && cannotImpersonate(strings.ToLower(string(said))) {
+	errors.As(err, &said) // not yt-dlp's: ""
+	low := strings.ToLower(string(said))
+	if p.ways.before != nil && cannotImpersonate(low) {
 		return p.ways.before // that try never reached the site
+	}
+	if p.ways.wall == nil && has(low, "cloudflare", "anti-bot") {
+		p.ways.wall = err
 	}
 	way := p.ways.pick(err, gone)
 	if way == "" {
+		// To a browser that is refused yt-dlp only says "403".
+		if p.ways.wall != nil && refused(low) {
+			return p.ways.wall
+		}
 		return err
 	}
 	p.ways.before = err
@@ -66,9 +77,13 @@ func (w *ways) pick(err error, gone bool) string {
 	}
 	low := strings.ToLower(string(said))
 	switch {
-	case !w.asBrowser && !cannotImpersonate(low) && has(low, "cloudflare", "anti-bot", "impersonat", "http error 403", "forbidden"):
-		// The site lets browsers in and turned yt-dlp away.
-		w.asBrowser = true
+	case w.browsers < 2 && !cannotImpersonate(low) && refused(low):
+		// The site lets browsers in and turned yt-dlp away. Some know one
+		// browser yt-dlp plays, but not the other.
+		w.browsers++
+		if w.browsers == 2 {
+			return waySecond
+		}
 		return wayBrowser
 	case !w.checked && has(low, "unable to download video data", "did not get any data blocks", "file is empty"):
 		w.checked = true
@@ -77,17 +92,34 @@ func (w *ways) pick(err error, gone bool) string {
 	return ""
 }
 
+// refused: the site turned the request away, not the video is missing.
+func refused(low string) bool {
+	return has(low, "cloudflare", "anti-bot", "impersonat", "http error 403", "forbidden")
+}
+
 // cannotImpersonate: this yt-dlp has nothing to answer like a browser with.
 func cannotImpersonate(low string) bool {
 	return has(low, "impersonate target", "impersonation dependency")
 }
 
 // args are yt-dlp's options for the ways taken; load: also those that only
-// count when a video is loaded.
-func (w ways) args(load bool) []string {
+// count when a video is loaded. agent is the browser the login of the site
+// comes from (Page.Agent), or "": what a site hands a browser that passed
+// its check is only good for one that looks the same.
+func (w ways) args(load bool, agent string) []string {
+	browser, other := "chrome", "firefox"
+	if strings.Contains(agent, "Firefox/") {
+		browser, other = other, browser
+	}
 	var a []string
-	if w.asBrowser {
-		a = append(a, "--impersonate", "chrome")
+	switch w.browsers {
+	case 1:
+		a = append(a, "--impersonate", browser)
+	case 2:
+		a, agent = append(a, "--impersonate", other), ""
+	}
+	if agent != "" {
+		a = append(a, "--add-headers", "User-Agent:"+agent)
 	}
 	if !load {
 		return a

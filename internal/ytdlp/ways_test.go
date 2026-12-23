@@ -7,6 +7,8 @@ package ytdlp
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -36,8 +38,8 @@ func TestWays(t *testing.T) {
 		}
 		return told[len(told)-1]
 	}
-	if step(blocked, false) != wayBrowser || step(blocked, false) != "" {
-		t.Error("a refusal is tried once more as a browser, and only once")
+	if step(blocked, false) != wayBrowser || step(blocked, false) != waySecond || step(blocked, false) != "" {
+		t.Error("a refusal is tried once more as each of two browsers")
 	}
 	data := explain("ERROR: unable to download video data: HTTP Error 500")
 	if step(data, false) != wayOther || step(data, false) != "" {
@@ -46,7 +48,7 @@ func TestWays(t *testing.T) {
 	if step(data, true) != wayGaps || step(data, true) != "" {
 		t.Error("without the missing parts, once")
 	}
-	if len(told) != 3 {
+	if len(told) != 4 {
 		t.Errorf("told of %v", told)
 	}
 	for _, said := range []string{"ERROR: Unsupported URL: x", "ERROR: [x] This video is DRM protected", "ERROR: [x] Private video. Sign in"} {
@@ -64,6 +66,53 @@ func TestWays(t *testing.T) {
 	}
 	if err := p.next(explain("ERROR: Impersonate target \"chrome\" is not available"), false); msg(err) != msg(blocked) {
 		t.Errorf("got %v", err)
+	}
+}
+
+// A site with a check for browsers: which browser yt-dlp plays, whose name
+// it uses, and what the user reads when nothing helped.
+func TestWaysThroughACheck(t *testing.T) {
+	const firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0"
+	const edge = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0"
+	for _, c := range []struct{ agent, first, then, last string }{
+		{"", "", "--impersonate chrome", "--impersonate firefox"},
+		{edge, "--add-headers User-Agent:" + edge, "--impersonate chrome --add-headers User-Agent:" + edge, "--impersonate firefox"},
+		{firefox, "--add-headers User-Agent:" + firefox, "--impersonate firefox --add-headers User-Agent:" + firefox, "--impersonate chrome"},
+	} {
+		for n, want := range []string{c.first, c.then, c.last} {
+			if got := strings.Join(ways{browsers: n}.args(false, c.agent), " "); got != want {
+				t.Errorf("%q, try %d: %q", c.agent, n, got)
+			}
+		}
+	}
+	wall := explain("ERROR: [generic] Got HTTP Error 403 caused by Cloudflare anti-bot challenge; try again with --extractor-args \"generic:impersonate\"")
+	plain := explain("ERROR: [generic] x: Unable to download webpage: HTTP Error 403: Forbidden")
+	p := Page{}
+	if p.next(wall, false) != nil || p.next(plain, false) != nil {
+		t.Fatal("not tried as two browsers")
+	}
+	if err := p.next(plain, false); err != wall {
+		t.Errorf("the user reads %q", msg(err))
+	}
+	p = Page{}
+	p.ways.browsers, p.ways.wall = 2, wall
+	gone := explain("ERROR: [x] This video is DRM protected")
+	if err := p.next(gone, false); err != gone {
+		t.Errorf("behind the check, the user reads %q", msg(err))
+	}
+}
+
+func TestCookieAgent(t *testing.T) {
+	for text, want := range map[string]string{
+		"# Netscape HTTP Cookie File\r\n# User-Agent: Mozilla/5.0 (X11) Firefox/150.0\r\n.a.org\tTRUE": "Mozilla/5.0 (X11) Firefox/150.0",
+		"# User-Agent: \n":                         "",
+		"# User-Agent: --exec x":                   "",
+		"# User-Agent: Mozilla/5.0 \x01 (X11) abc": "",
+		".a.org\tTRUE\t/\tTRUE\t0\ta\tb":           "",
+	} {
+		if got := CookieAgent(text); got != want {
+			t.Errorf("%q: %q", text, got)
+		}
 	}
 }
 
@@ -227,5 +276,55 @@ func TestPlugin(t *testing.T) {
 	}
 	if text := content(t, filepath.Join(dir, "videocatcher", "yt_dlp_plugins", "extractor", "videocatcher.py")); !strings.Contains(text, "def leads_inside(") {
 		t.Error("the plugin that is written does not keep out of the own network")
+	}
+}
+
+// With the real yt-dlp (CRYPTBRIDGE_V2_TEST_YTDLP): a site that lets only
+// the browser in that passed its check, and one that knows only one browser.
+func TestBrowserCheckWithRealYtDlp(t *testing.T) {
+	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_YTDLP")
+	if exe == "" {
+		t.Skip("needs CRYPTBRIDGE_V2_TEST_YTDLP")
+	}
+	const mine = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0"
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		passed, agent := false, r.UserAgent()
+		switch r.URL.Path {
+		case "/mine.mp4":
+			c, err := r.Cookie("cf_clearance")
+			passed = err == nil && c.Value == "yes" && agent == mine && r.Header.Get("Sec-Ch-Ua") != "" // yt-dlp alone sends no Sec-Ch-Ua
+		case "/firefox.mp4":
+			passed = strings.Contains(agent, "Firefox/")
+		}
+		if !passed {
+			w.Header().Set("Cf-Mitigated", "challenge")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write(make([]byte, 64<<10)) // ignore: yt-dlp hangs up when it has seen enough
+	}))
+	defer site.Close()
+	t.Setenv("no_proxy", "127.0.0.1")
+	cookies := filepath.Join(t.TempDir(), "cookies.txt")
+	if err := os.WriteFile(cookies, []byte("# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t0\tcf_clearance\tyes\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ path, agent, want string }{
+		{"/mine.mp4", mine, "as a browser"},
+		{"/mine.mp4", "", "as a browser, as another browser: The site checks for a real browser and did not let the program in."},
+		{"/firefox.mp4", "", "as a browser, as another browser"},
+		{"/nobody.mp4", mine, "as a browser, as another browser: The site checks for a real browser and did not let the program in."},
+	} {
+		var told []string
+		_, err := Look(context.Background(), Page{Exe: exe, URL: site.URL + c.path, Cookies: cookies, Agent: c.agent,
+			Another: func(way string, _ error) { told = append(told, way) }}, t.TempDir(), false)
+		got := strings.Join(told, ", ")
+		if err != nil {
+			got += ": " + msg(err)
+		}
+		if got != c.want {
+			t.Errorf("%s, agent %q: %s", c.path, c.agent, got)
+		}
 	}
 }

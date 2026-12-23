@@ -51,10 +51,10 @@ type Found struct {
 
 // LookDirect looks at the address of a video file; nil when it is one for
 // yt-dlp.
-func LookDirect(ctx context.Context, u *url.URL, cookies string) (*Found, error) {
+func LookDirect(ctx context.Context, u *url.URL, cookies, agent string) (*Found, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	resp, err := openDirect(ctx, u, cookies)
+	resp, err := openDirect(ctx, u, cookies, agent)
 	if err != nil || resp == nil {
 		return nil, err
 	}
@@ -134,7 +134,7 @@ func Look(ctx context.Context, p Page, dir string, list bool) (*Found, error) {
 	defer cancel()
 	for {
 		out.Reset()
-		err = p.run(ctx, out, lookTime, nil, dir, p.args(append(p.ways.args(false), which, "--dump-single-json", "--flat-playlist", "--playlist-end", fmt.Sprint(ListMax), "--socket-timeout", "20")...))
+		err = p.run(ctx, out, lookTime, nil, dir, p.args(append(p.ways.args(false, p.Agent), which, "--dump-single-json", "--flat-playlist", "--playlist-end", fmt.Sprint(ListMax), "--socket-timeout", "20")...))
 		if err == nil {
 			break
 		}

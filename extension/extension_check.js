@@ -35,11 +35,11 @@ function load(api) {
     { domain: "www.youtube.com", path: "/", secure: false, session: true, name: "PREF", value: "x=1" },
     { domain: ".youtube.com", path: "/", secure: true, httpOnly: true, expirationDate: 1, name: "SID", value: "again" },
     { domain: ".youtube.com", path: "/", name: "bad", value: "a\tb" },
-  ], "youtube.com");
+  ], "youtube.com", "Mozilla/5.0 (X11) Firefox/150.0");
   const lines = got.text.trim().split("\n");
   check("cookies.txt starts with the Netscape header", lines[0] === "# Netscape HTTP Cookie File", lines[0]);
-  check("cookies.txt lines", lines[2] === "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t4102444800\tSID\tabc" &&
-    lines[3] === "www.youtube.com\tFALSE\t/\tFALSE\t0\tPREF\tx=1" && lines.length === 4 && got.count === 2, lines);
+  check("cookies.txt lines", lines[2] === "# User-Agent: Mozilla/5.0 (X11) Firefox/150.0" && lines[3] === "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t4102444800\tSID\tabc" &&
+    lines[4] === "www.youtube.com\tFALSE\t/\tFALSE\t0\tPREF\tx=1" && lines.length === 5 && got.count === 2, lines);
 
   // A browser that refuses the words it does not know (like Chrome refuses firstPartyDomain).
   const asked = [];
