@@ -59,6 +59,28 @@ func TestJobsEndFailAndStop(t *testing.T) {
 	}
 }
 
+// A job that records can be asked to end and keep what it has.
+func TestJobFinish(t *testing.T) {
+	r := New(context.Background())
+	id := r.Start(Job{Kind: "fetch"}, func(ctx context.Context, p *drive.Progress) error {
+		select {
+		case <-Finishing(ctx):
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	})
+	if !r.Finish(id) || !r.Finish(id) || r.Finish("none") {
+		t.Error("a running job can be asked, also twice")
+	}
+	if j := wait(t, r, id); j.State != Done || r.Finish(id) {
+		t.Errorf("%+v", j)
+	}
+	if Finishing(context.Background()) != nil {
+		t.Error("nothing to end outside of a job")
+	}
+}
+
 // A job shows its live state while it runs, and keeps the last one.
 func TestJobLive(t *testing.T) {
 	r := New(context.Background())

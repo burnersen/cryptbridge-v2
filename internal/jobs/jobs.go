@@ -73,6 +73,16 @@ type job struct {
 	Job
 	prog   drive.Progress
 	cancel context.CancelCauseFunc
+	finish chan struct{}
+}
+
+type finishKey struct{}
+
+// Finishing tells a job that it should come to an end and keep what it has
+// (Finish): the recording of a live stream. nil outside of a job.
+func Finishing(ctx context.Context) <-chan struct{} {
+	c, _ := ctx.Value(finishKey{}).(chan struct{}) // not there: nil, which never tells
+	return c
 }
 
 // Runner holds the jobs.
@@ -117,7 +127,8 @@ func (r *Runner) StartLive(info Job, fn func(ctx context.Context, prog *drive.Pr
 	_, _ = rand.Read(b) // never fails (Go 1.24 and newer)
 	id := hex.EncodeToString(b)
 	ctx, cancel := context.WithCancelCause(accounting.WithStatsGroup(r.ctx, GroupPrefix+id))
-	j := &job{Job: info, cancel: cancel}
+	j := &job{Job: info, cancel: cancel, finish: make(chan struct{}, 1)}
+	ctx = context.WithValue(ctx, finishKey{}, j.finish)
 	j.ID, j.State, j.Started = id, Running, time.Now()
 	steps := func(step string, share float64) {
 		r.mu.Lock()
@@ -218,6 +229,22 @@ func (r *Runner) Cancel(id string) bool {
 	}
 	j.State = Cancelled
 	j.cancel(ErrStopped)
+	return true
+}
+
+// Finish asks a running job to come to an end and keep what it has
+// (Finishing). A job that has nothing to end goes on.
+func (r *Runner) Finish(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	j, ok := r.jobs[id]
+	if !ok || j.State != Running {
+		return false
+	}
+	select {
+	case j.finish <- struct{}{}:
+	default: // asked already
+	}
 	return true
 }
 

@@ -27,6 +27,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
@@ -66,7 +67,16 @@ type fetchLive struct {
 	Of     int           `json:"of"`
 	Speed  float64       `json:"speed,omitempty"` // bytes a second
 	Left   float64       `json:"left,omitempty"`  // seconds
+	Live   float64       `json:"live,omitempty"`  // seconds a live stream is recorded; "end it" goes to /api/jobs/finish
+	Bytes  int64         `json:"bytes,omitempty"` // of it so far
 	Failed []fetchFailed `json:"failed,omitempty"`
+	Gaps   []fetchGap    `json:"gaps,omitempty"`
+}
+
+// fetchGap is a video that was loaded without parts the site does not have.
+type fetchGap struct {
+	Title string `json:"title"`
+	Parts int    `json:"parts"`
 }
 
 // fetchFailed is a video of several that did not load.
@@ -157,17 +167,23 @@ func (s *Server) fetchJob(ctx context.Context, t fetchTask, steps jobs.Steps, li
 	for i, v := range t.videos {
 		now.N, now.Title, now.Speed, now.Left = i+1, v.Title, 0, 0
 		live(now)
+		missing := 0
 		err := s.fetchVideo(ctx, t, v, steps, func(r ytdlp.Report) {
 			if r.Title != "" {
 				now.Title = r.Title
 			}
 			now.Speed, now.Left = r.Speed, max(r.Left, 0)
+			now.Live, now.Bytes = r.Live.Seconds(), r.Bytes
+			missing = max(missing, r.Missing)
 			live(now)
 		})
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if err == nil {
+			if missing > 0 {
+				now.Gaps = append(slices.Clone(now.Gaps), fetchGap{Title: now.Title, Parts: missing})
+			}
 			continue
 		}
 		site := v.URL
@@ -194,28 +210,34 @@ func (s *Server) fetchJob(ctx context.Context, t fetchTask, steps jobs.Steps, li
 }
 
 // fetchVideo loads one video and puts it into the vault. Two load at a
-// time, a third waits.
+// time, a third waits; a live stream does not count.
 func (s *Server) fetchVideo(ctx context.Context, t fetchTask, v wanted, steps jobs.Steps, report ytdlp.Progress) error {
 	steps("queue", -1)
 	select {
 	case s.fetchSlot <- struct{}{}:
-		defer func() { <-s.fetchSlot }()
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	release := sync.OnceFunc(func() { <-s.fetchSlot })
+	defer release()
 	work, err := s.newWork("fetch-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(work) // ignore the error: emptied at the next start
+	least := int64(fetchMin)
 	file, err := s.loadVideo(ctx, work, v, t.quality, steps, func(r ytdlp.Report) {
+		if r.Live > 0 {
+			least = 0 // ended by the user after a minute, it is still what the user wanted
+			release() // it takes hours, the other videos need not wait for it
+		}
 		steps("load", r.Share)
 		report(r)
 	})
 	if err != nil {
 		return err
 	}
-	name, err := checkVideo(file, v.Name)
+	name, err := checkVideo(file, v.Name, least)
 	if err != nil {
 		return err
 	}
@@ -247,7 +269,7 @@ func (s *Server) loadVideo(ctx context.Context, work string, v wanted, quality s
 	if err != nil {
 		return "", err
 	}
-	page.Item, page.Quality = v.Item, quality
+	page.Item, page.Quality, page.Finish = v.Item, quality, jobs.Finishing(ctx)
 	// FFmpeg joins the picture and the sound of a portal's video.
 	ff, ok := s.ffmpeg.Path()
 	if !ok && s.ffmpeg.Info().Available {
@@ -268,7 +290,9 @@ func (s *Server) loadVideo(ctx context.Context, work string, v wanted, quality s
 // portalPage makes everything ready that yt-dlp needs for the page u:
 // yt-dlp itself, Deno where the site needs it, the cookies as a file in work.
 func (s *Server) portalPage(ctx context.Context, work string, u *url.URL, cookies string, steps jobs.Steps) (ytdlp.Page, error) {
-	page := ytdlp.Page{URL: u.String()}
+	page := ytdlp.Page{URL: u.String(), Another: func(way string, err error) {
+		s.log.Info("video: one more try", "site", u.Hostname(), "way", way, "err", err)
+	}}
 	if !s.ytdlp.Info().Available {
 		return page, userr.New(http.StatusUnprocessableEntity, "The address is a web page, not a video file.", "Pages of video portals need yt-dlp, which has no program for this computer.")
 	}
@@ -290,6 +314,9 @@ func (s *Server) portalPage(ctx context.Context, work string, u *url.URL, cookie
 	}
 	if err != nil { // yt-dlp tries without it, as before 0.43
 		s.log.Warn("Deno could not be installed, yt-dlp goes on without it", "err", err)
+	}
+	if page.Plugins, err = s.reader.Ready(); err != nil { // the sites yt-dlp knows do not need it
+		s.log.Warn("yt-dlp goes on without the closer look at pages", "err", err)
 	}
 	if cookies != "" {
 		page.Cookies = filepath.Join(work, "cookies.txt")
@@ -360,9 +387,9 @@ func (s *Server) lookAt(ctx context.Context, address, quality string, list bool)
 // containerExt: the ending of a file by what is inside.
 var containerExt = map[string]string{"mp4": ".mp4", "mov": ".mov", "matroska": ".mkv", "webm": ".webm"}
 
-// checkVideo lets only a real video (or song) of 5 MB or more through and
+// checkVideo lets only a real video (or song) of least bytes through and
 // gives the name it gets in the vault: wanted, or else the name of file.
-func checkVideo(file, wanted string) (string, error) {
+func checkVideo(file, wanted string, least int64) (string, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return "", err
@@ -372,7 +399,7 @@ func checkVideo(file, wanted string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if fi.Size() < fetchMin {
+	if fi.Size() < least {
 		return "", userr.New(http.StatusUnprocessableEntity, "The download is smaller than 5 MB, so it did not work.", "Nothing was kept. If the video only plays when logged in, save the cookies of the site under Menu > Portal logins.")
 	}
 	base := filepath.Base(file)

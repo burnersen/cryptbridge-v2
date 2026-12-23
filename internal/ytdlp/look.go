@@ -37,6 +37,7 @@ type Video struct {
 	Length float64 `json:"length,omitempty"` // seconds
 	Size   int64   `json:"size,omitempty"`   // bytes, of the chosen quality; often an estimate
 	Height int     `json:"height,omitempty"` // lines of the picture
+	Live   bool    `json:"live,omitempty"`   // a live stream: it is recorded
 }
 
 // Found is what a look found.
@@ -78,6 +79,7 @@ type entry struct {
 	Size    float64 `json:"filesize"`
 	Approx  float64 `json:"filesize_approx"`
 	Height  float64 `json:"height"`
+	Live    string  `json:"live_status"`
 	Count   int     `json:"playlist_count"`
 	Formats []struct {
 		Size   float64 `json:"filesize"`
@@ -88,7 +90,7 @@ type entry struct {
 
 // video is the entry as one of page (the item-th of it, 0: the only one).
 func (e *entry) video(page string, item int) Video {
-	v := Video{URL: page, Item: item, Title: e.Title, Length: e.Length, Height: int(e.Height), Size: int64(max(e.Size, e.Approx))}
+	v := Video{URL: page, Item: item, Title: e.Title, Length: e.Length, Height: int(e.Height), Size: int64(max(e.Size, e.Approx)), Live: e.Live == "is_live"}
 	if v.Title == "" {
 		v.Title = e.ID
 	}
@@ -130,12 +132,21 @@ func Look(ctx context.Context, p Page, dir string, list bool) (*Found, error) {
 	out := &limited{max: lookMax}
 	ctx, cancel := context.WithTimeoutCause(ctx, lookTime, errLookTime)
 	defer cancel()
-	err = p.run(ctx, out, lookTime, dir, p.args(which, "--dump-single-json", "--flat-playlist", "--playlist-end", fmt.Sprint(ListMax), "--socket-timeout", "20"))
-	if err != nil {
+	for {
+		out.Reset()
+		err = p.run(ctx, out, lookTime, nil, dir, p.args(append(p.ways.args(false), which, "--dump-single-json", "--flat-playlist", "--playlist-end", fmt.Sprint(ListMax), "--socket-timeout", "20")...))
+		if err == nil {
+			break
+		}
 		if errors.Is(context.Cause(ctx), errLookTime) {
 			return nil, explain("ERROR: timed out")
 		}
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err = p.next(err, false); err != nil {
+			return nil, err
+		}
 	}
 	var e entry
 	if err := json.Unmarshal(out.Bytes(), &e); err != nil {

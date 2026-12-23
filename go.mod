@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	fyne.io/systray v1.12.2
 	github.com/burnersen/ShrinkForge/shrinkforge v0.0.0-20261218201237-ade4fa827f97
+	github.com/burnersen/VideoCatcher v0.10.2
 	github.com/godbus/dbus/v5 v5.1.0
 	github.com/rclone/rclone v1.76.0
 	github.com/t3rm1n4l/go-mega v0.0.0-20260717075258-c6acd6a5bd04
@@ -60,7 +61,7 @@ require (
 	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
-	github.com/gabriel-vasile/mimetype v1.4.15 // indirect
+	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/geoffgarside/ber v1.2.0 // indirect
 	github.com/go-chi/chi/v5 v5.5.0 // indirect
 	github.com/go-darwin/apfs v0.0.0-20211011131704-f84b94dbf348 // indirect

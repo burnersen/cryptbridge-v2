@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
@@ -238,6 +239,55 @@ func TestFetchLook(t *testing.T) {
 	}
 }
 
+// A live stream: the page ends it and it lands in the folder, however short
+// it is; and a video without a part that is gone is there with a note.
+func TestFetchLiveAndGaps(t *testing.T) {
+	p, id := vaultPage(t)
+	site := videoSite(t)
+	fakeYtDlp(t, p, `case "$*" in
+*--skip-unavailable-fragments*)
+	echo '[hlsnative] Total fragments: 50'; echo '[download] Skipping fragment 7 ...'; echo 'CBP 1 2 NA'
+	head -c 6000000 /dev/zero > dl/Gap.mp4 ;;
+*playlist-items\ 1:10*)
+	echo 'CBL is_live'; echo 'CBI NA News'; head -c 90000 /dev/zero > dl/News.mp4.part; sleep 30 ;;
+*)
+	echo 'CBL not_live'; echo 'CBI NA Gap'; echo '[download] Got error: HTTP Error 404: Not Found. Retrying fragment 7 (3/10)...'; sleep 30 ;;
+esac
+`)
+	ff := filepath.Join(t.TempDir(), "ffmpeg")
+	if err := os.WriteFile(ff, []byte("#!/bin/sh\nfor f; do :; done\nhead -c 50000 /dev/zero > \"$f\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p.srv.ffmpeg = ffmpeg.Fixed(ff)
+	out := p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "videos": []any{
+		map[string]any{"url": site + "/watch"}, map[string]any{"url": site + "/watch", "item": 2}}})
+	job := out["job"].(string)
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		j, _ := p.srv.jobs.Get(job)
+		if l, ok := j.Live.(fetchLive); ok && l.Live > 0 {
+			if len(p.srv.fetchSlot) != 0 {
+				t.Error("a live stream keeps the other videos waiting")
+			}
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("no recording: %+v", j)
+		}
+	}
+	if got := p.mustPost("/api/jobs/finish", map[string]any{"id": job}); got["finishing"] != true {
+		t.Errorf("finish: %v", got)
+	}
+	j := p.waitJob(job)
+	live, _ := j["live"].(map[string]any)
+	gaps, _ := live["gaps"].([]any)
+	if j["state"] != "done" || len(gaps) != 1 || gaps[0].(map[string]any)["title"] != "Gap" || gaps[0].(map[string]any)["parts"] != 1.0 {
+		t.Fatalf("job %v", j)
+	}
+	if got := p.list(id, ""); got != "Gap.mp4 News.mp4" {
+		t.Errorf("vault: %s", got)
+	}
+}
+
 // With a real yt-dlp (CRYPTBRIDGE_V2_TEST_YTDLP) and the FFmpeg of this
 // computer: a film in parts (HLS), its quality, title and progress, and a
 // page with two films of which the second is chosen.
@@ -259,7 +309,7 @@ func TestFetchWithRealYtDlp(t *testing.T) {
 		}
 	}
 	one, two := filepath.Join(dir, "one.mp4"), filepath.Join(dir, "two.mp4")
-	run("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25", "-f", "lavfi", "-i", "sine", "-t", "20", "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "4M", "-minrate", "4M", "-maxrate", "4M", "-bufsize", "4M", "-c:a", "aac", one)
+	run("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=25", "-f", "lavfi", "-i", "sine", "-t", "20", "-c:v", "libx264", "-preset", "ultrafast", "-g", "50", "-b:v", "4M", "-minrate", "4M", "-maxrate", "4M", "-bufsize", "4M", "-c:a", "aac", one)
 	run("-i", one, "-map", "0", "-c", "copy", "-metadata", "title=two", two)
 	run("-i", one, "-c", "copy", "-hls_time", "2", "-hls_list_size", "0", filepath.Join(dir, "Stream.m3u8"))
 	os.WriteFile(filepath.Join(dir, "page.html"), []byte(`<html><title>Two films</title><video src="/one.mp4"></video><video src="/two.mp4"></video>`), 0o600)
@@ -278,6 +328,26 @@ func TestFetchWithRealYtDlp(t *testing.T) {
 		t.Fatalf("job %v", j)
 	}
 	if got := p.list(id, ""); got != "Stream.mp4 Two films (2).mp4" {
+		t.Errorf("vault: %s", got)
+	}
+
+	// Pages yt-dlp alone does not know what to do with (its plugin does): a
+	// list a script hands to the player, and one with a part that is gone.
+	list, err := os.ReadFile(filepath.Join(dir, "Stream.m3u8"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "Holes.m3u8"), []byte(strings.Replace(string(list), "Stream3.ts", "gone.ts", 1)), 0o600)
+	os.WriteFile(filepath.Join(dir, "script.html"), []byte(`<html><title>In a script</title><script>player.load("/Stream.m3u8?play=1")</script>`), 0o600)
+	os.WriteFile(filepath.Join(dir, "holes.html"), []byte(`<html><title>With a hole</title><script>window.setup = {"file": "\/Holes.m3u8"}</script>`), 0o600)
+	out = p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "videos": []any{
+		map[string]any{"url": srv.URL + "/script.html"}, map[string]any{"url": srv.URL + "/holes.html"}}})
+	j = p.waitJob(out["job"].(string))
+	live, _ := j["live"].(map[string]any)
+	if gaps, _ := live["gaps"].([]any); j["state"] != "done" || len(gaps) != 1 {
+		t.Fatalf("job %v", j)
+	}
+	if got := p.list(id, ""); got != "In a script.mp4 Stream.mp4 Two films (2).mp4 With a hole.mp4" {
 		t.Errorf("vault: %s", got)
 	}
 }

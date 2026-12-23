@@ -371,6 +371,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/vaults/count":      requireJSON(rm.apiCount),
 		"POST /api/vaults/count/stop": requireJSON(rm.apiCountStop),
 		"POST /api/jobs/cancel":       requireJSON(s.apiCancelJob),
+		"POST /api/jobs/finish":       requireJSON(s.apiFinishJob),
 		"POST /api/jobs/clear":        requireJSON(s.apiClearJobs),
 	} {
 		mux.HandleFunc(pattern, rm.needAccount(true, h))

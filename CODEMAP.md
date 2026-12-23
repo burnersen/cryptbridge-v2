@@ -111,7 +111,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `vault` | open, check, find, create vaults |
 | `web` | the page, embedded (`internal/web/assets/`) |
 | `yield` | background work gives way to streaming |
-| `ytdlp` | videos from the internet: yt-dlp checked by signature, loading (`load.go`), a look before it (`look.go`), Deno for YouTube (`deno.go`, `deno.json`) |
+| `ytdlp` | videos from the internet: yt-dlp checked by signature, loading (`load.go`), what is tried after a failure (`ways.go`), live streams (`live.go`), a look before it (`look.go`), Deno for YouTube (`deno.go`, `deno.json`), the closer look at pages (`plugin.go`; the rules are VideoCatcher's package `plugin`, a module) |
 
 ### `internal/server` files
 

@@ -468,7 +468,7 @@ func TestLiveDeno(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := ffmpeg.RunTool(context.Background(), &out, &out, time.Minute, t.TempDir(), exe, "eval", "console.log(6 * 7)"); err != nil || strings.TrimSpace(out.String()) != "42" {
+	if err := ffmpeg.RunTool(context.Background(), &out, &out, time.Minute, nil, t.TempDir(), exe, "eval", "console.log(6 * 7)"); err != nil || strings.TrimSpace(out.String()) != "42" {
 		t.Fatalf("%q %v", out.String(), err)
 	}
 }

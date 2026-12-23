@@ -11,6 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -44,6 +47,15 @@ func TestChildHelper(t *testing.T) {
 				os.Exit(0)
 			}
 		}
+	case "parent": // starts a child of its own and says its number
+		c := exec.Command(os.Args[0], "-test.run=^TestChildHelper$")
+		c.Env = append(os.Environ(), "KIT_CHILD_HELPER=deaf")
+		if err := c.Start(); err != nil {
+			os.Exit(1)
+		}
+		fmt.Printf("grandchild %d\n", c.Process.Pid)
+		time.Sleep(30 * time.Second)
+		os.Exit(0)
 	case "deaf":
 		fmt.Println("working, not listening")
 		time.Sleep(30 * time.Second)
@@ -86,6 +98,46 @@ func TestWatchdogStopsASilentChild(t *testing.T) {
 	}
 	if d := time.Since(start); d > 10*time.Second {
 		t.Fatalf("the watchdog took %s", d)
+	}
+}
+
+// A child that says nothing, but works: its file grows.
+func TestWatchdogAsksWhetherItWorks(t *testing.T) {
+	opt, prog, args := helper("silent")
+	opt.Silence = 200 * time.Millisecond
+	asked := 0
+	opt.Alive = func() bool { asked++; return asked < 3 }
+	if err := runChild(context.Background(), opt, prog, args...); !errors.Is(err, errSilent) || asked != 3 {
+		t.Fatalf("asked %d times, %v", asked, err)
+	}
+}
+
+// yt-dlp starts FFmpeg for a live stream; ending only yt-dlp would leave
+// it recording for ever.
+func TestStopReachesTheChildrenOfTheChild(t *testing.T) {
+	opt, prog, args := helper("parent")
+	var out syncBuffer
+	opt.Stdout, opt.Group = &out, true
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	said := regexp.MustCompile(`grandchild (\d+)\r?\n`)
+	go func() {
+		for !said.MatchString(out.String()) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		cancel()
+	}()
+	if err := runChild(ctx, opt, prog, args...); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(said.FindStringSubmatch(out.String())[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(10 * time.Second); running(pid); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the grandchild goes on")
+		}
 	}
 }
 
