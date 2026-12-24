@@ -460,6 +460,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .fetch-source { padding: 6px 0; }
 .fetch-source + .fetch-source { border-top: 1px solid var(--border); }
 .fetch-source p { margin: 2px 0; font-size: 13px; overflow-wrap: anywhere; }
+.fetch-source p.ok { color: var(--ok); }
 .fetch-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; cursor: pointer; }
 .fetch-row input { flex: none; }
 .fetch-row small { flex: none; }

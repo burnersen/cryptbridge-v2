@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net"
@@ -79,7 +80,7 @@ func PublicURL(ctx context.Context, raw string) (*url.URL, error) {
 		if os.Getenv("HTTPS_PROXY") != "" || os.Getenv("https_proxy") != "" {
 			return u, nil // behind a proxy this computer may not resolve names itself; the proxy reaches only the internet
 		}
-		return nil, userr.New(http.StatusUnprocessableEntity, "The site of this address is not known.", "Check the address.")
+		return nil, userr.Wrap(fmt.Errorf("%w: %v", errWay, err), http.StatusUnprocessableEntity, "The site of this address is not known.", "Check the address.")
 	}
 	for _, ip := range ips {
 		if !public(ip.IP) {
@@ -234,11 +235,7 @@ func nameOf(resp *http.Response) string {
 	return name
 }
 
-// openDirect asks for u and gives the answer when it is a video file
-// itself; nil when it is not (a web page, a list of parts, or a site that
-// refuses plain requests): then it is one for yt-dlp. cookies is the text
-// of a cookies.txt, or ""; agent is as Page.Agent.
-func openDirect(ctx context.Context, u *url.URL, cookies, agent string) (*http.Response, error) {
+func directRequest(ctx context.Context, u *url.URL, cookies, agent string) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, err
@@ -251,13 +248,57 @@ func openDirect(ctx context.Context, u *url.URL, cookies, agent string) (*http.R
 	if c := cookiesFor(cookies, u, time.Now()); c != "" {
 		req.Header.Set("Cookie", c)
 	}
+	return req, nil
+}
+
+// goOnAfter: a file whose connection broke off goes on at its place after
+// these pauses, if the server can do that; with new data they begin anew.
+var goOnAfter = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second}
+
+// goOn asks for the rest of the file first gave, from the byte done on. nil:
+// the server cannot do that, or the file is another one by now.
+func goOn(ctx context.Context, first *http.Response, cookies, agent string, done int64) (*http.Response, error) {
+	same := first.Header.Get("ETag")
+	if same == "" || strings.HasPrefix(same, "W/") {
+		same = first.Header.Get("Last-Modified")
+	}
+	if same == "" || first.ContentLength <= 0 || first.Header.Get("Accept-Ranges") != "bytes" {
+		return nil, nil
+	}
+	req, err := directRequest(ctx, first.Request.URL, cookies, agent)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-", done))
+	req.Header.Set("If-Range", same)
+	resp, err := client().Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusPartialContent ||
+		resp.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", done, first.ContentLength-1, first.ContentLength) {
+		_ = resp.Body.Close() // ignore: not used
+		return nil, nil
+	}
+	return resp, nil
+}
+
+// openDirect asks for u and gives the answer when it is a video file
+// itself; nil when it is not (a web page, a list of parts, or a site that
+// refuses plain requests): then it is one for yt-dlp. cookies is the text
+// of a cookies.txt, or ""; agent is as Page.Agent.
+func openDirect(ctx context.Context, u *url.URL, cookies, agent string) (*http.Response, error) {
+	req, err := directRequest(ctx, u, cookies, agent)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := client().Do(req)
 	if err != nil {
 		var ue *userr.Error
 		if errors.As(err, &ue) {
 			return nil, ue
 		}
-		return nil, userr.Wrap(err, http.StatusBadGateway, "The site did not answer.", "Check the address and try again.")
+		return nil, userr.Wrap(fmt.Errorf("%w: %w", errWay, err), http.StatusBadGateway, "The site did not answer.", "Check the address and try again.")
 	}
 	switch resp.StatusCode {
 	case http.StatusOK:
@@ -288,7 +329,8 @@ func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progres
 	if err != nil || resp == nil {
 		return "", err
 	}
-	defer resp.Body.Close() // read only
+	first := resp
+	defer func() { _ = resp.Body.Close() }() // ignore: read only
 	name := nameOf(resp)
 	if name == "" {
 		name = "video"
@@ -301,11 +343,13 @@ func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progres
 	total, done := resp.ContentLength, int64(0)
 	speed := &meter{}
 	buf := make([]byte, 256<<10)
+	broken := 0 // breaks since the last new data
 	for err == nil {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
 			stall.Reset(idle)
 			done += int64(n)
+			broken = 0
 			if _, err = f.Write(buf[:n]); err != nil {
 				break
 			}
@@ -318,8 +362,26 @@ func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progres
 		if errors.Is(rerr, io.EOF) {
 			break
 		}
-		if rerr != nil {
-			err = rerr
+		// It broke off: go on at that place, else the error counts.
+		for rerr != nil {
+			if err = rerr; broken >= len(goOnAfter) {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				broken = len(goOnAfter)
+				continue
+			case <-time.After(goOnAfter[broken]):
+				broken++
+			}
+			var next *http.Response
+			if next, rerr = goOn(ctx, first, cookies, agent, done); next != nil {
+				_ = resp.Body.Close() // ignore: it broke off
+				resp, err = next, nil
+				stall.Reset(idle)
+			} else if rerr == nil {
+				break // not possible here
+			}
 		}
 	}
 	if cerr := f.Close(); err == nil {
@@ -332,6 +394,10 @@ func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progres
 		_ = os.Remove(target) // ignore: nothing half done stays
 		if ctx.Err() != nil && !stalled.Load() {
 			return "", ctx.Err()
+		}
+		var pe *os.PathError
+		if !errors.As(err, &pe) { // else the disk of this computer
+			err = fmt.Errorf("%w: %w", errWay, err)
 		}
 		return "", userr.Wrap(err, http.StatusBadGateway, "The download broke off.", "Try again. Nothing was left behind.")
 	}
@@ -348,6 +414,23 @@ const (
 	Best = "best"
 )
 
+// ValidQuality says whether q can be a Page.Quality.
+func ValidQuality(q string) bool {
+	n, err := strconv.Atoi(q)
+	return q == "" || sorts[q] != "" || err == nil && n > 0 && n < 10000 && strconv.Itoa(n) == q
+}
+
+// sortBy is yt-dlp's order of the formats for a quality.
+func sortBy(q string) string {
+	switch {
+	case sorts[q] != "":
+		return sorts[q]
+	case q != "" && ValidQuality(q): // the largest up to there, in the codec most devices play
+		return "res:" + q + ",vcodec:h264,acodec:m4a"
+	}
+	return sorts[Everywhere]
+}
+
 // sorts are yt-dlp's orders of the formats by quality.
 var sorts = map[string]string{
 	Everywhere: "vcodec:h264,res,acodec:m4a",
@@ -361,7 +444,7 @@ const atOnce = "4"
 type Page struct {
 	URL     string
 	Item    int    // which video of the page or list, from 1; 0: the one there
-	Quality string // Everywhere (also "") or Best
+	Quality string // Everywhere (also ""), Best, or the most lines of the picture ("1080")
 	Exe     string // the checked yt-dlp (Tool.Ready)
 	Deno    string // the JavaScript runtime (Deno.For), or ""
 	FFmpeg  string // the FFmpeg that joins picture and sound, or ""
@@ -381,13 +464,9 @@ type Page struct {
 // args are the arguments for every call: no settings of the user, no
 // cache, the choice of the format.
 func (p Page) args(more ...string) []string {
-	order := sorts[p.Quality]
-	if order == "" {
-		order = sorts[Everywhere]
-	}
 	// yt-dlp.exe writes in the code page of Windows unless it is told: titles
 	// with umlauts would arrive garbled, other letters not at all.
-	args := append([]string{"--ignore-config", "--encoding", "utf-8", "--no-cache-dir", "--no-colors", "-S", order}, more...)
+	args := append([]string{"--ignore-config", "--encoding", "utf-8", "--no-cache-dir", "--no-colors", "-S", sortBy(p.Quality)}, more...)
 	if p.Plugins != "" {
 		args = append(args, "--plugin-dirs", p.Plugins)
 	}
@@ -646,6 +725,40 @@ func (p Page) load(ctx context.Context, dir, out string, progress Progress) (fil
 		said.fn(Report{Share: 0.99, Left: -1, Title: said.title, Missing: n})
 	}
 	return "", false, err
+}
+
+const (
+	checkEnough = 512 << 10              // so much of a video there, and it loads
+	checkPause  = 300 * time.Millisecond // how often a check looks
+)
+
+var errEnough = errors.New("enough of the video is there")
+
+// Check finds out whether the video of p loads: it begins to load it like
+// Portal, by the same ways, into dir, and stops as soon as the first part of
+// it is there. A video that is complete before that is given (file).
+func Check(ctx context.Context, p Page, dir string) (file string, err error) {
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	go func() {
+		t := time.NewTicker(checkPause)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if folderSize(filepath.Join(dir, "dl")) >= checkEnough {
+					stop(errEnough)
+				}
+			}
+		}
+	}()
+	file, err = Portal(ctx, p, dir, func(Report) {})
+	if err != nil && errors.Is(context.Cause(ctx), errEnough) {
+		return "", nil
+	}
+	return file, err
 }
 
 // Portal loads the video of p with yt-dlp into dir and gives its path.

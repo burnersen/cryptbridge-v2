@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // Loading videos from the internet into a folder, as in vault-player:
-// the dialog for addresses with a look at what is there, and the portal logins (the cookies of a
+// the dialog for addresses with a look at what is there (qualities, sizes, whether it loads), and the portal logins (the cookies of a
 // cookies.txt, kept in the keyring, which the program gives to its
 // downloads). The program does the loading and checks the file
 // (internal/server/fetch.go); this page only asks. The job runs on with
@@ -20,27 +20,56 @@ const Fetch = (() => {
   // look is a help, not a condition: an address that could not be looked at
   // can be ticked and loaded all the same.
   const LOOK_AFTER = 600; // ms without typing
+  const LINES = [2160, 1440, 1080, 720, 480]; // to choose from while the site's own are not known
+  const LEAST = 5 * 1024 * 1024; // fetchMin in fetch.go
   function load(vault, path) {
     const text = h("textarea", { class: "fetch-text", rows: "3", placeholder: "https://", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
     const name = h("input", { type: "text", maxlength: "200", autocomplete: "off", placeholder: T("as the site names it") });
     const nameField = h("label", { class: "field" }, h("span", { text: T("File name (optional)") }), name);
-    const quality = h("select", {},
-      h("option", { value: "everywhere", text: T("Plays on every device (YouTube up to 1080p)") }),
-      h("option", { value: "best", text: T("Best quality up to 4K (for newer devices)") }));
-    quality.value = UI.recall("fetchQuality", ["everywhere", "best"], "everywhere");
+    const quality = h("select", {});
+    let wanted = UI.recall("fetchQuality", ["everywhere", "best", ...LINES.map(String)], "everywhere");
     const list = h("div", { class: "fetch-list", hidden: true });
     const errBox = h("div", { class: "error-box", hidden: true });
     const go = h("button", { type: "submit", class: "primary", text: T("Load") });
-    let sources = []; // { url, list, wait (a promise while it looks), found, err, picked }
+    // { url, list, wait (a promise while it looks), found, forQuality, err, picked,
+    //   check ({ state, msg, hint, args }; state "" while it checks), stop (ends the check) }
+    let sources = [];
     let timer = 0, open = true;
 
     const picks = () => sources.flatMap((s) => (s.found ? s.found.videos.filter((v, i) => s.picked.has(i)) : s.picked.has(0) ? [{ url: s.url }] : []));
 
+    function endCheck(s) {
+      if (s.stop) s.stop.abort();
+      s.stop = null;
+      s.check = null;
+    }
+
+    // check asks whether the one video at s really loads. Loading never waits for it.
+    function check(s) {
+      endCheck(s);
+      if (!open || !s.found || s.found.list) return;
+      const v = s.found.videos[0];
+      if (v.file) { // the look had the file itself on the line
+        s.check = v.size && v.size < LEAST ? { state: "no", msg: "The file is smaller than 5 MB, so it would not be kept." } : { state: "yes" };
+        return;
+      }
+      const stop = s.stop = new AbortController();
+      s.check = { state: "" };
+      post("/api/files/fetch/check", { url: v.url, item: v.item || 0, quality: wanted }, stop.signal).catch(() => null).then((answer) => {
+        if (s.stop !== stop) return; // ended, or asked again since
+        s.stop = null;
+        s.check = answer; // no answer: nothing is said
+        if (open) show();
+      });
+    }
+
     function look(s) {
-      const wait = post("/api/files/fetch/look", { url: s.url, quality: quality.value, list: s.list }).then((found) => {
+      endCheck(s);
+      const forQuality = wanted;
+      const wait = post("/api/files/fetch/look", { url: s.url, quality: forQuality, list: s.list }).then((found) => {
         if (s.wait !== wait) return; // asked again since
         const same = s.found && s.found.list === found.list && s.found.videos.length === found.videos.length;
-        Object.assign(s, { found, err: null });
+        Object.assign(s, { found, forQuality, err: null });
         if (!same) s.picked = new Set(found.videos.keys());
       }, (err) => {
         if (s.wait !== wait) return;
@@ -48,6 +77,7 @@ const Fetch = (() => {
       }).then(() => {
         if (s.wait !== wait) return;
         s.wait = null;
+        check(s);
         if (open) show();
       });
       s.wait = wait;
@@ -57,12 +87,49 @@ const Fetch = (() => {
     function read() {
       clearTimeout(timer);
       const urls = [...new Set(text.value.split(/\s+/).filter((u) => /^https?:\/\/[^\s/]+/i.test(u)))];
+      sources.filter((s) => !urls.includes(s.url)).forEach(endCheck);
       sources = urls.map((url) => sources.find((s) => s.url === url) || { url, list: false, wait: null, found: null, err: null, picked: new Set([0]) });
       sources.filter((s) => !s.wait && !s.found && !s.err).forEach(look);
       show();
     }
 
-    const details = (v) => [v.live ? T("live, is recorded") : "", v.length ? UI.clock(v.length) : "", v.height ? v.height + "p" : "", v.size ? UI.size(v.size) : ""].filter(Boolean).join(" · ");
+    // chosen is the quality of v that is loaded: the largest up to the lines
+    // asked for, as yt-dlp takes it. null: only a look can tell.
+    function chosen(v) {
+      const all = v.qualities || [], n = Number(wanted);
+      return n && all.length ? all.find((q) => q.lines <= n) || all[all.length - 1] : null;
+    }
+    function details(v) {
+      const q = chosen(v) || { lines: v.height, size: v.size };
+      return [v.live ? T("live, is recorded") : "", v.length ? UI.clock(v.length) : "", q.lines ? q.lines + "p" : "", q.size ? UI.size(q.size) : ""].filter(Boolean).join(" · ");
+    }
+
+    // choices fills the list of qualities: those of the one video that is
+    // chosen, with their sizes, else those of all that are known.
+    function choices() {
+      const known = picks().map((v) => v.qualities || []).filter((q) => q.length);
+      const one = known.length === 1 && picks().length === 1 ? known[0] : [];
+      const lines = new Set(known.length ? known.flat().map((q) => q.lines) : LINES);
+      if (Number(wanted)) lines.add(Number(wanted));
+      const list = [["everywhere", T("Plays on every device (YouTube up to 1080p)")], ["best", T("Best quality up to 4K (for newer devices)")],
+        ...[...lines].sort((a, b) => b - a).map((n) => {
+          const q = one.find((x) => x.lines === n);
+          return [String(n), !q ? T("At most {n}p", { n }) : q.size ? T("{n}p, about {size}", { n, size: UI.size(q.size) }) : n + "p"];
+        })];
+      const same = list.length === quality.options.length && list.every(([value, label], i) => quality.options[i].value === value && quality.options[i].textContent === label);
+      if (!same) quality.replaceChildren(...list.map(([value, label]) => h("option", { value, text: label })));
+      quality.value = wanted;
+    }
+
+    function checked(s) {
+      const c = s.check;
+      if (!c || !s.picked.has(0)) return [];
+      if (!c.state) return [h("p", { class: "muted", text: T("Checking whether it loads …") })];
+      if (c.state === "yes") return [h("p", { class: "ok", text: T("It loads.") })];
+      const why = h("p", { class: c.state === "no" ? "bad-text" : "muted", text: (c.state === "no" ? T("It does not load:") : T("Not clear whether it loads:")) + " " + err2text(c) });
+      return c.hint ? [why, h("p", { class: "muted", text: T(c.hint, c.args) })] : [why];
+    }
+
     function row(s, i, title, small) {
       const box = h("input", { type: "checkbox", checked: s.picked.has(i) });
       box.addEventListener("change", () => { if (box.checked) s.picked.add(i); else s.picked.delete(i); count(s); });
@@ -74,7 +141,7 @@ const Fetch = (() => {
       if (s.err) return h("div", { class: "fetch-source" }, row(s, 0, s.url, T("Load it all the same")), h("p", { class: "bad-text", text: err2text(s.err) }), s.err.hint ? h("p", { class: "muted", text: T(s.err.hint, s.err.args) }) : null);
       const f = s.found;
       if (!f.list) {
-        return h("div", { class: "fetch-source" }, row(s, 0, f.videos[0].title, details(f.videos[0])),
+        return h("div", { class: "fetch-source" }, row(s, 0, f.videos[0].title, details(f.videos[0])), checked(s),
           f.inList ? h("button", { type: "button", class: "link", disabled: !!s.wait, text: T("Show the whole playlist"), onclick: () => { s.list = true; look(s); show(); } }) : null);
       }
       const all = h("input", { type: "checkbox" });
@@ -99,6 +166,7 @@ const Fetch = (() => {
       const n = picks().length;
       go.textContent = n > 1 ? T("Load {n} videos", { n }) : T("Load");
       nameField.hidden = n > 1;
+      choices();
     }
 
     function show() {
@@ -111,9 +179,16 @@ const Fetch = (() => {
 
     text.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(read, LOOK_AFTER); });
     quality.addEventListener("change", () => {
-      UI.remember("fetchQuality", quality.value);
-      // The size and the lines of the picture depend on it.
-      sources.filter((s) => s.wait || (s.found && !s.found.list && (s.found.videos[0].length || s.found.videos[0].height))).forEach(look);
+      wanted = quality.value;
+      UI.remember("fetchQuality", wanted);
+      for (const s of sources) {
+        if (s.wait) { look(s); continue; }
+        if (!s.found || s.found.list || s.found.videos[0].file) continue;
+        const v = s.found.videos[0];
+        // The size and the lines of the picture depend on it.
+        if (s.forQuality !== wanted && !chosen(v) && (v.length || v.height)) look(s);
+        else if (!s.check || s.check.state !== "yes") check(s);
+      }
       show();
     });
 
@@ -140,9 +215,11 @@ const Fetch = (() => {
         return;
       }
       if (videos.length === 1) videos[0].name = name.value.trim();
+      sources.forEach(endCheck);
+      show();
       await busy(go, null, async () => {
         try {
-          await Files.startJob("/api/files/fetch", { vault, path, quality: quality.value, videos });
+          await Files.startJob("/api/files/fetch", { vault, path, quality: wanted, videos });
           closeDialog();
           toast(videos.length > 1 ? T("Loading {n} videos, one after the other. It goes on with the page closed.", { n: videos.length }) : T("Loading the video. It goes on with the page closed."));
         } catch (err) { showError(errBox, err); }
@@ -155,7 +232,8 @@ const Fetch = (() => {
     h("p", { class: "muted", text: T("For the pages of video portals the program uses yt-dlp, which it downloads and keeps up to date itself, only with its valid signature. Only a video of at least 5 MB reaches the folder; if loading fails, nothing is left behind.") }),
     errBox,
     h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Cancel") }), go));
-    openDialog(form, () => { open = false; clearTimeout(timer); });
+    choices();
+    openDialog(form, () => { open = false; clearTimeout(timer); sources.forEach(endCheck); });
     text.focus();
   }
 
@@ -215,6 +293,19 @@ const Fetch = (() => {
     show();
   }
 
+  // again starts a new job with the videos of the job j that did not load.
+  const sentAgain = new Set(); // ids of the jobs whose failed videos are on their way once more
+  async function again(j) {
+    if (sentAgain.has(j.id)) return;
+    sentAgain.add(j.id);
+    try {
+      await Files.startJob("/api/files/fetch", { vault: j.vault, path: j.dir || "", quality: j.live.quality || "", videos: j.live.again });
+    } catch (err) {
+      sentAgain.delete(j.id);
+      toast(err2text(err), true);
+    }
+  }
+
   // jobLines is what the panel shows of a job beside its step: which of
   // several videos it is, and what did not load.
   function jobLines(j) {
@@ -232,6 +323,9 @@ const Fetch = (() => {
       out.push(h("ul", { class: "shrink-done fetch-failed", "data-k": "failed" }, l.failed.map((f, i) => h("li", { "data-k": "f" + i },
         h("span", { text: f.title }), h("small", { class: "bad-text", text: err2text(f) })))));
     }
+    if (j.state === "failed" && !j.by && (l.again || []).length && !sentAgain.has(j.id)) {
+      out.push(h("button", { type: "button", class: "ghost fetch-finish", "data-k": "again", "data-act": "fetch-again", "data-id": j.id, text: j.count > 1 ? T("Load the failed ones again") : T("Try again") }));
+    }
     return out;
   }
 
@@ -244,5 +338,5 @@ const Fetch = (() => {
     return " · " + UI.size(l.speed) + "/s" + (l.left > 0 ? " · " + T("{time} left", { time: UI.clock(l.left) }) : "");
   }
 
-  return { load, logins, err2text, jobLines, pace };
+  return { load, logins, err2text, jobLines, pace, again };
 })();

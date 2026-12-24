@@ -48,6 +48,9 @@ func (p *Page) next(err error, gone bool) error {
 	if p.ways.before != nil && cannotImpersonate(low) {
 		return p.ways.before // that try never reached the site
 	}
+	if p.ways.checked && has(low, "requested format is not available") {
+		return p.ways.before // no quality loads: why the first one did not says more
+	}
 	if p.ways.wall == nil && has(low, "cloudflare", "anti-bot") {
 		p.ways.wall = err
 	}

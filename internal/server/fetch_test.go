@@ -212,6 +212,78 @@ head -c 6291456 /dev/zero > "dl/Second film.mp4"
 	}
 }
 
+// The check says whether a video loads, and keeps nothing.
+func TestFetchCheck(t *testing.T) {
+	p, id := vaultPage(t)
+	site := videoSite(t)
+	fakeFFmpeg(t, p, "exit 0\n")
+	for script, want := range map[string]string{
+		"head -c 600000 /dev/zero > dl/A.mp4.part; sleep 30":                     "yes",
+		"head -c 6291456 /dev/zero > dl/A.mp4":                                   "yes",
+		"head -c 9000 /dev/zero > dl/A.mp4":                                      "no",
+		"echo 'ERROR: This video is DRM protected' >&2; exit 1":                  "no",
+		"echo 'ERROR: Unable to download webpage: connection reset' >&2; exit 1": "maybe",
+	} {
+		fakeYtDlp(t, p, script+"\n")
+		got := p.mustPost("/api/files/fetch/check", map[string]any{"url": site + "/watch", "quality": "720"})
+		if got["state"] != want || want != "yes" && got["msg"] == nil {
+			t.Errorf("%s: %v", script, got)
+		}
+	}
+	if got := p.list(id, ""); got != "" {
+		t.Errorf("vault: %s", got)
+	}
+	if left, _ := os.ReadDir(p.srv.workDir()); len(left) != 0 {
+		t.Errorf("left in the work folder: %v", left)
+	}
+	if code, _ := p.post("/api/files/fetch/check", map[string]any{"url": site + "/watch", "quality": "x"}); code != http.StatusBadRequest {
+		t.Errorf("quality x: %d", code)
+	}
+}
+
+// When the connection fails a video is tried again after a pause; anything
+// else is not. What did not load can be sent once more as it stands.
+func TestFetchTriesAgain(t *testing.T) {
+	p, id := vaultPage(t)
+	site := videoSite(t)
+	p.srv.fetchWaits = []time.Duration{time.Millisecond, time.Millisecond}
+	fakeFFmpeg(t, p, "exit 0\n")
+	runs := filepath.Join(t.TempDir(), "runs")
+	count := func() int { b, _ := os.ReadFile(runs); os.Remove(runs); return len(b) }
+	fakeYtDlp(t, p, `printf x >> "`+runs+`"; [ $(wc -c < "`+runs+`") -lt 3 ] && { echo "ERROR: Unable to download webpage: timed out" >&2; exit 1; }
+head -c 6291456 /dev/zero > dl/Late.mp4
+`)
+	out := p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "url": site + "/watch"})
+	if j := p.waitJob(out["job"].(string)); j["state"] != "done" || count() != 3 {
+		t.Fatalf("job %v", j)
+	}
+	fakeYtDlp(t, p, `printf x >> "`+runs+`"; echo "ERROR: Unable to download webpage: timed out" >&2; exit 1`)
+	out = p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "url": site + "/watch"})
+	if j := p.waitJob(out["job"].(string)); j["state"] != "failed" || count() != 3 {
+		t.Fatalf("job %v", j)
+	}
+	fakeYtDlp(t, p, `printf x >> "`+runs+`"; echo "CBI NA Real title"; echo "ERROR: This video is DRM protected" >&2; exit 1`)
+	out = p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "quality": "720", "videos": []any{
+		map[string]any{"url": site + "/Film.mp4"}, map[string]any{"url": site + "/watch", "item": 2, "title": "Second"}}})
+	j := p.waitJob(out["job"].(string))
+	live := j["live"].(map[string]any)
+	again, _ := live["again"].([]any)
+	if j["state"] != "failed" || count() != 1 || len(again) != 1 || live["quality"] != "720" {
+		t.Fatalf("job %v", j)
+	}
+	if v := again[0].(map[string]any); v["url"] != site+"/watch" || v["item"] != 2.0 || v["title"] != "Real title" {
+		t.Errorf("again: %v", v)
+	}
+	fakeYtDlp(t, p, "head -c 6291456 /dev/zero > dl/Second.mp4\n")
+	out = p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": j["dir"], "quality": live["quality"], "videos": again})
+	if j := p.waitJob(out["job"].(string)); j["state"] != "done" {
+		t.Fatalf("job %v", j)
+	}
+	if got := p.list(id, ""); got != "Film.mp4 Late.mp4 Second.mp4" {
+		t.Errorf("vault: %s", got)
+	}
+}
+
 func TestFetchLook(t *testing.T) {
 	p, _ := vaultPage(t)
 	site := videoSite(t)

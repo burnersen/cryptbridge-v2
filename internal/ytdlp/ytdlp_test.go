@@ -10,14 +10,18 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -405,7 +409,7 @@ func TestLook(t *testing.T) {
 		return f, content(t, filepath.Join(dir, "args.txt")), err
 	}
 	f, args, err := look("https://www.youtube.com/watch?v=1&list=2", false, `{"_type":"video","title":"Film","duration":61.5,"height":2160,"filesize":null,"filesize_approx":7,"requested_formats":[{"filesize":900},{"filesize_approx":100.7}]}`)
-	if err != nil || f.List || !f.InList || len(f.Videos) != 1 || f.Videos[0] != (Video{URL: "https://www.youtube.com/watch?v=1&list=2", Title: "Film", Length: 61.5, Size: 1000, Height: 2160}) {
+	if err != nil || f.List || !f.InList || len(f.Videos) != 1 || !reflect.DeepEqual(f.Videos[0], Video{URL: "https://www.youtube.com/watch?v=1&list=2", Title: "Film", Length: 61.5, Size: 1000, Height: 2160}) {
 		t.Fatalf("one: %+v %v", f, err)
 	}
 	if !strings.Contains(args, "--no-playlist") || !strings.Contains(args, "--flat-playlist") {
@@ -423,7 +427,7 @@ func TestLook(t *testing.T) {
 	}
 	want := []Video{{URL: "https://example.org/a", Title: "A", Length: 10}, {URL: "https://example.org/page", Item: 4, Title: "page-4"}, {URL: "https://example.org/page", Item: 5, Title: "Local"}}
 	for i, v := range f.Videos {
-		if v != want[i] {
+		if !reflect.DeepEqual(v, want[i]) {
 			t.Errorf("entry %d: %+v, want %+v", i, v, want[i])
 		}
 	}
@@ -439,6 +443,117 @@ func TestLook(t *testing.T) {
 	}
 	if _, _, err = look("https://example.org/none", false, `{"_type":"playlist","entries":[]}`); err == nil {
 		t.Error("an empty list counted as found")
+	}
+}
+
+// The qualities of a video: one line per resolution, the size with sound,
+// H.264 before a larger file of another codec, nothing that is protected.
+func TestQualities(t *testing.T) {
+	var all []format
+	if err := json.Unmarshal([]byte(`[
+		{"vcodec":"none","acodec":"none","width":320,"height":180},
+		{"vcodec":"none","acodec":"opus","filesize":900},
+		{"vcodec":"none","acodec":"mp4a.40.2","filesize":100},
+		{"vcodec":"none","acodec":"mp4a.40.2","filesize":200},
+		{"vcodec":"vp9","acodec":"none","width":3840,"height":2160,"tbr":8},
+		{"vcodec":"vp9","acodec":"none","width":1920,"height":1080,"filesize":9000},
+		{"vcodec":"avc1.640028","acodec":"none","width":1920,"height":1080,"filesize":5000},
+		{"vcodec":"avc1.640028","acodec":"none","width":1080,"height":1920,"filesize":6000},
+		{"vcodec":"avc1.42001E","acodec":"mp4a.40.2","width":640,"height":360,"filesize_approx":700.5},
+		{"height":240,"width":null},
+		{"vcodec":"avc1","acodec":"none","width":7680,"height":4320,"filesize":1,"has_drm":true}]`), &all); err != nil {
+		t.Fatal(err)
+	}
+	want := []Quality{{2160, 10200}, {1080, 6200}, {360, 700}, {240, 0}}
+	if got := qualities(all, 10); !slices.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+	for q, ok := range map[string]bool{"": true, Best: true, Everywhere: true, "1080": true, "0": false, "-1": false, "+72": false, "072": false, "99999": false, "res:1,x": false} {
+		if ValidQuality(q) != ok {
+			t.Errorf("ValidQuality(%q) is %v", q, !ok)
+		}
+	}
+	if got := strings.Join((Page{Quality: "720"}).args(), " "); !strings.Contains(got, "-S res:720,vcodec:h264,acodec:m4a") {
+		t.Errorf("args: %s", got)
+	}
+}
+
+// A file whose connection breaks off goes on at its place; when the file on
+// the server is another one by then, nothing is put together.
+func TestDirectGoesOn(t *testing.T) {
+	AllowLocal = true
+	pauses := goOnAfter
+	goOnAfter = []time.Duration{time.Millisecond, time.Millisecond}
+	defer func() { AllowLocal, goOnAfter = false, pauses }()
+	film := strings.Repeat("0123456789", 40000)
+	for _, c := range []struct {
+		name    string
+		ranges  bool
+		changes bool
+		whole   bool
+	}{{"goes on", true, false, true}, {"the server cannot", false, false, false}, {"another file", true, true, false}} {
+		var asked []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			from, tag := 0, `"a"`
+			asked = append(asked, r.Header.Get("Range"))
+			if c.changes && len(asked) > 1 {
+				tag = `"b"`
+			}
+			w.Header().Set("Content-Type", "video/mp4")
+			w.Header().Set("ETag", tag)
+			if c.ranges {
+				w.Header().Set("Accept-Ranges", "bytes")
+			}
+			if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-", &from); err == nil && c.ranges && r.Header.Get("If-Range") == tag {
+				w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, len(film)-1, len(film)))
+				w.Header().Set("Content-Length", fmt.Sprint(len(film)-from))
+				w.WriteHeader(http.StatusPartialContent)
+			} else {
+				from = 0
+				w.Header().Set("Content-Length", fmt.Sprint(len(film)))
+			}
+			end := min(from+150000, len(film)) // every answer breaks off after so much
+			io.WriteString(w, film[from:end])
+			if end < len(film) {
+				w.(http.Flusher).Flush()
+				panic(http.ErrAbortHandler)
+			}
+		}))
+		u, _ := url.Parse(srv.URL + "/Film.mp4")
+		dir := t.TempDir()
+		file, err := Direct(context.Background(), u, "", "", dir, func(Report) {})
+		if c.whole && (err != nil || content(t, file) != film || len(asked) < 3) {
+			t.Errorf("%s: %v, asked %q", c.name, err, asked)
+		}
+		if left, _ := os.ReadDir(dir); !c.whole && (err == nil || !OnTheWay(err) || len(left) != 0) {
+			t.Errorf("%s: %v, asked %q, left %v", c.name, err, asked, left)
+		}
+		srv.Close()
+	}
+}
+
+// A check stops as soon as the first part is there, tries the same ways as
+// a download, and says what a download would say.
+func TestCheck(t *testing.T) {
+	try := func(text string) (string, error, time.Duration) {
+		dir, begun := t.TempDir(), time.Now()
+		file, err := Check(context.Background(), Page{URL: "https://example.org/v", Exe: script(t, "yt-dlp", text)}, dir)
+		return file, err, time.Since(begun)
+	}
+	if file, err, took := try("head -c 600000 /dev/zero > dl/Film.mp4.part\nsleep 30\n"); file != "" || err != nil || took > 10*time.Second {
+		t.Errorf("loads: %q %v after %v", file, err, took)
+	}
+	if file, err, _ := try("case \"$*\" in *impersonate*) head -c 600000 /dev/zero > dl/Film.mp4.part; sleep 30;; esac\necho 'ERROR: HTTP Error 403: Forbidden' >&2; exit 1\n"); file != "" || err != nil {
+		t.Errorf("as a browser: %q %v", file, err)
+	}
+	if file, err, _ := try("printf short > dl/Clip.mp4\n"); filepath.Base(file) != "Clip.mp4" || err != nil {
+		t.Errorf("short: %q %v", file, err)
+	}
+	if _, err, _ := try("echo 'ERROR: This video is DRM protected' >&2; exit 1\n"); err == nil || OnTheWay(err) {
+		t.Errorf("protected: %v", err)
+	}
+	if _, err, _ := try("echo 'ERROR: Unable to download webpage: timed out' >&2; exit 1\n"); err == nil || !OnTheWay(err) {
+		t.Errorf("no connection: %v", err)
 	}
 }
 

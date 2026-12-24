@@ -5,6 +5,8 @@
 package ytdlp
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -16,6 +18,14 @@ import (
 // you're not a bot. Use --cookies ..."). The usual troubles in sentences
 // for the user, after VideoCatcher's and CryptBridge's rules; the first
 // match wins.
+
+// errWay marks trouble on the way to a site: the connection, not the
+// video. A little later it may be gone (OnTheWay).
+var errWay = errors.New("the connection to the site failed")
+
+// OnTheWay says whether a download failed for a reason that may be gone a
+// moment later, so another try is worth it.
+func OnTheWay(err error) bool { return errors.Is(err, errWay) }
 
 func has(low string, words ...string) bool {
 	for _, w := range words {
@@ -46,7 +56,7 @@ func explain(said string) error {
 		return userr.Wrap(cause, status, "The video is protected against copying (DRM).", "yt-dlp cannot load protected videos.")
 	case has(low, "not available in your country", "geo restrict", "geo-restrict", "blocked it in your country"):
 		return userr.Wrap(cause, status, "The video is not available in the country of this computer.", "The site decides this by the location of the internet connection.")
-	case has(low, "parts of the video are missing"):
+	case has(low, "parts of the video are missing", "did not get any data blocks", "file is empty"):
 		return userr.Wrap(cause, status, "Too many parts of this video are missing on the site's server.", "Try again later, or look for the same video elsewhere.")
 	case has(low, "live event will begin", "premieres in", "will begin in", "stream has not started"):
 		return userr.Wrap(cause, status, "The live stream has not started yet.", "Try again when it is on.")
@@ -64,7 +74,7 @@ func explain(said string) error {
 		return userr.Wrap(cause, http.StatusInsufficientStorage, "The disk of this computer is full.", "Free some space and try again.")
 	case has(low, "unable to download webpage", "getaddrinfo failed", "name or service not known", "timed out", "connection reset",
 		"connection refused", "network is unreachable", "temporary failure"):
-		return userr.Wrap(cause, http.StatusBadGateway, "The site could not be reached.", "Check the internet connection and the address, then try again.")
+		return userr.Wrap(fmt.Errorf("%w: %w", errWay, cause), http.StatusBadGateway, "The site could not be reached.", "Check the internet connection and the address, then try again.")
 	}
 	short := causedBy.ReplaceAllString(errorPrefix.ReplaceAllString(strings.TrimPrefix(strings.TrimSpace(said), "ERROR: "), ""), "")
 	if len(short) > 300 {

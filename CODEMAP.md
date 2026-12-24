@@ -171,7 +171,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | `/api/files/mp4`, `/api/ffmpeg` | `convert.go`; `/api/ffmpeg/install` in `live.go` |
 | `/api/files/cut` | `cut.go` |
 | `/api/shrink/*` | `shrink.go` |
-| `/api/files/fetch`, `/api/ytdlp`, `/api/logins*` | `fetch.go` |
+| `/api/files/fetch` (`/look`, `/check`), `/api/ytdlp`, `/api/logins*` | `fetch.go` |
 | `/api/thumb`, `/api/thumbs*` | `thumbs.go` |
 | `/api/drives*`, `/api/vaults/usefolder` | `drives.go` |
 | `/api/vaults/export`, `/api/vaults/import*` | `export.go` |

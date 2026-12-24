@@ -69,6 +69,17 @@ func TestWays(t *testing.T) {
 	}
 }
 
+// When no quality loads, the user reads why, not that yt-dlp found none.
+func TestNoQualityLoads(t *testing.T) {
+	p := Page{}
+	if p.next(explain("ERROR: Did not get any data blocks"), false) != nil {
+		t.Fatal("no other quality tried")
+	}
+	if err := p.next(explain("ERROR: [generic] a: Requested format is not available. Use --list-formats for a list of available formats"), false); msg(err) != "Too many parts of this video are missing on the site's server." {
+		t.Errorf("the user reads %q", msg(err))
+	}
+}
+
 // A site with a check for browsers: which browser yt-dlp plays, whose name
 // it uses, and what the user reads when nothing helped.
 func TestWaysThroughACheck(t *testing.T) {
