@@ -72,7 +72,7 @@ curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/
 
 The setup asks a few questions (the user, the host name, the master password) and ends with the address of your page. Open it in the browser of your PC, sign in with the master password and add your vaults and clouds there. The downloaded file is installed as `/usr/local/bin/cryptbridge-v2` and removed from where it was. Running the setup again (`sudo cryptbridge-v2-setup`) changes or updates it and keeps everything; `sudo cryptbridge-v2-setup uninstall` removes it again (vaults and keyring stay). Step by step: [Linux server](docs/linux-server.md).
 
-**Which server?** For watching, managing files and repairing videos a small VPS should be enough: the picture is only passed on or copied, not computed anew (repairing needs free disk space for the film). Converting to H.265 or AV1 is different: it needs all the power of the processor for hours, and on a VPS you share that processor with others. For that take a root server with cores of its own, or let your PC do it.
+**Which server?** A small VPS should be enough for everything except converting: streaming, managing files, making an MP4 of an MKV, cutting and repairing videos. The picture is only passed on or copied there, not computed anew; new files only need free disk space for the film. Converting to H.265 or AV1 is the one exception: it needs all the power of the processor for hours, and on a VPS you share that processor with others. For that take a root server with cores of its own, or let your PC do it. The author's root server is at netcup and runs very well with it.
 
 ## ✨ What it does
 
