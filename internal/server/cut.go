@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"strings"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
@@ -33,6 +34,7 @@ type cutRequest struct {
 	Parts  []ffmpeg.Part `json:"parts"`  // what stays, in the order of the film
 	Join   bool          `json:"join"`   // one file instead of one per part
 	Format string        `json:"format"` // "", mp4 or mkv; "" is the format of the original
+	Look   bool          `json:"look"`   // only say what becomes of the subtitles (ffmpeg.CutPlan)
 	Trash  bool          `json:"trash"`  // delete the original once the cut is there (the name stays for older pages)
 }
 
@@ -83,9 +85,23 @@ func (s *Server) apiCut(w http.ResponseWriter, r *http.Request) {
 	if req.Format == "" {
 		req.Format = ffmpeg.CutFormat(p)
 	}
+	if req.Look {
+		film, fi, err := s.probeFilm(d, p)
+		if err != nil {
+			s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This file was not found.", "It may have been moved or deleted. Read the folder afresh."))
+			return
+		}
+		plan, err := s.ffmpeg.PlanCut(r.Context(), openerOf(d, p), fi.ModTime(), film, req.Format)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, plan)
+		return
+	}
 	info := jobOf(r, jobs.Job{Kind: "cut", Vault: req.Vault, Count: 1, Title: path.Base(p)})
-	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
-		err := s.cutFilm(ctx, d, p, req, steps)
+	id := s.jobs.StartLive(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps, live jobs.Live) error {
+		err := s.cutFilm(ctx, d, p, req, steps, live)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", "cut", "err", err)
 		}
@@ -94,8 +110,21 @@ func (s *Server) apiCut(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"job": id})
 }
 
+// cutLive is what a cut says beside its step.
+type cutLive struct {
+	MKV  bool `json:"mkv"`  // the film did not fit into an MP4
+	Subs int  `json:"subs"` // subtitles saved beside the film
+}
+
+func openerOf(d *drive.Drive, p string) ffmpeg.Opener {
+	return func() (io.ReadSeekCloser, error) {
+		f, _, err := d.OpenFile(p)
+		return f, err
+	}
+}
+
 // cutFilm is the job.
-func (s *Server) cutFilm(ctx context.Context, d *drive.Drive, p string, req cutRequest, steps jobs.Steps) error {
+func (s *Server) cutFilm(ctx context.Context, d *drive.Drive, p string, req cutRequest, steps jobs.Steps, live jobs.Live) error {
 	done, err := s.ffmpegReady(ctx, steps)
 	if err != nil {
 		return err
@@ -111,11 +140,7 @@ func (s *Server) cutFilm(ctx context.Context, d *drive.Drive, p string, req cutR
 	}
 	defer os.RemoveAll(work) // ignore the error: emptied at the next start
 	steps("cut", 0)
-	open := func() (io.ReadSeekCloser, error) {
-		f, _, err := d.OpenFile(p)
-		return f, err
-	}
-	files, err := s.ffmpeg.Cut(ctx, open, fi.ModTime(), film, req.Parts, req.Join, req.Format, work, steps)
+	cut, err := s.ffmpeg.Cut(ctx, openerOf(d, p), fi.ModTime(), film, req.Parts, req.Join, req.Format, work, steps)
 	done() // FFmpeg has ended: the next job may start while this one saves
 	if err != nil {
 		var failed *ffmpeg.Failed
@@ -127,12 +152,36 @@ func (s *Server) cutFilm(ctx context.Context, d *drive.Drive, p string, req cutR
 		}
 		return err
 	}
-	names := ffmpeg.CutNames(path.Base(p), req.Format, len(files))
-	for i, f := range files {
-		steps("save", 0)
-		if _, err := s.saveWork(ctx, d, f, path.Join(path.Dir(p), names[i]), steps); err != nil {
+	said := cutLive{MKV: req.Format == ffmpeg.FormatMP4 && cut.Format == ffmpeg.FormatMKV}
+	live(said)
+	names := ffmpeg.CutNames(path.Base(p), cut.Format, len(cut.Pieces))
+	for i, piece := range cut.Pieces {
+		// The film and its subtitles get the same name, or players do not
+		// find them.
+		ext := path.Ext(names[i])
+		endings := []string{ext}
+		for _, sub := range piece.Subs {
+			endings = append(endings, sub.Ending)
+		}
+		stem, err := d.FreeStem(ctx, path.Dir(p), strings.TrimSuffix(names[i], ext), endings)
+		if err != nil {
 			return err
 		}
+		steps("save", 0)
+		saved, err := s.saveWork(ctx, d, piece.File, path.Join(path.Dir(p), stem+ext), steps)
+		if err != nil {
+			return err
+		}
+		for _, sub := range piece.Subs {
+			if _, err := s.saveWork(ctx, d, sub.File, strings.TrimSuffix(saved, ext)+sub.Ending, steps); err != nil {
+				return err
+			}
+			said.Subs++
+			live(said)
+		}
+	}
+	if req.Trash && cut.Left {
+		return userr.New(http.StatusUnprocessableEntity, "The cut is there, but without the subtitles.", "They could not be taken out of the film, so the original stays.")
 	}
 	if req.Trash {
 		steps("delete", -1)

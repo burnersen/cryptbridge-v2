@@ -136,11 +136,23 @@ const UI = (() => {
   }
   const dialogOpen = () => !el("overlay").hidden;
 
-  // A question with two buttons; resolves true or false.
-  function confirmDialog(title, text, yes, danger) {
+  // A question with two buttons; resolves true or false. With no (0.48) the
+  // button that changes nothing has a text of its own and is the one in
+  // front: for questions a slip of the finger must not answer with yes.
+  function confirmDialog(title, text, yes, danger, no) {
     return new Promise((resolve) => {
       let answered = false;
       const done = (v) => { answered = true; closeDialog(); resolve(v); };
+      if (no) {
+        openDialog([
+          h("h2", { text: title }),
+          h("p", { text }),
+          h("div", { class: "dialog-buttons" },
+            h("button", { type: "button", class: "ghost" + (danger ? " danger-text" : ""), onclick: () => done(true), text: yes }),
+            h("button", { type: "button", class: "primary", onclick: () => done(false), text: no })),
+        ], () => { if (!answered) resolve(false); });
+        return;
+      }
       openDialog([
         h("h2", { text: title }),
         h("p", { text }),

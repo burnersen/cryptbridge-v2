@@ -51,8 +51,8 @@ func TestMKVArgs(t *testing.T) {
 		t.Error("names")
 	}
 	lines := "  Stream #0:0[0x100]: Video: h264 (High)\n  Stream #0:2[0x102](ger): Subtitle: dvb_teletext ([6][0][0][0] / 0x0006)\n  Stream #0:3[0x103](ger): Subtitle: dvb_subtitle\n"
-	if m := subtitleLine.FindAllStringSubmatch(lines, -1); len(m) != 2 || m[0][1] != "dvb_teletext" || m[1][1] != "dvb_subtitle" {
-		t.Errorf("subtitles FFmpeg names: %v", m)
+	if m := streamLine.FindAllStringSubmatch(lines, -1); len(m) != 3 || m[0][3] != "h264" || m[1][3] != "dvb_teletext" || m[2][3] != "dvb_subtitle" || m[2][1] != "ger" {
+		t.Errorf("tracks FFmpeg names: %v", m)
 	}
 }
 
@@ -134,16 +134,12 @@ func TestLiveMKV(t *testing.T) {
 			}
 		}
 		check(dst, c.subs, 4)
-		files, err := tool.Cut(context.Background(), open, time.Now(), info, []Part{{Start: 0, End: 2}}, true, FormatMKV, t.TempDir(), func(string, float64) {})
+		cut, err := tool.Cut(context.Background(), open, time.Now(), info, []Part{{Start: 0, End: 2}}, true, FormatMKV, t.TempDir(), func(string, float64) {})
 		if err != nil {
 			t.Errorf("cut of %s: %v", c.film, err)
 			continue
 		}
-		wanted := c.subs
-		if strings.HasSuffix(c.film, ".mp4") {
-			wanted = "" // text subtitles of an MP4 stay out of a cut
-		}
-		check(files[0], wanted, 2)
+		check(cut.Pieces[0].File, c.subs, 2)
 	}
 	// Back to an MP4: chapters must not be taken for subtitles.
 	src := filepath.Join(dir, "chapters.mp4")
