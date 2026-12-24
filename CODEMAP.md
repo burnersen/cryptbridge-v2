@@ -151,7 +151,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 |---|---|
 | `linux/` | `linux/setup.sh` (server setup, embedded), `linux/tests/setup_test.sh` |
 | `rescue/` | sources and build of the rescue file |
-| `extension/` | the browser extension for cookies.txt (`extension/build.js`, `extension/extension_check.js`, `extension/src/`) |
+| `extension/` | the browser extension for cookies.txt (`extension/build.js`, `extension/sign.js` (Mozilla's signature, in a release), `extension/extension_check.js`, `extension/src/`) |
 | `docs/` | `linux-server.md`, `home-network.md`, `own-apps.md`, screenshots |
 | `tools/notices.py` | rewrites `THIRD_PARTY_NOTICES.md` |
 | `.github/workflows/` | `ci.yml` (checks), `release.yml`, `guard.yml` (daily security guard, `.github/guard/`), `mirror-ffmpeg.yml`, `mirror-deno.yml` |

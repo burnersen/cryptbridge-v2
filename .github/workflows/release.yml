@@ -133,9 +133,7 @@ jobs:
           (cd extension/dist/chromium && zip -qr "$GITHUB_WORKSPACE/dist/cryptbridge-v2-cookies-chromium.zip" .)
           (cd extension/dist/firefox && zip -qr "$GITHUB_WORKSPACE/dist/cryptbridge-v2-cookies-firefox.zip" .)
           if [ "$DRY_RUN" != true ] && [ -n "$AMO_JWT_ISSUER" ] && [ -n "$AMO_JWT_SECRET" ]; then
-            npx --yes web-ext@10.8.0 sign --source-dir extension/dist/firefox --channel unlisted \
-              --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir "$RUNNER_TEMP/xpi"
-            cp "$RUNNER_TEMP"/xpi/*.xpi dist/cryptbridge-v2-cookies-firefox.xpi
+            node extension/sign.js dist/cryptbridge-v2-cookies-firefox.xpi
           else
             echo "::notice::Firefox extension not signed (dry run or no AMO keys)."
           fi

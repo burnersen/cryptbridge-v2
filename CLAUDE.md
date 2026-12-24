@@ -34,7 +34,7 @@ for f in internal/web/assets/*.js extension/*.js extension/src/*.js; do node --c
 node extension/extension_check.js
 ```
 
-Release: write `.github/release-notes/1.2.3.md`, then push the tag `v1.2.3` or start "Release > Run workflow" (`07-build-and-release.md`). The security guard of the kit (`.github/workflows/guard.yml`, `.github/guard/guard.sh`, since 0.29.12) does this by itself every day when Go or a module has a fixable flaw (`govulncheck`), with the checks of `GUARD_TEST`; on trouble it opens the issue "Security guard needs a look".
+Release: write `.github/release-notes/1.2.3.md`, then push the tag `v1.2.3` or start "Release > Run workflow" (`07-build-and-release.md`). The security guard of the kit (`.github/workflows/guard.yml`, `.github/guard/guard.sh`, since 0.29.12) does this by itself every day when Go or a module has a fixable flaw (`govulncheck`), with the checks of `GUARD_TEST`; on trouble it opens the issue "Security guard needs a look". Mozilla's signature for the Firefox extension: `extension/sign.js` (a version is taken only once, so after a failure the signed file is fetched, not sent again).
 
 ## Structure
 

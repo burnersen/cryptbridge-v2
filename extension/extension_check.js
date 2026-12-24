@@ -106,6 +106,28 @@ function load(api) {
   const extra = Object.keys(en).filter((k) => !used.has(k)).concat(Object.keys(de).filter((k) => !en[k]));
   check("texts: every text in English and German, none unused", !missing.length && !extra.length, { missing, extra });
 
+  {
+    // sign.js: a server of Mozilla's that stumbles must not end a release.
+    const { signedFile, token } = require("./sign.js");
+    const signed = Buffer.from("signed");
+    const answers = [[502, "Bad Gateway"], [200, { file: { status: "unreviewed" } }], [200, "file"], [503, ""], [200, "file"], [200, signed]];
+    const requests = [];
+    const amo = require("http").createServer((req, res) => {
+      requests.push(req.url + " " + (/^JWT [\w-]+\.[\w-]+\.[\w-]+$/.test(req.headers.authorization) ? "key" : "no key"));
+      if (req.url.includes("v9.9.9")) { res.writeHead(404).end(); return; }
+      const [status, body] = answers.shift();
+      const file = { file: { status: "public", url: `http://127.0.0.1:${amo.address().port}/f.xpi`, hash: "sha256:" + require("crypto").createHash("sha256").update(signed).digest("hex") } };
+      res.writeHead(status).end(body === "file" ? JSON.stringify(file) : typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+    });
+    await new Promise((r) => amo.listen(0, "127.0.0.1", r));
+    const ask = { api: `http://127.0.0.1:${amo.address().port}/`, id: "{a}", version: "1.2.3", issuer: "me", secret: "s", every: 5, atMost: 5000 };
+    const got = await signedFile(ask);
+    check("signing: goes on after a failed answer, gets the signed file", !!got && got.equals(signed) && requests.length === 6 && requests[0] === "/addons/addon/%7Ba%7D/versions/v1.2.3/ key", requests);
+    check("signing: a version Mozilla does not know", (await signedFile({ ...ask, version: "9.9.9" })) === null);
+    check("signing: the key says who and for how long", (() => { const c = JSON.parse(Buffer.from(token("me", "s").split(".")[1], "base64url")); return c.iss === "me" && c.exp - c.iat === 60; })());
+    amo.close();
+  }
+
   console.log(failures ? `\n${failures} failure(s)` : "\nall checks passed");
   process.exit(failures ? 1 : 0);
 })();
