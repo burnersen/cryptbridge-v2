@@ -12,7 +12,10 @@ package server
 // goes wrong, nothing is left behind. It goes on with the page closed.
 // The portal logins (cookies) come from the keyring, as a file of this
 // one job. Before loading, the page can ask what is at an address
-// (apiFetchLook): title, length and size, or the videos of a playlist.
+// (apiFetchLook): title, length, size and the qualities to choose from, or
+// the videos of a playlist; and whether a video really loads
+// (apiFetchCheck). When the connection fails, a video is tried again after
+// a pause (fetchVideo).
 
 import (
 	"context"
@@ -28,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
@@ -71,6 +75,10 @@ type fetchLive struct {
 	Bytes  int64         `json:"bytes,omitempty"` // of it so far
 	Failed []fetchFailed `json:"failed,omitempty"`
 	Gaps   []fetchGap    `json:"gaps,omitempty"`
+	// Again are the videos that did not load, as the request named them, and
+	// Quality its quality: the page can send them once more.
+	Again   []wanted `json:"again,omitempty"`
+	Quality string   `json:"quality,omitempty"`
 }
 
 // fetchGap is a video that was loaded without parts the site does not have.
@@ -85,10 +93,6 @@ type fetchFailed struct {
 	Msg   string            `json:"msg"`
 	Hint  string            `json:"hint"`
 	Args  map[string]string `json:"args,omitempty"`
-}
-
-func validQuality(q string) bool {
-	return q == "" || q == ytdlp.Everywhere || q == ytdlp.Best
 }
 
 // apiFetch starts the job: POST /api/files/fetch {vault, path, quality,
@@ -111,7 +115,7 @@ func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 		req.Videos = []wanted{{URL: req.URL, Name: req.Name}}
 	}
 	folder, err := drive.Clean(req.Path)
-	if err != nil || !validQuality(req.Quality) || len(req.Videos) > ytdlp.ListMax {
+	if err != nil || !ytdlp.ValidQuality(req.Quality) || len(req.Videos) > ytdlp.ListMax {
 		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
 		return
 	}
@@ -163,7 +167,7 @@ func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 // one fails with its own reason; of several the others go on, and the page
 // lists what did not load.
 func (s *Server) fetchJob(ctx context.Context, t fetchTask, steps jobs.Steps, live jobs.Live) error {
-	now := fetchLive{Of: len(t.videos)}
+	now := fetchLive{Of: len(t.videos), Quality: t.quality}
 	for i, v := range t.videos {
 		now.N, now.Title, now.Speed, now.Left = i+1, v.Title, 0, 0
 		live(now)
@@ -191,7 +195,10 @@ func (s *Server) fetchJob(ctx context.Context, t fetchTask, steps jobs.Steps, li
 			site = u.Hostname()
 		}
 		s.log.Warn("video not loaded", "site", site, "err", err)
+		v.Title = now.Title
+		now.Again = append(slices.Clone(now.Again), v)
 		if len(t.videos) == 1 {
+			live(now)
 			return err
 		}
 		failed := fetchFailed{Title: now.Title, Msg: "Something went wrong.", Hint: "The log file has the details."}
@@ -209,9 +216,28 @@ func (s *Server) fetchJob(ctx context.Context, t fetchTask, steps jobs.Steps, li
 	return nil
 }
 
-// fetchVideo loads one video and puts it into the vault. Two load at a
-// time, a third waits; a live stream does not count.
+// fetchVideo loads one video and puts it into the vault. After trouble with
+// the connection it waits and tries again; the others go on meanwhile.
 func (s *Server) fetchVideo(ctx context.Context, t fetchTask, v wanted, steps jobs.Steps, report ytdlp.Progress) error {
+	for try := 0; ; try++ {
+		err := s.fetchOnce(ctx, t, v, steps, report)
+		if err == nil || ctx.Err() != nil || try >= len(s.fetchWaits) || !ytdlp.OnTheWay(err) {
+			return err
+		}
+		s.log.Info("video: the connection failed, one more try after a pause", "pause", s.fetchWaits[try], "err", err)
+		report(ytdlp.Report{Left: -1})
+		steps("again", -1)
+		select {
+		case <-time.After(s.fetchWaits[try]):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// fetchOnce is one try of fetchVideo. Two load at a time, a third waits; a
+// live stream does not count.
+func (s *Server) fetchOnce(ctx context.Context, t fetchTask, v wanted, steps jobs.Steps, report ytdlp.Progress) error {
 	steps("queue", -1)
 	select {
 	case s.fetchSlot <- struct{}{}:
@@ -346,7 +372,7 @@ func (s *Server) apiFetchLook(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !validQuality(req.Quality) {
+	if !ytdlp.ValidQuality(req.Quality) {
 		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
 		return
 	}
@@ -388,6 +414,88 @@ func (s *Server) lookAt(ctx context.Context, address, quality string, list bool)
 	}
 	page.Quality = quality
 	return ytdlp.Look(ctx, page, work, list)
+}
+
+// checkTime: a site that needs longer for the first part of a video is
+// neither a yes nor a no.
+const checkTime = 45 * time.Second
+
+// fetchCheck is the answer of a check.
+type fetchCheck struct {
+	State string            `json:"state"` // yes, no or maybe
+	Msg   string            `json:"msg,omitempty"`
+	Hint  string            `json:"hint,omitempty"`
+	Args  map[string]string `json:"args,omitempty"`
+}
+
+// apiFetchCheck says whether the video of a page really loads: POST
+// /api/files/fetch/check {url, item, quality}. It begins like the download
+// and stops after the first part; nothing of it is kept.
+func (s *Server) apiFetchCheck(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		URL     string `json:"url"`
+		Item    int    `json:"item"`
+		Quality string `json:"quality"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !ytdlp.ValidQuality(req.Quality) || req.Item < 0 {
+		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
+		return
+	}
+	ctx := r.Context()
+	select { // one at a time, and never in the way of a look
+	case s.checkSlot <- struct{}{}:
+		defer func() { <-s.checkSlot }()
+	case <-ctx.Done():
+		return
+	}
+	limited, cancel := context.WithTimeout(ctx, checkTime)
+	defer cancel()
+	err := s.checkLoads(limited, strings.TrimSpace(req.URL), req.Item, req.Quality)
+	if err != nil && limited.Err() != nil {
+		err = userr.Wrap(limited.Err(), http.StatusGatewayTimeout, "The site is slow to answer.", "You can load the video all the same.")
+	}
+	answer := fetchCheck{State: "yes"}
+	switch ue, ok := userr.As(err); {
+	case ctx.Err() != nil:
+		return // the page does not wait any more
+	case err == nil:
+	case ok:
+		answer = fetchCheck{State: "no", Msg: ue.Msg, Hint: ue.Hint, Args: ue.Args}
+		if errors.Is(err, context.DeadlineExceeded) || ytdlp.OnTheWay(err) {
+			answer.State = "maybe"
+		}
+	default:
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, answer)
+}
+
+func (s *Server) checkLoads(ctx context.Context, address string, item int, quality string) error {
+	u, err := ytdlp.PublicURL(ctx, address)
+	if err != nil {
+		return err
+	}
+	work, err := s.newWork("look-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work) // ignore the error: emptied at the next start
+	page, err := s.portalPage(ctx, work, u, s.app.CookieFile(), func(string, float64) {})
+	if err != nil {
+		return err
+	}
+	page.Item, page.Quality = item, quality
+	page.FFmpeg, _ = s.ffmpeg.Path() // not there yet: the first part comes without it as well
+	file, err := ytdlp.Check(ctx, page, work)
+	if err == nil && file != "" { // a short one, complete already
+		_, err = checkVideo(file, "", fetchMin)
+	}
+	return err
 }
 
 // containerExt: the ending of a file by what is inside.

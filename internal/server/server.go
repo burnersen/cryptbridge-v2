@@ -97,12 +97,16 @@ type Server struct {
 	// beforeSave, only in tests, runs when a job of FFmpeg starts saving.
 	beforeSave func()
 	// ytdlp loads videos of portals (fetch.go), with deno for YouTube;
-	// fetchSlot lets two load at a time, lookSlot two looks at an address.
-	ytdlp     *ytdlp.Tool
-	deno      *ytdlp.Deno
-	reader    *ytdlp.Plugin
-	fetchSlot chan struct{}
-	lookSlot  chan struct{}
+	// fetchSlot lets two load at a time, lookSlot two looks at an address,
+	// checkSlot one check whether a video loads. After trouble with the
+	// connection a video is tried again after the pauses of fetchWaits.
+	ytdlp      *ytdlp.Tool
+	deno       *ytdlp.Deno
+	reader     *ytdlp.Plugin
+	fetchSlot  chan struct{}
+	lookSlot   chan struct{}
+	checkSlot  chan struct{}
+	fetchWaits []time.Duration
 	// partSlot lets one file handed over by the page go into its vault at a
 	// time (parts.go).
 	partSlot chan struct{}
@@ -183,6 +187,8 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	s.reader = ytdlp.NewPlugin(filepath.Join(opt.DataDir, "yt-dlp-plugin"))
 	s.fetchSlot = make(chan struct{}, 2)
 	s.lookSlot = make(chan struct{}, 2)
+	s.checkSlot = make(chan struct{}, 1)
+	s.fetchWaits = []time.Duration{30 * time.Second, 2 * time.Minute}
 	s.partSlot = make(chan struct{}, 1)
 	if err := os.RemoveAll(s.workDir()); err != nil { // what a crash left
 		log.Warn("work folder not emptied", "err", err)
@@ -422,6 +428,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/shrink/start":       requireJSON(s.apiShrinkStart),
 		"POST /api/files/fetch":        requireJSON(s.apiFetch),
 		"POST /api/files/fetch/look":   requireJSON(s.apiFetchLook),
+		"POST /api/files/fetch/check":  requireJSON(s.apiFetchCheck),
 		"GET /api/ytdlp":               s.apiYtDlp,
 		"GET /api/servers":             s.apiServers,
 		"GET /api/look":                s.apiLook,

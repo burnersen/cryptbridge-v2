@@ -564,6 +564,10 @@ const Files = (() => {
     } else if (b.dataset.act === "finish-job") {
       b.disabled = true;
       try { await post("/api/jobs/finish", { id }); } catch (err) { b.disabled = false; toast(err2text(err), true); }
+    } else if (b.dataset.act === "fetch-again") {
+      const j = lastJobs.find((x) => x.id === id);
+      if (j) await Fetch.again(j);
+      renderPanel();
     } else if (b.dataset.act === "stop-upload") {
       const u = uploads.find((x) => x.id === id);
       if (u) { u.stopped = true; if (u.xhr) u.xhr.abort(); }
@@ -605,6 +609,7 @@ const Files = (() => {
   function stepRow(j) {
     const what = { download: T("Downloading FFmpeg"), wait: T("Waiting for the conversion before it"), convert: T("Converting"), cut: T("Cutting"), join: T("Joining the parts"),
       queue: T("Waiting for the downloads before it"), turn: T("Waiting for the upload before it"), tool: T("Getting the newest yt-dlp"), load: j.live && j.live.live ? T("Recording the live stream") : T("Loading the video"),
+      again: T("The connection failed, a new try follows by itself"),
       order: T("Putting the pictures in the right order"), save: T("Saving into the vault"), trash: T("Deleting the original"), delete: T("Deleting the original") }[j.step] || T("Working");
     const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(j.share, 1))) });
     if (j.share < 0) bar.removeAttribute("value");

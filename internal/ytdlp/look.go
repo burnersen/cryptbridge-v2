@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -38,6 +39,16 @@ type Video struct {
 	Size   int64   `json:"size,omitempty"`   // bytes, of the chosen quality; often an estimate
 	Height int     `json:"height,omitempty"` // lines of the picture
 	Live   bool    `json:"live,omitempty"`   // a live stream: it is recorded
+	File   bool    `json:"file,omitempty"`   // the address is the video file itself, and it answered
+	// Qualities are the ones to choose from, the best first, when the site
+	// names them. Of the videos of a list they are not known.
+	Qualities []Quality `json:"qualities,omitempty"`
+}
+
+// Quality is one resolution of a video.
+type Quality struct {
+	Lines int   `json:"lines"`          // Page.Quality for it
+	Size  int64 `json:"size,omitempty"` // bytes with sound, often an estimate; 0: not known
 }
 
 // Found is what a look found.
@@ -63,7 +74,7 @@ func LookDirect(ctx context.Context, u *url.URL, cookies, agent string) (*Found,
 	if name == "" {
 		name = u.Hostname()
 	}
-	return &Found{Count: 1, Videos: []Video{{URL: u.String(), Title: name, Size: max(resp.ContentLength, 0)}}}, nil
+	return &Found{Count: 1, Videos: []Video{{URL: u.String(), Title: name, Size: max(resp.ContentLength, 0), File: true}}}, nil
 }
 
 // channel is the start page of a YouTube channel.
@@ -85,7 +96,74 @@ type entry struct {
 		Size   float64 `json:"filesize"`
 		Approx float64 `json:"filesize_approx"`
 	} `json:"requested_formats"`
+	All     []format `json:"formats"`
 	Entries []*entry `json:"entries"`
+}
+
+// format is one file or stream a site has of a video.
+type format struct {
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+	Rate   float64 `json:"tbr"` // kbit/s
+	Size   float64 `json:"filesize"`
+	Approx float64 `json:"filesize_approx"`
+	Video  string  `json:"vcodec"` // "none": sound only; "": the site does not say
+	Audio  string  `json:"acodec"`
+	DRM    any     `json:"has_drm"`
+}
+
+func (f *format) bytes(length float64) float64 {
+	if s := max(f.Size, f.Approx); s > 0 {
+		return s
+	}
+	return f.Rate * 1000 / 8 * length
+}
+
+// lines is the resolution as yt-dlp's "res" counts it: the shorter side, so
+// a video filmed upright is 1080 as well.
+func (f *format) lines() int {
+	if f.Width > 0 && f.Height > 0 {
+		return int(min(f.Width, f.Height))
+	}
+	return int(f.Height)
+}
+
+// qualities are the resolutions of all formats, each with the size of what
+// sortBy would choose: H.264 first, then the best picture; and the sound.
+func qualities(all []format, length float64) []Quality {
+	h264 := func(f *format) bool { return strings.HasPrefix(f.Video, "avc") || strings.HasPrefix(f.Video, "h264") }
+	best := map[int]*format{}
+	var sound *format
+	for i := range all {
+		f := &all[i]
+		if drm, _ := f.DRM.(bool); drm {
+			continue
+		}
+		if f.Video == "none" {
+			aac := func(f *format) bool { return strings.HasPrefix(f.Audio, "mp4a") }
+			if f.Audio != "none" && f.Audio != "" && (sound == nil || aac(f) && !aac(sound) || aac(f) == aac(sound) && f.bytes(length) > sound.bytes(length)) {
+				sound = f
+			}
+			continue
+		}
+		n := f.lines()
+		if n <= 0 {
+			continue
+		}
+		if b := best[n]; b == nil || h264(f) && !h264(b) || h264(f) == h264(b) && f.bytes(length) > b.bytes(length) {
+			best[n] = f
+		}
+	}
+	var out []Quality
+	for n, f := range best {
+		size := f.bytes(length)
+		if size > 0 && f.Audio == "none" && sound != nil {
+			size += sound.bytes(length)
+		}
+		out = append(out, Quality{Lines: n, Size: int64(size)})
+	}
+	slices.SortFunc(out, func(a, b Quality) int { return b.Lines - a.Lines })
+	return out
 }
 
 // video is the entry as one of page (the item-th of it, 0: the only one).
@@ -110,6 +188,7 @@ func (e *entry) video(page string, item int) Video {
 			v.Size += part
 		}
 	}
+	v.Qualities = qualities(e.All, e.Length)
 	return v
 }
 

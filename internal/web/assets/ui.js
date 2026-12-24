@@ -42,8 +42,8 @@ const UI = (() => {
 
   let onLocked = () => {};
 
-  async function call(method, path, body) {
-    const opt = { method, headers: {}, credentials: "same-origin" };
+  async function call(method, path, body, signal) {
+    const opt = { method, headers: {}, credentials: "same-origin", signal };
     if (body !== undefined) {
       opt.headers["Content-Type"] = "application/json";
       opt.body = JSON.stringify(body);
@@ -64,7 +64,7 @@ const UI = (() => {
     return data;
   }
   const get = (path, params) => call("GET", params ? path + "?" + new URLSearchParams(params) : path);
-  const post = (path, body) => call("POST", path, body || {});
+  const post = (path, body, signal) => call("POST", path, body || {}, signal);
 
   // Shows an error as the house style wants it: message bold, hint below.
   function showError(box, err) {
