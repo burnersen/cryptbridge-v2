@@ -82,8 +82,7 @@ const inspectWait = 2 * time.Minute
 // Inspect asks FFmpeg what is inside a file; ok is false when it found no
 // picture in it.
 func (t *Tool) Inspect(ctx context.Context, open Opener, modTime time.Time) (Inspection, bool, error) {
-	exe, ok := t.Path()
-	if !ok {
+	if _, ok := t.Path(); !ok {
 		return Inspection{}, false, ErrNotInstalled
 	}
 	src, stop, err := serve(open, modTime)
@@ -93,12 +92,22 @@ func (t *Tool) Inspect(ctx context.Context, open Opener, modTime time.Time) (Ins
 	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, inspectWait)
 	defer cancel()
-	out := &tail{max: 64 << 10}
-	// FFmpeg ends with an error, as no output is named: its report is the answer.
-	_ = runChild(ctx, childOptions{Stderr: out, Silence: silence, Idle: true}, exe, "-hide_banner", "-nostdin", "-request_size", "1048576", "-i", src) // ignore: see above
+	report := t.report(ctx, src)
 	if ctx.Err() != nil {
 		return Inspection{}, false, ctx.Err()
 	}
-	in, found := parseInspection(out.String())
+	in, found := parseInspection(report)
 	return in, found, nil
+}
+
+// report is what FFmpeg says about src when it is asked with -i alone.
+func (t *Tool) report(ctx context.Context, src string) string {
+	exe, ok := t.Path()
+	if !ok {
+		return ""
+	}
+	out := &tail{max: 64 << 10}
+	// FFmpeg ends with an error, as no output is named: its report is the answer.
+	_ = runChild(ctx, childOptions{Stderr: out, Silence: silence, Idle: true}, exe, "-hide_banner", "-nostdin", "-request_size", "1048576", "-i", src) // ignore: see above
+	return out.String()
 }

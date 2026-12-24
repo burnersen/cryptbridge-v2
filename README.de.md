@@ -23,7 +23,9 @@
 
 <p align="center"><img src="docs/screenshots/player-de.webp" alt="Ein Film aus einem Tresor läuft im Browser, mit Untertiteln und der Leiste des Players" width="880"></p>
 
-> 🚧 **Fast am Ziel.** CryptBridge-v2 ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und vault-player und kann alles, was die beiden können. Es wird noch auf echter Hardware getestet; beide Programme nutzen dieselben Tresore, du kannst also jederzeit zurück.
+> ✅ **Im echten Einsatz getestet.** Beim Autor läuft es die ganze Zeit unter Windows und auf einem Rootserver mit Ubuntu und XFCE-Oberfläche, erreichbar über eine Subdomain einer eigenen Domain mit HTTPS (Caddy mit einem Zertifikat von Let's Encrypt), und beides läuft rund. Noch nicht auf einem echten Gerät ausprobiert: Windows auf ARM64, Rückmeldungen sind willkommen.
+>
+> CryptBridge-v2 ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und vault-player und kann alles, was die beiden können. Beide Programme nutzen dieselben Tresore, du kannst also jederzeit zurück.
 
 > ⚠️ **Heb deine Schlüssel auf.** Ohne Passwort und Salt eines Tresors kann ihn niemand mehr öffnen. Druck für jeden Tresor das Notfallblatt aus (Tresor-Menü ⋯ > *Notfallblatt*).
 
@@ -70,12 +72,14 @@ curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/
 
 Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort) und endet mit der Adresse deiner Seite. Öffne sie im Browser deines PCs, melde dich mit dem Masterpasswort an und füg dort deine Tresore und Clouds hinzu. Die heruntergeladene Datei wird als `/usr/local/bin/cryptbridge-v2` installiert und dort entfernt, wo sie lag. Ein erneuter Lauf des Setups (`sudo cryptbridge-v2-setup`) ändert oder aktualisiert und behält alles; `sudo cryptbridge-v2-setup uninstall` entfernt es wieder (Tresore und Schlüsselbund bleiben). Schritt für Schritt: [Linux-Server](docs/linux-server.md) (Englisch).
 
+**Welcher Server?** Ein kleiner VPS sollte für alles reichen, außer fürs Umwandeln: Streaming, Dateien verwalten, zwischen MKV und MP4 umpacken, Videos schneiden und reparieren. Das Bild wird dabei nur durchgereicht oder kopiert, nicht neu berechnet; neue Dateien brauchen nur freien Speicherplatz für den Film. Die einzige Ausnahme ist das Umwandeln in H.265 oder AV1: Das braucht stundenlang die volle Leistung des Prozessors, und den teilst du dir auf einem VPS mit anderen. Nimm dafür einen Rootserver mit eigenen Kernen, oder lass es deinen PC machen. Der Rootserver des Autors steht bei netcup, damit läuft es wunderbar.
+
 ## ✨ Was es kann
 
 - 🔓 **Öffnet Tresore überall:** auf dem PC oder einer Platte, im Ordner einer Cloud-App oder direkt in pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 und mehr.
 - 💽 **Tresore als Laufwerk** im Explorer oder als Ordner unter Linux, mit Uploads im Hintergrund.
 - 🎬 **Player und Betrachter** für Filme, Musik, Bilder, Texte und PDFs, mit Untertiteln und Tonspuren; spielt über FFmpeg, was der Browser nicht kann.
-- ✂️ **MP4 mit einem Klick, Filme verlustfrei schneiden, Videos aus dem Internet laden** (yt-dlp).
+- ✂️ **MP4 oder MKV mit einem Klick, Filme verlustfrei schneiden, Videos aus dem Internet laden** (yt-dlp).
 - 📂 **Ein Dateimanager** mit Suche über alle Tresore, Hochladen, Verschieben, Kopieren und ZIP-Download.
 - 📺 **Andere Geräte:** Konten für Fernseher, Handy und Familie, WebDAV für Infuse, Kodi und VLC.
 - 🌍 **Dein eigener Linux-Server** mit HTTPS, eingerichtet mit einem Befehl.

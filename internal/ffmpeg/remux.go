@@ -31,9 +31,16 @@ var browserAudio = map[string]bool{"aac": true, "mp3": true, "opus": true, "flac
 // textSubtitles: subtitles an MP4 can keep as text.
 var textSubtitles = map[string]bool{"subrip": true, "ass": true, "ssa": true, "webvtt": true, "mov_text": true, "text": true}
 
-// MP4Name is the name of the MP4 made of name: the same name, ending .mp4.
-func MP4Name(name string) string {
-	return strings.TrimSuffix(name, path.Ext(name)) + ".mp4"
+// The formats a film can be packed into without encoding its picture.
+const (
+	FormatMP4 = "mp4" // plays everywhere; every sound becomes AAC, picture subtitles stay out
+	FormatMKV = "mkv" // keeps every sound track and all subtitles as they are (mkv.go)
+)
+
+// NameAs is the name of the film made of name in format: the same name with
+// the ending of the format.
+func NameAs(name, format string) string {
+	return strings.TrimSuffix(name, path.Ext(name)) + "." + format
 }
 
 // The sound of an MP4 (0.29, asked by the user: an MP4 that every player
@@ -76,7 +83,9 @@ func remuxArgs(info probe.Info, src, dst, sound string) []string {
 		case "audio":
 			audio = append(audio, s)
 		case "subtitle":
-			subs = append(subs, s)
+			if !s.Chapters { // FFmpeg does not count the names of chapters as subtitles
+				subs = append(subs, s)
+			}
 		}
 	}
 	o := 0 // the sound tracks of the MP4
@@ -218,9 +227,10 @@ func (f *Failed) Unwrap() error { return f.Err }
 // a word means it hangs (a cloud that does not answer, for example).
 const silence = 5 * time.Minute
 
-// Remux turns the film that open reads into an MP4 at dst (kept only when
-// FFmpeg finished it). progress gets the share done, 0 to 1.
-func (t *Tool) Remux(ctx context.Context, open Opener, modTime time.Time, info probe.Info, sound, dst string, progress func(float64)) error {
+// Remux packs the film that open reads into format at dst (kept only when
+// FFmpeg finished it). sound is only for an MP4: an MKV keeps the sound as it
+// is. progress gets the share done, 0 to 1.
+func (t *Tool) Remux(ctx context.Context, open Opener, modTime time.Time, info probe.Info, format, sound, dst string, progress func(float64)) error {
 	exe, ok := t.Path()
 	if !ok {
 		return ErrNotInstalled
@@ -232,7 +242,12 @@ func (t *Tool) Remux(ctx context.Context, open Opener, modTime time.Time, info p
 	defer stop()
 	out := &tail{max: 4 << 10}
 	prog := &progressWriter{duration: info.Duration, fn: progress, err: out}
-	args := remuxArgs(info, src, dst, sound)
+	var args []string
+	if format == FormatMKV {
+		args = mkvArgs(t.withSubtitles(ctx, info, src), src, dst)
+	} else {
+		args = remuxArgs(info, src, dst, sound)
+	}
 	if t.lost(ctx, src) {
 		args = withOrder(args)
 	}

@@ -70,6 +70,21 @@ func TestMP4NextToTheOriginal(t *testing.T) {
 	if got := p.list(id, "Films"); got != "Film (2).mp4 Film.mkv Film.mp4 Other.mp4" {
 		t.Fatalf("folder after trash: %s", got)
 	}
+	// The other way: an MKV beside the MP4, whose name is taken.
+	out = p.mustPost("/api/files/mp4", map[string]any{"vault": id, "path": "Films/Other.mp4", "format": "mkv"})
+	if j := p.waitJob(out["job"].(string)); j["state"] != "done" || j["kind"] != "mkv" {
+		t.Fatalf("job %v", j)
+	}
+	out = p.mustPost("/api/files/mp4", map[string]any{"vault": id, "path": "Films/Film.mp4", "format": "mkv", "trash": true})
+	if j := p.waitJob(out["job"].(string)); j["state"] != "done" {
+		t.Fatalf("job %v", j)
+	}
+	if got := p.list(id, "Films"); got != "Film (2).mkv Film (2).mp4 Film.mkv Other.mkv Other.mp4" {
+		t.Fatalf("folder after MKV: %s", got)
+	}
+	if code, _ := p.post("/api/files/mp4", map[string]any{"vault": id, "path": "Films/Other.mp4", "format": "avi"}); code != http.StatusBadRequest {
+		t.Errorf("format avi: %d", code)
+	}
 	if left, _ := os.ReadDir(p.srv.workDir()); len(left) != 0 {
 		t.Errorf("left in the work folder: %v", left)
 	}

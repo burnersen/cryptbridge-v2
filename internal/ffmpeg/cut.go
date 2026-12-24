@@ -21,8 +21,9 @@ import (
 // Cutting without loss, by the rules of the first CryptBridge (cut_args)
 // and kit 12: -ss and -to before -i (fast; a part starts at the key frame
 // before its start), every track copied, -avoid_negative_ts make_zero,
-// several parts joined with the concat demuxer. An MKV keeps every track;
-// MP4, MOV and WebM keep the first picture and every sound.
+// several parts joined with the concat demuxer. An MKV keeps every track it
+// can hold (mkvTracks); MP4, MOV and WebM keep the first picture and every
+// sound.
 
 // Part is a piece of a film, in seconds from its start.
 type Part struct {
@@ -80,10 +81,13 @@ func seconds(s float64) string { return strconv.FormatFloat(s, 'f', 3, 64) }
 
 // cutArgs are FFmpeg's arguments that copy part of src to dst.
 func cutArgs(info probe.Info, src string, part Part, dst, format string) []string {
-	args := []string{"-hide_banner", "-nostats", "-progress", "pipe:1", "-y",
-		"-ss", seconds(part.Start), "-to", seconds(part.End), "-i", src}
+	args := []string{"-hide_banner", "-nostats", "-progress", "pipe:1", "-y"}
+	if format == "mkv" && !info.Known {
+		args = append(args, "-fflags", "+genpts") // an AVI says no times, an MKV needs them
+	}
+	args = append(args, "-ss", seconds(part.Start), "-to", seconds(part.End), "-i", src)
 	if format == "mkv" {
-		args = append(args, "-map", "0", "-c", "copy")
+		args = append(args, mkvTracks(info, true)...)
 	} else {
 		args = append(args, "-map", "0:v:0", "-map", "0:a?", "-c", "copy")
 		if format != "webm" {
@@ -163,6 +167,9 @@ func (t *Tool) Cut(ctx context.Context, open Opener, modTime time.Time, info pro
 	}
 	ext := cutFormats[format][1]
 	lost := t.lost(ctx, src)
+	if format == FormatMKV {
+		info = t.withSubtitles(ctx, info, src)
+	}
 	var files []string
 	for i, p := range parts {
 		file := filepath.Join(dir, fmt.Sprintf("part%d%s", i, ext))

@@ -4,11 +4,12 @@
 
 package server
 
-// A film into an MP4 that browsers play ("MP4 in one click"), with the
+// A film into an MP4 that browsers play ("MP4 in one click"), or into an MKV
+// that keeps every track (0.47, the same job with another format), with the
 // FFmpeg of package ffmpeg: downloaded on the first use, after the page
 // asked (GET /api/ffmpeg says whether it is there and how big it is). The
-// job reads the film from the vault, FFmpeg writes the MP4 into the work
-// folder, and only a finished MP4 goes into the vault, next to the
+// job reads the film from the vault, FFmpeg writes the new film into the work
+// folder, and only a finished one goes into the vault, next to the
 // original, under a free name. The original stays, or goes into the trash
 // when the user ticked it. Whatever goes wrong, nothing half done stays.
 
@@ -42,7 +43,7 @@ func errNoFFmpeg() error {
 	return userr.New(http.StatusNotImplemented, "There is no FFmpeg for this computer.", "Converting works on Windows and on Linux with x86_64 or ARM64.")
 }
 
-// apiMP4 starts the job: POST /api/files/mp4 {vault, path, trash}.
+// apiMP4 starts the job: POST /api/files/mp4 {vault, path, trash, format}.
 // "trash" (the name stays for pages of earlier versions) deletes the
 // original once the MP4 is there; nothing goes into the trash any more.
 func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +52,8 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 		Path  string `json:"path"`
 		Trash bool   `json:"trash"` // delete the original once the MP4 is there
 		Sound string `json:"sound"` // ffmpeg.SoundSurround, SoundStereo, SoundBoth ("": both)
+
+		Format string `json:"format"` // ffmpeg.FormatMP4 ("" too) or FormatMKV
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -69,7 +72,10 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errNoFFmpeg())
 		return
 	}
-	if !ffmpeg.KnownSound(req.Sound) {
+	if req.Format == "" {
+		req.Format = ffmpeg.FormatMP4
+	}
+	if !ffmpeg.KnownSound(req.Sound) || (req.Format != ffmpeg.FormatMP4 && req.Format != ffmpeg.FormatMKV) {
 		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
 		return
 	}
@@ -78,11 +84,11 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	info := jobOf(r, jobs.Job{Kind: "mp4", Vault: req.Vault, Count: 1, Title: path.Base(p)})
+	info := jobOf(r, jobs.Job{Kind: req.Format, Vault: req.Vault, Count: 1, Title: path.Base(p)})
 	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
-		err := s.makeMP4(ctx, d, req.Vault, p, req.Sound, req.Trash, steps)
+		err := s.repack(ctx, d, req.Vault, p, req.Format, req.Sound, req.Trash, steps)
 		if err != nil && !errors.Is(err, context.Canceled) {
-			s.log.Warn("job failed", "kind", "mp4", "err", err)
+			s.log.Warn("job failed", "kind", req.Format, "err", err)
 		}
 		return err
 	})
@@ -180,8 +186,8 @@ func (s *Server) saveWorkOf(ctx context.Context, d *drive.Drive, file, target st
 	return d.Upload(ctx, target, body, st.Size(), modified, drive.UploadKeep)
 }
 
-// makeMP4 is the job.
-func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, vault, p, sound string, trash bool, steps jobs.Steps) error {
+// repack is the job.
+func (s *Server) repack(ctx context.Context, d *drive.Drive, vault, p, format, sound string, trash bool, steps jobs.Steps) error {
 	done, err := s.ffmpegReady(ctx, steps)
 	if err != nil {
 		return err
@@ -191,24 +197,26 @@ func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, vault, p, sound st
 	if err != nil {
 		return err
 	}
-	work, err := s.newWork("mp4-")
+	work, err := s.newWork(format + "-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(work) // ignore the error: emptied at the next start
-	out := filepath.Join(work, "film.mp4")
+	out := filepath.Join(work, "film."+format)
 	steps("convert", 0)
 	open := func() (io.ReadSeekCloser, error) {
 		f, _, err := d.OpenFile(p)
 		return f, err
 	}
-	err = s.ffmpeg.Remux(ctx, open, fi.ModTime(), film, sound, out, func(share float64) { steps("convert", share) })
+	err = s.ffmpeg.Remux(ctx, open, fi.ModTime(), film, format, sound, out, func(share float64) { steps("convert", share) })
 	done() // FFmpeg has ended: the next job may start while this one saves
 	if err != nil {
 		var failed *ffmpeg.Failed
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
+		case errors.As(err, &failed) && format == ffmpeg.FormatMKV:
+			return userr.Wrap(err, http.StatusUnprocessableEntity, "FFmpeg could not make an MKV of this film.", "The original is unchanged. The log has what FFmpeg said.")
 		case errors.As(err, &failed):
 			return userr.Wrap(err, http.StatusUnprocessableEntity, "FFmpeg could not make an MP4 of this film.", "The original is unchanged. The log has what FFmpeg said.")
 		}
@@ -216,7 +224,7 @@ func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, vault, p, sound st
 	}
 
 	steps("save", 0)
-	wanted := ffmpeg.MP4Name(path.Base(p))
+	wanted := ffmpeg.NameAs(path.Base(p), format)
 	saved, err := s.saveWork(ctx, d, out, path.Join(path.Dir(p), wanted), steps)
 	if err != nil {
 		return err
@@ -224,9 +232,9 @@ func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, vault, p, sound st
 	if trash {
 		steps("delete", -1)
 		if err := d.Delete(ctx, []string{p}, nil); err != nil {
-			return userr.Wrap(err, http.StatusBadGateway, "The MP4 is there, but the original could not be deleted.", "Delete it yourself.")
+			return userr.Wrap(err, http.StatusBadGateway, "The new film is there, but the original could not be deleted.", "Delete it yourself.")
 		}
-		// An MP4 made anew could not take its name while the original had it.
+		// A film made anew in its own format could not take its name while the original had it.
 		if path.Base(saved) != wanted && strings.EqualFold(wanted, path.Base(p)) {
 			if moved, err := d.Rename(ctx, saved, wanted); err == nil {
 				s.positionsMoved(vault, saved, vault, moved)
@@ -236,7 +244,7 @@ func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, vault, p, sound st
 	return nil
 }
 
-// counting tells the share of the MP4 saved so far.
+// counting tells the share of the film saved so far.
 type counting struct {
 	r     io.Reader
 	size  int64

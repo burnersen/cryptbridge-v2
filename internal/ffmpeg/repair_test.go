@@ -82,7 +82,7 @@ func TestLiveOrder(t *testing.T) {
 	}
 
 	out := filepath.Join(dir, "out.mp4")
-	if err := tool.Remux(ctx, opener(bad), time.Now(), probeFile(t, bad), SoundBoth, out, nil); err != nil {
+	if err := tool.Remux(ctx, opener(bad), time.Now(), probeFile(t, bad), FormatMP4, SoundBoth, out, nil); err != nil {
 		t.Fatal(err)
 	}
 	right("remux", out, 0, len(want))
