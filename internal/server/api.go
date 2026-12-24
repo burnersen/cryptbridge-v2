@@ -486,6 +486,7 @@ func (s *Server) apiProbe(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Vault string `json:"vault"`
 		Path  string `json:"path"`
+		Order bool   `json:"order"` // only: did the pictures lose their order (orderLost)
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -503,6 +504,10 @@ func (s *Server) apiProbe(w http.ResponseWriter, r *http.Request) {
 	d, err := s.app.Drive(req.Vault)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if req.Order {
+		writeJSON(w, map[string]bool{"lost": s.orderLost(r.Context(), d, p)})
 		return
 	}
 	f, fi, err := d.OpenFile(p)

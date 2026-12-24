@@ -386,6 +386,7 @@ func (s *Server) shrinkOne(ctx context.Context, t shrinkTask, p string, number i
 	if err := s.shrinkFetch(ctx, t.d, p, local, e.Size, rep); err != nil {
 		return fail("fetch", err)
 	}
+	s.mendOrder(ctx, local, func() { rep.SetStep(shrink.StepOrder, -1) })
 	place, err := os.MkdirTemp(work, "file-")
 	if err != nil {
 		return fail("room", err)

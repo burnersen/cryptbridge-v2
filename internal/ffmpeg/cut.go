@@ -162,11 +162,16 @@ func (t *Tool) Cut(ctx context.Context, open Opener, modTime time.Time, info pro
 		total += p.End - p.Start
 	}
 	ext := cutFormats[format][1]
+	lost := t.lost(ctx, src)
 	var files []string
 	for i, p := range parts {
 		file := filepath.Join(dir, fmt.Sprintf("part%d%s", i, ext))
 		length := p.End - p.Start
-		err := t.run(ctx, cutArgs(info, src, p, file, format), length, func(f float64) { step("cut", (done+f*length)/total) })
+		args := cutArgs(info, src, p, file, format)
+		if lost {
+			args = withOrder(args)
+		}
+		err := t.run(ctx, args, length, func(f float64) { step("cut", (done+f*length)/total) })
 		if err == nil {
 			err = written(file)
 		}

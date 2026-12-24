@@ -25,11 +25,18 @@ func fakeFFmpeg(t *testing.T, p *page, script string) {
 		t.Skip("the fake FFmpeg is a shell script")
 	}
 	exe := filepath.Join(t.TempDir(), "ffmpeg")
-	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"+script), 0o700); err != nil {
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"+looksOnly+script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	p.srv.ffmpeg = ffmpeg.Fixed(exe)
 }
+
+// looksOnly: FFmpeg is asked first whether the pictures lost their order
+// (ffmpeg/order.go); it writes to its standard output then ("-"), and
+// says nothing here: the film is sound.
+const looksOnly = `for a; do last="$a"; done
+[ "$last" = - ] && exit 0
+`
 
 const writesMP4 = `for a; do last="$a"; done
 echo "out_time_us=1000000"

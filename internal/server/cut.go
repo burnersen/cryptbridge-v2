@@ -130,7 +130,7 @@ func (s *Server) cutFilm(ctx context.Context, d *drive.Drive, p string, req cutR
 	names := ffmpeg.CutNames(path.Base(p), req.Format, len(files))
 	for i, f := range files {
 		steps("save", 0)
-		if err := s.saveWork(ctx, d, f, path.Join(path.Dir(p), names[i]), steps); err != nil {
+		if _, err := s.saveWork(ctx, d, f, path.Join(path.Dir(p), names[i]), steps); err != nil {
 			return err
 		}
 	}

@@ -56,6 +56,7 @@ type Stream struct {
 	Atmos         bool    `json:"atmos,omitempty"`             // Dolby Atmos in E-AC-3
 	Default       bool    `json:"default,omitempty"`
 	Forced        bool    `json:"forced,omitempty"`
+	Untimed       bool    `json:"untimed,omitempty"`  // an MP4 without the times its pictures are shown at: usual without B pictures, else a fault (ffmpeg.OrderLost tells)
 	Chapters      bool    `json:"chapters,omitempty"` // an MP4 text track with the names of chapters, not subtitles
 }
 
