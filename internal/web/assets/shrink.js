@@ -80,6 +80,7 @@ const Shrink = (() => {
       case "fetch": return T("The video could not be fetched from the vault.");
       case "save": return T("The result could not be saved into the vault.");
       case "delete": return T("The result is there, but the original could not be deleted.");
+      case "doubled": return T("The doubled pictures cannot be told for certain.");
       default: return T("Something went wrong.");
     }
   }
@@ -335,6 +336,7 @@ const Shrink = (() => {
     field(T("Main language of the sound"), select("language", langs), T("Its stereo track comes first and plays by default.")),
     field(T("Sound"), select("sound", [["beides", T("AAC stereo first, every original track copied after it (standard)")], ["kopieren", T("Only copied 1:1, as it is")], ["aac", T("Only AAC, plays in every player")]]), T("What an MP4 cannot hold becomes AAC in any case.")),
     field(T("Colour depth"), select("bitDepth", [[10, T("10 bit (recommended)")], [8, "8 bit"]])),
+    tick(check("repair"), T("Repair faults on the way (wrong speed, order of the pictures, doubled pictures)")),
     field(T("Converted by"), select("encoder", [["auto", T("The NVIDIA graphics card where it works (H.265, AV1 from RTX 40 on), else the processor")], ["cpu", T("Only the processor")]])),
     hevcOnly, av1Only,
     h("details", { class: "shrink-expert" },
@@ -389,7 +391,7 @@ const Shrink = (() => {
       case "ffmpeg": return T("Downloading FFmpeg");
       case "wait": return T("Waiting for the conversion before it");
       case "fetch": return T("Fetching the video from the vault");
-      case "order": return T("Putting the pictures in the right order");
+      case "repair": return T("Repairing the video");
       case "probe": return T("Looking into the video");
       case "measure": return T("Measuring the quality");
       case "convert": return T("Converting");
@@ -404,14 +406,18 @@ const Shrink = (() => {
   function outcomeText(o) {
     if (o.error) return errorText(o.error);
     if (o.converted) {
-      let s = T("{before} → {after} ({saving} % smaller)", { before: size(o.before), after: size(o.after), saving: num(o.saving, 0) });
+      // Doubled pictures go also where the result gets larger (repair.js).
+      const v = { before: size(o.before), after: size(o.after), saving: num(Math.abs(o.saving || 0), 0) };
+      let s = o.saving < -0.5 ? T("{before} → {after} ({saving} % larger)", v) : T("{before} → {after} ({saving} % smaller)", v);
       if (o.crf) s += ", CRF " + o.crf;
       if (o.vmaf > 0) s += ", VMAF " + num(o.vmaf, 1);
+      if (o.faults && o.faults.length) s += " · " + T("repaired: {faults}", { faults: Repair.shortList(o.faults) });
       if (o.deleted) s += " · " + T("original deleted");
       return s;
     }
     let s = reasonText(o.reason);
     if (o.reason === "pays" && o.saving) s += " " + T("Only {n} % smaller.", { n: num(o.saving, 1) });
+    if (o.faults && o.faults.length) s += " " + T("It has a fault: {faults}. Check and repair puts it right.", { faults: Repair.shortList(o.faults) });
     if (o.marked) s += " " + T("Marked as measured: {name}", { name: o.marked.slice(o.marked.lastIndexOf("/") + 1) });
     return s;
   }
@@ -447,7 +453,7 @@ const Shrink = (() => {
       line(parts.join(" · "), "shrink-step");
       if (l.crf) {
         let s = l.vmaf > 0 ? T("CRF {crf}, expected VMAF {vmaf}", { crf: l.crf, vmaf: num(l.vmaf, 1) }) : "CRF " + l.crf;
-        if (l.expect > 0 && l.size > 0) s += " · " + T("about {size} ({saving} % smaller)", { size: size(l.expect), saving: num(100 - (l.expect / l.size) * 100, 0) });
+        if (l.expect > 0 && l.size > 0) s += " · " + (l.expect <= l.size ? T("about {size} ({saving} % smaller)", { size: size(l.expect), saving: num(100 - (l.expect / l.size) * 100, 0) }) : T("about {size}", { size: size(l.expect) }));
         line(s);
       } else if (l.measuring) {
         line(T("measuring CRF {crf}…", { crf: l.measuring }));
@@ -475,8 +481,9 @@ const Shrink = (() => {
     return out;
   }
 
-  // finished: every video done, the last one on top, on a click.
-  function finished(j, done) {
+  // finished: every video done, the last one on top, on a click; text says
+  // what became of one (repair.js has its own).
+  function finished(j, done, text = outcomeText) {
     const open = opened.has(j.id);
     const wrap = h("div", { class: "shrink-details", "data-k": "finished" }, h("button", {
       type: "button", class: "link", "data-act": "shrink-done", "data-id": j.id,
@@ -484,8 +491,8 @@ const Shrink = (() => {
     }));
     if (open) {
       wrap.append(h("ul", { class: "shrink-done" }, ...done.map((o, i) => h("li", { class: o.error ? "danger-text" : "", "data-k": "d" + i },
-        h("span", { text: o.converted && o.result ? o.result.split("/").pop() : o.name }),
-        h("small", { class: "muted", text: outcomeText(o) }))).reverse()));
+        h("span", { text: o.converted !== false && o.result ? o.result.split("/").pop() : o.name }),
+        h("small", { class: "muted", text: text(o) }))).reverse()));
     }
     return wrap;
   }
@@ -494,5 +501,5 @@ const Shrink = (() => {
     if (opened.has(id)) opened.delete(id); else opened.add(id);
   }
 
-  return { start, settings, live, toggle };
+  return { start, settings, live, finished, toggle };
 })();

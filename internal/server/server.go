@@ -26,6 +26,7 @@ import (
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
+	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/shrink"
@@ -89,11 +90,14 @@ type Server struct {
 	// a film streams.
 	shrinkSlot chan struct{}
 	yield      *yield.Gate
+	// repairLooks: videos looked at for faults at once (repair.go).
+	repairLooks chan struct{}
 	// liveSlot: films played through FFmpeg at once (live.go).
 	liveSlot chan struct{}
 	subs     subCache
-	thumbs   thumbWork // the preview pictures of the rows (thumbs.go)
-	facts    filmFacts // what the headers of videos said (cleanname.go)
+	thumbs   thumbWork             // the preview pictures of the rows (thumbs.go)
+	facts    kept[cleanname.Facts] // what the headers of videos said (cleanname.go)
+	faults   kept[repairSeen]      // what was wrong with videos (repair.go)
 	// beforeSave, only in tests, runs when a job of FFmpeg starts saving.
 	beforeSave func()
 	// ytdlp loads videos of portals (fetch.go), with deno for YouTube;
@@ -179,6 +183,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	s.followFFmpeg(ctx)
 	s.convertSlot = make(chan struct{}, 1)
 	s.shrinkSlot = make(chan struct{}, 1)
+	s.repairLooks = make(chan struct{}, looksAtOnce)
 	s.yield = yield.New()
 	shrink.Prepare(ffmpeg.Adopt)
 	s.liveSlot = make(chan struct{}, maxLive)
@@ -426,6 +431,8 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/shrink/settings":    requireJSON(s.apiSetShrinkSettings),
 		"POST /api/shrink/look":        requireJSON(s.apiShrinkLook),
 		"POST /api/shrink/start":       requireJSON(s.apiShrinkStart),
+		"POST /api/repair/look":        requireJSON(s.apiRepairLook),
+		"POST /api/repair/start":       requireJSON(s.apiRepairStart),
 		"POST /api/files/fetch":        requireJSON(s.apiFetch),
 		"POST /api/files/fetch/look":   requireJSON(s.apiFetchLook),
 		"POST /api/files/fetch/check":  requireJSON(s.apiFetchCheck),

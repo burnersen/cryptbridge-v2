@@ -48,6 +48,7 @@ type Settings struct {
 	Variance  bool    `json:"variance"`  // AV1: more bits for calm, dark areas
 	MaxHours  int     `json:"maxHours"`  // a file that takes longer is stopped
 	Sharpen   bool    `json:"sharpen"`   // sharpen after scaling down (0.37, off: it costs much time)
+	Repair    bool    `json:"repair"`    // put faults of the video right on the way (0.46, repair.go of the server)
 }
 
 // Codecs, containers and the main encoders the page offers.
@@ -108,6 +109,7 @@ func Defaults() Settings {
 		Variance:    e.VarianceBoost,
 		MaxHours:    e.MaxStundenProDatei,
 		Sharpen:     e.Nachschaerfen > 0,
+		Repair:      true,
 	}
 }
 

@@ -76,7 +76,7 @@ const Files = (() => {
     if (headBox) { headBox.checked = n > 0 && n === shown.length; headBox.indeterminate = n > 0 && n < shown.length; }
     el("select-count").textContent = n === 1 ? T("1 selected") : T("{n} selected", { n });
     for (const id of ["select-download", "select-move", "select-copy", "select-delete", "select-link", "select-clean"]) el(id).disabled = n === 0;
-    el("select-shrink").disabled = !picked().some((e) => e.dir || e.kind === "video");
+    el("select-shrink").disabled = el("select-repair").disabled = !picked().some((e) => e.dir || e.kind === "video");
     el("select-rename").disabled = n !== 1;
     // What fits the selection: a folder opens, one entry has its info.
     const one = n === 1 ? picked()[0] : null;
@@ -119,6 +119,7 @@ const Files = (() => {
     delete: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6",
     mp4: "M4 4h16v16H4zM8 4v16M16 4v16M4 12h16",
     shrink: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
+    repair: "M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.4-.6-.6-2.4z",
     all: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
   };
   function actIcon(name) {
@@ -251,7 +252,7 @@ const Files = (() => {
     m.style.left = Math.max(8, Math.min(right - w, Look.fromView(window.innerWidth) - w - 8)) + "px";
     m.style.right = "auto";
     el("row-mp4").hidden = !Convert.useful(e) || selected.size > 1;
-    el("row-shrink").hidden = !(e.dir || e.kind === "video");
+    el("row-shrink").hidden = el("row-repair").hidden = !(e.dir || e.kind === "video");
     el("row-info").hidden = selected.size > 1;
     el("row-open").focus();
   }
@@ -325,6 +326,12 @@ const Files = (() => {
   function shrink() {
     const list = targets();
     if (list.length) Shrink.start(route().vault, list, route().path);
+  }
+
+  // repair: the window that checks and repairs videos (repair.js).
+  function repair() {
+    const list = targets();
+    if (list.length) Repair.start(route().vault, list, route().path);
   }
 
   // toTrash: what is deleted there goes into the trash of the computer the
@@ -545,6 +552,7 @@ const Files = (() => {
       case "cut": return T("Cut of {name}", { name });
       case "fetch": return T("Video: {name}", { name });
       case "shrink": return T("Converting {name}", { name });
+      case "repair": return T("Repairing {name}", { name });
       case "upload": return T("Into the vault: {name}", { name });
       default: return T("Working");
     }
@@ -579,7 +587,7 @@ const Files = (() => {
 
   function jobRow(j) {
     // the video converted or loaded now, not the first one
-    const now = j.live && ((j.kind === "shrink" && j.state === "running" && j.live.name) || (j.kind === "fetch" && (j.state === "running" || j.count === 1) && j.live.title));
+    const now = j.live && (((j.kind === "shrink" || j.kind === "repair") && j.state === "running" && j.live.name) || (j.kind === "fetch" && (j.state === "running" || j.count === 1) && j.live.title));
     let title = now ? jobTitle(Object.assign({}, j, { title: now })) : jobTitle(j);
     if (!now && j.count > 1) title += " " + T("and {n} more", { n: j.count - 1 });
     const li = h("li", { class: "transfer " + j.state + (now && j.kind === "shrink" ? " now" : ""), "data-k": "j" + j.id }, h("span", { class: "name", text: title }));
@@ -588,29 +596,33 @@ const Files = (() => {
     if (j.kind === "shrink" && j.live) {
       li.append(...Shrink.live(j)); // the live state of converting (shrink.js)
     } else if (j.state === "running" && j.step) {
-      li.append(...stepRow(j), ...(j.kind === "fetch" ? Fetch.jobLines(j) : []));
+      if (j.kind === "repair" && j.live && j.live.files > 1) li.append(h("small", { class: "muted", "data-k": "file", text: T("Video {file} of {files}", { file: j.live.file, files: j.live.files }) }));
+      li.append(...stepRow(j), ...jobLines(j));
     } else if (j.state === "running") {
       const bar = h("progress", { max: String(Math.max(j.bytes, 1)), value: String(Math.min(j.moved, j.bytes)) });
       if (!j.bytes) bar.removeAttribute("value");
       li.append(bar, h("small", { class: "muted", text: j.files ? T("{done} of {files} files", { done: j.done, files: j.files }) + (j.bytes ? " · " + size(j.moved) + " / " + size(j.bytes) : "") : "" }));
     } else if (j.state === "done") {
-      li.append(h("small", { class: "ok", text: T("Done") }), ...(j.kind === "fetch" ? Fetch.jobLines(j) : []));
+      li.append(h("small", { class: "ok", text: T("Done") }), ...jobLines(j));
     } else if (j.state === "cancelled") {
-      li.append(h("small", { class: "muted", text: T("Stopped. What was done until then stays done.") }));
+      li.append(h("small", { class: "muted", text: T("Stopped. What was done until then stays done.") }), ...(j.kind === "repair" ? jobLines(j) : []));
     } else {
       const box = h("div", { class: "error-box" });
       showError(box, j.error || { msg: "Something went wrong." });
-      li.append(box, ...(j.kind === "fetch" ? Fetch.jobLines(j) : []));
+      li.append(box, ...jobLines(j));
     }
     return li;
   }
+
+  // jobLines: what a job of several videos says about each.
+  const jobLines = (j) => (j.kind === "fetch" ? Fetch.jobLines(j) : j.kind === "repair" ? Repair.lines(j) : []);
 
   // stepRow: a job of several steps (mp4) shows the step and its share.
   function stepRow(j) {
     const what = { download: T("Downloading FFmpeg"), wait: T("Waiting for the conversion before it"), convert: T("Converting"), cut: T("Cutting"), join: T("Joining the parts"),
       queue: T("Waiting for the downloads before it"), turn: T("Waiting for the upload before it"), tool: T("Getting the newest yt-dlp"), load: j.live && j.live.live ? T("Recording the live stream") : T("Loading the video"),
       again: T("The connection failed, a new try follows by itself"),
-      order: T("Putting the pictures in the right order"), save: T("Saving into the vault"), trash: T("Deleting the original"), delete: T("Deleting the original") }[j.step] || T("Working");
+      look: T("Looking into the video"), repair: T("Repairing the video"), save: T("Saving into the vault"), trash: T("Deleting the original"), delete: T("Deleting the original") }[j.step] || T("Working");
     const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(j.share, 1))) });
     if (j.share < 0) bar.removeAttribute("value");
     return [bar, h("small", { class: "muted", text: what + (j.share >= 0 ? " · " + Math.floor(j.share * 100) + " %" : "") + (j.kind === "fetch" ? Fetch.pace(j) : "") })];
@@ -705,6 +717,7 @@ const Files = (() => {
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
         if (j.state === "done" && j.kind === "cut") toast(T("The cut is ready, next to the original."));
         if (j.state === "done" && j.kind === "fetch") toast(j.count > 1 ? T("The videos are loaded and in their folder.") : T("The video is loaded and in its folder."));
+        if (j.state === "done" && j.kind === "repair") toast(T("The repair has ended. The repaired videos are in their folder."));
         if (j.state === "done" && j.kind === "rename") toast(T("The names are clean."));
         if (j.state === "done" && j.kind === "shrink") toast(T("Converting has ended. The results are next to the originals."));
       }
@@ -969,7 +982,7 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", shrink: "shrink", all: "all" };
+    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", shrink: "shrink", repair: "repair", all: "all" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
@@ -979,6 +992,7 @@ const Files = (() => {
     el("select-rename").addEventListener("click", rename);
     el("select-clean").addEventListener("click", cleanNames);
     el("select-shrink").addEventListener("click", shrink);
+    el("select-repair").addEventListener("click", repair);
     el("select-move").addEventListener("click", () => moveOrCopy(true));
     el("select-copy").addEventListener("click", () => moveOrCopy(false));
     el("select-delete").addEventListener("click", () => remove());
@@ -989,6 +1003,7 @@ const Files = (() => {
     menu("row-rename", rename);
     menu("row-clean", cleanNames);
     menu("row-shrink", shrink);
+    menu("row-repair", repair);
     menu("row-move", () => moveOrCopy(true));
     menu("row-copy", () => moveOrCopy(false));
     menu("row-delete", () => remove());

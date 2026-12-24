@@ -53,7 +53,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Tray and autostart | `desktop.go`, `internal/tray/*`, `internal/autostart/*` | | |
 | FFmpeg: download, pin, child processes | `internal/ffmpeg/ffmpeg.go`, `download.go`, `child*.go`, `serve.go`, `inspect.go`, `runtime.json` | | `.github/workflows/mirror-ffmpeg.yml` |
 | MP4 in one click | `internal/ffmpeg/remux.go`, `internal/server/convert.go` | `convert.js` | `convert_test.go` |
-| Films whose pictures lost their order (they stutter everywhere) | `internal/ffmpeg/order.go`, `internal/server/convert.go` (`mendOrder`, `orderLost`); the rules: VideoCatcher's package `order` | `player.js` (`showCheck`), `convert.js` | `internal/ffmpeg/order_test.go`, `internal/server/order_test.go` |
+| Checking and repairing videos (order of the pictures, speed, doubled pictures ...) | `internal/repair/*` (the rules, a copy that is in three programs: `internal/repair/compare.sh`), `internal/ffmpeg/repair.go`, `internal/server/repair.go`; in the player: `internal/server/convert.go` (`orderLost`) | `repair.js`, `player.js` (`showCheck`), `convert.js` | `internal/repair/real_test.go`, `internal/ffmpeg/repair_test.go`, `internal/server/repair_test.go`, `internal/server/order_test.go` |
 | Cutting without loss | `internal/ffmpeg/cut.go`, `internal/server/cut.go` | `cut.js` | |
 | Converting to H.265 or AV1 | `internal/shrink/*` (core: ShrinkForge's `kern`, a module), `internal/server/shrink.go` | `shrink.js` | `shrink_test.go` |
 | Clean names | `internal/cleanname/cleanname.go` (rules: ShrinkForge's `namen`), `internal/drive/renamemany.go`, `internal/server/cleanname.go`, `names.go` | `cleanname.js` | `cleanname_test.go`, `names_test.go` |
@@ -89,7 +89,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `cleanname` | clean names (rules from ShrinkForge's `namen`) |
 | `control` | Unix socket for the terminal commands |
 | `drive` | an opened vault: VFS, files, search, sizes, notify |
-| `ffmpeg` | FFmpeg pinned, child processes, remux, cut, live, frame, order of the pictures |
+| `ffmpeg` | FFmpeg pinned, child processes, remux, cut, live, frame, looking at and repairing a film |
 | `firewall` | the Windows firewall rule |
 | `firstcb` | reads the settings of the first CryptBridge (Windows) |
 | `folderid` | tells apart folders with the same path |
@@ -100,6 +100,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `probe` | reads MP4/MOV and Matroska headers |
 | `recycle` | the trash of the computer: recycle bin (Windows), freedesktop trash (Linux) |
 | `rcloneconf` | rclone's configuration in memory, services, MEGA, sign-in links |
+| `repair` | what is wrong with a video and how it is put right; the same copy as in VideoCatcher and ShrinkForge |
 | `report` | the problem report, cleaned |
 | `rescue` | the embedded rescue file |
 | `server` | the web page, guard, API, streams, WebDAV, jobs (see below) |
@@ -126,7 +127,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `remote.go`, `accounts.go`, `network.go`, `owner.go` | the listener for other devices, accounts, switching it, owner from other devices |
 | `dav.go` | WebDAV |
 | `thumbs.go` | preview pictures |
-| `convert.go`, `cut.go`, `shrink.go`, `cleanname.go`, `names.go`, `fetch.go` | MP4, cutting, converting, clean names, the owner's word list, videos from the internet |
+| `convert.go`, `cut.go`, `shrink.go`, `repair.go`, `cleanname.go`, `names.go`, `fetch.go` | MP4, cutting, converting, checking and repairing, clean names, the owner's word list, videos from the internet |
 | `drives.go`, `status.go`, `control.go` | drives, status, the control socket |
 | `export.go`, `firstcb.go`, `firststeps.go`, `look.go`, `servers.go`, `signinaway.go`, `update.go`, `report.go` | one feature each, as named |
 
@@ -142,7 +143,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `dialogs.js` | vaults, connections, accounts, settings, export |
 | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js`, `picture.js` | the viewer |
 | `thumbs.js`, `status.js`, `drives.js`, `look.js`, `servers.js`, `update.js`, `firststeps.js`, `cloudapps.js` | one feature each |
-| `convert.js`, `cut.js`, `shrink.js`, `cleanname.js`, `fetch.js` | the FFmpeg and yt-dlp features |
+| `convert.js`, `cut.js`, `shrink.js`, `repair.js`, `cleanname.js`, `fetch.js` | the FFmpeg and yt-dlp features |
 
 ### Other folders
 
@@ -171,6 +172,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | `/api/files/mp4`, `/api/ffmpeg` | `convert.go`; `/api/ffmpeg/install` in `live.go` |
 | `/api/files/cut` | `cut.go` |
 | `/api/shrink/*` | `shrink.go` |
+| `/api/repair/*` | `repair.go` |
 | `/api/files/fetch` (`/look`, `/check`), `/api/ytdlp`, `/api/logins*` | `fetch.go` |
 | `/api/thumb`, `/api/thumbs*` | `thumbs.go` |
 | `/api/drives*`, `/api/vaults/usefolder` | `drives.go` |

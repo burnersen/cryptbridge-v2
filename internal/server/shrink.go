@@ -36,6 +36,7 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
+	"github.com/burnersen/cryptbridge-v2/internal/repair"
 	"github.com/burnersen/cryptbridge-v2/internal/shrink"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
@@ -240,15 +241,19 @@ func (s *Server) apiShrinkStart(w http.ResponseWriter, r *http.Request) {
 		force[drive.MustClean(p)] = true
 	}
 	t := shrinkTask{d: d, vault: req.Vault, paths: paths, set: s.shrinkSettings(), rules: s.nameRules(), delete: req.Delete, force: force}
-	info := jobOf(r, jobs.Job{Kind: "shrink", Vault: req.Vault, Count: len(paths), Title: path.Base(paths[0])})
-	id := s.jobs.StartLive(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps, live jobs.Live) error {
+	writeJSON(w, map[string]string{"job": s.startShrink(r, t)})
+}
+
+// startShrink starts the job t for the sender of r.
+func (s *Server) startShrink(r *http.Request, t shrinkTask) string {
+	info := jobOf(r, jobs.Job{Kind: "shrink", Vault: t.vault, Count: len(t.paths), Title: path.Base(t.paths[0])})
+	return s.jobs.StartLive(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps, live jobs.Live) error {
 		err := s.shrinkJob(ctx, t, steps, live)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", "shrink", "err", err)
 		}
 		return err
 	})
-	writeJSON(w, map[string]string{"job": id})
 }
 
 // shrinkTask is what a job was asked to do.
@@ -260,6 +265,9 @@ type shrinkTask struct {
 	rules  cleanname.Rules // of the names of the results
 	delete bool
 	force  map[string]bool // measured although marked (CloudForge's .cf)
+	// doubled: videos with regularly doubled pictures (repair.go), which
+	// only converting takes out: converted also when they do not get smaller.
+	doubled bool
 }
 
 // shrinkJob converts the videos one after another. A video that fails
@@ -369,7 +377,9 @@ func (s *Server) shrinkOne(ctx context.Context, t shrinkTask, p string, number i
 	rep.SetStep(shrink.StepProbe, -1)
 	ask := shrink.Ask{Rules: t.rules, Force: t.force[p], Taken: names.taken(dir)}
 	v, err := s.shrinkLook(ctx, t.d, p, e.Modified, conv.Probe(), conv.Settings(), ask)
-	if !v.Convert {
+	// Doubled pictures: converted in any case, unless that does not work at all.
+	must := t.doubled && v.Codec != "" && v.Reason != shrink.StaysDolby
+	if !v.Convert && !must {
 		if err != nil && ctx.Err() == nil {
 			s.log.Info("shrink: a video could not be read", "err", err)
 		}
@@ -386,7 +396,16 @@ func (s *Server) shrinkOne(ctx context.Context, t shrinkTask, p string, number i
 	if err := s.shrinkFetch(ctx, t.d, p, local, e.Size, rep); err != nil {
 		return fail("fetch", err)
 	}
-	s.mendOrder(ctx, local, func() { rep.SetStep(shrink.StepOrder, -1) })
+	var faults []repair.Fault
+	if t.set.Repair || t.doubled {
+		ask.Source, faults = s.mendSource(ctx, local, rep)
+		if ctx.Err() != nil {
+			return o
+		}
+	}
+	if ask.Must = must; must && ask.Source.Cycle == 0 {
+		return fail("doubled", errors.New("no regularly doubled pictures for certain"))
+	}
 	place, err := os.MkdirTemp(work, "file-")
 	if err != nil {
 		return fail("room", err)
@@ -400,6 +419,7 @@ func (s *Server) shrinkOne(ctx context.Context, t shrinkTask, p string, number i
 		}
 		return fail("other", err)
 	}
+	o.Faults = faults
 	if !res.Converted {
 		o.Reason, o.Saving = res.Reason, res.Saving
 		if res.Marked != "" {

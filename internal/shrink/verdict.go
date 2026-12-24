@@ -65,6 +65,20 @@ type Ask struct {
 	Rules cleanname.Rules   // the rules of names (the owner's filter list)
 	Force bool              // measure even when the name carries CloudForge's mark (.cf): the tick "Convert anyway"
 	Taken func(string) bool // is a name in the folder already (case does not count); nil: none is
+	// Source is what a look at the fetched video found (Convert only).
+	Source Source
+	// Must: convert in any case, also when it does not get smaller (doubled
+	// pictures go no other way). Only Dolby Vision without an HDR10 base stays.
+	Must bool
+}
+
+// Source is what was found in a video before it is converted.
+type Source struct {
+	Repaired bool // the work copy was repaired, it is not the original any more
+	// Of Cycle pictures one is there twice, at Rate pictures a second; the
+	// result comes without it. 0: none.
+	Cycle int
+	Rate  float64
 }
 
 // core makes CloudForge's settings of s for this ask.
