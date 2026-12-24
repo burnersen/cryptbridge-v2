@@ -242,8 +242,13 @@ func (s *Server) fetchVideo(ctx context.Context, t fetchTask, v wanted, steps jo
 		return err
 	}
 	report(ytdlp.Report{Left: -1})
+	s.mendOrder(ctx, file, func() { steps("order", -1) })
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	steps("save", 0)
-	return s.saveWork(ctx, t.d, file, path.Join(t.folder, name), steps)
+	_, err = s.saveWork(ctx, t.d, file, path.Join(t.folder, name), steps)
+	return err
 }
 
 // loadVideo loads the video into work and gives the file.

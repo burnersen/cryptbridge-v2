@@ -115,8 +115,8 @@ github.com/buger/jsonparser v1.2.0 h1:4EFcvK1kD4jyj6YqNK6skK6w+y7FHHBR+XBCtxwu/6
 github.com/buger/jsonparser v1.2.0/go.mod h1:6RYKKt7H4d4+iWqouImQ9R2FZql3VbhNgx27UK13J/0=
 github.com/burnersen/ShrinkForge/shrinkforge v0.0.0-20261218201237-ade4fa827f97 h1:J6ReA3HMYW/yAFvyUsSiI0Psta+hADL2RMMIC/wkKQ4=
 github.com/burnersen/ShrinkForge/shrinkforge v0.0.0-20261218201237-ade4fa827f97/go.mod h1:tMXVN/8l/Iuj9Gg5mvGCiq2HrNT3Z4/Q7MPZa40F//E=
-github.com/burnersen/VideoCatcher v0.10.2 h1:npprlfP/NVeAjR6QdnJv5SpVFSAudqPqVjiIcTehRvQ=
-github.com/burnersen/VideoCatcher v0.10.2/go.mod h1:EHOkKcmpR9IZ/D4ucjpfbRGJ6MFRBk2zLQOp3nI2J5Q=
+github.com/burnersen/VideoCatcher v0.10.11 h1:NnLdL8robw9Mu5JKgRMru5bJ6vWLVK5mZiMjsRp69oU=
+github.com/burnersen/VideoCatcher v0.10.11/go.mod h1:EHOkKcmpR9IZ/D4ucjpfbRGJ6MFRBk2zLQOp3nI2J5Q=
 github.com/calebcase/tmpfile v1.0.3 h1:BZrOWZ79gJqQ3XbAQlihYZf/YCV0H4KPIdM5K5oMpJo=
 github.com/calebcase/tmpfile v1.0.3/go.mod h1:UAUc01aHeC+pudPagY/lWvt2qS9ZO5Zzof6/tIUzqeI=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=

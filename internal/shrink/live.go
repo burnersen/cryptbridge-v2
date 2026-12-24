@@ -18,6 +18,7 @@ const (
 	StepFFmpeg  = "ffmpeg"  // FFmpeg (with ffprobe) is downloaded
 	StepWait    = "wait"    // another conversion runs
 	StepFetch   = "fetch"   // the video comes from the vault into the work folder
+	StepOrder   = "order"   // the pictures lost their order, they are put back
 	StepMeasure = "measure" // Auto-CQ measures the quality
 	StepProbe   = "probe"   // a size probe decides whether it pays
 	StepConvert = "convert"

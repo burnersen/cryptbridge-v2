@@ -228,8 +228,22 @@ const Player = (() => {
     c.check = j;
     const liveLine = await Tracks.film(c, res, j);
     if (!c.alive()) return;
+    showCheck(c, j, liveLine);
+    // The pictures of a film whose file does not say when they are shown
+    // may have lost their order: then it stutters in every player. That
+    // needs a look of a second or two, so the rest does not wait for it.
+    if (!UI.mode.change || !res.streams.some((s) => s.untimed)) return;
+    try {
+      j.orderLost = (await post("/api/probe", { vault: c.vault, path: c.entry.path, order: true })).lost;
+    } catch (err) { /* not known: the film plays as before */ }
+    if (j.orderLost && c.alive()) showCheck(c, j, liveLine);
+  }
+
+  function showCheck(c, j, liveLine) {
+    const box = el("viewer-check");
     const offer = convertLine(c, j);
     const lines = liveLine && j.soundBad && !j.pictureBad ? [liveLine] : [...j.lines.map((l) => h("div", { text: l })), ...(liveLine ? [liveLine] : [])];
+    if (j.orderLost) lines.unshift(h("div", { text: T("This film stutters in every player: its pictures are stored in the wrong order. Converting puts them right, without loss.") }));
     // 0.30.1 (the user's wish): the player shows only what one needs to
     // know, a warning or an offer; the technical data are under Info in
     // the menu of the file (files.js, PlayCheck.details).
@@ -243,7 +257,7 @@ const Player = (() => {
   // is what does not play: an MP4 keeps the picture as it is.
   function convertLine(c, j) {
     if (!Convert.useful(c.entry, j) || (j && j.pictureBad)) return null;
-    const text = j && j.markBad ? T("Make an MP4 that shows the picture here") : j && j.soundBad ? T("Make an MP4 whose sound plays here")
+    const text = j && j.orderLost ? T("Make an MP4 that runs smoothly") : j && j.markBad ? T("Make an MP4 that shows the picture here") : j && j.soundBad ? T("Make an MP4 whose sound plays here")
       : j && j.elsewhere ? T("Make an MP4 that plays on every device (iPhone too)") : T("Convert to MP4");
     return h("div", {}, Convert.button(c.vault, c.entry, text));
   }

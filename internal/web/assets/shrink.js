@@ -389,6 +389,7 @@ const Shrink = (() => {
       case "ffmpeg": return T("Downloading FFmpeg");
       case "wait": return T("Waiting for the conversion before it");
       case "fetch": return T("Fetching the video from the vault");
+      case "order": return T("Putting the pictures in the right order");
       case "probe": return T("Looking into the video");
       case "measure": return T("Measuring the quality");
       case "convert": return T("Converting");

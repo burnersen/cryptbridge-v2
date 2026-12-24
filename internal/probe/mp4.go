@@ -409,6 +409,10 @@ func mp4More(rd *reader, trak, mdia, stbl, e box, s *Stream) {
 		duration = ticks
 	}
 	length := seconds(scale, duration)
+	if s.Type == "video" && samples > 1 && (s.Codec == "h264" || s.Codec == "hevc") {
+		_, times := child(rd, stbl, "ctts")
+		s.Untimed = !times
+	}
 	if s.Type == "video" && samples > 0 {
 		s.Frames = int64(samples)
 		if length > 0 {

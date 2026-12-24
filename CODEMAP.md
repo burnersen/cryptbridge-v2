@@ -53,6 +53,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Tray and autostart | `desktop.go`, `internal/tray/*`, `internal/autostart/*` | | |
 | FFmpeg: download, pin, child processes | `internal/ffmpeg/ffmpeg.go`, `download.go`, `child*.go`, `serve.go`, `inspect.go`, `runtime.json` | | `.github/workflows/mirror-ffmpeg.yml` |
 | MP4 in one click | `internal/ffmpeg/remux.go`, `internal/server/convert.go` | `convert.js` | `convert_test.go` |
+| Films whose pictures lost their order (they stutter everywhere) | `internal/ffmpeg/order.go`, `internal/server/convert.go` (`mendOrder`, `orderLost`); the rules: VideoCatcher's package `order` | `player.js` (`showCheck`), `convert.js` | `internal/ffmpeg/order_test.go`, `internal/server/order_test.go` |
 | Cutting without loss | `internal/ffmpeg/cut.go`, `internal/server/cut.go` | `cut.js` | |
 | Converting to H.265 or AV1 | `internal/shrink/*` (core: ShrinkForge's `kern`, a module), `internal/server/shrink.go` | `shrink.js` | `shrink_test.go` |
 | Clean names | `internal/cleanname/cleanname.go` (rules: ShrinkForge's `namen`), `internal/drive/renamemany.go`, `internal/server/cleanname.go`, `names.go` | `cleanname.js` | `cleanname_test.go`, `names_test.go` |
@@ -88,7 +89,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `cleanname` | clean names (rules from ShrinkForge's `namen`) |
 | `control` | Unix socket for the terminal commands |
 | `drive` | an opened vault: VFS, files, search, sizes, notify |
-| `ffmpeg` | FFmpeg pinned, child processes, remux, cut, live, frame |
+| `ffmpeg` | FFmpeg pinned, child processes, remux, cut, live, frame, order of the pictures |
 | `firewall` | the Windows firewall rule |
 | `firstcb` | reads the settings of the first CryptBridge (Windows) |
 | `folderid` | tells apart folders with the same path |

@@ -255,7 +255,7 @@ func TestFetchLiveAndGaps(t *testing.T) {
 esac
 `)
 	ff := filepath.Join(t.TempDir(), "ffmpeg")
-	if err := os.WriteFile(ff, []byte("#!/bin/sh\nfor f; do :; done\nhead -c 50000 /dev/zero > \"$f\"\n"), 0o700); err != nil {
+	if err := os.WriteFile(ff, []byte("#!/bin/sh\n"+looksOnly+"for f; do :; done\nhead -c 50000 /dev/zero > \"$f\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	p.srv.ffmpeg = ffmpeg.Fixed(ff)

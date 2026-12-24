@@ -20,6 +20,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -79,7 +80,7 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 	}
 	info := jobOf(r, jobs.Job{Kind: "mp4", Vault: req.Vault, Count: 1, Title: path.Base(p)})
 	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
-		err := s.makeMP4(ctx, d, p, req.Sound, req.Trash, steps)
+		err := s.makeMP4(ctx, d, req.Vault, p, req.Sound, req.Trash, steps)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", "mp4", "err", err)
 		}
@@ -130,6 +131,36 @@ func (s *Server) probeFilm(d *drive.Drive, p string) (probe.Info, os.FileInfo, e
 	return film, fi, nil
 }
 
+// orderLost says whether the film at p stutters everywhere because the
+// order of its pictures got lost (ffmpeg.OrderLost). It reads some seconds
+// at the start of the film; without FFmpeg it is not known.
+func (s *Server) orderLost(ctx context.Context, d *drive.Drive, p string) bool {
+	if _, ok := s.ffmpeg.Path(); !ok {
+		return false
+	}
+	lost, err := s.ffmpeg.OrderLost(ctx, func() (io.ReadSeekCloser, error) {
+		f, _, err := d.OpenFile(p)
+		return f, err
+	}, time.Time{})
+	if err != nil {
+		s.log.Info("film: order of the pictures not looked at", "err", err)
+	}
+	return lost
+}
+
+// mendOrder repairs a film in the work folder whose pictures lost their
+// order. What cannot be repaired stays as it came.
+func (s *Server) mendOrder(ctx context.Context, file string, begin func()) {
+	mended, err := s.ffmpeg.MendOrder(ctx, file, begin)
+	switch {
+	case ctx.Err() != nil: // the job ends, and says so itself
+	case err != nil:
+		s.log.Warn("film: pictures in the wrong order, not repaired", "err", err)
+	case mended:
+		s.log.Info("film: pictures put back in order")
+	}
+}
+
 // newWork makes a folder of its own in the work folder.
 func (s *Server) newWork(prefix string) (string, error) {
 	if err := os.MkdirAll(s.workDir(), 0o700); err != nil {
@@ -139,27 +170,26 @@ func (s *Server) newWork(prefix string) (string, error) {
 }
 
 // saveWork puts the finished file of the work folder into the vault as
-// target (a taken name gets a free one).
-func (s *Server) saveWork(ctx context.Context, d *drive.Drive, file, target string, steps jobs.Steps) error {
+// target (a taken name gets a free one) and gives the path it has there.
+func (s *Server) saveWork(ctx context.Context, d *drive.Drive, file, target string, steps jobs.Steps) (string, error) {
 	if s.beforeSave != nil {
 		s.beforeSave()
 	}
 	f, err := os.Open(file)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer f.Close() // read only
 	st, err := f.Stat()
 	if err != nil {
-		return err
+		return "", err
 	}
 	body := &counting{r: f, size: st.Size(), steps: steps}
-	_, err = d.Upload(ctx, target, body, st.Size(), time.Now(), drive.UploadKeep)
-	return err
+	return d.Upload(ctx, target, body, st.Size(), time.Now(), drive.UploadKeep)
 }
 
 // makeMP4 is the job.
-func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p, sound string, trash bool, steps jobs.Steps) error {
+func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, vault, p, sound string, trash bool, steps jobs.Steps) error {
 	done, err := s.ffmpegReady(ctx, steps)
 	if err != nil {
 		return err
@@ -194,13 +224,21 @@ func (s *Server) makeMP4(ctx context.Context, d *drive.Drive, p, sound string, t
 	}
 
 	steps("save", 0)
-	if err := s.saveWork(ctx, d, out, path.Join(path.Dir(p), ffmpeg.MP4Name(path.Base(p))), steps); err != nil {
+	wanted := ffmpeg.MP4Name(path.Base(p))
+	saved, err := s.saveWork(ctx, d, out, path.Join(path.Dir(p), wanted), steps)
+	if err != nil {
 		return err
 	}
 	if trash {
 		steps("delete", -1)
 		if err := d.Delete(ctx, []string{p}, nil); err != nil {
 			return userr.Wrap(err, http.StatusBadGateway, "The MP4 is there, but the original could not be deleted.", "Delete it yourself.")
+		}
+		// An MP4 made anew could not take its name while the original had it.
+		if path.Base(saved) != wanted && strings.EqualFold(wanted, path.Base(p)) {
+			if moved, err := d.Rename(ctx, saved, wanted); err == nil {
+				s.positionsMoved(vault, saved, vault, moved)
+			}
 		}
 	}
 	return nil

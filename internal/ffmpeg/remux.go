@@ -232,7 +232,11 @@ func (t *Tool) Remux(ctx context.Context, open Opener, modTime time.Time, info p
 	defer stop()
 	out := &tail{max: 4 << 10}
 	prog := &progressWriter{duration: info.Duration, fn: progress, err: out}
-	err = runChild(ctx, childOptions{Stdout: prog, Stderr: out, Silence: silence, Stop: ffmpegStop, Idle: true}, exe, remuxArgs(info, src, dst, sound)...)
+	args := remuxArgs(info, src, dst, sound)
+	if t.lost(ctx, src) {
+		args = withOrder(args)
+	}
+	err = runChild(ctx, childOptions{Stdout: prog, Stderr: out, Silence: silence, Stop: ffmpegStop, Idle: true}, exe, args...)
 	if err == nil {
 		if fi, serr := os.Stat(dst); serr != nil || fi.Size() == 0 {
 			err = errors.New("ffmpeg wrote no file")

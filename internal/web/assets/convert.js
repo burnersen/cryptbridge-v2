@@ -22,7 +22,7 @@ const Convert = (() => {
   // PlayCheck.judge). Only who may change files gets it.
   function useful(entry, check) {
     if (!UI.mode.change || entry.kind !== "video") return false;
-    return !MP4.test(entry.name) || !!(check && (check.soundBad || check.markBad || check.elsewhere));
+    return !MP4.test(entry.name) || !!(check && (check.soundBad || check.markBad || check.elsewhere || check.orderLost));
   }
 
   // start asks, then starts the job. done runs once the job is there.
