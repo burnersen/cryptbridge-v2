@@ -23,7 +23,9 @@
 
 <p align="center"><img src="docs/screenshots/player-de.webp" alt="Ein Film aus einem Tresor läuft im Browser, mit Untertiteln und der Leiste des Players" width="880"></p>
 
-> 🚧 **Fast am Ziel.** CryptBridge-v2 ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und vault-player und kann alles, was die beiden können. Es wird noch auf echter Hardware getestet; beide Programme nutzen dieselben Tresore, du kannst also jederzeit zurück.
+> ✅ **Im echten Einsatz getestet.** Beim Autor läuft es die ganze Zeit unter Windows und auf einem Rootserver mit Ubuntu und XFCE-Oberfläche, erreichbar über eine Subdomain einer eigenen Domain mit HTTPS (Caddy mit einem Zertifikat von Let's Encrypt), und beides läuft rund. Noch nicht auf einem echten Gerät ausprobiert: Windows auf ARM64, Rückmeldungen sind willkommen.
+>
+> CryptBridge-v2 ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und vault-player und kann alles, was die beiden können. Beide Programme nutzen dieselben Tresore, du kannst also jederzeit zurück.
 
 > ⚠️ **Heb deine Schlüssel auf.** Ohne Passwort und Salt eines Tresors kann ihn niemand mehr öffnen. Druck für jeden Tresor das Notfallblatt aus (Tresor-Menü ⋯ > *Notfallblatt*).
 
@@ -69,6 +71,8 @@ curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/
 ```
 
 Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort) und endet mit der Adresse deiner Seite. Öffne sie im Browser deines PCs, melde dich mit dem Masterpasswort an und füg dort deine Tresore und Clouds hinzu. Die heruntergeladene Datei wird als `/usr/local/bin/cryptbridge-v2` installiert und dort entfernt, wo sie lag. Ein erneuter Lauf des Setups (`sudo cryptbridge-v2-setup`) ändert oder aktualisiert und behält alles; `sudo cryptbridge-v2-setup uninstall` entfernt es wieder (Tresore und Schlüsselbund bleiben). Schritt für Schritt: [Linux-Server](docs/linux-server.md) (Englisch).
+
+**Welcher Server?** Zum Schauen, Verwalten von Dateien und Reparieren von Videos sollte ein kleiner VPS reichen: Das Bild wird nur durchgereicht oder kopiert, nicht neu berechnet (zum Reparieren braucht es freien Speicherplatz für den Film). Umwandeln in H.265 oder AV1 ist etwas anderes: Das braucht stundenlang die volle Leistung des Prozessors, und den teilst du dir auf einem VPS mit anderen. Nimm dafür einen Rootserver mit eigenen Kernen, oder lass es deinen PC machen.
 
 ## ✨ Was es kann
 

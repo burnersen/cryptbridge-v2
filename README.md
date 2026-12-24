@@ -23,7 +23,9 @@
 
 <p align="center"><img src="docs/screenshots/player-en.webp" alt="A film from a vault playing in the browser, with subtitles and the bar of the player" width="880"></p>
 
-> 🚧 **Nearly there.** CryptBridge-v2 is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) and vault-player and can do everything both can. It is still being tested on real hardware; both programs use the same vaults, so you can switch back at any time.
+> ✅ **Tested in real use.** The author has it running all the time on Windows and on a root server with Ubuntu and an XFCE desktop, reached at a subdomain of a private domain over HTTPS (Caddy with a certificate from Let's Encrypt), and both run smoothly. Not tried on a real device yet: Windows on ARM64, reports are welcome.
+>
+> CryptBridge-v2 is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) and vault-player and can do everything both can. Both programs use the same vaults, so you can switch back at any time.
 
 > ⚠️ **Keep your keys.** Without the password and the salt of a vault, nobody can open it again. Print the emergency sheet of every vault (vault menu ⋯ > *Emergency sheet*).
 
@@ -69,6 +71,8 @@ curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/
 ```
 
 The setup asks a few questions (the user, the host name, the master password) and ends with the address of your page. Open it in the browser of your PC, sign in with the master password and add your vaults and clouds there. The downloaded file is installed as `/usr/local/bin/cryptbridge-v2` and removed from where it was. Running the setup again (`sudo cryptbridge-v2-setup`) changes or updates it and keeps everything; `sudo cryptbridge-v2-setup uninstall` removes it again (vaults and keyring stay). Step by step: [Linux server](docs/linux-server.md).
+
+**Which server?** For watching, managing files and repairing videos a small VPS should be enough: the picture is only passed on or copied, not computed anew (repairing needs free disk space for the film). Converting to H.265 or AV1 is different: it needs all the power of the processor for hours, and on a VPS you share that processor with others. For that take a root server with cores of its own, or let your PC do it.
 
 ## ✨ What it does
 

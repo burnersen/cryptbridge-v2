@@ -9,7 +9,8 @@ HTTPS, with your vaults from every cloud, the player, the accounts for other peo
 WebDAV for video players such as **Infuse** on Apple TV, iPhone or iPad.
 
 Made for **Ubuntu 24.04 and 26.04** and **Debian 12 and 13**, with or without a desktop, on x86_64 or
-ARM64. Not tested on a real server yet: reports are welcome.
+ARM64. Tested in real use on a root server with Ubuntu and an XFCE desktop, at a subdomain of a private
+domain with HTTPS from Caddy and Let's Encrypt. Reports from other servers are welcome.
 
 - [Before you start](#before-you-start)
 - [Setup](#setup)
@@ -44,6 +45,10 @@ ARM64. Not tested on a real server yet: reports are welcome.
 - A **normal user** on the server (not root); the program runs as that user. Make one with
   `sudo adduser NAME` if there is only root.
 - SSH access to the server.
+- **Enough power for what you want to do.** For watching, managing files and repairing videos a small
+  VPS should be enough: the picture is only passed on or copied (repairing needs free disk space for
+  the film). Converting to H.265 or AV1 needs all the power of the processor for hours, and a VPS
+  shares its processor with others: take a root server with cores of its own, or let your PC do it.
 
 ## Setup
 

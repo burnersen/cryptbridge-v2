@@ -2,7 +2,9 @@
 
 **[← Zurück zur Übersicht](README.de.md)**
 
-> 🚧 **Fast am Ziel.** CryptBridge-v2 ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und seinem Web-Player vault-player und kann alles, was die beiden können: Player, Dateimanager, Laufwerke, Konten für andere Geräte, WebDAV für Infuse, dein eigener Linux-Server. Es wird gerade noch auf echter Hardware getestet (ein Server mit Tresoren in allen fünf Clouds, Windows auf ARM). Beide Programme arbeiten mit denselben Tresoren, du kannst also jederzeit zurück.
+> ✅ **Im echten Einsatz getestet.** Beim Autor läuft es die ganze Zeit unter Windows und auf einem Rootserver mit Ubuntu und XFCE-Oberfläche, erreichbar über eine Subdomain einer eigenen Domain mit HTTPS (Caddy mit einem Zertifikat von Let's Encrypt), und beides läuft rund. Noch nicht auf einem echten Gerät ausprobiert: Windows auf ARM64, Rückmeldungen sind willkommen.
+>
+> CryptBridge-v2 ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und seinem Web-Player vault-player und kann alles, was die beiden können: Player, Dateimanager, Laufwerke, Konten für andere Geräte, WebDAV für Infuse, dein eigener Linux-Server. Beide Programme arbeiten mit denselben Tresoren, du kannst also jederzeit zurück.
 
 > ⚠️ **Heb deine Schlüssel auf.** Ohne Passwort und Salt eines Tresors kann ihn niemand mehr öffnen, auch du nicht. Druck für jeden Tresor das Notfallblatt aus (Tresor-Menü ⋯ > *Notfallblatt*).
 
@@ -71,6 +73,8 @@ curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/
 ```
 
 Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort) und endet mit der Adresse deiner Seite. Öffne sie im Browser deines PCs, melde dich mit dem Masterpasswort an und füg dort deine Tresore und Clouds hinzu. Die heruntergeladene Datei wird als `/usr/local/bin/cryptbridge-v2` installiert und dort entfernt, wo sie lag. Ein erneuter Lauf des Setups (`sudo cryptbridge-v2-setup`) ändert oder aktualisiert und behält alles; `sudo cryptbridge-v2-setup uninstall` entfernt es wieder (Tresore und Schlüsselbund bleiben). Schritt für Schritt: [Linux-Server](docs/linux-server.md) (Englisch).
+
+**Welcher Server?** Zum Schauen, Verwalten von Dateien und Reparieren von Videos sollte ein kleiner VPS reichen: Das Bild wird nur durchgereicht oder kopiert, nicht neu berechnet (zum Reparieren braucht es freien Speicherplatz für den Film). Umwandeln in H.265 oder AV1 ist etwas anderes: Das braucht stundenlang die volle Leistung des Prozessors, und den teilst du dir auf einem VPS mit anderen. Nimm dafür einen Rootserver mit eigenen Kernen, oder lass es deinen PC machen.
 
 ## ⬆️ Umsteigen und aktualisieren
 
