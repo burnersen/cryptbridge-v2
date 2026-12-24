@@ -149,7 +149,13 @@ func (c *Converter) Convert(ctx context.Context, local, name, work string, r *Re
 	out := Result{Outcome: Outcome{Name: name, Before: info.GroesseBytes}}
 	ce := c.e
 	ce.PruefzeichenUebergehen = a.Force
+	if a.Source.Cycle > 0 {
+		info.Dopplung = kern.Dopplung{Takt: a.Source.Cycle, FPS: a.Source.Rate}
+	}
 	k := kern.InhaltPruefen(info, ce)
+	if a.Must {
+		k = kern.KandidatErzwingen(info)
+	}
 	if !k.Lohnt() {
 		out.Reason = reasonOf(k.Grund)
 		return out, nil
@@ -158,7 +164,8 @@ func (c *Converter) Convert(ctx context.Context, local, name, work string, r *Re
 	r.SetCardDecode(kern.KarteEntpacken(e, info))
 	res, err := kern.Verarbeiten(ctx, kern.Auftrag{
 		Quelle: local, Arbeitsplatz: work, Kandidat: k, Einstellungen: e, Melder: r,
-		OhneUmpacken: true, // making an MP4 is a job of its own ("MP4 in one click")
+		OhneUmpacken:    true, // making an MP4 is a job of its own ("MP4 in one click")
+		QuelleRepariert: a.Source.Repaired,
 	})
 	if err != nil {
 		if ctx.Err() != nil {

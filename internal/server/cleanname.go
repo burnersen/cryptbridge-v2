@@ -254,7 +254,7 @@ func (s *Server) apiCleanNames(w http.ResponseWriter, r *http.Request) {
 }
 
 // cleanVideoName looks into a video for its clean name after the rules.
-// What was found is kept (filmFacts): the list is often read twice, and the
+// What was found is kept: the list is often read twice, and the
 // preview pictures read the same headers.
 func (s *Server) cleanVideoName(ctx context.Context, d *drive.Drive, vault, p string, rules cleanname.Rules) cleanName {
 	name := path.Base(p)
@@ -290,35 +290,42 @@ func (s *Server) cleanVideoName(ctx context.Context, d *drive.Drive, vault, p st
 	return cleanName{Name: cleanname.Video(name, cleanname.Facts{}, rules), Look: "unread"}
 }
 
-// filmFacts keeps what the headers of videos said (codec, size, HDR: no
-// names), in memory only. The state of a file is its size and time; the
-// ending counts, as the container is judged with it.
-type filmFacts struct {
+// kept keeps what a look into a video said, in memory only: what its headers
+// say (codec, size, HDR; factsKey), or its faults (repair.go).
+type kept[V any] struct {
 	mu sync.Mutex
-	m  map[string]cleanname.Facts
+	m  map[string]V
 }
 
-// maxFacts: more and the list starts anew.
-const maxFacts = 20000
+// maxKept: more and the list starts anew.
+const maxKept = 20000
 
+// factsKey: the state of a file is its size and time, not its name; the
+// ending counts, as the container is judged with it.
 func factsKey(vault, p string, size int64, mod time.Time) string {
 	return strings.Join([]string{vault, strings.ToLower(path.Ext(p)), strconv.FormatInt(size, 10), strconv.FormatInt(mod.UnixNano(), 10)}, "|")
 }
 
-func (f *filmFacts) get(key string) (cleanname.Facts, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	facts, ok := f.m[key]
-	return facts, ok
+func (k *kept[V]) get(key string) (V, bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	v, ok := k.m[key]
+	return v, ok
 }
 
-func (f *filmFacts) put(key string, facts cleanname.Facts) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.m == nil || len(f.m) >= maxFacts {
-		f.m = map[string]cleanname.Facts{}
+func (k *kept[V]) put(key string, v V) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.m == nil || len(k.m) >= maxKept {
+		k.m = map[string]V{}
 	}
-	f.m[key] = facts
+	k.m[key] = v
+}
+
+func (k *kept[V]) drop(key string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.m, key)
 }
 
 // apiCleanApply: POST /api/files/names/apply {vault, renames}: renames

@@ -10,6 +10,8 @@ import (
 	"sync"
 
 	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
+
+	"github.com/burnersen/cryptbridge-v2/internal/repair"
 )
 
 // The steps of a file, as the page names them. CloudForge's core tells
@@ -18,7 +20,7 @@ const (
 	StepFFmpeg  = "ffmpeg"  // FFmpeg (with ffprobe) is downloaded
 	StepWait    = "wait"    // another conversion runs
 	StepFetch   = "fetch"   // the video comes from the vault into the work folder
-	StepOrder   = "order"   // the pictures lost their order, they are put back
+	StepRepair  = "repair"  // it has a fault that would go into the result (package repair)
 	StepMeasure = "measure" // Auto-CQ measures the quality
 	StepProbe   = "probe"   // a size probe decides whether it pays
 	StepConvert = "convert"
@@ -48,7 +50,10 @@ type Outcome struct {
 	Seconds   float64 `json:"seconds"`
 	Error     string  `json:"error,omitempty"`
 	Deleted   bool    `json:"deleted,omitempty"` // the original went, as asked
-	Marked    string  `json:"marked,omitempty"`  // measured, not worth it: the original's path with CloudForge's mark
+	// Faults of the original (package repair): put right in the result, or,
+	// when the original stays, still there.
+	Faults []repair.Fault `json:"faults,omitempty"`
+	Marked string         `json:"marked,omitempty"` // measured, not worth it: the original's path with CloudForge's mark
 }
 
 // Live is the state of a running job for the page: the file now, its

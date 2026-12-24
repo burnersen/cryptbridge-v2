@@ -148,19 +148,6 @@ func (s *Server) orderLost(ctx context.Context, d *drive.Drive, p string) bool {
 	return lost
 }
 
-// mendOrder repairs a film in the work folder whose pictures lost their
-// order. What cannot be repaired stays as it came.
-func (s *Server) mendOrder(ctx context.Context, file string, begin func()) {
-	mended, err := s.ffmpeg.MendOrder(ctx, file, begin)
-	switch {
-	case ctx.Err() != nil: // the job ends, and says so itself
-	case err != nil:
-		s.log.Warn("film: pictures in the wrong order, not repaired", "err", err)
-	case mended:
-		s.log.Info("film: pictures put back in order")
-	}
-}
-
 // newWork makes a folder of its own in the work folder.
 func (s *Server) newWork(prefix string) (string, error) {
 	if err := os.MkdirAll(s.workDir(), 0o700); err != nil {
@@ -172,6 +159,11 @@ func (s *Server) newWork(prefix string) (string, error) {
 // saveWork puts the finished file of the work folder into the vault as
 // target (a taken name gets a free one) and gives the path it has there.
 func (s *Server) saveWork(ctx context.Context, d *drive.Drive, file, target string, steps jobs.Steps) (string, error) {
+	return s.saveWorkOf(ctx, d, file, target, time.Now(), steps)
+}
+
+// saveWorkOf is saveWork with the date the file gets.
+func (s *Server) saveWorkOf(ctx context.Context, d *drive.Drive, file, target string, modified time.Time, steps jobs.Steps) (string, error) {
 	if s.beforeSave != nil {
 		s.beforeSave()
 	}
@@ -185,7 +177,7 @@ func (s *Server) saveWork(ctx context.Context, d *drive.Drive, file, target stri
 		return "", err
 	}
 	body := &counting{r: f, size: st.Size(), steps: steps}
-	return d.Upload(ctx, target, body, st.Size(), time.Now(), drive.UploadKeep)
+	return d.Upload(ctx, target, body, st.Size(), modified, drive.UploadKeep)
 }
 
 // makeMP4 is the job.

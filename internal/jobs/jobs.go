@@ -40,7 +40,7 @@ var ErrStopped = errors.New("the job was stopped")
 // Job is what the page sees of a job.
 type Job struct {
 	ID   string `json:"id"`
-	Kind string `json:"kind"` // move, copy, delete, rename, mp4, cut, fetch, shrink, upload
+	Kind string `json:"kind"` // move, copy, delete, rename, mp4, cut, fetch, shrink, repair, upload
 	// Owner is the id of the account that started the job, "" for the
 	// owner of the program; By is the account's name then. Who sees a job
 	// is decided by the server (mayJob), which also tells the page By.

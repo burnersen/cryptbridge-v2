@@ -268,7 +268,7 @@ func (s *Server) fetchOnce(ctx context.Context, t fetchTask, v wanted, steps job
 		return err
 	}
 	report(ytdlp.Report{Left: -1})
-	s.mendOrder(ctx, file, func() { steps("order", -1) })
+	s.mendFilm(ctx, file, nil, false, func() { steps("repair", -1) })
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

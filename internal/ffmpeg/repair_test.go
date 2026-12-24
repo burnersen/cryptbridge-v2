@@ -10,9 +10,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/burnersen/cryptbridge-v2/internal/repair"
 )
 
 func TestWithOrder(t *testing.T) {
@@ -92,15 +95,50 @@ func TestLiveOrder(t *testing.T) {
 		t.Error("cut: still in the wrong order")
 	}
 
+	// An FFmpeg of 0.34 or earlier has no ffprobe beside it: the order of the
+	// pictures is put right all the same, nothing else is looked at.
+	old := filepath.Join(dir, "ffmpeg")
+	if err := os.Symlink(exe, old); err != nil {
+		t.Fatal(err)
+	}
+	again := filepath.Join(dir, "again.mp4")
+	do("-i", bad, "-c", "copy", again)
+	if mended, _, err := Fixed(old).Mend(ctx, again, nil, false, func() {}); !slices.Equal(mended, []repair.Fault{repair.Order}) || err != nil {
+		t.Errorf("without ffprobe: %v, %v", mended, err)
+	}
+	right("mend without ffprobe", again, 0, len(want))
+	if mended, _, err := Fixed(old).Mend(ctx, good, nil, true, func() {}); len(mended) > 0 || err != nil {
+		t.Errorf("a sound film without ffprobe: %v, %v", mended, err)
+	}
+
 	began := 0
-	if mended, err := tool.MendOrder(ctx, good, func() { began++ }); mended || err != nil || began != 0 {
+	begin := func() { began++ }
+	if mended, _, err := tool.Mend(ctx, good, nil, false, begin); len(mended) > 0 || err != nil || began != 0 {
 		t.Errorf("a sound film: %v, %v", mended, err)
 	}
-	if mended, err := tool.MendOrder(ctx, bad, func() { began++ }); !mended || err != nil || began != 1 {
+	if mended, _, err := tool.Mend(ctx, bad, []repair.Fault{repair.Speed}, false, begin); len(mended) > 0 || err != nil || began != 0 {
+		t.Errorf("only the speed was asked for: %v, %v", mended, err)
+	}
+	if mended, _, err := tool.Mend(ctx, bad, nil, false, begin); !slices.Equal(mended, []repair.Fault{repair.Order}) || err != nil || began != 1 {
 		t.Errorf("a film with the fault: %v, %v", mended, err)
 	}
 	right("mend", bad, 0, len(want))
 	if left, err := filepath.Glob(filepath.Join(dir, "*.mended*")); err != nil || len(left) > 0 {
 		t.Error("left behind:", left, err)
+	}
+}
+
+func TestLines(t *testing.T) {
+	var got []string
+	w := &lines{to: func(l string) { got = append(got, l) }}
+	for _, s := range []string{"on", "e\r\ntw", "o\n\nthr", "ee"} {
+		if n, err := w.Write([]byte(s)); n != len(s) || err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	w.end()
+	w.end()
+	if strings.Join(got, "|") != "one|two||three" {
+		t.Errorf("%q", got)
 	}
 }

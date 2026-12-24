@@ -358,6 +358,8 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/shrink/settings":   requireJSON(s.apiSetShrinkSettings), // 0.36.1, the user's wish
 		"POST /api/shrink/look":       requireJSON(s.apiShrinkLook),
 		"POST /api/shrink/start":      requireJSON(s.apiShrinkStart),
+		"POST /api/repair/look":       requireJSON(s.apiRepairLook),
+		"POST /api/repair/start":      requireJSON(s.apiRepairStart),
 		"POST /api/files/fetch":       requireJSON(s.apiFetch),
 		"POST /api/files/fetch/look":  requireJSON(s.apiFetchLook),
 		"POST /api/files/fetch/check": requireJSON(s.apiFetchCheck),
