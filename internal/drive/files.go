@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -211,6 +212,28 @@ func freeName(name string, taken map[string]nameKind, dir bool) string {
 			return n
 		}
 	}
+}
+
+// FreeStem returns stem, or "stem (2)" and so on, so that in the folder dir
+// no file has that name with one of these endings: files that belong
+// together, as a film and its subtitles, keep the same name.
+func (d *Drive) FreeStem(ctx context.Context, dir, stem string, endings []string) (string, error) {
+	if dir == "." { // path.Dir of a file at the top
+		dir = ""
+	}
+	dir, err := Clean(dir)
+	if err != nil {
+		return "", err
+	}
+	taken, err := namesIn(ctx, d.Fs(), dir)
+	if err != nil {
+		return "", err
+	}
+	name := stem
+	for i := 2; slices.ContainsFunc(endings, func(e string) bool { _, ok := taken[strings.ToLower(name+e)]; return ok }); i++ {
+		name = fmt.Sprintf("%s (%d)", stem, i)
+	}
+	return name, nil
 }
 
 // Mkdir makes the folder name in dir and returns its path.

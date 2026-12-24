@@ -244,7 +244,7 @@ func (t *Tool) Remux(ctx context.Context, open Opener, modTime time.Time, info p
 	prog := &progressWriter{duration: info.Duration, fn: progress, err: out}
 	var args []string
 	if format == FormatMKV {
-		args = mkvArgs(t.withSubtitles(ctx, info, src), src, dst)
+		args = mkvArgs(t.withStreams(ctx, info, src), src, dst)
 	} else {
 		args = remuxArgs(info, src, dst, sound)
 	}

@@ -569,9 +569,11 @@ const Files = (() => {
     if (!b) return;
     const id = b.dataset.id;
     if (b.dataset.act === "stop-job") {
+      if (!await askStop(id)) return;
       try { await post("/api/jobs/cancel", { id }); } catch (err) { toast(err2text(err), true); }
       watchJobs();
     } else if (b.dataset.act === "finish-job") {
+      if (!await confirmDialog(T("End the recording now?"), T("What was recorded until now is kept. It cannot go on afterwards."), T("End and keep"), false, T("Keep recording"))) return;
       b.disabled = true;
       try { await post("/api/jobs/finish", { id }); } catch (err) { b.disabled = false; toast(err2text(err), true); }
     } else if (b.dataset.act === "fetch-again") {
@@ -580,11 +582,23 @@ const Files = (() => {
       renderPanel();
     } else if (b.dataset.act === "stop-upload") {
       const u = uploads.find((x) => x.id === id);
-      if (u) { u.stopped = true; if (u.xhr) u.xhr.abort(); }
+      if (!u || !await confirmDialog(T("Really stop?"), T("Files that are there already stay. The one on its way now is not finished."), T("Yes, stop"), true, T("Keep it running"))) return;
+      if (u.state === "running") { u.stopped = true; if (u.xhr) u.xhr.abort(); }
     } else if (b.dataset.act === "shrink-done") {
       Shrink.toggle(id);
       renderPanel();
     }
+  }
+
+  // askStop: a job stopped by a slip of the finger cannot go on where it was
+  // (0.48, the user's wish after losing hours of converting).
+  function askStop(id) {
+    const j = lastJobs.find((x) => x.id === id);
+    if (!j) return Promise.resolve(false);
+    const name = (j.live && (j.live.name || j.live.title)) || j.title;
+    const far = j.step && j.share > 0 ? " " + T("It is at {percent} %.", { percent: Math.floor(j.share * 100) }) : "";
+    return confirmDialog(T("Really stop?"), (name ? jobTitle(Object.assign({}, j, { title: name })) + "." + far + " " : "") +
+      T("What is finished stays. What is running now is lost and would have to start again from the beginning."), T("Yes, stop"), true, T("Keep it running"));
   }
 
   function jobRow(j) {
@@ -617,7 +631,8 @@ const Files = (() => {
   }
 
   // jobLines: what a job of several videos says about each.
-  const jobLines = (j) => (j.kind === "fetch" ? Fetch.jobLines(j) : j.kind === "repair" ? Repair.lines(j) : []);
+  const jobLines = (j) => (j.kind === "fetch" ? Fetch.jobLines(j) : j.kind === "repair" ? Repair.lines(j) :
+    j.kind === "cut" && j.live && j.live.mkv ? [h("small", { class: "muted", "data-k": "mkv", text: T("This film does not fit into an MP4, so the cut is an MKV.") })] : []);
 
   // stepRow: a job of several steps (mp4) shows the step and its share.
   function stepRow(j) {
@@ -718,7 +733,7 @@ const Files = (() => {
         if (j.by) { knownJobs.set(j.id, j.state); continue; } // someone else's: no message
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
         if (j.state === "done" && j.kind === "mkv") toast(T("The MKV is ready, next to the original."));
-        if (j.state === "done" && j.kind === "cut") toast(T("The cut is ready, next to the original."));
+        if (j.state === "done" && j.kind === "cut") toast(j.live && j.live.subs ? T("The cut is ready, next to the original. The subtitles lie beside it.") : T("The cut is ready, next to the original."));
         if (j.state === "done" && j.kind === "fetch") toast(j.count > 1 ? T("The videos are loaded and in their folder.") : T("The video is loaded and in its folder."));
         if (j.state === "done" && j.kind === "repair") toast(T("The repair has ended. The repaired videos are in their folder."));
         if (j.state === "done" && j.kind === "rename") toast(T("The names are clean."));

@@ -601,7 +601,7 @@ func TestCutArgs(t *testing.T) {
 	if strings.Index(got, "-ss") > strings.Index(got, "-i SRC") {
 		t.Errorf("-ss must come before -i: %s", got)
 	}
-	if got := concatList([]string{"/w/a'b.mkv"}); got != "file '/w/a'\\''b.mkv'\n" {
+	if got := concatList([]string{"/w/a'b.mkv", "/w/c.mkv"}, []float64{7.0591}); got != "file '/w/a'\\''b.mkv'\nduration 7.059\nfile '/w/c.mkv'\n" {
 		t.Errorf("list: %q", got)
 	}
 }
@@ -645,14 +645,14 @@ func TestLiveCut(t *testing.T) {
 	}{{"mkv", true, 1, 5}, {"mp4", true, 1, 5}, {"mp4", false, 2, 3}} {
 		work := t.TempDir()
 		seen := map[string]bool{}
-		files, err := tool.Cut(context.Background(), open, time.Now(), info, parts, c.join, c.format, work, func(s string, _ float64) { seen[s] = true })
+		cut, err := tool.Cut(context.Background(), open, time.Now(), info, parts, c.join, c.format, work, func(s string, _ float64) { seen[s] = true })
 		if err != nil {
 			t.Fatalf("%+v: %v", c, err)
 		}
-		if len(files) != c.files || !seen["cut"] || seen["join"] != (c.join) {
-			t.Fatalf("%+v: files %v, steps %v", c, files, seen)
+		if len(cut.Pieces) != c.files || cut.Format != c.format || !seen["cut"] || seen["join"] != (c.join) {
+			t.Fatalf("%+v: files %v, steps %v", c, cut, seen)
 		}
-		got := probeFile(t, files[0])
+		got := probeFile(t, cut.Pieces[0].File)
 		// Every part starts at the key frame before its start: up to a second early here.
 		if got.Duration < c.length-0.5 || got.Duration > c.length+2.6 || len(got.Streams) != 2 {
 			t.Errorf("%+v: %+v", c, got)

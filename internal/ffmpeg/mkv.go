@@ -12,8 +12,6 @@ package ffmpeg
 // named one by one.
 
 import (
-	"context"
-	"regexp"
 	"strconv"
 
 	"github.com/burnersen/cryptbridge-v2/internal/probe"
@@ -28,9 +26,9 @@ var mkvSubtitles = map[string]string{
 }
 
 // mkvTracks are FFmpeg's arguments that take every track an MKV can hold. A
-// cut (part) leaves out the text subtitles of an MP4, as a cut into an MP4
-// does: FFmpeg does not end subtitles it rewrites with the part, they went on
-// to the end of the film and moved its start.
+// cut (part) leaves out the text subtitles of an MP4: FFmpeg does not end
+// subtitles it rewrites with the part, they went on to the end of the film
+// and moved its start. Such a cut goes another way (cutsubs.go).
 func mkvTracks(info probe.Info, part bool) []string {
 	if info.Known && (info.Container == "matroska" || info.Container == "webm") {
 		return []string{"-map", "0", "-c", "copy"}
@@ -63,19 +61,4 @@ func mkvArgs(info probe.Info, src, dst string) []string {
 	}
 	args = append(append(args, "-i", src), mkvTracks(info, false)...)
 	return append(args, "-max_muxing_queue_size", "4096", "-f", "matroska", dst)
-}
-
-var subtitleLine = regexp.MustCompile(`(?m)^\s*Stream #0:[^\n]*?: Subtitle: ([a-z0-9_]+)`)
-
-// withSubtitles adds the subtitles of a film the program's own reader does
-// not know (a .ts, for example), as FFmpeg names them.
-func (t *Tool) withSubtitles(ctx context.Context, info probe.Info, src string) probe.Info {
-	if info.Known {
-		return info
-	}
-	info.Streams = nil
-	for _, m := range subtitleLine.FindAllStringSubmatch(t.report(ctx, src), -1) {
-		info.Streams = append(info.Streams, probe.Stream{Type: "subtitle", Codec: m[1]})
-	}
-	return info
 }

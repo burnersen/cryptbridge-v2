@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,7 +24,7 @@ import (
 // before its start), every track copied, -avoid_negative_ts make_zero,
 // several parts joined with the concat demuxer. An MKV keeps every track it
 // can hold (mkvTracks); MP4, MOV and WebM keep the first picture and every
-// sound.
+// sound, and get their subtitles beside them (cutsubs.go).
 
 // Part is a piece of a film, in seconds from its start.
 type Part struct {
@@ -79,28 +80,43 @@ func CutNames(name, format string, n int) []string {
 
 func seconds(s float64) string { return strconv.FormatFloat(s, 'f', 3, 64) }
 
+// cutStart are FFmpeg's arguments up to the input src of a part.
+func cutStart(info probe.Info, src string, part Part, format string) []string {
+	args := []string{"-hide_banner", "-nostats", "-progress", "pipe:1", "-y"}
+	if !info.Known && (format == "mkv" || strings.EqualFold(info.Container, "avi")) {
+		args = append(args, "-fflags", "+genpts") // an AVI says no times
+	}
+	return append(args, "-ss", seconds(part.Start), "-to", seconds(part.End), "-i", src)
+}
+
+// cutEnd are the arguments behind the tracks of a part.
+func cutEnd(dst, format string) []string {
+	return []string{"-avoid_negative_ts", "make_zero", "-max_muxing_queue_size", "4096", "-f", cutFormats[format][0], dst}
+}
+
+// mp4Flags are the arguments an MP4 or MOV needs; none for the others.
+func mp4Flags(info probe.Info, format string) (args []string) {
+	if format != "mp4" && format != "mov" {
+		return nil
+	}
+	for _, s := range info.Streams {
+		if s.Type == "video" && s.Codec == "hevc" {
+			args = append(args, "-tag:v", "hvc1") // Safari plays H.265 only with it
+			break
+		}
+	}
+	return append(args, "-movflags", "+faststart")
+}
+
 // cutArgs are FFmpeg's arguments that copy part of src to dst.
 func cutArgs(info probe.Info, src string, part Part, dst, format string) []string {
-	args := []string{"-hide_banner", "-nostats", "-progress", "pipe:1", "-y"}
-	if format == "mkv" && !info.Known {
-		args = append(args, "-fflags", "+genpts") // an AVI says no times, an MKV needs them
-	}
-	args = append(args, "-ss", seconds(part.Start), "-to", seconds(part.End), "-i", src)
+	args := cutStart(info, src, part, format)
 	if format == "mkv" {
 		args = append(args, mkvTracks(info, true)...)
 	} else {
-		args = append(args, "-map", "0:v:0", "-map", "0:a?", "-c", "copy")
-		if format != "webm" {
-			for _, s := range info.Streams {
-				if s.Type == "video" && s.Codec == "hevc" {
-					args = append(args, "-tag:v", "hvc1") // Safari plays H.265 only with it
-					break
-				}
-			}
-			args = append(args, "-movflags", "+faststart")
-		}
+		args = append(append(args, "-map", "0:v:0", "-map", "0:a?", "-c", "copy"), mp4Flags(info, format)...)
 	}
-	return append(args, "-avoid_negative_ts", "make_zero", "-max_muxing_queue_size", "4096", "-f", cutFormats[format][0], dst)
+	return append(args, cutEnd(dst, format)...)
 }
 
 // joinArgs are FFmpeg's arguments that join the parts named in list.
@@ -113,11 +129,15 @@ func joinArgs(list, dst, format string) []string {
 	return append(args, "-f", cutFormats[format][0], dst)
 }
 
-// concatList is the text of the concat demuxer's list of files.
-func concatList(files []string) string {
+// concatList is the text of the concat demuxer's list of files; lengths
+// (seconds, 0: not known) may be nil.
+func concatList(files []string, lengths []float64) string {
 	var b strings.Builder
-	for _, f := range files {
+	for i, f := range files {
 		b.WriteString("file '" + strings.ReplaceAll(filepath.ToSlash(f), "'", `'\''`) + "'\n")
+		if i < len(lengths) && lengths[i] > 0 {
+			b.WriteString("duration " + seconds(lengths[i]) + "\n")
+		}
 	}
 	return b.String()
 }
@@ -148,37 +168,84 @@ func written(file string) error {
 	return nil
 }
 
-// Cut copies the parts of the film that open reads into files in dir and
-// gives their paths: one file when join is set or there is one part, else
-// one per part. step says what runs ("cut" or "join") and how far it is.
-// On an error the caller removes dir.
-func (t *Tool) Cut(ctx context.Context, open Opener, modTime time.Time, info probe.Info, parts []Part, join bool, format, dir string, step func(string, float64)) ([]string, error) {
+// Piece is a film a cut made and the subtitles that belong beside it.
+type Piece struct {
+	File string
+	Subs []SubFile
+}
+
+// CutResult is what Cut made.
+type CutResult struct {
+	Format string // as asked, or MKV for a film that does not fit into an MP4
+	Pieces []Piece
+	// Left: subtitles are missing that the plan (PlanCut) had promised.
+	Left bool
+}
+
+// Cut copies the parts of the film that open reads into files in dir: one
+// film when join is set or there is one part, else one per part. step says
+// what runs ("cut" or "join") and how far it is. A film that does not fit
+// into an MP4 becomes an MKV. On an error the caller removes dir.
+func (t *Tool) Cut(ctx context.Context, open Opener, modTime time.Time, info probe.Info, parts []Part, join bool, format, dir string, step func(string, float64)) (CutResult, error) {
 	if len(parts) == 0 || !KnownCutFormat(format) {
-		return nil, errors.New("nothing to cut")
+		return CutResult{}, errors.New("nothing to cut")
 	}
 	src, stop, err := serve(open, modTime)
 	if err != nil {
-		return nil, err
+		return CutResult{}, err
 	}
 	defer stop()
+	lost := t.lost(ctx, src)
+	info = t.withStreams(ctx, info, src)
+	if format == FormatMP4 && !fitsMP4(info) {
+		format = FormatMKV
+	}
+	tracks, _ := subTracks(info)
+	split := len(tracks) > 0 || format == FormatMP4 && cutSound(info) != nil
+	if format == FormatMKV { // only the text subtitles of an MP4 need the way through
+		split = inMP4(info) && slices.ContainsFunc(tracks, func(s subTrack) bool { return s.ext == ".srt" })
+	}
+	var failed *Failed
+	left := false
+	if split {
+		pieces, err := t.through(ctx, src, info, parts, join, format, dir, lost, tracks, step)
+		if err == nil || !errors.As(err, &failed) {
+			return CutResult{Format: format, Pieces: pieces}, err
+		}
+		// Its subtitles are in the way. An MKV takes them as they are; only
+		// a film that is an MP4 already does without.
+		if format == FormatMP4 && !inMP4(info) {
+			format = FormatMKV
+		} else {
+			left = len(tracks) > 0
+		}
+	}
+	files, err := t.plain(ctx, src, info, parts, join, format, dir, lost, step)
+	if format == FormatMP4 && errors.As(err, &failed) { // nearly everything fits into an MKV
+		format = FormatMKV
+		files, err = t.plain(ctx, src, info, parts, join, format, dir, lost, step)
+	}
+	return CutResult{Format: format, Pieces: piecesOf(files), Left: left}, err
+}
+
+func piecesOf(files []string) (out []Piece) {
+	for _, f := range files {
+		out = append(out, Piece{File: f})
+	}
+	return out
+}
+
+// cutParts makes one file per part in dir with the arguments args gives.
+func (t *Tool) cutParts(ctx context.Context, parts []Part, dir, name, ext string, step func(string, float64), args func(p Part, file string) []string) ([]string, error) {
 	var total, done float64
 	for _, p := range parts {
 		total += p.End - p.Start
 	}
-	ext := cutFormats[format][1]
-	lost := t.lost(ctx, src)
-	if format == FormatMKV {
-		info = t.withSubtitles(ctx, info, src)
-	}
 	var files []string
 	for i, p := range parts {
-		file := filepath.Join(dir, fmt.Sprintf("part%d%s", i, ext))
+		file := filepath.Join(dir, fmt.Sprintf("%s%d%s", name, i, ext))
 		length := p.End - p.Start
-		args := cutArgs(info, src, p, file, format)
-		if lost {
-			args = withOrder(args)
-		}
-		err := t.run(ctx, args, length, func(f float64) { step("cut", (done+f*length)/total) })
+		err := t.run(ctx, args(p, file), length, func(f float64) { step("cut", (done+f*length)/total) })
 		if err == nil {
 			err = written(file)
 		}
@@ -188,11 +255,34 @@ func (t *Tool) Cut(ctx context.Context, open Opener, modTime time.Time, info pro
 		done += length
 		files = append(files, file)
 	}
-	if !join || len(files) == 1 {
-		return files, nil
+	return files, nil
+}
+
+// plain cuts without looking after subtitles.
+func (t *Tool) plain(ctx context.Context, src string, info probe.Info, parts []Part, join bool, format, dir string, lost bool, step func(string, float64)) ([]string, error) {
+	ext := cutFormats[format][1]
+	files, err := t.cutParts(ctx, parts, dir, "part", ext, step, func(p Part, file string) []string {
+		args := cutArgs(info, src, p, file, format)
+		if lost {
+			args = withOrder(args)
+		}
+		return args
+	})
+	if err != nil || !join || len(files) == 1 {
+		return files, err
+	}
+	total := 0.0
+	for _, p := range parts {
+		total += p.End - p.Start
+	}
+	var lengths []float64
+	if tracks, _ := subTracks(info); format == FormatMKV && len(tracks) > 0 {
+		for _, f := range files {
+			lengths = append(lengths, t.length(ctx, f))
+		}
 	}
 	list := filepath.Join(dir, "list.txt")
-	if err := os.WriteFile(list, []byte(concatList(files)), 0o600); err != nil {
+	if err := os.WriteFile(list, []byte(concatList(files, lengths)), 0o600); err != nil {
 		return nil, err
 	}
 	joined := filepath.Join(dir, "joined"+ext)

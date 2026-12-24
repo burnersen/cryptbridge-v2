@@ -87,11 +87,11 @@ func TestLiveOrder(t *testing.T) {
 	}
 	right("remux", out, 0, len(want))
 
-	files, err := tool.Cut(ctx, opener(bad), time.Now(), probeFile(t, bad), []Part{{Start: 4, End: 10}}, false, "mp4", dir, func(string, float64) {})
+	cut, err := tool.Cut(ctx, opener(bad), time.Now(), probeFile(t, bad), []Part{{Start: 4, End: 10}}, false, "mp4", dir, func(string, float64) {})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if tool.lost(ctx, files[0]) {
+	if tool.lost(ctx, cut.Pieces[0].File) {
 		t.Error("cut: still in the wrong order")
 	}
 

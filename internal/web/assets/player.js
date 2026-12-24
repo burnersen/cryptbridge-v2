@@ -268,8 +268,8 @@ const Player = (() => {
   async function addSubtitles(c) {
     const stem = c.entry.name.replace(/\.[^.]+$/, "");
     const subs = c.list.filter((e) => e.kind === "subtitle" && /\.(srt|vtt)$/i.test(e.name) &&
-      e.name.toLowerCase().startsWith(stem.toLowerCase() + ".")).slice(0, 12);
-    const langOf = (s) => s.name.slice(stem.length + 1).replace(/\.(srt|vtt)$/i, "");
+      e.name.toLowerCase().startsWith(stem.toLowerCase() + ".")).sort((a, b) => a.name.length - b.name.length).slice(0, 12); // exactly the film's name first
+    const langOf = (s) => s.name.slice(stem.length).replace(/\.(srt|vtt)$/i, "").slice(1); // "" for exactly the name of the film
     const labelOf = (s) => langOf(s) || T("Subtitles");
     for (const s of subs) {
       try {

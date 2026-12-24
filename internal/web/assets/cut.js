@@ -249,7 +249,7 @@ const Cut = (() => {
     const trash = check(T("Delete the original once the cut is there"), cut.trash);
     trash.input.addEventListener("change", () => { cut.trash = trash.input.checked; });
     const format = h("select", { "aria-label": T("Format") },
-      h("option", { value: "", text: T("Same format as the original") }), h("option", { value: "mp4", text: "MP4" }), h("option", { value: "mkv", text: "MKV" }));
+      h("option", { value: "mp4", text: "MP4" }), h("option", { value: "mkv", text: "MKV" }), h("option", { value: "", text: T("Same format as the original") }));
     format.value = cut.format;
     format.addEventListener("change", () => { cut.format = format.value; });
 
@@ -262,8 +262,10 @@ const Cut = (() => {
         const ff = await get("/api/ffmpeg");
         if (!ff.available) throw { msg: "There is no FFmpeg for this computer." };
         if (!ff.installed && !(await UI.confirmDialog(T("Cut"), T("For this the program downloads FFmpeg once ({size}).", { size: size(ff.size) }), T("Download and cut")))) return;
-        await Files.startJob("/api/files/cut", { vault: c.vault, path: c.entry.path, format: cut.format, join: cut.join, trash: cut.trash,
-          parts: parts.map(([a, b]) => ({ start: a, end: b })) });
+        const wanted = await askSubtitles(c, parts);
+        if (wanted === null) return;
+        await Files.startJob("/api/files/cut", { vault: c.vault, path: c.entry.path, format: wanted, join: cut.join, trash: cut.trash,
+          parts: spans(parts) });
         toast(T("Cutting. The new file ends in -cut and lands next to the original."));
         cut.segments = [];
         cut.start = null;
@@ -288,6 +290,39 @@ const Cut = (() => {
       h("div", { class: "cut-row between" },
         h("span", { class: "muted", text: T("Every part starts at the key frame before its start, so it can begin a few seconds early. Nothing is encoded anew.") }), go));
     drawTimeline(c);
+  }
+
+  const spans = (parts) => parts.map(([a, b]) => ({ start: a, end: b }));
+
+  // askSubtitles says before the cut what becomes of the subtitles (0.48,
+  // the user's wish): an MP4 is saved without them, they come beside it
+  // under the same name. The answer is the format to cut into, null to
+  // leave it.
+  async function askSubtitles(c, parts) {
+    const format = c.cut.format;
+    const plan = await UI.post("/api/files/cut", { vault: c.vault, path: c.entry.path, format, parts: spans(parts), look: true });
+    const lines = [];
+    if (plan.format !== format && format === "mp4") lines.push(T("The picture of this film does not fit into an MP4, so the cut becomes an MKV."));
+    if (plan.text) lines.push(plan.text === 1 ? T("The subtitles are taken out of the film and saved as an SRT file beside it, with the same name. Most players find them by themselves.") :
+      T("The {n} subtitle tracks are taken out of the film and saved as SRT files beside it. The first has exactly the same name as the film, the others also their language. Most players find them by themselves.", { n: plan.text }));
+    if (plan.picture) lines.push(T("Subtitles that are pictures (Blu-ray, DVD) cannot become an SRT file. They come beside the film unchanged, as .sup or .mks: {n}. Infuse and VLC can show them.", { n: plan.picture }));
+    if (plan.lost) lines.push(T("Subtitle tracks that cannot be kept: {n}.", { n: plan.lost }));
+    if (plan.unknown) lines.push(T("If the film has subtitles, they are saved as files of their own beside it, with the same name."));
+    if (!lines.length) return format;
+    const mkv = plan.format !== "mkv";
+    if (mkv) lines.push(T("In an MKV they would stay inside the film."));
+    return new Promise((resolve) => {
+      let answer = null;
+      const pick = (v) => { answer = v; UI.closeDialog(); };
+      UI.openDialog([
+        h("h2", { text: mkv ? T("The subtitles leave the film") : T("The cut becomes an MKV") }),
+        ...lines.map((text) => h("p", { text })),
+        h("div", { class: "dialog-buttons" },
+          h("button", { type: "button", class: "ghost", onclick: () => pick(null), text: T("Cancel") }),
+          mkv ? h("button", { type: "button", class: "ghost", onclick: () => pick("mkv"), text: T("Cut as MKV") }) : null,
+          h("button", { type: "button", class: "primary", onclick: () => pick(format), text: mkv ? T("Go on") : T("Cut") })),
+      ], () => resolve(answer));
+    });
   }
 
   // pickButton: the picture of this moment becomes the preview picture of
@@ -327,7 +362,7 @@ const Cut = (() => {
     if (isOpen() && cur === c) { panel.hidden = true; return; }
     if (!c || !c.media || c.entry.kind !== "video" || !UI.mode.change) return;
     cur = c;
-    if (!c.cut) c.cut = { segments: [], start: null, mode: "keep", join: true, trash: false, format: "" };
+    if (!c.cut) c.cut = { segments: [], start: null, mode: "keep", join: true, trash: false, format: "mp4" };
     if (!c.tl) c.tl = makeTimeline(c);
     render(c);
     panel.hidden = false;
