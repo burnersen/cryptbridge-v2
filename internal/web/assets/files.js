@@ -252,6 +252,7 @@ const Files = (() => {
     m.style.left = Math.max(8, Math.min(right - w, Look.fromView(window.innerWidth) - w - 8)) + "px";
     m.style.right = "auto";
     el("row-mp4").hidden = !Convert.useful(e) || selected.size > 1;
+    el("row-mkv").hidden = !Convert.toMKV(e) || selected.size > 1;
     el("row-shrink").hidden = el("row-repair").hidden = !(e.dir || e.kind === "video");
     el("row-info").hidden = selected.size > 1;
     el("row-open").focus();
@@ -549,6 +550,7 @@ const Files = (() => {
       case "delete": return T("Deleting {name}", { name });
       case "rename": return T("Renaming {name}", { name });
       case "mp4": return T("MP4 of {name}", { name });
+      case "mkv": return T("MKV of {name}", { name });
       case "cut": return T("Cut of {name}", { name });
       case "fetch": return T("Video: {name}", { name });
       case "shrink": return T("Converting {name}", { name });
@@ -715,6 +717,7 @@ const Files = (() => {
         if (j.vault === r.vault || j.target === r.vault) changed = true;
         if (j.by) { knownJobs.set(j.id, j.state); continue; } // someone else's: no message
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
+        if (j.state === "done" && j.kind === "mkv") toast(T("The MKV is ready, next to the original."));
         if (j.state === "done" && j.kind === "cut") toast(T("The cut is ready, next to the original."));
         if (j.state === "done" && j.kind === "fetch") toast(j.count > 1 ? T("The videos are loaded and in their folder.") : T("The video is loaded and in its folder."));
         if (j.state === "done" && j.kind === "repair") toast(T("The repair has ended. The repaired videos are in their folder."));
@@ -982,7 +985,7 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", shrink: "shrink", repair: "repair", all: "all" };
+    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", all: "all" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
@@ -1000,6 +1003,7 @@ const Files = (() => {
     menu("row-open", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) app.open(e, shown); });
     menu("row-download", download);
     menu("row-mp4", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Convert.start(route().vault, e); });
+    menu("row-mkv", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Convert.startMKV(route().vault, e); });
     menu("row-rename", rename);
     menu("row-clean", cleanNames);
     menu("row-shrink", shrink);

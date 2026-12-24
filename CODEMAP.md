@@ -52,7 +52,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Terminal commands and menu | `commands.go`, `menu.go`, `trayclient.go`, `exportcmd.go`, `internal/control/*`, `internal/server/control.go` | | `commands_test.go`, `control_test.go` |
 | Tray and autostart | `desktop.go`, `internal/tray/*`, `internal/autostart/*` | | |
 | FFmpeg: download, pin, child processes | `internal/ffmpeg/ffmpeg.go`, `download.go`, `child*.go`, `serve.go`, `inspect.go`, `runtime.json` | | `.github/workflows/mirror-ffmpeg.yml` |
-| MP4 in one click | `internal/ffmpeg/remux.go`, `internal/server/convert.go` | `convert.js` | `convert_test.go` |
+| MP4 in one click, or an MKV | `internal/ffmpeg/remux.go`, `internal/ffmpeg/mkv.go`, `internal/server/convert.go` | `convert.js` | `convert_test.go`, `mkv_test.go` |
 | Checking and repairing videos (order of the pictures, speed, doubled pictures ...) | `internal/repair/*` (the rules, a copy that is in three programs: `internal/repair/compare.sh`), `internal/ffmpeg/repair.go`, `internal/server/repair.go`; in the player: `internal/server/convert.go` (`orderLost`) | `repair.js`, `player.js` (`showCheck`), `convert.js` | `internal/repair/real_test.go`, `internal/ffmpeg/repair_test.go`, `internal/server/repair_test.go`, `internal/server/order_test.go` |
 | Cutting without loss | `internal/ffmpeg/cut.go`, `internal/server/cut.go` | `cut.js` | |
 | Converting to H.265 or AV1 | `internal/shrink/*` (core: ShrinkForge's `kern`, a module), `internal/server/shrink.go` | `shrink.js` | `shrink_test.go` |

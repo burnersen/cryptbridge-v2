@@ -72,14 +72,14 @@ curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/
 
 The setup asks a few questions (the user, the host name, the master password) and ends with the address of your page. Open it in the browser of your PC, sign in with the master password and add your vaults and clouds there. The downloaded file is installed as `/usr/local/bin/cryptbridge-v2` and removed from where it was. Running the setup again (`sudo cryptbridge-v2-setup`) changes or updates it and keeps everything; `sudo cryptbridge-v2-setup uninstall` removes it again (vaults and keyring stay). Step by step: [Linux server](docs/linux-server.md).
 
-**Which server?** A small VPS should be enough for everything except converting: streaming, managing files, making an MP4 of an MKV, cutting and repairing videos. The picture is only passed on or copied there, not computed anew; new files only need free disk space for the film. Converting to H.265 or AV1 is the one exception: it needs all the power of the processor for hours, and on a VPS you share that processor with others. For that take a root server with cores of its own, or let your PC do it. The author's root server is at netcup and runs very well with it.
+**Which server?** A small VPS should be enough for everything except converting: streaming, managing files, repacking between MKV and MP4, cutting and repairing videos. The picture is only passed on or copied there, not computed anew; new files only need free disk space for the film. Converting to H.265 or AV1 is the one exception: it needs all the power of the processor for hours, and on a VPS you share that processor with others. For that take a root server with cores of its own, or let your PC do it. The author's root server is at netcup and runs very well with it.
 
 ## ✨ What it does
 
 - 🔓 **Opens vaults everywhere:** on your PC or a disk, in the folder of a cloud app, or directly in pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 and more.
 - 💽 **Vaults as drives** in Explorer or as folders on Linux, with uploads in the background.
 - 🎬 **Player and viewer** for films, music, pictures, text and PDFs, with subtitles and sound tracks; plays what the browser cannot through FFmpeg.
-- ✂️ **MP4 in one click, cut films without loss, load videos from the internet** (yt-dlp).
+- ✂️ **MP4 or MKV in one click, cut films without loss, load videos from the internet** (yt-dlp).
 - 📂 **A file manager** with search through all vaults, upload, move, copy and ZIP download.
 - 📺 **Other devices:** accounts for TV, phone and family, WebDAV for Infuse, Kodi and VLC.
 - 🌍 **Your own Linux server** with HTTPS, set up by one command.

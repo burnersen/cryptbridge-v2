@@ -46,7 +46,7 @@ a private domain with HTTPS from Caddy and Let's Encrypt. Reports from other ser
   `sudo adduser NAME` if there is only root.
 - SSH access to the server.
 - **Which server?** A small VPS should be enough for everything except converting: streaming, managing
-  files, making an MP4 of an MKV, cutting and repairing videos. The picture is only passed on or copied
+  files, repacking between MKV and MP4, cutting and repairing videos. The picture is only passed on or copied
   there, not computed anew; new files only need free disk space for the film. Converting to H.265 or
   AV1 is the one exception: it needs all the power of the processor for hours, and a VPS shares its
   processor with others. Take a root server with cores of its own for that, or let your PC do it.

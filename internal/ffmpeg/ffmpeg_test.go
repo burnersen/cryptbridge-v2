@@ -336,7 +336,7 @@ func TestInstallWithoutBuild(t *testing.T) {
 
 func TestMP4Name(t *testing.T) {
 	for in, want := range map[string]string{"Film.mkv": "Film.mp4", "a.b.AVI": "a.b.mp4", "noext": "noext.mp4"} {
-		if got := MP4Name(in); got != want {
+		if got := NameAs(in, FormatMP4); got != want {
 			t.Errorf("%s: %s", in, got)
 		}
 	}
@@ -541,10 +541,10 @@ func TestLiveRemux(t *testing.T) {
 	}
 	for _, c := range cases {
 		info := probeFile(t, c.film)
-		dst := filepath.Join(dir, MP4Name(filepath.Base(c.film)))
+		dst := filepath.Join(dir, NameAs(filepath.Base(c.film), FormatMP4))
 		var last float64
 		open := func() (io.ReadSeekCloser, error) { return os.Open(c.film) }
-		if err := tool.Remux(context.Background(), open, time.Now(), info, SoundBoth, dst, func(f float64) { last = f }); err != nil {
+		if err := tool.Remux(context.Background(), open, time.Now(), info, FormatMP4, SoundBoth, dst, func(f float64) { last = f }); err != nil {
 			t.Fatalf("%s: %v", c.film, err)
 		}
 		got := probeFile(t, dst)
@@ -588,7 +588,7 @@ func probeFile(t *testing.T, name string) probe.Info {
 }
 
 func TestCutArgs(t *testing.T) {
-	hevc := probe.Info{Known: true, Streams: []probe.Stream{{Type: "video", Codec: "hevc"}}}
+	hevc := probe.Info{Known: true, Container: "matroska", Streams: []probe.Stream{{Type: "video", Codec: "hevc"}}}
 	part := Part{Start: 1.5, End: 61}
 	got := strings.Join(cutArgs(hevc, "SRC", part, "DST", "mkv"), " ")
 	if !strings.Contains(got, "-ss 1.500 -to 61.000 -i SRC -map 0 -c copy -avoid_negative_ts make_zero") || !strings.HasSuffix(got, "-f matroska DST") || strings.Contains(got, "hvc1") {
