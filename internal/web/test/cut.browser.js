@@ -399,9 +399,12 @@ async function live(page, url) {
   await page.film("Sound.mkv");
   await page.waitForFunction(() => document.querySelector("#viewer video").src.includes("live=1"));
   await page.panel();
-  const b = await page.box(".cut-track");
   const to = async (t) => {
-    await page.mouse.click(b.x + b.width * t / LENGTH, b.y + b.height / 2);
+    const b = await page.box(".cut-track"), at = [b.x + b.width * t / LENGTH, b.y + b.height / 2]; // the note of a start may move it
+    const hit = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e.closest(".cut-track") ? "" : e.outerHTML.slice(0, 200); }, at);
+    assert.equal(hit, "", "something lies over the bar");
+    await page.mouse.click(...at);
+    await page.waitForFunction((t) => Math.abs(document.querySelector("#viewer video").currentTime - t) < 4, t, { timeout: 10000 });
     await page.waitForTimeout(1500);
   };
   await to(121);
