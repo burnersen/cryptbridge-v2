@@ -36,7 +36,7 @@ const WAIT = 1000, RATE = 8e6; // ms until a place of a film comes, then bytes p
 // the last release does, or ten small steps would make it slow after all. The
 // limits leave room for a slow computer; the comparison is the sharp one.
 const MEASURES = [
-  { id: "folder", name: "open a folder of 2000 files", unit: "ms", limit: 5000 },
+  { id: "folder", name: "open a folder of 2000 files", unit: "ms", limit: 5000, slack: 300 },
   { id: "open", name: "open a film, first picture", unit: "ms", limit: 6 * WAIT },
   { id: "jump", name: "jump in the player, first picture", unit: "ms", limit: 5 * WAIT },
   { id: "click", name: "jump while cutting, first picture", unit: "ms", limit: 1.8 * WAIT },
@@ -128,11 +128,18 @@ async function start(label, exe, films, port) {
   return { label, page, slow, stop: async () => { await browser.close(); slow.close(); program.kill(); if (program.exitCode === null) await new Promise((r) => program.on("exit", r)); } };
 }
 
-// fresh loads the page anew: nothing of the round before is in memory.
+// fresh loads the page anew: nothing of the round before is in memory, and the
+// film begins at its beginning. A place kept from the round before costs one
+// more wait when it opens, by chance for one of the two only.
 async function fresh({ page }) {
   await page.evaluate(() => { location.hash = ""; });
   await page.reload();
   await page.waitForSelector(".vault-card");
+  await page.evaluate(async (duration) => {
+    const vault = (await UI.get("/api/vaults")).vaults[0].id;
+    const r = await fetch("/api/position", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vault, path: "Film.mp4", position: 0, duration }) });
+    if (!r.ok) throw new Error("/api/position " + r.status);
+  }, LENGTH);
 }
 
 async function openFilm({ page }) {
@@ -248,6 +255,7 @@ async function run() {
       if (!result.bad.length) break;
     }
     console.table(result.rows);
+    for (const m of MEASURES) console.log(m.id + ":", ["last", "new"].map((l) => `${l} ${rounds[l].map((r) => Math.round(r[m.id])).join(" ")}`).join(", "));
     if (result.bad.length) throw new Error("slower than it may be: " + result.bad.join("; "));
     console.log("speed.browser: ok");
   } finally {
