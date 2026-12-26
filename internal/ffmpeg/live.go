@@ -107,6 +107,16 @@ func (t *Tool) Keyframe(ctx context.Context, open Opener, modTime time.Time, sta
 
 // parseFrameCRC reads the time of the first packet of framecrc's output.
 func parseFrameCRC(out string) (float64, error) {
+	times, err := parseFrames(out)
+	if err != nil {
+		return 0, err
+	}
+	return times[0], nil
+}
+
+// parseFrames reads the times of the packets of framecrc's output, at least
+// one.
+func parseFrames(out string) (times []float64, err error) {
 	num, den := 0.0, 0.0
 	for _, line := range strings.Split(out, "\n") {
 		if strings.HasPrefix(line, "#tb 0:") {
@@ -129,9 +139,12 @@ func parseFrameCRC(out string) (float64, error) {
 		if err != nil {
 			continue
 		}
-		return pts * num / den, nil
+		times = append(times, pts*num/den)
 	}
-	return 0, errors.New("ffmpeg named no frame")
+	if times == nil {
+		return nil, errors.New("ffmpeg named no frame")
+	}
+	return times, nil
 }
 
 // soundArgs: the first picture and sound track n of info from start on, as

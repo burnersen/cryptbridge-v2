@@ -5,6 +5,7 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -51,6 +52,15 @@ func TestCutSubtitlesBeside(t *testing.T) {
 	look["format"] = "mkv"
 	if plan := p.mustPost("/api/files/cut", look); plan["text"] != 0.0 || plan["format"] != "mkv" {
 		t.Fatalf("plan of an MKV %v", plan)
+	}
+	// Where a part really begins: a key frame every second here. A user who
+	// only watches never gets the question (remote.go).
+	keys := p.mustPost("/api/files/cut/keys", map[string]any{"vault": id, "path": "Film.mkv", "starts": []float64{2.5, 3, 7.5}})
+	if got := fmt.Sprint(keys["keys"]); got != "[map[begin:2 next:3] map[begin:3 next:4] map[begin:7 next:0]]" {
+		t.Fatalf("keys %s", got)
+	}
+	if code, _ := p.post("/api/files/cut/keys", map[string]any{"vault": id, "path": "Film.mkv", "starts": []float64{-1}}); code != http.StatusBadRequest {
+		t.Fatalf("a start before the film: %d", code)
 	}
 	ask["trash"] = true
 	out := p.mustPost("/api/files/cut", ask)

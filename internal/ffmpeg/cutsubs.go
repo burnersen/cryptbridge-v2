@@ -167,7 +167,7 @@ func cutSound(info probe.Info) []string {
 
 // partArgs are FFmpeg's arguments that copy part of src with these
 // subtitles into the file dst of the format inner. begin is where its
-// picture starts, seen from part.Start (partBegin).
+// picture starts, seen from part.Start.
 func partArgs(info probe.Info, src string, part Part, begin float64, dst, inner string, tracks []subTrack) []string {
 	args := cutStart(info, src, part, inner)
 	args = append(args, "-map", "0:v:0", "-map", "0:a?")
@@ -178,29 +178,6 @@ func partArgs(info probe.Info, src string, part Part, begin float64, dst, inner 
 	// begin with it, and the picture stand still until its own time. In an
 	// MP4 such a one is always there, an empty one that fills the gap.
 	return append(append(args, "-c", "copy", "-bsf:s", "noise=drop=lt(pts*tb\\,"+seconds(begin-0.005)+")"), cutEnd(dst, inner)...)
-}
-
-// partBegin is where the picture of a part starts, seen from its Start: at
-// the key frame before it, so 0 or less.
-func (t *Tool) partBegin(ctx context.Context, src string, part Part) (float64, error) {
-	exe, ok := t.Path()
-	if !ok {
-		return 0, ErrNotInstalled
-	}
-	var out strings.Builder
-	errs := &tail{max: 4 << 10}
-	if err := runChild(ctx, childOptions{Stdout: &out, Stderr: errs, Silence: silence}, exe, "-hide_banner", "-nostats", "-loglevel", "error",
-		"-ss", seconds(part.Start), "-i", src, "-map", "0:v:0", "-c", "copy", "-frames:v", "1", "-f", "framecrc", "pipe:1"); err != nil {
-		if ctx.Err() != nil {
-			return 0, ctx.Err()
-		}
-		return 0, &Failed{Err: err, Output: errs.String()}
-	}
-	at, err := parseFrameCRC(out.String())
-	if err != nil {
-		return 0, &Failed{Err: err}
-	}
-	return at, nil
 }
 
 // splitArgs are the arguments of the last step: input (the list of the
@@ -238,18 +215,16 @@ func splitArgs(info probe.Info, list, dst, format string, tracks []subTrack, sub
 }
 
 // through cuts by way of parts that hold the subtitles too. step as in Cut.
-func (t *Tool) through(ctx context.Context, src string, info probe.Info, parts []Part, join bool, format, dir string, lost bool, tracks []subTrack, step func(string, float64)) ([]Piece, error) {
+func (t *Tool) through(ctx context.Context, src string, info probe.Info, spots []spot, join bool, format, dir string, lost bool, tracks []subTrack, step func(string, float64)) ([]Piece, error) {
 	inner := FormatMKV
 	if inMP4(info) {
 		inner = info.Container
 	}
+	var parts []Part
 	begins := map[Part]float64{}
-	for _, p := range parts {
-		at, err := t.partBegin(ctx, src, p)
-		if err != nil {
-			return nil, err
-		}
-		begins[p] = at
+	for _, s := range spots {
+		parts = append(parts, s.Part)
+		begins[s.Part] = s.begin - s.Start
 	}
 	files, err := t.cutParts(ctx, parts, dir, "with", cutFormats[inner][1], step, func(p Part, file string) []string {
 		args := partArgs(info, src, p, begins[p], file, inner, tracks)

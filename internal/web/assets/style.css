@@ -471,39 +471,77 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .dialog-buttons.start { justify-content: flex-start; margin-top: 4px; }
 .bad-text { color: var(--danger); }
 /* The cut panel (cut.js): the whole film as a bar, green stays, red goes, handles to drag, a line where the film is. */
-.viewer .cut { padding: 0 max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: var(--card); color: var(--fg); border-top: 1px solid var(--border); max-height: 45vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.viewer .cut { padding: 0 max(14px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: var(--card); color: var(--fg); border-top: 1px solid var(--border); height: min(45vh, 430px); overflow: auto; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+/* A fixed height (0.48.1): growing with every part, the panel moved the buttons away under the mouse, and a second click hit something else. */
+.viewer .cut > * { flex-shrink: 0; }
 .viewer .cut[hidden] { display: none; }
 .viewer:fullscreen .cut { display: none; }
+/* The time line of the cut is the one time line while cutting, with its own
+   time and keys (0.30.2 on a phone, 0.48.1 everywhere, the user's wish); the
+   bar keeps its buttons. In full screen the panel is hidden, there it is
+   the player's as always. */
+.viewer:not(:fullscreen):has(.cut:not([hidden])) .pctl :is(.pseek, .ptime, .pkeys) { display: none; }
+.cut-steps { display: none; }
+@media (pointer: coarse) {
+  .cut-keys { display: none; }
+  .cut-steps { display: flex; flex-wrap: nowrap; gap: 8px; }
+  .cut-steps button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px 4px; font-size: 13.5px; white-space: nowrap; }
+}
 .cut-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .cut-row.between { justify-content: space-between; }
 .cut-row .check { margin: 0; }
+.cut-marks { min-height: 40px; }
+@media (min-width: 701px) { /* with many parts the list scrolls, "Cut" stays in view */
+  .cut-go { position: sticky; bottom: -10px; padding: 6px 0 10px; background: var(--card); }
+  .cut-go .primary { margin-left: auto; }
+}
 .cut select { width: auto; max-width: 100%; }
-.cut-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.cut-marks > select { margin-left: auto; }
+.cut-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .cut-list:empty { display: none; }
-.cut-list .time { width: 96px; font-family: var(--mono); padding: 4px 8px; }
-.cut-bar { position: sticky; top: 0; z-index: 2; background: var(--card); padding: 14px 0 4px; }
-.cut-track { position: relative; height: 40px; border-radius: 8px; background: var(--border); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
-.cut-track:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
-.cut-track.has-parts { background: repeating-linear-gradient(135deg, rgba(179, 38, 30, .7) 0 7px, rgba(179, 38, 30, .4) 7px 14px); }
+.cut-list .time { width: calc(10ch + 18px); font-family: var(--mono); padding: 4px 8px; }
+.cut-list .cut-no { min-width: 24px; height: 24px; padding: 0 6px; border: 0; border-radius: 7px; background: var(--part); color: #fff; font-weight: 700; font-size: 13px; line-height: 24px; }
+.cut-long { font: 12px var(--mono); min-width: 52px; }
+/* The bar (0.48.1, the user's wish: plain, every part in a colour of its
+   own): what goes is only the ground, --part is the colour of a part
+   (cut.js: paint). */
+.cut-bar { position: sticky; top: 0; z-index: 2; background: var(--card); padding: 14px 4px 4px; }
+.cut-track { position: relative; height: 48px; border-radius: 10px; background: var(--border); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cut-track:focus { outline: none; }
+.cut-track:focus-visible { box-shadow: 0 0 0 1px var(--muted); }
 .cut-layer { position: absolute; inset: 0; pointer-events: none; }
-.cut-kept { position: absolute; top: 0; bottom: 0; background: var(--ok); border-radius: 6px; }
-.cut-mark { position: absolute; top: -3px; bottom: -3px; border: 2px solid var(--navy); border-radius: 7px; }
-.cut-handle { position: absolute; top: -5px; bottom: -5px; width: 16px; margin-left: -8px; padding: 0; background: var(--amber); border: 2px solid #1c3f78; border-radius: 6px; cursor: ew-resize; pointer-events: auto; touch-action: none; }
-.cut-handle.start { left: 0; }
-.cut-handle.end { left: 100%; }
-.cut-handle.dragging, .cut-handle:focus-visible { outline: 3px solid var(--navy-2); outline-offset: 1px; }
-.cut-pending { position: absolute; top: 0; bottom: 0; background: rgba(255, 196, 0, .45); border-right: 3px solid var(--amber); pointer-events: none; }
-.cut-pending.from-start { border-right: 0; border-left: 3px solid var(--amber); }
+.cut-kept { position: absolute; top: 0; bottom: 0; background: var(--navy-2); opacity: .55; border-radius: 6px; }
+.cut-early { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--part, var(--navy-2)); opacity: .4; }
+.cut-really { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.cut-really:empty { display: none; }
+.cut-mark { position: absolute; top: 0; bottom: 0; background: linear-gradient(rgba(255, 255, 255, .14), rgba(255, 255, 255, 0) 60%) var(--part); }
+.cut-track.drop .cut-mark { background: repeating-linear-gradient(135deg, var(--part) 0 5px, transparent 5px 11px) var(--border); }
+.cut-mark .cut-no { position: absolute; left: 5px; top: 4px; color: #fff; font: 700 12px/1.3 var(--font); }
+.cut-mark .cut-no[hidden] { display: none; }
+.cut-track.drop .cut-mark .cut-no { background: var(--part); border-radius: 5px; padding: 0 4px; }
+.cut-handle { position: absolute; top: 0; bottom: 0; width: 8px; padding: 0; background: linear-gradient(rgba(0, 0, 0, .28), rgba(0, 0, 0, .28)) var(--part); border: 0; cursor: ew-resize; pointer-events: auto; touch-action: none; }
+.cut-handle::after { content: ""; position: absolute; left: calc(50% - 1px); top: 32%; bottom: 32%; width: 2px; border-radius: 1px; background: rgba(255, 255, 255, .85); }
+.cut-handle::before { content: ""; position: absolute; top: -4px; bottom: -4px; left: -7px; right: 0; } /* slim to look at, easy to take */
+.cut-handle.end::before { left: 0; right: -7px; }
+.cut-handle:hover { filter: brightness(1.25); }
+/* Outside the part, so the two never cover each other: on a long film a part is only some pixels wide. */
+.cut-handle.start { right: 100%; border-radius: 6px 0 0 6px; }
+.cut-handle.end { left: 100%; border-radius: 0 6px 6px 0; }
+.cut-handle.dragging, .cut-handle:focus { outline: 2px solid var(--fg); outline-offset: 1px; z-index: 1; }
+.cut-pending { position: absolute; top: 0; bottom: 0; background: rgba(255, 196, 0, .35); border-left: 3px solid var(--amber); pointer-events: none; }
 .cut-pending[hidden], .cut-tip[hidden] { display: none; }
-.cut-playhead { position: absolute; top: -7px; bottom: -7px; width: 3px; margin-left: -1.5px; background: var(--fg); border-radius: 2px; pointer-events: none; }
-.cut-tip { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); background: #1b2333; color: #fff; font: 600 12px var(--mono); padding: 3px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+.cut-playhead { position: absolute; top: -8px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--fg); box-shadow: 0 0 0 1px var(--card); pointer-events: none; }
+.cut-playhead::before { content: ""; position: absolute; left: -5px; top: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1px var(--card); }
+.cut-tip { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); background: #1b2333; color: #fff; font: 600 12px var(--mono); padding: 3px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; z-index: 2; }
 .cut-scale { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; font: 12px var(--mono); color: var(--muted); }
-.cut-now { color: var(--fg); font-weight: 700; }
+.cut-now { color: var(--fg); font-weight: 700; font-size: 15px; }
 .cut-scale > :last-child { margin-left: auto; }
 .cut-legend { flex: 1; text-align: center; font-family: var(--font); }
 @media (max-width: 640px) {
-  .cut-track { height: 48px; }
-  .cut-handle { width: 24px; margin-left: -12px; }
+  .cut-handle { width: 12px; }
+  .cut-handle.start::before { left: -14px; }
+  .cut-handle.end::before { right: -14px; }
+  .cut-bar { padding-left: 12px; padding-right: 12px; }
   .cut-scale { flex-wrap: wrap; }
   .cut-now { flex: 1; text-align: center; }
   .cut-legend { order: 4; flex-basis: 100%; text-align: left; }
@@ -585,7 +623,6 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   /* While cutting, the panel needs the room: the same rows, slim, no grip. */
   .viewer:has(.cut:not([hidden])) #viewer-under { --pz: 1 !important; }
   .viewer:has(.cut:not([hidden])) .pctl { border-top: 1px solid var(--border); padding-top: 4px; }
-  .viewer:has(.cut:not([hidden])) .pctl .pseek, .viewer:has(.cut:not([hidden])) .pctl .ptime { height: 36px; min-height: 36px; }
   .viewer:has(.cut:not([hidden])) .pctl .pbtn { height: 44px; }
   .viewer:has(.cut:not([hidden])) .pctl .pmain { margin: 0 0 6px; }
   .viewer:has(.cut:not([hidden])) .pctl .pplay svg { width: 28px; height: 28px; }
@@ -596,15 +633,12 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   .viewer:has(.cut:not([hidden])) .viewer-body { flex: 0 0 auto; height: 32vh; height: 32dvh; min-height: 0; }
   .viewer:has(.cut:not([hidden])) > #viewer-info, .viewer:has(.cut:not([hidden])) > #viewer-check { display: none; }
   .viewer:has(.cut:not([hidden])) .pctl .pbtn:not(.pmain) { display: none; }
-  /* 0.30.2 (the user's wish): the time line of the cut panel is the one
-     time line while cutting; the bar keeps only its row of big buttons. */
-  .viewer:has(.cut:not([hidden])) .pctl .pseek, .viewer:has(.cut:not([hidden])) .pctl .ptime { display: none; }
   .viewer:has(.cut:not([hidden])) .pctl::after { display: none; }
-  .viewer:has(.cut:not([hidden])) > .cut { flex: 1 1 auto; max-height: none; overscroll-behavior: contain; }
+  .viewer:has(.cut:not([hidden])) > .cut { flex: 1 1 0; height: auto; overscroll-behavior: contain; }
   /* Start and end right under the time line, where the thumb is. */
   .cut > * { order: 2; }
   .cut > .cut-bar { order: 0; }
-  .cut > .cut-marks { order: 1; }
+  .cut > :is(.cut-steps, .cut-marks) { order: 1; }
   .cut-marks .primary { flex: 1 1 0; }
 }
 
