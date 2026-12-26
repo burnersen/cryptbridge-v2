@@ -349,3 +349,52 @@ func TestLiveCutNotForMP4(t *testing.T) {
 		t.Errorf("%.2f s", got.Duration)
 	}
 }
+
+// TestLiveCutGapInsideKeyFrames: with a key frame every 4 seconds the
+// second of two parts begins before the first ends. Joined, that stretch
+// played twice (0.48.0); now the two are one, and the gap is said.
+func TestLiveCutGapInsideKeyFrames(t *testing.T) {
+	exe := liveFFmpeg(t)
+	dir := t.TempDir()
+	srt := filepath.Join(dir, "s.srt")
+	if err := os.WriteFile(srt, []byte("1\n00:00:05,000 --> 00:00:06,000\nHello\n\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	video := []string{"-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25:duration=30", "-i", srt, "-map", "0", "-c:v", "libx264", "-g", "100", "-keyint_min", "100", "-sc_threshold", "0"}
+	tool := &Tool{fixed: exe}
+	for name, args := range map[string][]string{"plain.mp4": nil, "subs.mkv": {"-map", "1", "-c:s", "srt"}} {
+		film := filepath.Join(dir, name)
+		if err := runChild(context.Background(), childOptions{}, exe, append(append([]string{"-v", "error", "-y"}, append(video, args...)...), film)...); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			parts  []Part
+			join   bool
+			length []float64
+			stayed int
+		}{
+			{[]Part{{6, 11}, {11.5, 15}}, true, []float64{11}, 1},             // 4 to 15
+			{[]Part{{6, 11}, {11, 15}}, true, []float64{11}, 0},               // they touch: nothing stayed that should not
+			{[]Part{{6, 11}, {12.5, 15}}, true, []float64{10}, 0},             // 4 to 11, 12 to 15
+			{[]Part{{6, 8}, {8, 9}, {9.6, 10}}, true, []float64{6}, 1},        // 4 to 10
+			{[]Part{{6, 11}, {11.5, 15}}, false, []float64{7, 7}, 0},          // two files: each as marked
+			{[]Part{{8, 11}}, true, []float64{3}, 0},                          // right at a key frame: from there, not from the one before
+			{[]Part{{0, 3}, {4, 7}, {25, 29}}, true, []float64{3 + 3 + 5}, 0}, // 24 to 29
+		} {
+			cut, err := tool.Cut(context.Background(), func() (io.ReadSeekCloser, error) { return os.Open(film) }, time.Now(), probeFile(t, film), c.parts, c.join, "mp4", t.TempDir(), func(string, float64) {})
+			if err != nil {
+				t.Errorf("%s %v: %v", name, c.parts, err)
+				continue
+			}
+			if len(cut.Pieces) != len(c.length) || cut.Stayed != c.stayed {
+				t.Errorf("%s %v: %d pieces, %d stayed", name, c.parts, len(cut.Pieces), cut.Stayed)
+				continue
+			}
+			for i, piece := range cut.Pieces {
+				if got := probeFile(t, piece.File).Duration; got < c.length[i]-0.15 || got > c.length[i]+0.15*float64(len(c.parts)+1) {
+					t.Errorf("%s %v, piece %d: %.2f s, not %.2f", name, c.parts, i, got, c.length[i])
+				}
+			}
+		}
+	}
+}

@@ -632,7 +632,10 @@ const Files = (() => {
 
   // jobLines: what a job of several videos says about each.
   const jobLines = (j) => (j.kind === "fetch" ? Fetch.jobLines(j) : j.kind === "repair" ? Repair.lines(j) :
-    j.kind === "cut" && j.live && j.live.mkv ? [h("small", { class: "muted", "data-k": "mkv", text: T("This film does not fit into an MP4, so the cut is an MKV.") })] : []);
+    j.kind === "cut" && j.live ? [
+      j.live.mkv ? h("small", { class: "muted", "data-k": "mkv", text: T("This film does not fit into an MP4, so the cut is an MKV.") }) : null,
+      j.live.stayed ? h("small", { class: "muted", "data-k": "stayed", text: T("Too short to be left out without loss, so they stayed in: {n} places between two parts.", { n: j.live.stayed }) }) : null,
+    ].filter(Boolean) : []);
 
   // stepRow: a job of several steps (mp4) shows the step and its share.
   function stepRow(j) {

@@ -180,6 +180,8 @@ type CutResult struct {
 	Pieces []Piece
 	// Left: subtitles are missing that the plan (PlanCut) had promised.
 	Left bool
+	// Stayed: how many gaps between two parts stayed in (closeGaps).
+	Stayed int
 }
 
 // Cut copies the parts of the film that open reads into files in dir: one
@@ -206,11 +208,29 @@ func (t *Tool) Cut(ctx context.Context, open Opener, modTime time.Time, info pro
 		split = inMP4(info) && slices.ContainsFunc(tracks, func(s subTrack) bool { return s.ext == ".srt" })
 	}
 	var failed *Failed
+	stayed := 0
+	spots, unknown := t.place(ctx, src, parts)
+	switch {
+	case unknown == nil:
+		if join {
+			spots, stayed = closeGaps(spots)
+		}
+		parts = nil
+		for _, s := range spots {
+			parts = append(parts, s.Part)
+		}
+	case !errors.As(unknown, &failed):
+		return CutResult{}, unknown
+	}
 	left := false
 	if split {
-		pieces, err := t.through(ctx, src, info, parts, join, format, dir, lost, tracks, step)
+		var pieces []Piece
+		err := unknown // where they begin has to be known for the subtitles
+		if err == nil {
+			pieces, err = t.through(ctx, src, info, spots, join, format, dir, lost, tracks, step)
+		}
 		if err == nil || !errors.As(err, &failed) {
-			return CutResult{Format: format, Pieces: pieces}, err
+			return CutResult{Format: format, Pieces: pieces, Stayed: stayed}, err
 		}
 		// Its subtitles are in the way. An MKV takes them as they are; only
 		// a film that is an MP4 already does without.
@@ -225,7 +245,7 @@ func (t *Tool) Cut(ctx context.Context, open Opener, modTime time.Time, info pro
 		format = FormatMKV
 		files, err = t.plain(ctx, src, info, parts, join, format, dir, lost, step)
 	}
-	return CutResult{Format: format, Pieces: piecesOf(files), Left: left}, err
+	return CutResult{Format: format, Pieces: piecesOf(files), Left: left, Stayed: stayed}, err
 }
 
 func piecesOf(files []string) (out []Piece) {

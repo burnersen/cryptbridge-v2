@@ -429,7 +429,7 @@ const PlayerBar = (() => {
   // itself; with the option on, the next file after 8 seconds.
   function ended(c) {
     if (sleep.endOfFile) { sleepStop(); return; }
-    if (!opt("autonext") || !c.after) return;
+    if (!opt("autonext") || !c.after || Cut.isOpen()) return; // while cutting one goes to the end on purpose
     const next = c.after;
     let left = 8;
     const label = h("span");

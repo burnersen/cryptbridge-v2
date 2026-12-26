@@ -72,7 +72,10 @@ jobs:
         run: go test -race -count=1 ./...
 
       - name: scripts of the page parse
-        run: for f in internal/web/assets/*.js extension/*.js extension/src/*.js; do node --check "$f"; done
+        run: for f in internal/web/assets/*.js internal/web/test/*.js extension/*.js extension/src/*.js; do node --check "$f"; done
+
+      - name: rules of the marks of a cut
+        run: node internal/web/test/cut_check.js
 
       # The package repair is in three programs, each with its own copy: a
       # newer one elsewhere is said, never an error (compare.sh).

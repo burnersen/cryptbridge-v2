@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
@@ -45,7 +46,7 @@ func checkParts(parts []ffmpeg.Part) error {
 	}
 	last := 0.0
 	for _, p := range parts {
-		if p.Start < last || p.End-p.Start < ffmpeg.MinPart || p.End > 1e7 {
+		if p.Start < last || p.End-p.Start < ffmpeg.MinPart-1e-6 || p.End > 1e7 {
 			return userr.New(http.StatusBadRequest, "The parts do not fit.", "Every part needs an end after its start, and parts must not overlap.")
 		}
 		last = p.End
@@ -110,10 +111,65 @@ func (s *Server) apiCut(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"job": id})
 }
 
+// apiCutKeys says where parts from these starts would really begin, before
+// anything is cut: POST /api/files/cut/keys {vault, path, starts}. Without
+// FFmpeg on this computer yet the answer is empty: the page then shows
+// nothing, and the cut fetches it.
+func (s *Server) apiCutKeys(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Vault  string    `json:"vault"`
+		Path   string    `json:"path"`
+		Starts []float64 `json:"starts"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p, err := drive.Clean(req.Path)
+	if err != nil || p == "" || len(req.Starts) > maxParts || slices.ContainsFunc(req.Starts, func(at float64) bool { return at < 0 || at > 1e7 }) {
+		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
+		return
+	}
+	if !whoOf(r).sees(req.Vault, p) {
+		s.fail(w, r, errNotShared())
+		return
+	}
+	var out struct {
+		Keys []ffmpeg.KeyTimes `json:"keys"`
+	}
+	if _, ok := s.ffmpeg.Path(); !ok || len(req.Starts) == 0 {
+		writeJSON(w, out)
+		return
+	}
+	d, err := s.app.Drive(req.Vault)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Only a few places of the film are read, straight from the cloud.
+	f, fi, err := d.OpenPieces(r.Context(), p)
+	if err != nil {
+		s.fail(w, r, fileErr(err))
+		return
+	}
+	defer f.Close() // read only
+	out.Keys, err = s.ffmpeg.KeyTimes(r.Context(), func() (io.ReadSeekCloser, error) { return f.Reader(), nil }, fi.ModTime(), req.Starts)
+	if err != nil {
+		if r.Context().Err() == nil {
+			s.fail(w, r, userr.Wrap(err, http.StatusBadGateway, "The video could not be looked at.", "The cloud did not answer in time. Try again."))
+		}
+		return
+	}
+	writeJSON(w, out)
+}
+
 // cutLive is what a cut says beside its step.
 type cutLive struct {
 	MKV  bool `json:"mkv"`  // the film did not fit into an MP4
 	Subs int  `json:"subs"` // subtitles saved beside the film
+	// Stayed: gaps between two parts that lie between two key frames, so
+	// they could not be left out.
+	Stayed int `json:"stayed"`
 }
 
 func openerOf(d *drive.Drive, p string) ffmpeg.Opener {
@@ -152,7 +208,7 @@ func (s *Server) cutFilm(ctx context.Context, d *drive.Drive, p string, req cutR
 		}
 		return err
 	}
-	said := cutLive{MKV: req.Format == ffmpeg.FormatMP4 && cut.Format == ffmpeg.FormatMKV}
+	said := cutLive{MKV: req.Format == ffmpeg.FormatMP4 && cut.Format == ffmpeg.FormatMKV, Stayed: cut.Stayed}
 	live(said)
 	names := ffmpeg.CutNames(path.Base(p), cut.Format, len(cut.Pieces))
 	for i, piece := range cut.Pieces {
