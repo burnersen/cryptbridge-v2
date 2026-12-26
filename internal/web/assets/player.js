@@ -439,6 +439,7 @@ const Player = (() => {
     }
     const t = e.target;
     if (t && t.matches && t.matches("textarea, select, input:not([type=range]):not([type=checkbox])")) return false;
+    if (e.ctrlKey && Cut.isOpen() && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { Cut.second(e.key === "ArrowLeft" ? -1 : 1); return true; }
     if (e.altKey || e.ctrlKey || e.metaKey || !c) return false;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (Cut.key(k)) return true;

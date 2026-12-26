@@ -52,6 +52,7 @@ async function run() {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await setUp(context, url);
     await desktop(await context.newPage(), url);
+    await studio(await context.newPage(), url);
     await live(await context.newPage(), url);
     await cutting(await context.newPage(), url);
     const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, storageState: await context.storageState() });
@@ -94,6 +95,8 @@ async function ready(page, url) {
     await page.waitForFunction(() => { const m = document.querySelector("#viewer video"); return m && m.readyState >= 2 && m.duration > 0; });
     await page.evaluate(() => document.querySelector("#viewer video").pause());
   };
+  page.snap = (on) => page.evaluate((on) => PlayerBar.store.set("cutsnap", on ? "1" : "0"), on);
+  await page.snap(false); // most tests want the marks where they were set; snapping() has its own
   page.at = (t) => page.evaluate((t) => { document.querySelector("#viewer video").currentTime = t; }, t);
   page.time = () => page.evaluate(() => document.querySelector("#viewer video").currentTime);
   page.parts = () => page.evaluate(() => [...document.querySelectorAll(".cut-list li")].map((li) => [...li.querySelectorAll("input")].map((i) => i.value).join("-")).join(" "));
@@ -241,6 +244,128 @@ async function desktop(page, url) {
   await page.close();
 }
 
+// studio: what came with 0.49: key frames, the longer bar, the picture that
+// follows, the buttons of a part, the list beside the film.
+async function studio(page, url) {
+  await ready(page, url);
+  await page.snap(true);
+  await page.film("Film.mp4");
+  await page.panel();
+  const shows = (want) => page.waitForFunction((want) => [...document.querySelectorAll(".cut-list li")]
+    .map((li) => [...li.querySelectorAll("input")].map((i) => i.value).join("-")).join(" ") === want, want, { timeout: 5000 });
+
+  // A start goes to its key frame, also one without an end yet; never into the part before.
+  await page.at(41.5);
+  await page.click(START);
+  await page.waitForFunction(() => /0:40\.0/.test(document.querySelector(".cut-marks").textContent));
+  await page.at(61);
+  await page.click(END);
+  assert.equal(await page.parts(), "0:40.0-1:01.0");
+  await page.mark(62, 70);
+  await page.waitForTimeout(1500);
+  assert.equal(await page.parts(), "0:40.0-1:01.0 1:02.0-1:10.0", "not into the part before");
+  await drag(page, ".cut-handle.start", 20);
+  await shows("0:44.0-1:01.0 1:02.0-1:10.0");
+  // With the keys from one key frame to the next and back.
+  const start = await page.box(".cut-handle.start");
+  await page.mouse.click(start.x + 3, start.y + 20);
+  await page.keyboard.press("ArrowRight");
+  await shows("0:48.0-1:01.0 1:02.0-1:10.0");
+  await page.waitForTimeout(1200);
+  await page.keyboard.press("ArrowLeft");
+  await shows("0:44.0-1:01.0 1:02.0-1:10.0");
+  // A time typed in goes there too, without taking the field away.
+  await page.locator(".cut-list input").nth(0).fill("0:51");
+  await page.locator(".cut-list input").nth(0).press("Tab");
+  await shows("0:48.0-1:01.0 1:02.0-1:10.0");
+  // Removing parts it is the end, where the film goes on.
+  await page.clear();
+  await page.selectOption("#viewer-cut-panel select >> nth=0", "drop");
+  await page.mark(41, 62);
+  await shows("0:41.0-1:00.0");
+  await page.selectOption("#viewer-cut-panel select >> nth=0", "keep");
+  await page.uncheck(".cut-marks .check input");
+  await page.clear();
+  await page.mark(41, 61);
+  await page.waitForTimeout(1500);
+  assert.equal(await page.parts(), "0:41.0-1:01.0", "switched off, the marks stay");
+
+  // The buttons of a part, Ctrl and the arrows, and "Show" stops at the end.
+  await page.at(43);
+  await page.click(".cut-here >> nth=0");
+  await page.at(45);
+  await page.click(".cut-here >> nth=1");
+  assert.equal(await page.parts(), "0:43.0-0:45.0");
+  await page.at(42);
+  await page.click(".cut-here >> nth=1");
+  assert.equal(await page.parts(), "0:43.0-0:45.0", "an end before the start is refused");
+  await page.click(".cut-list .link >> text=/^(Show|Zeigen)$/");
+  await page.waitForFunction(() => { const m = document.querySelector("#viewer video"); return m.paused && m.currentTime > 44.9; });
+  near(await page.time(), 45, 0.01, "stopped at the end of the part");
+  await page.keyboard.press("Control+ArrowRight");
+  near(await page.time(), 46, 0.01, "one second ahead");
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(500);
+  assert.ok(!(await page.evaluate(() => document.querySelector("#viewer video").paused)), "past the part it plays on");
+  await page.keyboard.press("Space");
+
+  // The longer bar: the time under the mouse stays there, marks keep to their time.
+  const track = await page.box(".cut-track"), x = track.x + track.width * 0.3, y = track.y + 20;
+  const click = async (share) => { await page.mouse.click(track.x + track.width * share, y); await page.waitForTimeout(100); return page.time(); };
+  near(await click(0.3), LENGTH * 0.3, 0.3, "before");
+  await page.mouse.move(x, y);
+  for (let i = 0; i < 2; i++) await page.mouse.wheel(0, -120);
+  await page.waitForFunction(() => document.querySelector(".cut-times").textContent === "4×");
+  near((await page.box(".cut-playhead")).x, x, 3, "the wheel keeps the place under the mouse");
+  near(await click(0.4), LENGTH * 0.3 + LENGTH / 40, 0.2, "a click on the longer bar");
+  near((await page.box(".cut-playhead")).x, track.x + track.width * 0.4, 3, "its line");
+  await page.mouse.wheel(0, -120);
+  await page.waitForFunction(() => document.querySelector(".cut-times").textContent === "8×");
+  await page.keyboard.press("Shift+ArrowRight"); // a minute ahead, out of what the bar shows
+  await page.waitForFunction(() => { const p = document.querySelector(".cut-playhead"), t = p.parentElement; return !p.hidden && p.offsetLeft >= 0 && p.offsetLeft <= t.offsetWidth; });
+  assert.ok(await page.isHidden(".cut-mark"), "a part beside what the bar shows");
+  const whole = await page.box(".cut-scroll");
+  await page.mouse.click(whole.x + whole.width * 44 / LENGTH, whole.y + 3);
+  assert.ok(await page.isVisible(".cut-mark"), "the slim line goes there");
+  await drag(page, ".cut-handle.end", 5000);
+  const end = await page.evaluate(() => [Cut.parse(document.querySelectorAll(".cut-list input")[1].value), Cut.parse(document.querySelector(".cut-scale > :last-child").textContent)]);
+  near(end[0], end[1], 0.11, "a handle goes no further than the bar shows");
+  for (let i = 0; i < 4; i++) await page.click(".cut-zoom button >> nth=0", { force: true });
+  assert.ok(await page.isHidden(".cut-scroll"));
+
+  // While one drags, the film goes from picture to picture, never throwing one away.
+  await page.evaluate(() => {
+    const m = document.querySelector("#viewer video");
+    window.went = { asked: 0, lost: 0 };
+    let open = false;
+    m.addEventListener("seeking", () => { went.asked++; if (open) went.lost++; open = true; });
+    m.addEventListener("seeked", () => { open = false; });
+  });
+  const h = await page.box(".cut-handle.end");
+  await page.mouse.move(h.x + 3, h.y + 20);
+  await page.mouse.down();
+  for (let i = 1; i <= 60; i++) { await page.mouse.move(h.x + 3 + i * 4, h.y + 20); await page.waitForTimeout(10); }
+  const tip = await page.locator(".cut-tip").textContent();
+  await page.waitForTimeout(400);
+  near(await page.time(), await page.evaluate((t) => Cut.parse(t), tip), 0.06, "at rest the film is where the handle is, before one lets go");
+  const went = await page.evaluate(() => went);
+  assert.ok(went.asked > 5 && went.lost === 0, "pictures on the way: " + JSON.stringify(went));
+  await page.mouse.up();
+
+  // The list beside the film on a wide screen, below it on a narrower one; nothing covers anything.
+  for (const [width, height, beside] of [[1920, 950, true], [1100, 700, true], [1000, 800, false], [760, 900, false]]) {
+    await page.setViewportSize({ width, height });
+    const [film, list, bar] = [await page.box("#viewer-body"), await page.box(".cut-side select"), await page.box(".cut-marks")];
+    assert.equal(list.x >= film.x + film.width - 1, beside, `the list at ${width}`);
+    assert.ok(beside || list.y >= bar.y + bar.height, `the rows at ${width}`);
+    assert.ok(film.height > height * 0.3, `room for the film at ${width}: ${film.height}`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `nothing sideways at ${width}`);
+    if (process.env.KEEP) await page.screenshot({ path: path.join(root, `w${width}.png`) });
+  }
+  await page.clear();
+  await page.close();
+}
+
 // live: a film whose sound the browser does not play comes through FFmpeg
 // (tracks.js) and is marked in the time of the film all the same.
 async function live(page, url) {
@@ -320,7 +445,7 @@ async function cutting(page, url) {
   await page.selectOption("#viewer-cut-panel select >> nth=0", "keep");
   await page.mark(40, 60);
   await page.mark(100, 120);
-  await page.uncheck("#viewer-cut-panel .check:not([hidden]) input >> nth=0");
+  await page.uncheck(".cut-go .check:not([hidden]) input >> nth=0");
   await go.click();
   await wait("Film-cut2.mp4");
   near(lengthOf("Film-cut1.mp4"), 20, 0.2, "the first of two files");
@@ -367,6 +492,8 @@ async function finger(page, url) {
     const at = await page.box(side);
     assert.ok(at.x >= 0 && at.x + at.width <= 390, side + " stays on the screen at the edge");
   }
+  const [marks, mode] = [await page.box(".cut-marks"), await page.box(".cut-side select")];
+  assert.ok(mode.y >= marks.y + marks.height, "the rows do not cover each other");
   assert.ok(await page.evaluate(() => { const p = document.getElementById("viewer-cut-panel"); return p.scrollWidth <= p.clientWidth; }), "nothing to scroll sideways");
   if (process.env.KEEP) await page.screenshot({ path: path.join(root, "phone.png") });
   await page.close();

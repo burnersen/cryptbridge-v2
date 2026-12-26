@@ -42,6 +42,13 @@ assert.equal(Marks.fit(30.06, [10.5, 30.04]), 30.04, "rounding never makes parts
 assert.equal(Marks.fit(99.98, [30.54, 99.96]), 99.96, "nor longer than the film");
 assert.equal(Marks.fit(12.34, [10.5, 30]), 12.3);
 
+same(Marks.view(1000, 4, 500, 0.5), { from: 375, span: 250 }, "a longer bar: the time stays at its place");
+same(Marks.view(1000, 4, 10, 0.5), { from: 0, span: 250 }, "not before the beginning");
+same(Marks.view(1000, 4, 990, 0.5), { from: 750, span: 250 }, "nor beyond the end");
+assert.equal(Marks.most(15), 1, "a short film needs none");
+assert.equal(Marks.most(600), 32);
+assert.equal(Marks.most(36000), 256);
+
 same(Marks.kept(two, "keep", 100), two);
 same(Marks.kept([[4.1, 4.6]], "keep", 100), [[4.1, 4.6]], "the shortest part, whatever the computer makes of tenths");
 same(Marks.kept(two, "drop", 100), [[0, 10], [20, 30.04], [40, 100]]);

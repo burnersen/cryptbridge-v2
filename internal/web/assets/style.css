@@ -481,10 +481,12 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
    bar keeps its buttons. In full screen the panel is hidden, there it is
    the player's as always. */
 .viewer:not(:fullscreen):has(.cut:not([hidden])) .pctl :is(.pseek, .ptime, .pkeys) { display: none; }
-.cut-steps { display: none; }
+.cut-row.cut-steps { display: none; }
 @media (pointer: coarse) {
   .cut-keys { display: none; }
-  .cut-steps { display: flex; flex-wrap: nowrap; gap: 8px; }
+  .cut-row.cut-steps { display: flex; flex-wrap: nowrap; gap: 8px; }
+  .cut-zoom button { min-width: 40px; min-height: 34px; }
+  .cut-here { min-width: 38px; min-height: 36px; }
   .cut-steps button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px 4px; font-size: 13.5px; white-space: nowrap; }
 }
 .cut-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -496,7 +498,38 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   .cut-go .primary { margin-left: auto; }
 }
 .cut select { width: auto; max-width: 100%; }
-.cut-marks > select { margin-left: auto; }
+.cut-marks > .check { margin-left: auto; }
+.cut-side > select { align-self: flex-start; }
+.cut-span { display: inline-flex; align-items: center; gap: 6px; }
+.cut-here { min-width: 30px; padding: 4px 6px; font-size: 16px; line-height: 1.3; }
+.cut-main, .cut-side { display: contents; }
+.cut-main > *, .cut-side > * { flex-shrink: 0; }
+/* 0.49 (the user's wish, as in his Video Studio): on a wide screen the film
+   and its bar stand left, big, and the parts right beside them. The parts of
+   the panel lie in the grid of the viewer. */
+@media (min-width: 1100px) and (min-height: 520px) {
+  .viewer:not(:fullscreen):has(.cut:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) 420px; grid-template-rows: auto auto minmax(0, 1fr) repeat(4, auto); }
+  .viewer:not(:fullscreen) .cut:not([hidden]) { display: contents; }
+  .viewer:has(.cut:not([hidden])) > * { grid-column: 1; }
+  .viewer:has(.cut:not([hidden])) > .viewer-bar { grid-column: 1 / -1; grid-row: 1; }
+  .viewer:has(.cut:not([hidden])) > #viewer-error { grid-column: 1 / -1; grid-row: 2; }
+  .viewer:has(.cut:not([hidden])) > .viewer-body { grid-row: 3; min-height: 0; }
+  .viewer:has(.cut:not([hidden])) > #viewer-info { grid-row: 4; }
+  .viewer:has(.cut:not([hidden])) > #viewer-check { grid-row: 5; max-height: 25vh; }
+  .viewer:has(.cut:not([hidden])) > #viewer-under { grid-row: 6; }
+  .cut-main { grid-column: 1; grid-row: 7; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 0 14px max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: var(--card); border-top: 1px solid var(--border); font-size: 13.5px; }
+  .cut-side { grid-column: 2; grid-row: 3 / -1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px max(14px, env(safe-area-inset-right)) 0 14px; background: var(--card); border-left: 1px solid var(--border); font-size: 13.5px; }
+  .cut-main > .cut-bar { flex: 1 0 100%; }
+  .cut-main > .cut-marks { flex: 1 1 0; min-width: min(100%, 640px); }
+  .cut-main > .cut-row.cut-steps { display: flex; flex-wrap: nowrap; gap: 6px; }
+  .cut-main > .cut-steps button { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+  .cut-side > select { align-self: stretch; }
+  .cut-list { gap: 10px; }
+  .cut-list > li { gap: 6px 14px; padding: 10px; border: 1px solid var(--border); border-left: 4px solid var(--part); border-radius: 10px; }
+  .cut-list .cut-span { flex-basis: 100%; }
+  .cut-side > .cut-go { bottom: 0; flex-direction: column; align-items: stretch; margin-top: auto; padding: 10px 0 14px; }
+  .cut-side > .cut-go .primary { margin: 4px 0 0; min-height: 44px; }
+}
 .cut-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .cut-list:empty { display: none; }
 .cut-list .time { width: calc(10ch + 18px); font-family: var(--mono); padding: 4px 8px; }
@@ -510,6 +543,13 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .cut-track:focus { outline: none; }
 .cut-track:focus-visible { box-shadow: 0 0 0 1px var(--muted); }
 .cut-layer { position: absolute; inset: 0; pointer-events: none; }
+/* Zoomed: under the bar the whole film as a slim line, its thumb what the bar shows. */
+.cut-scroll { position: relative; height: 6px; margin-top: 8px; border-radius: 3px; background: var(--border); cursor: pointer; touch-action: none; }
+.cut-scroll::before { content: ""; position: absolute; inset: -6px 0; }
+.cut-thumb { position: absolute; top: 0; bottom: 0; min-width: 14px; border-radius: 3px; background: var(--muted); }
+.cut-zoom { display: inline-flex; align-items: center; gap: 4px; }
+.cut-zoom button { min-width: 30px; padding: 1px 8px; font: 600 15px/1.4 var(--font); }
+.cut-times { min-width: 4ch; text-align: center; }
 .cut-kept { position: absolute; top: 0; bottom: 0; background: var(--navy-2); opacity: .55; border-radius: 6px; }
 .cut-early { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--part, var(--navy-2)); opacity: .4; }
 .cut-really { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
@@ -533,7 +573,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .cut-playhead { position: absolute; top: -8px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--fg); box-shadow: 0 0 0 1px var(--card); pointer-events: none; }
 .cut-playhead::before { content: ""; position: absolute; left: -5px; top: -3px; width: 12px; height: 12px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1px var(--card); }
 .cut-tip { position: absolute; bottom: calc(100% + 10px); transform: translateX(-50%); background: #1b2333; color: #fff; font: 600 12px var(--mono); padding: 3px 7px; border-radius: 6px; white-space: nowrap; pointer-events: none; z-index: 2; }
-.cut-scale { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; font: 12px var(--mono); color: var(--muted); }
+.cut-scale { display: flex; align-items: center; gap: 10px; margin-top: 8px; font: 12px var(--mono); color: var(--muted); }
 .cut-now { color: var(--fg); font-weight: 700; font-size: 15px; }
 .cut-scale > :last-child { margin-left: auto; }
 .cut-legend { flex: 1; text-align: center; font-family: var(--font); }
@@ -636,9 +676,6 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   .viewer:has(.cut:not([hidden])) .pctl::after { display: none; }
   .viewer:has(.cut:not([hidden])) > .cut { flex: 1 1 0; height: auto; overscroll-behavior: contain; }
   /* Start and end right under the time line, where the thumb is. */
-  .cut > * { order: 2; }
-  .cut > .cut-bar { order: 0; }
-  .cut > :is(.cut-steps, .cut-marks) { order: 1; }
   .cut-marks .primary { flex: 1 1 0; }
 }
 
