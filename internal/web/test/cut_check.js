@@ -13,7 +13,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "assets", "cut.js"), "utf8");
-const { Marks, stamp, parse } = vm.runInNewContext(source + "\nCut;", { UI: {} });
+const { Marks, stamp, parse } = vm.runInNewContext(source + "\nCut;", { UI: {}, document: { addEventListener() {} } });
 const same = (got, want, why) => assert.deepEqual(JSON.parse(JSON.stringify(got)), want, why);
 
 const part = [[100, 200]];

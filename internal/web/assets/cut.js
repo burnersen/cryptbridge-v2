@@ -112,7 +112,7 @@ const Cut = (() => {
   const kept = (c) => Marks.kept(c.cut.segments, c.cut.mode, length(c));
 
   function makeTimeline(c) {
-    const m = c.media, tl = { zoom: 1, view: null, held: null };
+    const m = c.media, tl = { zoom: 1, view: null, held: null, aim: null, next: null, going: false, near: false, fine: false };
     tl.track = h("div", { class: "cut-track", tabindex: "0", role: "slider", "aria-label": T("Position in the film") });
     tl.kept = h("div", { class: "cut-layer" });
     tl.early = h("div", { class: "cut-layer" });
@@ -192,8 +192,8 @@ const Cut = (() => {
     // seek goes to t, exactly.
     tl.seek = (t) => {
       clearTimeout(tl.late);
-      tl.next = null;
-      tl.going = tl.near = false;
+      tl.next = tl.aim = null;
+      tl.going = tl.near = tl.fine = false;
       m.currentTime = t;
       drawPlayhead(c, t);
     };
@@ -205,30 +205,54 @@ const Cut = (() => {
     // (fastSeek); as soon as the hand rests, to the place itself.
     tl.follow = (t) => {
       tl.held = t;
+      tl.aim = null;
       drawPlayhead(c, t);
       if (Tracks.isLive(c)) { m.currentTime = t; return; } // played live, the film waits by itself (tracks.js)
       tl.next = t;
+      if (!tl.going || tl.fine) go(); // the exact place of a moment ago is not worth waiting for
+    };
+    // letGo ends the dragging at t: the film goes exactly there, but the
+    // picture of the key frame comes first where the browser has it quicker.
+    // 0.48.1 threw it away: from a cloud every click then took three times
+    // as long until one saw anything.
+    tl.letGo = (t) => {
+      tl.held = null;
+      if (!tl.near || Tracks.isLive(c)) { tl.seek(t); return; }
+      tl.aim = t;
+      drawPlayhead(c, t);
       if (!tl.going) go();
     };
+    // settle: the user does something else before the exact place is there.
+    // It must count from there, a mark above all.
+    tl.settle = () => { if (tl.aim !== null) tl.seek(tl.aim); };
     function go() {
       clearTimeout(tl.late);
       const t = tl.next;
       tl.next = null;
-      if (t === null) {
-        tl.going = false;
-        if (tl.near) tl.late = setTimeout(() => { if (tl.near && tl.held !== null) { tl.near = false; tl.going = true; m.currentTime = tl.held; arm(); } }, 120);
+      tl.fine = false;
+      if (t !== null) {
+        tl.near = typeof m.fastSeek === "function" && Math.abs(m.currentTime - t) > 5;
+        if (tl.near) m.fastSeek(t); else m.currentTime = t;
+        wait();
         return;
       }
-      tl.going = true;
-      tl.near = typeof m.fastSeek === "function" && Math.abs(m.currentTime - t) > 5;
-      if (tl.near) m.fastSeek(t); else m.currentTime = t;
-      arm();
+      tl.going = false;
+      if (tl.near) tl.late = setTimeout(() => {
+        if (tl.aim !== null) { tl.seek(tl.aim); return; }
+        if (tl.held === null) return;
+        tl.near = false;
+        tl.fine = true;
+        m.currentTime = tl.held;
+        wait();
+      }, tl.aim === null ? 120 : 40);
     }
-    // A cloud may take long for a place: then the newest is worth more.
-    const arm = () => { clearTimeout(tl.late); tl.late = setTimeout(go, 700); };
-    m.addEventListener("seeked", () => { if (tl.going) requestAnimationFrame(() => { if (tl.going) go(); }); });
-    // letGo ends the dragging at t: the film goes exactly there.
-    tl.letGo = (t) => { tl.held = null; tl.seek(t); };
+    // wait: for the picture. A cloud may take long for a place: then the
+    // newest is worth more, but only if there is a newer one.
+    function wait() {
+      tl.going = true;
+      tl.late = setTimeout(function look() { if (tl.next !== null) go(); else tl.late = setTimeout(look, 200); }, 700);
+    }
+    m.addEventListener("seeked", () => { if (tl.going) requestAnimationFrame(() => { if (tl.going && !m.seeking) go(); }); });
     // A click or a drag on the bar: the film follows.
     tl.track.addEventListener("pointerdown", (ev) => {
       if (ev.target.closest(".cut-handle") || !length(c)) return;
@@ -252,7 +276,7 @@ const Cut = (() => {
         if (n === "durationchange" || n === "loadedmetadata") { drawTimeline(c); return; }
         // The film went out of the stretch the bar shows: the bar follows.
         const at = pct(c, m.currentTime);
-        if (tl.zoom > 1 && tl.held === null && (n === "seeking" || !m.paused) && (at < 0 || at > 100)) tl.show(m.currentTime, 0.1); else drawPlayhead(c);
+        if (tl.zoom > 1 && tl.held === null && tl.aim === null && (n === "seeking" || !m.paused) && (at < 0 || at > 100)) tl.show(m.currentTime, 0.1); else drawPlayhead(c);
       });
     }
     // "Show" plays one part and stops at its end; another place or a pause by hand ends that.
@@ -263,7 +287,7 @@ const Cut = (() => {
 
   function drawPlayhead(c, at) {
     const tl = c.tl, cut = c.cut;
-    const t = at !== undefined ? at : tl.held !== null ? tl.held : c.media.currentTime, x = pct(c, t);
+    const t = at !== undefined ? at : tl.held !== null ? tl.held : tl.aim !== null ? tl.aim : c.media.currentTime, x = pct(c, t);
     tl.playhead.style.left = x + "%";
     tl.playhead.hidden = x < -0.01 || x > 100.01;
     tl.track.setAttribute("aria-valuetext", stamp(t));
@@ -342,6 +366,8 @@ const Cut = (() => {
   function askKeys(c) {
     clearTimeout(c.tl.asking);
     c.tl.asking = setTimeout(async () => {
+      // The picture comes first: both want the line to the cloud.
+      if (cur === c && isOpen() && (c.media.seeking || c.tl.held !== null || c.tl.aim !== null)) { askKeys(c); return; }
       const starts = [...new Set([...kept(c).map(([a]) => a), ...(c.cut.start === null ? [] : [c.cut.start])])].filter((t) => t > 0 && !c.cut.keys.has(t));
       if (!c.cut.segments.length && c.cut.start === null) return;
       settle(); // of starts asked for before the answer is known already
@@ -707,6 +733,7 @@ const Cut = (() => {
   // key: I, O, comma and full stop while the panel is open; true when the key was used.
   function key(k) {
     if (!isOpen()) return false;
+    cur.tl.settle();
     // In full screen the panel is hidden: the picture says what was marked.
     if (k === "i") { markStart(cur); cur.controls.osd(T("Start marked: {time}", { time: stamp(now(cur)) })); return true; }
     if (k === "o") {
@@ -720,7 +747,11 @@ const Cut = (() => {
   }
 
   // second goes one second back or ahead (Ctrl and an arrow key).
-  const second = (by) => { if (isOpen()) step(cur, by); };
+  const second = (by) => { if (isOpen()) { cur.tl.settle(); step(cur, by); } };
+
+  document.addEventListener("pointerdown", (ev) => {
+    if (isOpen() && !(ev.target.closest && ev.target.closest(".cut-track"))) cur.tl.settle();
+  }, true);
 
   return { toggle, close, key, second, isOpen, stamp, parse, pick, Marks };
 })();

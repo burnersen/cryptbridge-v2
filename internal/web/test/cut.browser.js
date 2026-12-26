@@ -217,7 +217,31 @@ async function desktop(page, url) {
   await page.evaluate(() => { document.querySelector("#viewer video").fastSeek = function (t) { this.currentTime = Math.floor(t / 4) * 4; }; });
   const wide = await page.box(".cut-track");
   await page.mouse.click(wide.x + wide.width * 150.5 / LENGTH, wide.y + 20);
-  near(await page.time(), 150.5, 0.2, "a click on the bar in Firefox");
+  await page.waitForFunction(() => Math.abs(document.querySelector("#viewer video").currentTime - 150.5) < 0.2, null, { timeout: 3000 }); // a click on the bar in Firefox
+  // First the picture of the key frame, thrown away by nothing, then the place itself.
+  await page.evaluate(() => {
+    const m = document.querySelector("#viewer video");
+    window.saw = [];
+    m.addEventListener("seeked", () => saw.push(Math.round(m.currentTime * 10) / 10));
+  });
+  await page.mouse.click(wide.x + wide.width * 50.5 / LENGTH, wide.y + 20);
+  await page.waitForFunction(() => saw.length === 2);
+  const saw = await page.evaluate(() => saw);
+  assert.equal(saw[0], 48, "the key frame first");
+  near(saw[1], 50.5, 0.2, "then the place");
+  // A mark set before the exact place is there counts from there all the same.
+  await page.evaluate(([x, y]) => {
+    const track = document.querySelector(".cut-track"), ev = (n, e) => e.dispatchEvent(new PointerEvent(n, { clientX: x, clientY: y, bubbles: true, pointerId: 1 }));
+    track.setPointerCapture = () => { /* no real pointer */ };
+    ev("pointerdown", track);
+    ev("pointerup", track);
+    window.rough = document.querySelector("#viewer video").currentTime;
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "i", bubbles: true }));
+    delete track.setPointerCapture;
+  }, [wide.x + wide.width * 190.5 / LENGTH, wide.y + 20]);
+  assert.equal(await page.evaluate(() => rough), 188);
+  assert.match(await page.locator(".cut-marks").textContent(), /3:10\.[4-6]/, "marked where one clicked");
+  await page.click(".cut-marks .danger");
   await page.evaluate(() => { delete document.querySelector("#viewer video").fastSeek; });
 
   // The bar: a click goes to the place, also on a scaled page.
