@@ -357,7 +357,11 @@ func (s *Server) shrinkOne(ctx context.Context, t shrinkTask, p string, number i
 		dir = ""
 	}
 	o.Name = name
-	defer func() { o.Seconds = time.Since(began).Seconds() }()
+	end := s.sources.begin(t.vault, p)
+	defer func() {
+		o.Seconds = time.Since(began).Seconds()
+		end(o.Converted && o.Error == "")
+	}()
 	fail := func(code string, err error) shrink.Outcome {
 		if ctx.Err() == nil {
 			o.Error = code

@@ -198,3 +198,62 @@ func TestFFmpegFreeWhileSaving(t *testing.T) {
 		}
 	}
 }
+
+// The player closes when a cut starts, and the original is often deleted
+// right away: it goes only once the cut is saved, and stays if there is none.
+func TestDeleteWaitsForTheCut(t *testing.T) {
+	p, id := vaultPage(t)
+	parts := []map[string]float64{{"start": 1, "end": 5}}
+	saving, release := make(chan struct{}, 1), make(chan struct{})
+	p.srv.beforeSave = func() {
+		saving <- struct{}{}
+		<-release
+	}
+	step := func(job string) string {
+		for _, j := range p.srv.jobs.List() {
+			if j.ID == job {
+				return j.Step
+			}
+		}
+		return ""
+	}
+	for _, c := range []struct{ ffmpeg, path, left, state string }{
+		{writesMP4, "Films", "", "done"}, // the folder around it, too
+		{"exit 1\n", "Films/Film.mkv", "Film.mkv", "failed"},
+	} {
+		fakeFFmpeg(t, p, c.ffmpeg)
+		p.upload(id, "Films/Film.mkv", "film", "")
+		if c.state == "failed" { // hold FFmpeg back until the deleting waits
+			p.srv.convertSlot <- struct{}{}
+		}
+		cut := p.mustPost("/api/files/cut", map[string]any{"vault": id, "path": "Films/Film.mkv", "parts": parts})["job"].(string)
+		if c.state == "done" {
+			<-saving
+		}
+		del := p.mustPost("/api/files/delete", map[string]any{"vault": id, "paths": []string{c.path}})["job"].(string)
+		for stop := time.Now().Add(5 * time.Second); step(del) != "source"; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(stop) {
+				t.Fatalf("the deleting does not wait: %q", step(del))
+			}
+		}
+		if got := p.list(id, "Films"); got != "Film.mkv" {
+			t.Fatalf("while the cut runs: %q", got)
+		}
+		if c.state == "done" {
+			close(release)
+		} else {
+			<-p.srv.convertSlot
+		}
+		p.waitJob(cut)
+		if j := p.waitJob(del); j["state"] != c.state {
+			t.Fatalf("deleting: %v", j)
+		}
+		if c.left == "" {
+			if got := p.list(id, ""); got != "" {
+				t.Fatalf("left: %q", got)
+			}
+		} else if got := p.list(id, "Films"); got != c.left {
+			t.Fatalf("left: %q, not %q", got, c.left)
+		}
+	}
+}

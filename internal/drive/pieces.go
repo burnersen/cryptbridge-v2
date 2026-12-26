@@ -40,6 +40,8 @@ type Pieces struct {
 	obj  fs.Object // the file in the cloud; nil: read through file
 	file File      // the file through the VFS (a folder of this computer, a waiting upload)
 
+	reads *reads // set: every request leaves the line to a player that waits (Behind)
+
 	mu     sync.Mutex
 	rc     io.ReadCloser // the open reading of obj
 	kept   map[int64][]byte
@@ -78,6 +80,10 @@ func (d *Drive) OpenPieces(ctx context.Context, p string) (*Pieces, os.FileInfo,
 	out.file, out.size = f, fi.Size()
 	return out, fi, nil
 }
+
+// Behind says that the file is read for work in the background, before
+// anything is read: a player that waits for the cloud goes first.
+func (d *Drive) Behind(p *Pieces) { p.reads = d.reads }
 
 // Failed is the first error of the cloud while reading (nil: everything
 // asked for was read). A caller that got nothing out of the file learns
@@ -167,6 +173,9 @@ func (p *Pieces) piece(i int64) ([]byte, error) {
 	}
 	buf := make([]byte, to-from)
 	var err error
+	if p.reads != nil {
+		p.reads.hold(p.ctx, pieceSize/2) // two seconds at most
+	}
 	for range pieceTries {
 		if err = p.fetch(buf, from); err == nil || p.ctx.Err() != nil {
 			break

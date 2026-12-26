@@ -452,6 +452,7 @@ func (s *Server) filmFrame(ctx context.Context, d *drive.Drive, vault, p string,
 		return nil, err
 	}
 	defer film.Close() // read only
+	d.Behind(film)
 	open := func() (io.ReadSeekCloser, error) { return film.Reader(), nil }
 	type try struct {
 		at    float64

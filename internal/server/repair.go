@@ -276,7 +276,9 @@ func (s *Server) repairJob(ctx context.Context, t repairTask, steps jobs.Steps, 
 	failed := 0
 	for i, f := range t.files {
 		tell(i)
+		end := s.sources.begin(t.vault, f.Path)
 		o, err := s.repairOne(ctx, t, f, work, steps)
+		end(o.Result != "")
 		if ctx.Err() != nil && o.Result == "" {
 			return ctx.Err() // stopped: the video is not done, nothing to show of it
 		}

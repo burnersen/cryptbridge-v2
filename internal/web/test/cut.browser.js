@@ -348,9 +348,11 @@ async function studio(page, url) {
   await page.keyboard.press("Shift+ArrowRight"); // a minute ahead, out of what the bar shows
   await page.waitForFunction(() => { const p = document.querySelector(".cut-playhead"), t = p.parentElement; return !p.hidden && p.offsetLeft >= 0 && p.offsetLeft <= t.offsetWidth; });
   assert.ok(await page.isHidden(".cut-mark"), "a part beside what the bar shows");
+  await page.waitForFunction(() => !document.querySelector("#viewer video").seeking);
+  await page.waitForTimeout(300); // the bar follows the film once more when it gets there
   const whole = await page.box(".cut-scroll");
   await page.mouse.click(whole.x + whole.width * 44 / LENGTH, whole.y + 3);
-  assert.ok(await page.isVisible(".cut-mark"), "the slim line goes there");
+  await page.waitForSelector(".cut-mark", { timeout: 3000 }); // the slim line goes there
   await drag(page, ".cut-handle.end", 5000);
   const end = await page.evaluate(() => [Cut.parse(document.querySelectorAll(".cut-list input")[1].value), Cut.parse(document.querySelector(".cut-scale > :last-child").textContent)]);
   near(end[0], end[1], 0.11, "a handle goes no further than the bar shows");
@@ -449,8 +451,15 @@ async function cutting(page, url) {
   // A time typed in and at once a click on "Cut": the click counts.
   await page.locator(".cut-list input").nth(1).fill("1:03");
   await go.click();
+  await page.waitForFunction(() => document.getElementById("viewer").hidden, null, { timeout: 5000 }); // nothing left to do in the player
   await wait("Film-cut.mp4");
   near(lengthOf("Film-cut.mp4"), 63 - 44, 0.2, "one part");
+  const again = async () => {
+    await page.waitForFunction(() => document.getElementById("viewer").hidden);
+    await page.film("Film.mp4");
+    await page.panel();
+  };
+  await again();
   assert.equal(await page.parts(), "", "the marks are done with");
 
   await page.mark(40, 60);
@@ -459,6 +468,7 @@ async function cutting(page, url) {
   await wait("Film-cut (2).mp4");
   near(lengthOf("Film-cut (2).mp4"), 40, 0.3, "two parts in one file");
 
+  await again();
   await page.mark(40, 60);
   await page.mark(100, 120);
   await page.selectOption("#viewer-cut-panel select >> nth=0", "drop");
@@ -466,6 +476,7 @@ async function cutting(page, url) {
   await wait("Film-cut (3).mp4");
   near(lengthOf("Film-cut (3).mp4"), LENGTH - 40, 0.4, "two parts removed");
 
+  await again();
   await page.selectOption("#viewer-cut-panel select >> nth=0", "keep");
   await page.mark(40, 60);
   await page.mark(100, 120);

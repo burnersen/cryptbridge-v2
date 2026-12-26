@@ -85,8 +85,10 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info := jobOf(r, jobs.Job{Kind: req.Format, Vault: req.Vault, Count: 1, Title: path.Base(p)})
+	end := s.sources.begin(req.Vault, p)
 	id := s.jobs.StartSteps(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps) error {
 		err := s.repack(ctx, d, req.Vault, p, req.Format, req.Sound, req.Trash, steps)
+		end(err == nil)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", req.Format, "err", err)
 		}
@@ -182,7 +184,7 @@ func (s *Server) saveWorkOf(ctx context.Context, d *drive.Drive, file, target st
 	if err != nil {
 		return "", err
 	}
-	body := &counting{r: f, size: st.Size(), steps: steps}
+	body := &counting{r: d.GiveWay(ctx, f), size: st.Size(), steps: steps}
 	return d.Upload(ctx, target, body, st.Size(), modified, drive.UploadKeep)
 }
 
@@ -204,11 +206,7 @@ func (s *Server) repack(ctx context.Context, d *drive.Drive, vault, p, format, s
 	defer os.RemoveAll(work) // ignore the error: emptied at the next start
 	out := filepath.Join(work, "film."+format)
 	steps("convert", 0)
-	open := func() (io.ReadSeekCloser, error) {
-		f, _, err := d.OpenFile(p)
-		return f, err
-	}
-	err = s.ffmpeg.Remux(ctx, open, fi.ModTime(), film, format, sound, out, func(share float64) { steps("convert", share) })
+	err = s.ffmpeg.Remux(ctx, openerOf(d, p), fi.ModTime(), film, format, sound, out, func(share float64) { steps("convert", share) })
 	done() // FFmpeg has ended: the next job may start while this one saves
 	if err != nil {
 		var failed *ffmpeg.Failed

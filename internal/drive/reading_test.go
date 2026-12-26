@@ -13,6 +13,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -292,4 +293,113 @@ func TestWritingThroughTheLayer(t *testing.T) {
 	if _, _, err := d.OpenFile("a.txt"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the old name: %v", err)
 	}
+}
+
+// oneLine is a cloud at the end of a home line: 8 MB a second for all
+// connections together.
+type oneLine struct {
+	*slowCloud
+	mu   sync.Mutex
+	free time.Time
+}
+
+type lineObject struct {
+	fs.Object
+	l *oneLine
+}
+
+type lineReader struct {
+	io.ReadCloser
+	l *oneLine
+}
+
+func (l *oneLine) List(ctx context.Context, dir string) (fs.DirEntries, error) {
+	entries, err := l.Fs.List(ctx, dir)
+	for i, e := range entries {
+		if o, ok := e.(fs.Object); ok {
+			entries[i] = &lineObject{o, l}
+		}
+	}
+	return entries, err
+}
+
+func (o *lineObject) Open(ctx context.Context, options ...fs.OpenOption) (io.ReadCloser, error) {
+	rc, err := o.Object.Open(ctx, options...)
+	return lineReader{rc, o.l}, err
+}
+
+func (r lineReader) Read(b []byte) (int, error) {
+	n, err := r.ReadCloser.Read(b[:min(len(b), 64<<10)])
+	r.l.mu.Lock()
+	r.l.free = maxTime(r.l.free, time.Now()).Add(time.Duration(n) * time.Second / (8 << 20))
+	until := r.l.free
+	r.l.mu.Unlock()
+	time.Sleep(time.Until(until))
+	return n, err
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// Where the user goes in a film comes first (0.49.1): a cut that reads the
+// same film leaves the line to the player, and goes on afterwards.
+func TestPlayerGoesFirst(t *testing.T) {
+	base := testDrive(t, map[string][]byte{"film.mkv": make([]byte, 400<<20)})
+	line := &oneLine{slowCloud: &slowCloud{Fs: base.Fs()}}
+	opt := base.vfs.Opt
+	opt.ChunkStreams, opt.ChunkSize, opt.ReadAhead = 4, 64<<20, 16<<20
+	opt.CacheMode = vfscommon.CacheModeFull
+	d, err := Open(t.Context(), line, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	jump := func(to int64) time.Duration {
+		began := time.Now()
+		f, _, err := d.OpenFile("film.mkv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.ReadAt(make([]byte, 8<<20), to); err != nil {
+			t.Fatal(err)
+		}
+		return time.Since(began)
+	}
+	alone := jump(350 << 20)
+	job, _, err := d.OpenBehind("film.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got atomic.Int64
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		buf := make([]byte, 256<<10)
+		for {
+			n, err := job.Read(buf)
+			got.Add(int64(n))
+			if err != nil {
+				return
+			}
+		}
+	}()
+	for got.Load() < 6<<20 { // four connections by now
+		time.Sleep(5 * time.Millisecond)
+	}
+	if beside := jump(250 << 20); beside > alone*3/2+300*time.Millisecond {
+		t.Errorf("8 MB took %v beside a cut, %v alone", beside, alone)
+	}
+	was := got.Load()
+	for stop := time.Now().Add(20 * time.Second); got.Load() < was+8<<20; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(stop) {
+			t.Fatal("the cut does not go on")
+		}
+	}
+	_ = job.Close() // ignore: read only
+	<-ended
 }

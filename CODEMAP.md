@@ -37,7 +37,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `trash.go`, `openonce.go`, `plain.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
 | Search | `internal/drive/query.go`, `search.go`, `internal/server/api.go` (`apiSearch`) | `app.js` (`searchHelp`) | `query_test.go` |
 | Changes made elsewhere (live list) | `internal/drive/notify.go`, `internal/server/api.go` (`apiChanges`) | `app.js` (`watchFolder`, `quietReload`) | `notify_test.go`, `changes_test.go`, `waiting_test.go` |
-| **Streaming films and music** | `internal/server/stream.go` (`/stream/`), `prefetch.go` (reading ahead by playing time for Safari and WebDAV players), `live.go` (FFmpeg live, subtitles), `internal/ffmpeg/live.go`, `internal/drive/drive.go` (`OpenFile`), `internal/drive/reading.go` (what the VFS loads from a cloud: connections, stop after a jump), `internal/tuning/tuning.go` (VFS values per profile), `internal/yield/yield.go` (background work gives way) | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js` | `prefetch_test.go`, `internal/drive/reading_test.go`; Caddy in front on a server: `write_caddy`, network: `tune_network` in `linux/setup.sh` |
+| **Streaming films and music** | `internal/server/stream.go` (`/stream/`), `prefetch.go` (reading ahead by playing time for Safari and WebDAV players), `live.go` (FFmpeg live, subtitles), `internal/ffmpeg/live.go`, `internal/drive/drive.go` (`OpenFile`), `internal/drive/reading.go` (what the VFS loads from a cloud: connections, stop after a jump, a player that waits goes first), `internal/tuning/tuning.go` (VFS values per profile), `internal/yield/yield.go` (background work gives way) | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js` | `prefetch_test.go`, `internal/drive/reading_test.go`; Caddy in front on a server: `write_caddy`, network: `tune_network` in `linux/setup.sh` |
 | Player: bar, keys, subtitles, sound tracks | | `player.js`, `playerbar.js`, `tracks.js`, `picture.js` | |
 | Film check before playing, details | `internal/probe/*`, `internal/server/api.go` (`apiProbe`) | `playcheck.js` | `internal/probe/*_test.go` |
 | Continue watching, watched marks | `internal/library/library.go`, `internal/server/api.go` (`apiPosition`, `apiContinue`) | `app.js` (`watchedMark`), `browse.js` | `library_test.go` |
@@ -127,7 +127,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `remote.go`, `accounts.go`, `network.go`, `owner.go` | the listener for other devices, accounts, switching it, owner from other devices |
 | `dav.go` | WebDAV |
 | `thumbs.go` | preview pictures |
-| `convert.go`, `cut.go`, `shrink.go`, `repair.go`, `cleanname.go`, `names.go`, `fetch.go` | MP4, cutting, converting, checking and repairing, clean names, the owner's word list, videos from the internet |
+| `convert.go`, `cut.go`, `shrink.go`, `repair.go`, `cleanname.go`, `names.go`, `sources.go`, `fetch.go` | MP4, cutting, converting, checking and repairing, clean names, the owner's word list, films running jobs still need (deleting waits), videos from the internet |
 | `drives.go`, `status.go`, `control.go` | drives, status, the control socket |
 | `export.go`, `firstcb.go`, `firststeps.go`, `look.go`, `servers.go`, `signinaway.go`, `update.go`, `report.go` | one feature each, as named |
 
