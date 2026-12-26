@@ -507,6 +507,7 @@ func (f *slowFilm) Close() error { f.closed.Store(true); return nil }
 // TestLiveRemux runs the real FFmpeg (kit 06, T5): set
 // CRYPTBRIDGE_V2_TEST_FFMPEG to its program file, or to "original": then
 // the test installs the build of this computer from its original address
+// ("mirror": first from the own mirror)
 // with the program's own code first. The mirror workflow does that with
 // every build before it goes into the mirror. FFmpeg makes its own test
 // films: H.264 with AC-3 sound and SRT subtitles in an MKV, and H.265 with
@@ -674,7 +675,7 @@ func liveFFmpeg(t *testing.T) string {
 	if exe == "" {
 		t.Skip("CRYPTBRIDGE_V2_TEST_FFMPEG not set")
 	}
-	if exe != "original" {
+	if exe != "original" && exe != "mirror" {
 		return exe
 	}
 	live.once.Do(func() {
@@ -688,7 +689,9 @@ func liveFFmpeg(t *testing.T) string {
 			live.err = errors.New("no build for " + Platform())
 			return
 		}
-		tool.build.URLs = tool.build.URLs[len(tool.build.URLs)-1:]
+		if exe == "original" {
+			tool.build.URLs = tool.build.URLs[len(tool.build.URLs)-1:]
+		}
 		live.exe, live.err = tool.Install(context.Background(), nil)
 		t.Logf("installed %s from %s", live.exe, tool.build.URLs[0])
 	})

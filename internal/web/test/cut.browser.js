@@ -4,8 +4,8 @@
 //
 // Drives the cutting panel of the real program in a real browser (Chromium,
 // through Playwright), with the mouse, the keys and a finger, and looks at
-// the files it makes. Not part of the automatic tests, because it needs
-// Playwright, ffmpeg and ffprobe, and the program downloads its FFmpeg:
+// the files it makes. It needs Playwright, ffmpeg and ffprobe, and the
+// program downloads its FFmpeg; CI runs it (speed.yml):
 //
 //   node internal/web/test/cut.browser.js
 "use strict";
