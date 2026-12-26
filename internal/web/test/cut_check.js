@@ -13,7 +13,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "..", "assets", "cut.js"), "utf8");
-const { Marks, stamp, parse } = vm.runInNewContext(source + "\nCut;", { UI: {} });
+const { Marks, stamp, parse } = vm.runInNewContext(source + "\nCut;", { UI: {}, document: { addEventListener() {} } });
 const same = (got, want, why) => assert.deepEqual(JSON.parse(JSON.stringify(got)), want, why);
 
 const part = [[100, 200]];
@@ -41,6 +41,13 @@ same(Marks.room(two, 1, 1, 99.96), [30.54, 99.96]);
 assert.equal(Marks.fit(30.06, [10.5, 30.04]), 30.04, "rounding never makes parts overlap");
 assert.equal(Marks.fit(99.98, [30.54, 99.96]), 99.96, "nor longer than the film");
 assert.equal(Marks.fit(12.34, [10.5, 30]), 12.3);
+
+same(Marks.view(1000, 4, 500, 0.5), { from: 375, span: 250 }, "a longer bar: the time stays at its place");
+same(Marks.view(1000, 4, 10, 0.5), { from: 0, span: 250 }, "not before the beginning");
+same(Marks.view(1000, 4, 990, 0.5), { from: 750, span: 250 }, "nor beyond the end");
+assert.equal(Marks.most(15), 1, "a short film needs none");
+assert.equal(Marks.most(600), 32);
+assert.equal(Marks.most(36000), 256);
 
 same(Marks.kept(two, "keep", 100), two);
 same(Marks.kept([[4.1, 4.6]], "keep", 100), [[4.1, 4.6]], "the shortest part, whatever the computer makes of tenths");

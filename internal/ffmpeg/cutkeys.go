@@ -34,52 +34,84 @@ const (
 	keyExact = 0.005
 )
 
-// keyArgs are FFmpeg's arguments that name the times of the two key frames
-// around start, seen from start. (-discard:v nokey would read less of an MP4,
-// but FFmpeg then names times some pictures beside the right ones.)
+// keyArgs are FFmpeg's arguments that name the time of the key frame a part
+// from start on begins with, seen from start. Only its place is read, by
+// the megabyte: 0.48.1 read on to the next key frame, 24 to 30 MB of a film
+// in 1080p for every mark, on the line the player wanted at that moment.
 func keyArgs(src string, start float64) []string {
-	return []string{"-hide_banner", "-nostats", "-loglevel", "error",
+	return []string{"-hide_banner", "-nostats", "-loglevel", "error", "-request_size", "1048576",
 		"-ss", seconds(start), "-t", seconds(keyReach), "-i", src, "-map", "0:v:0", "-c", "copy",
-		"-bsf:v", "noise=drop=not(key)", "-frames:v", "2", "-f", "framecrc", "-"}
+		"-bsf:v", "noise=drop=not(key)", "-frames:v", "1", "-f", "framecrc", "-"}
 }
 
-// keyTimes finds the key frames around start. seek is the start FFmpeg has
-// to be given so that a part begins at the first.
-func (t *Tool) keyTimes(ctx context.Context, src string, start float64) (keys KeyTimes, seek float64, err error) {
+// keyAt is the time of the key frame FFmpeg begins with when it is given at.
+func (t *Tool) keyAt(ctx context.Context, src string, at float64) (float64, error) {
 	exe, ok := t.Path()
 	if !ok {
-		return KeyTimes{}, 0, ErrNotInstalled
+		return 0, ErrNotInstalled
 	}
-	around := func(at float64) ([]float64, error) {
-		var out strings.Builder
-		errs := &tail{max: 4 << 10}
-		if err := runChild(ctx, childOptions{Stdout: &out, Stderr: errs, Silence: silence}, exe, keyArgs(src, at)...); err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, &Failed{Err: err, Output: errs.String()}
+	var out strings.Builder
+	errs := &tail{max: 4 << 10}
+	if err := runChild(ctx, childOptions{Stdout: &out, Stderr: errs, Silence: silence}, exe, keyArgs(src, at)...); err != nil {
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
 		}
-		times, err := parseFrames(out.String())
-		if err != nil {
-			return nil, &Failed{Err: err}
-		}
-		return times, nil
+		return 0, &Failed{Err: err, Output: errs.String()}
 	}
-	seek = start
-	times, err := around(seek)
-	if err == nil && len(times) > 1 && times[1] <= keyExact {
-		seek = start + seekAhead
-		times, err = around(seek)
-	}
+	times, err := parseFrames(out.String())
 	if err != nil {
-		return KeyTimes{}, 0, err
+		return 0, &Failed{Err: err}
 	}
-	ms := func(s float64) float64 { return math.Round((seek+s)*1000) / 1000 }
-	keys.Begin = ms(times[0])
-	if len(times) > 1 {
-		keys.Next = ms(times[1])
+	return math.Round((at+times[0])*1000) / 1000, nil
+}
+
+// beginOf finds the key frame a part from start on begins with. seek is the
+// start FFmpeg has to be given for it.
+func (t *Tool) beginOf(ctx context.Context, src string, start float64) (begin, seek float64, err error) {
+	begin, err = t.keyAt(ctx, src, start)
+	if err != nil || begin >= start-keyExact {
+		return begin, start, err
 	}
-	return keys, seek, nil
+	// The one before, though one stands right at start?
+	late, err := t.keyAt(ctx, src, start+seekAhead)
+	if ctx.Err() != nil {
+		return 0, 0, ctx.Err()
+	}
+	if err == nil && math.Abs(late-start) <= keyExact {
+		return late, start + seekAhead, nil
+	}
+	return begin, start, nil // an error: too close to the end of the film
+}
+
+// nextAfter finds the first key frame after start, 0 for none within
+// keyReach. It looks at a few places further on and goes back from the
+// first one found, so what lies between them is never read.
+func (t *Tool) nextAfter(ctx context.Context, src string, start float64) (float64, error) {
+	next := 0.0
+	for _, ahead := range []float64{2, 6, 15, keyReach} {
+		key, err := t.keyAt(ctx, src, start+ahead)
+		if err != nil {
+			if ctx.Err() != nil {
+				return 0, ctx.Err()
+			}
+			break // beyond the end of the film
+		}
+		if key > start+keyExact {
+			next = key
+			break
+		}
+	}
+	for next > 0 {
+		key, err := t.keyAt(ctx, src, next-0.02)
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		if err != nil || key <= start+keyExact || key >= next {
+			break
+		}
+		next = key
+	}
+	return next, nil
 }
 
 // KeyTimes says for every start where a part of the film would begin.
@@ -91,7 +123,10 @@ func (t *Tool) KeyTimes(ctx context.Context, open Opener, modTime time.Time, sta
 	defer stop()
 	all := make([]KeyTimes, len(starts))
 	for i, start := range starts {
-		if all[i], _, err = t.keyTimes(ctx, src, start); err != nil {
+		if all[i].Begin, _, err = t.beginOf(ctx, src, start); err != nil {
+			return nil, err
+		}
+		if all[i].Next, err = t.nextAfter(ctx, src, start); err != nil {
 			return nil, err
 		}
 	}
@@ -109,11 +144,11 @@ type spot struct {
 func (t *Tool) place(ctx context.Context, src string, parts []Part) ([]spot, error) {
 	var spots []spot
 	for _, p := range parts {
-		keys, seek, err := t.keyTimes(ctx, src, p.Start)
+		begin, seek, err := t.beginOf(ctx, src, p.Start)
 		if err != nil {
 			return nil, err
 		}
-		spots = append(spots, spot{Part{Start: seek, End: p.End}, keys.Begin})
+		spots = append(spots, spot{Part{Start: seek, End: p.End}, begin})
 	}
 	return spots, nil
 }
