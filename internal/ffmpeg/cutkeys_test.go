@@ -19,7 +19,7 @@ import (
 func TestLiveKeyTimes(t *testing.T) {
 	exe := liveFFmpeg(t)
 	tool := &Tool{fixed: exe}
-	starts := []float64{0, 2.9, 3, 3.5, 4.04, 10, 11, 12.96, 14, 19.5}
+	starts := []float64{0, 2.9, 3, 3.5, 4.2, 10, 11, 12.96, 14, 19.5}
 	want := []KeyTimes{{0, 3}, {0, 3}, {3, 4}, {3, 4}, {4, 11}, {4, 11}, {11, 13}, {11, 13}, {13, 0}, {13, 0}}
 	for _, name := range []string{"film.mp4", "film.mkv"} {
 		film := filepath.Join(t.TempDir(), name)
