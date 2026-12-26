@@ -520,13 +520,15 @@ const Files = (() => {
       h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", onclick: closeDialog, text: T("Close") }))));
   }
 
-  // runNow starts a job and waits for its end; a failed job throws.
+  // runNow starts a job and waits for its end; a failed job throws. True: it
+  // ends later, a running task still needs the file.
   async function runNow(path, body) {
     const id = await startJob(path, body);
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve, 300));
       const j = ((await get("/api/jobs")).jobs || []).find((x) => x.id === id);
-      if (!j || j.state === "done") return;
+      if (!j || j.state === "done") return false;
+      if (j.state === "running" && j.step === "source") return true;
       if (j.state !== "running") throw new UI.ApiError(409, { error: j.error || { msg: "Stopped." } });
     }
   }
@@ -641,6 +643,7 @@ const Files = (() => {
   function stepRow(j) {
     const what = { download: T("Downloading FFmpeg"), wait: T("Waiting for the conversion before it"), convert: T("Converting"), cut: T("Cutting"), join: T("Joining the parts"),
       queue: T("Waiting for the downloads before it"), turn: T("Waiting for the upload before it"), tool: T("Getting the newest yt-dlp"), load: j.live && j.live.live ? T("Recording the live stream") : T("Loading the video"),
+      source: T("Waiting until the running task no longer needs the file"),
       again: T("The connection failed, a new try follows by itself"),
       look: T("Looking into the video"), repair: T("Repairing the video"), save: T("Saving into the vault"), trash: T("Deleting the original"), delete: T("Deleting the original") }[j.step] || T("Working");
     const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(j.share, 1))) });
@@ -671,7 +674,7 @@ const Files = (() => {
   // rows: what runs first (converting on top), then what waits, the next one
   // first, then what has ended.
   function panelRows() {
-    const waits = (j) => ["wait", "queue", "turn"].includes(j.step);
+    const waits = (j) => ["wait", "queue", "turn", "source"].includes(j.step);
     const running = lastJobs.filter((j) => j.state === "running");
     const active = running.filter((j) => !waits(j));
     return [

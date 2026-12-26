@@ -263,7 +263,34 @@ type File interface {
 }
 
 // OpenFile opens a file for reading.
-func (d *Drive) OpenFile(p string) (File, os.FileInfo, error) {
+func (d *Drive) OpenFile(p string) (File, os.FileInfo, error) { return d.open(p, false) }
+
+// OpenBehind opens a file for a job in the background: as OpenFile, but its
+// downloads leave the line to a player that waits (reading.go).
+func (d *Drive) OpenBehind(p string) (File, os.FileInfo, error) { return d.open(p, true) }
+
+// GiveWay is r for a job that sends it to the cloud: it slows down while a
+// player waits.
+func (d *Drive) GiveWay(ctx context.Context, r io.Reader) io.Reader {
+	if d.reads == nil {
+		return r
+	}
+	return yielding{ctx, d.reads, r}
+}
+
+type yielding struct {
+	ctx context.Context
+	r   *reads
+	in  io.Reader
+}
+
+func (y yielding) Read(b []byte) (int, error) {
+	n, err := y.in.Read(b)
+	y.r.hold(y.ctx, n)
+	return n, err
+}
+
+func (d *Drive) open(p string, behind bool) (File, os.FileInfo, error) {
 	p, err := Clean(p)
 	if err != nil || p == "" {
 		return nil, nil, ErrBadPath
@@ -280,7 +307,7 @@ func (d *Drive) OpenFile(p string) (File, os.FileInfo, error) {
 		return nil, nil, err
 	}
 	if d.reads != nil {
-		return d.reads.follow(node.Path(), h), node, nil
+		return d.reads.follow(node.Path(), h, behind), node, nil
 	}
 	return h, node, nil
 }

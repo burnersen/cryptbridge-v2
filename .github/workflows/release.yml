@@ -52,7 +52,12 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('release-dry-{0}', github.ref) || 'release' }}
 
 jobs:
+  # Nothing is published that is slower than the last release.
+  speed:
+    uses: ./.github/workflows/speed.yml
+
   release:
+    needs: speed
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

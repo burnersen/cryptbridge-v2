@@ -120,6 +120,11 @@ jobs:
           GOOS=linux GOARCH=amd64 go build -o /dev/null .
           GOOS=linux GOARCH=arm64 go build -o /dev/null .
 
+  # The real program in a real browser, against the last release: an update
+  # may not make anything slower (0.48.1 did, and no test noticed).
+  speed:
+    uses: ./.github/workflows/speed.yml
+
   windows:
     runs-on: windows-latest
     needs: test

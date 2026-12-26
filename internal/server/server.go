@@ -90,6 +90,8 @@ type Server struct {
 	// a film streams.
 	shrinkSlot chan struct{}
 	yield      *yield.Gate
+	// sources: the films jobs still need (sources.go).
+	sources sources
 	// repairLooks: videos looked at for faults at once (repair.go).
 	repairLooks chan struct{}
 	// liveSlot: films played through FFmpeg at once (live.go).

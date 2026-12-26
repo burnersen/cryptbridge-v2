@@ -599,7 +599,7 @@ const Cut = (() => {
         toast(T("Cutting. The new file ends in -cut and lands next to the original."));
         cut.segments = [];
         cut.start = null;
-        if (cur === c) render(c);
+        if (cur === c) Player.close(); // nothing left to do here (0.49.1, the user's wish)
       } catch (err) {
         toast(T(err.msg || "Something went wrong.", err.args), true);
       } finally {

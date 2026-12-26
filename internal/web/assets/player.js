@@ -413,8 +413,9 @@ const Player = (() => {
     const list = c.list.filter((e) => e.path !== c.entry.path);
     b.disabled = true;
     finish(); // the file is let go before it is deleted
+    let later;
     try {
-      await Files.runNow("/api/files/delete", { vault: c.vault, paths: [c.entry.path], forGood: !Files.toTrash(c.vault) });
+      later = await Files.runNow("/api/files/delete", { vault: c.vault, paths: [c.entry.path], forGood: !Files.toTrash(c.vault) });
     } catch (err) {
       showError(el("viewer-error"), err);
       return;
@@ -422,7 +423,7 @@ const Player = (() => {
       b.disabled = false;
     }
     changed = true;
-    toast(T("Deleted: {name}", { name: c.entry.name }));
+    toast(later ? T("{name} is deleted as soon as the running task no longer needs it.", { name: c.entry.name }) : T("Deleted: {name}", { name: c.entry.name }));
     if (current) return; // another file was opened meanwhile
     if (then) open(c.vault, then, list, c.opts); else close();
   }

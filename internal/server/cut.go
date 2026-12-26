@@ -101,8 +101,10 @@ func (s *Server) apiCut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info := jobOf(r, jobs.Job{Kind: "cut", Vault: req.Vault, Count: 1, Title: path.Base(p)})
+	end := s.sources.begin(req.Vault, p)
 	id := s.jobs.StartLive(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps, live jobs.Live) error {
 		err := s.cutFilm(ctx, d, p, req, steps, live)
+		end(err == nil)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", "cut", "err", err)
 		}
@@ -153,6 +155,7 @@ func (s *Server) apiCutKeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close() // read only
+	d.Behind(f)
 	out.Keys, err = s.ffmpeg.KeyTimes(r.Context(), func() (io.ReadSeekCloser, error) { return f.Reader(), nil }, fi.ModTime(), req.Starts)
 	if err != nil {
 		if r.Context().Err() == nil {
@@ -172,9 +175,10 @@ type cutLive struct {
 	Stayed int `json:"stayed"`
 }
 
+// openerOf opens the film for a job: a player that waits goes first.
 func openerOf(d *drive.Drive, p string) ffmpeg.Opener {
 	return func() (io.ReadSeekCloser, error) {
-		f, _, err := d.OpenFile(p)
+		f, _, err := d.OpenBehind(p)
 		return f, err
 	}
 }

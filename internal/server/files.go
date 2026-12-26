@@ -144,12 +144,16 @@ func (s *Server) positionsMoved(fromVault, from, toVault, to string) {
 
 // startJob answers with the id of a new job.
 func (s *Server) startJob(w http.ResponseWriter, r *http.Request, info jobs.Job, paths []string, fn func(ctx context.Context, prog *drive.Progress) error) {
+	s.startStepsJob(w, r, info, paths, func(ctx context.Context, prog *drive.Progress, _ jobs.Steps) error { return fn(ctx, prog) })
+}
+
+func (s *Server) startStepsJob(w http.ResponseWriter, r *http.Request, info jobs.Job, paths []string, fn func(ctx context.Context, prog *drive.Progress, steps jobs.Steps) error) {
 	info.Count = len(paths)
 	if len(paths) > 0 {
 		info.Title = path.Base(paths[0])
 	}
-	id := s.jobs.Start(jobOf(r, info), func(ctx context.Context, prog *drive.Progress) error {
-		err := fn(ctx, prog)
+	id := s.jobs.StartSteps(jobOf(r, info), func(ctx context.Context, prog *drive.Progress, steps jobs.Steps) error {
+		err := fn(ctx, prog, steps)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			s.log.Warn("job failed", "kind", info.Kind, "err", err)
 		}
@@ -247,7 +251,11 @@ func (s *Server) apiDelete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.New(http.StatusConflict, "This disk has no trash.", "Nothing was deleted. Reload the page and delete again: it then asks whether to delete for good."))
 		return
 	}
-	s.startJob(w, r, jobs.Job{Kind: "delete", Vault: req.Vault}, req.Paths, func(ctx context.Context, prog *drive.Progress) error {
+	s.startStepsJob(w, r, jobs.Job{Kind: "delete", Vault: req.Vault}, req.Paths, func(ctx context.Context, prog *drive.Progress, steps jobs.Steps) error {
+		if err := s.sources.free(ctx, req.Vault, req.Paths, func() { steps("source", -1) }); err != nil {
+			return err
+		}
+		steps("", 0)
 		return d.Delete(ctx, req.Paths, prog)
 	})
 }

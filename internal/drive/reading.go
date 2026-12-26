@@ -20,6 +20,8 @@ package drive
 //     open file is near any more is stopped (sweep), at once after a jump.
 //   - With "Parallel downloads per file" above 1 it does them itself
 //     (cloudReader): one connection first, more only while data comes in.
+//   - The work in the background (OpenBehind, GiveWay) leaves the line to a
+//     player that waits (hold).
 //   - The opened decrypter goes on to the next place (spares): opening it
 //     anew costs a request of its own for the head of the encrypted file.
 //
@@ -31,6 +33,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rclone/rclone/fs"
@@ -60,6 +63,12 @@ const (
 	// its decrypter can go on elsewhere.
 	stopGrace = 300 * time.Millisecond
 	bufSize   = 256 << 10
+	// A read that took waited came from the cloud. The next one follows at
+	// once, so the background stays away frontLinger longer; it goes on at
+	// crawl bytes a second and connection meanwhile.
+	waited      = 20 * time.Millisecond
+	frontLinger = 250 * time.Millisecond
+	crawl       = 256 << 10
 	// oneAhead is what a single connection holds in memory.
 	oneAhead = 2 << 20
 )
@@ -75,6 +84,9 @@ type reads struct {
 
 	mu    sync.Mutex
 	files map[string]*fileReads
+
+	waiting atomic.Int32 // reads of players under way
+	last    atomic.Int64 // when one last had to wait for the cloud (UnixNano)
 }
 
 type fileReads struct {
@@ -144,11 +156,55 @@ func (r *reads) sweep(p string) {
 	}
 }
 
+// behind says whether a download of the file p at the place at is only for
+// work in the background.
+func (r *reads) behind(p string, at int64) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f, ok := r.files[p]
+	if !ok {
+		return false
+	}
+	found := false
+	for h := range f.handles {
+		for _, w := range h.wanted(nil) {
+			if at < w-nearBy || at > w+r.ahead+2*nearBy {
+				continue
+			}
+			if !h.behind {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
+// front says whether a player waits for the cloud now.
+func (r *reads) front() bool {
+	return r.waiting.Load() > 0 || time.Since(time.Unix(0, r.last.Load())) < frontLinger
+}
+
+// hold keeps the background from its next n bytes while a player waits (a
+// cut took a click on the bar three quarters of a home line, 0.49.1), but
+// no longer than they take at crawl: a cloud ends a connection that stands
+// still, and a film on a slow line may wait all the time.
+func (r *reads) hold(ctx context.Context, n int) {
+	for until := time.Now().Add(time.Duration(n) * time.Second / crawl); r.front() && time.Now().Before(until); {
+		select {
+		case <-time.After(10 * time.Millisecond):
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 // placed is an open file that says where it reads.
 type placed struct {
 	File
-	r *reads
-	p string
+	r      *reads
+	p      string
+	behind bool // read by work in the background
 
 	mu     sync.Mutex
 	off    int64 // the place of Read
@@ -160,8 +216,8 @@ type place struct {
 	used time.Time
 }
 
-func (r *reads) follow(p string, f File) File {
-	h := &placed{File: f, r: r, p: p}
+func (r *reads) follow(p string, f File, behind bool) File {
+	h := &placed{File: f, r: r, p: p, behind: behind}
 	r.mu.Lock()
 	r.file(p).handles[h] = struct{}{}
 	r.mu.Unlock()
@@ -200,7 +256,23 @@ func (h *placed) reading(off int64) {
 	h.r.sweep(h.p) // a jump, or a file just opened
 }
 
+// asks notes a read of a player until done is called.
+func (h *placed) asks() (done func()) {
+	if h.behind {
+		return func() {}
+	}
+	began := time.Now()
+	h.r.waiting.Add(1)
+	return func() {
+		if now := time.Now(); now.Sub(began) > waited {
+			h.r.last.Store(now.UnixNano())
+		}
+		h.r.waiting.Add(-1)
+	}
+}
+
 func (h *placed) Read(b []byte) (int, error) {
+	defer h.asks()()
 	h.mu.Lock()
 	off := h.off
 	h.mu.Unlock()
@@ -213,6 +285,7 @@ func (h *placed) Read(b []byte) (int, error) {
 }
 
 func (h *placed) ReadAt(b []byte, off int64) (int, error) {
+	defer h.asks()()
 	h.reading(off)
 	return h.File.ReadAt(b, off)
 }
@@ -557,8 +630,10 @@ func (c *cloudReader) more() {
 // load fills one segment.
 func (c *cloudReader) load(s *segment, from int64) {
 	began := time.Now()
+	c.giveWay(from)
 	rc, err := c.o.take(c.ctx, from, s.size)
 	for err == nil {
+		c.giveWay(from + s.loaded) // only this goroutine writes loaded
 		c.mu.Lock()
 		// One connection for all: the VFS keeps what it wants to have ahead.
 		for !c.stopped && s.size > 2*segmentSize && s.loaded-s.read >= oneAhead {
@@ -616,6 +691,14 @@ func (c *cloudReader) load(s *segment, from int64) {
 		}
 	}
 	c.changed.Broadcast()
+}
+
+// giveWay lets a player that waits go first, if this download is only for
+// the background.
+func (c *cloudReader) giveWay(at int64) {
+	if r := c.o.r; r.front() && r.behind(c.o.Remote(), at) {
+		r.hold(c.ctx, bufSize)
+	}
 }
 
 // stop ends the download: nobody waits for it any more.

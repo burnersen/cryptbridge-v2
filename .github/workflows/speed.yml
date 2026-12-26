@@ -1,0 +1,48 @@
+# CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# The real program in a real browser: how fast it is against the last
+# release (internal/web/test/speed.browser.js), and whether cutting works
+# (cut.browser.js). Called by ci.yml for every pull request and by
+# release.yml before anything is published.
+name: Speed
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_VERSION: 1.63.0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: browser and ffmpeg for the test films
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" "playwright@$PLAYWRIGHT_VERSION"
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
+
+      - name: nothing slower than in the last release
+        run: node internal/web/test/speed.browser.js
+
+      - name: a mark of a cut reads little
+        env:
+          CRYPTBRIDGE_V2_TEST_FFMPEG: mirror
+        run: go test -count=1 -v -run 'TestLiveKeyTimes' ./internal/ffmpeg
+
+      - name: cutting in the browser
+        run: node internal/web/test/cut.browser.js

@@ -529,6 +529,10 @@ func (f *davFS) remove(w http.ResponseWriter, r *http.Request) {
 		davFail(w, os.ErrNotExist)
 		return
 	}
+	if len(f.s.sources.needed(t.vault.id, []string{t.p})) > 0 {
+		http.Error(w, "A running task still needs this file.", http.StatusLocked)
+		return
+	}
 	// As from the page: for good, in a folder without encryption into the
 	// trash of the computer.
 	if err := t.d.Delete(r.Context(), []string{t.p}, nil); err != nil {
@@ -601,6 +605,10 @@ func (f *davFS) moveOrCopy(w http.ResponseWriter, r *http.Request) {
 	if _, err := dst.d.Stat(dst.p); err == nil {
 		if r.Header.Get("Overwrite") == "F" {
 			http.Error(w, "The destination exists.", http.StatusPreconditionFailed)
+			return
+		}
+		if len(f.s.sources.needed(dst.vault.id, []string{dst.p})) > 0 {
+			http.Error(w, "A running task still needs this file.", http.StatusLocked)
 			return
 		}
 		if err := dst.d.Delete(r.Context(), []string{dst.p}, nil); err != nil {
