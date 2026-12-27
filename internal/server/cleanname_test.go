@@ -173,3 +173,84 @@ func TestCleanNamesOnlyForAdministrators(t *testing.T) {
 		t.Errorf("after the admin: %s", got)
 	}
 }
+
+// Since 0.50 administrators also add the cookies of portals and change the
+// words clean names leave out; an account that only watches does neither,
+// and what else the owner decides stays closed to both.
+func TestLoginsAndWordsForAdministrators(t *testing.T) {
+	p, id := vaultPage(t)
+	for name, admin := range map[string]bool{"Anna": false, "Admin": true} {
+		if _, err := p.app.AddAccount(name, "four short easy words", admin); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signedIn := func(name string) *device {
+		d := newDevice(t, p, RemoteOptions{})
+		if code, _ := d.post("/api/account/signin", map[string]string{"name": name, "password": "four short easy words"}); code != http.StatusOK {
+			t.Fatal("sign in " + name)
+		}
+		return d
+	}
+	user, admin := signedIn("Anna"), signedIn("Admin")
+	cookies := func(value string) map[string]string {
+		return map[string]string{"text": "# Netscape HTTP Cookie File\n.example.org\tTRUE\t/\tTRUE\t0\tsession\t" + value + "\n"}
+	}
+
+	for route, body := range map[string]map[string]string{"/api/logins": cookies("x"), "/api/logins/delete": {"site": "example.org"}, "/api/files/names/words": {"text": "german"}} {
+		if code, _ := user.post(route, body); code != http.StatusForbidden {
+			t.Errorf("%s as user: %d", route, code)
+		}
+	}
+	for _, route := range []string{"/api/logins", "/api/files/names/words"} {
+		if code, _ := user.get(route); code != http.StatusForbidden {
+			t.Errorf("reading %s as user: %d", route, code)
+		}
+	}
+
+	// Cookies: in the one keyring, so the owner sees them and a download
+	// gets them; what is in them never goes back to a page.
+	p.mustPost("/api/logins", cookies("of-the-owner"))
+	if code, body := admin.post("/api/logins", cookies("of-the-admin")); code != http.StatusOK || !strings.Contains(string(body), "example.org") {
+		t.Fatalf("cookies as admin: %d %s", code, body)
+	}
+	if file := p.app.CookieFile(); !strings.Contains(file, "of-the-admin") || strings.Contains(file, "of-the-owner") {
+		t.Fatalf("kept: %s", file)
+	}
+	if code, body := admin.get("/api/logins"); code != http.StatusOK || !strings.Contains(string(body), `"site":"example.org","cookies":1`) || strings.Contains(string(body), "of-the") {
+		t.Fatalf("list as admin: %d %s", code, body)
+	}
+	if code, body := admin.post("/api/logins/delete", map[string]string{"site": "example.org"}); code != http.StatusOK || p.app.CookieFile() != "" {
+		t.Fatalf("delete as admin: %d %s", code, body)
+	}
+
+	// The words: saved for everyone, the other settings stay.
+	p.mustPost("/api/settings", map[string]any{"lockMinutes": 42})
+	if code, body := admin.post("/api/files/names/words", map[string]string{"text": "German,  BluRay\nGERMAN"}); code != http.StatusOK || !strings.Contains(string(body), `"text":"german, bluray"`) {
+		t.Fatalf("words as admin: %d %s", code, body)
+	}
+	if kept := p.srv.loadPrefs(); kept.NameFilter == nil || *kept.NameFilter != "german, bluray" || kept.LockMinutes != 42 {
+		t.Fatalf("settings after the admin: %+v", kept)
+	}
+	look := map[string]any{"vault": id, "entries": []map[string]any{{"path": "Film 2019 German 1080p WEB-DL", "dir": true}}}
+	if _, body := admin.post("/api/files/names/look", look); !strings.Contains(string(body), `"name":"Film.2019.WEB.DL.1080p"`) {
+		t.Fatalf("clean name with the new words: %s", body)
+	}
+	if code, _ := admin.post("/api/files/names/words", map[string]string{}); code != http.StatusBadRequest {
+		t.Fatalf("no words at all: %d", code)
+	}
+	code, body := admin.get("/api/files/names/words")
+	var words struct{ Text, Default string }
+	if code != http.StatusOK || json.Unmarshal(body, &words) != nil || words.Text != "german, bluray" || !strings.Contains(words.Default, "bluray") {
+		t.Fatalf("words: %d %s", code, body)
+	}
+	if code, _ := admin.post("/api/files/names/words", map[string]string{"text": words.Default}); code != http.StatusOK || p.srv.loadPrefs().NameFilter != nil {
+		t.Fatalf("back to the standard: %d %v", code, p.srv.loadPrefs().NameFilter)
+	}
+
+	// Still the owner's alone.
+	for _, route := range []string{"/api/settings", "/api/accounts", "/api/remotes", "/api/status", "/api/update"} {
+		if code, _ := admin.get(route); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
+			t.Errorf("%s as admin: %d", route, code)
+		}
+	}
+}

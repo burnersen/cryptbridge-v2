@@ -36,14 +36,15 @@ const Status = (() => {
   }
 
   // lookSpace: an administrator on another device sees how full every
-  // vault and its cloud is (0.29.12), nothing else of the status.
+  // vault and its cloud is (0.29.12) and the files on their way into it
+  // (0.50), nothing else of the status.
   let space = null; // the last answer of /api/space
   async function lookSpace() {
     try { space = (await get("/api/space")).vaults; } catch (err) { space = null; }
     paint();
     // The program asks the clouds only now: look again soon while one is
     // missing or a count runs.
-    timer = setTimeout(look, space && space.some((v) => !v.space || v.counting) ? BUSY_EVERY : QUIET_EVERY);
+    timer = setTimeout(look, space && space.some((v) => !v.space || v.counting || v.uploads.writing + v.uploads.waiting > 0) ? BUSY_EVERY : QUIET_EVERY);
   }
 
   // pending: files on their way as the last look saw them.
@@ -57,9 +58,8 @@ const Status = (() => {
   }
 
   // The chip in the top bar: files on their way, or the program ends after them.
-  function paintChip() {
+  function paintChip(u = last ? last.status.uploads : null) {
     const chip = el("uploads-chip");
-    const u = last ? last.status.uploads : null;
     const n = u ? u.writing + u.waiting : 0;
     if (last && last.quitting) {
       chip.hidden = false;
@@ -78,9 +78,11 @@ const Status = (() => {
 
   function paint() {
     if (app && app.admin()) {
+      paintChip(space && space.reduce((sum, { uploads: u }) => ({ writing: sum.writing + u.writing, waiting: sum.waiting + u.waiting,
+        failed: sum.failed + u.failed, cacheFull: sum.cacheFull || u.cacheFull }), { writing: 0, waiting: 0, failed: 0, cacheFull: false }));
       for (const box of document.querySelectorAll(".vault-status")) {
         const v = space && space.find((x) => x.id === box.dataset.id);
-        box.replaceChildren(...(v ? [...spaceRows(v), sizeRow(v, true)] : [])); // 0.33: administrators count too
+        box.replaceChildren(...(v ? parts(v) : [])); // 0.33: administrators count too
       }
       return;
     }
@@ -99,8 +101,8 @@ const Status = (() => {
     const n = u.writing + u.waiting;
     if (n > 0) {
       out.push(h("div", { class: "vs-uploads", text: "↑ " + (n === 1
-        ? T("1 file on its way into the vault. Keep the program running until it is there.")
-        : T("{n} files on their way into the vault. Keep the program running until they are there.", { n })) }));
+        ? (app.admin() ? T("1 file on its way into a vault") : T("1 file on its way into the vault. Keep the program running until it is there."))
+        : (app.admin() ? T("{n} files on their way into the vault", { n }) : T("{n} files on their way into the vault. Keep the program running until they are there.", { n }))) }));
     }
     for (const t of v.transfers) {
       out.push(h("div", { class: "vs-transfer" },

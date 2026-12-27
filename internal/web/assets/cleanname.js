@@ -58,6 +58,31 @@ const CleanNames = (() => {
     list, status, ffBox, errBox,
     h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Cancel") }), go));
 
+    // The words that go behind the title (0.50: also for administrators),
+    // right here: after saving, the names are worked out anew.
+    const words = h("details", { class: "clean-words" }, h("summary", { text: T("Clean names: words to leave out") }));
+    words.addEventListener("toggle", async () => {
+      if (!words.open || words.children.length > 1) return;
+      let kept;
+      try { kept = await get("/api/files/names/words"); } catch (err) { showError(errBox, err); words.open = false; return; }
+      if (words.children.length > 1) return; // opened twice while it loaded
+      const text = h("textarea", { rows: "3", spellcheck: "false", class: "mono", "aria-label": T("Clean names: words to leave out") });
+      text.value = kept.text;
+      const save = h("button", { type: "button", class: "ghost", text: T("Save") });
+      save.addEventListener("click", () => busy(save, T("Saving …"), async () => {
+        showError(errBox, null);
+        try {
+          text.value = (await post("/api/files/names/words", { text: text.value })).text;
+          toast(T("Saved."));
+          load();
+        } catch (err) { showError(errBox, err); }
+      }));
+      words.append(h("p", { class: "hint", text: T("Clean names keep the title with year or episode, then resolution, hdr and codec. These words go when they stand behind the title, never inside it. Separate them by commas.") }),
+        h("p", { class: "hint", text: T("The list applies to everyone, also to the names of converted videos.") }), text,
+        h("div", { class: "dialog-buttons start" }, save, h("button", { type: "button", class: "ghost", text: T("Back to the standard"), onclick: () => { text.value = kept.default; } })));
+    });
+    errBox.before(words);
+
     deep.addEventListener("change", load);
     all.addEventListener("change", () => {
       for (const r of rows) if (ready(r)) r.box.checked = all.checked;
