@@ -35,7 +35,9 @@ short words). Then tick what it may see: a tick shares a folder with everything 
 name to tick only some of what it holds. Nothing is shared until it is ticked.
 
 - *Watches only*: reads and plays; nothing can be changed or deleted, also not over WebDAV.
-- *Administrator*: sees everything and may change files (upload, rename, move, delete).
+- *Administrator*: sees everything and may change files (upload, rename, move, delete), add the cookies of video
+  portals and see which uploads are still on their way. Vaults, keys, accounts and settings stay with the master
+  password.
 
 ## 3. Add the share in the video player
 

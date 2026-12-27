@@ -15,7 +15,7 @@ import (
 const maxNameFilter = 8 << 10
 
 // nameRules are the rules of clean names (0.35.1, the user's wish): the
-// owner's filter list, CloudForge's when none was saved. Clean names and
+// filter list of the settings, CloudForge's when none was saved. Clean names and
 // the names of converted videos follow them.
 func (s *Server) nameRules() cleanname.Rules {
 	s.mu.Lock()
@@ -51,4 +51,44 @@ type settingsView struct {
 
 func settingsOf(p prefs) settingsView {
 	return settingsView{prefs: p, NameFilterText: cleanname.FilterText(p.NameFilter), NameFilterDefault: cleanname.FilterText(nil)}
+}
+
+// The word list alone, for the window of the clean names (0.50, the
+// user's wish: administrators clean names, so they may change the words
+// too): GET /api/files/names/words gives {text, default}, POST {text}
+// saves it. Nothing else of the settings goes in or out here.
+func (s *Server) apiNameWords(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	filter := s.prefs.NameFilter
+	s.mu.Unlock()
+	writeJSON(w, map[string]string{"text": cleanname.FilterText(filter), "default": cleanname.FilterText(nil)})
+}
+
+func (s *Server) apiSetNameWords(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Text *string `json:"text"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if req.Text == nil { // a list left out is not an empty one
+		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
+		return
+	}
+	filter, err := cleanNameFilter(req.Text)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.mu.Lock()
+	p := s.prefs
+	s.mu.Unlock()
+	p.NameFilter = filter
+	if err := s.savePrefs(p); err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The settings could not be saved.", "The log has the details."))
+		return
+	}
+	s.log.Info("word list of the clean names saved", "by", whoOf(r).account.Name)
+	writeJSON(w, map[string]string{"text": cleanname.FilterText(filter)})
 }

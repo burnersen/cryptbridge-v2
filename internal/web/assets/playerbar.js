@@ -71,6 +71,12 @@ const PlayerBar = (() => {
     subs: "M3 5h18v14H3zM7 11h3M12 11h5M7 15h7M16 15h1",
     pip: "M3 5h18v14H3zM12 12h7v5h-7z",
     opts: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
+    // Cutting (cut.js): one picture back and ahead, the start and the end of a part.
+    onedown: "M6 5v14M19 5v14L9.5 12z",
+    oneup: "M18 5v14M5 5v14l9.5-7z",
+    start: "M5 5v14M20 12H9.5M13.5 8l-4 4 4 4",
+    end: "M19 5v14M4 12h10.5M10.5 8l4 4-4 4",
+    trash: "M4 7h16M9.5 7V4h5v3M6.5 7l1 13h9l1-13M10.5 11v5M13.5 11v5",
     audio: "M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2",
   };
   const FILLED = ["play", "pause", "back", "fwd", "prev", "next"];
@@ -308,6 +314,7 @@ const PlayerBar = (() => {
     // On a phone these five make a row of their own (style.css: pmain).
     for (const b of [prev, back, playBtn, fwd, next]) b.classList.add("pmain");
     playBtn.classList.add("pplay");
+    for (const b of [prev, next]) b.classList.add("pother"); // other files: not while cutting
     const bar = h("div", { class: "pctl" }, seek, prev, back, playBtn, fwd,
       next, timeBtn, h("span", { class: "pgap" }),
       subsBtn, audioBtn, muteBtn, slider, rateBtn, optsBtn);
@@ -513,5 +520,5 @@ const PlayerBar = (() => {
     }
   }
 
-  return { build, ended, mediaSession, mediaSessionEnd, sleepStop, store, opt };
+  return { build, ended, mediaSession, mediaSessionEnd, sleepStop, store, opt, icon };
 })();

@@ -419,6 +419,8 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/files/names/list":   requireJSON(s.apiCleanList),
 		"POST /api/files/names/look":   requireJSON(s.apiCleanNames),
 		"POST /api/files/names/apply":  requireJSON(s.apiCleanApply),
+		"GET /api/files/names/words":   s.apiNameWords,
+		"POST /api/files/names/words":  requireJSON(s.apiSetNameWords),
 		"POST /api/files/transfer":     requireJSON(s.apiTransfer),
 		"POST /api/files/trash":        requireJSON(s.apiTrash),
 		"POST /api/files/delete":       requireJSON(s.apiDelete),

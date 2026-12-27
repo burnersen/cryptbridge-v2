@@ -283,6 +283,8 @@ const Fetch = (() => {
       h("p", { class: "muted", text: T("For videos you only see when logged in. Export the cookies of the portal as cookies.txt and load the file here. They are kept in the keyring behind the master password, are given only to the downloads of this program, and are never shown again.") }),
       h("p", { class: "muted" }, T("The browser extension of CryptBridge-v2 makes the cookies.txt with one click:"), " ",
         h("a", { href: EXTENSION, target: "_blank", rel: "noopener noreferrer", text: T("download it") })),
+      // An account in the home network without HTTPS (0.50): say what that means, once, here.
+      UI.mode.remote && location.protocol === "http:" ? h("p", { class: "note", text: T("This page is open without HTTPS, so the cookies go through your network unencrypted. Add them only in a network you trust.") }) : null,
       list, file,
       h("div", { class: "dialog-buttons start" },
         h("button", { type: "button", class: "ghost", text: T("Choose cookies.txt"), onclick: () => file.click() }),

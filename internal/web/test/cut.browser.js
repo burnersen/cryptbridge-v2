@@ -7,7 +7,7 @@
 // the files it makes. It needs Playwright, ffmpeg and ffprobe, and the
 // program downloads its FFmpeg; CI runs it (speed.yml):
 //
-//   node internal/web/test/cut.browser.js
+//   node internal/web/test/cut.browser.js [desktop|studio|live|cutting|finger]
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -41,7 +41,11 @@ async function run() {
   makeFilms();
   const exe = path.join(root, "cb2");
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
-  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: path.join(root, "home") } });
+  // A port of its own: the parts of the tests can run side by side.
+  const home = path.join(root, "home");
+  fs.mkdirSync(home);
+  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${20000 + process.pid % 10000}\n`);
+  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
   try {
     const url = await new Promise((resolve, reject) => {
@@ -51,12 +55,10 @@ async function run() {
     });
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await setUp(context, url);
-    await desktop(await context.newPage(), url);
-    await studio(await context.newPage(), url);
-    await live(await context.newPage(), url);
-    await cutting(await context.newPage(), url);
+    const only = process.argv[2]; // one part of the tests, while working on it
+    for (const part of [desktop, studio, live, cutting]) if (!only || only === part.name) await part(await context.newPage(), url);
     const phone = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, storageState: await context.storageState() });
-    await finger(await phone.newPage(), url);
+    if (!only || only === finger.name) await finger(await phone.newPage(), url);
     console.log("cut.browser: ok");
   } finally {
     await browser.close();
@@ -102,12 +104,13 @@ async function ready(page, url) {
   page.parts = () => page.evaluate(() => [...document.querySelectorAll(".cut-list li")].map((li) => [...li.querySelectorAll("input")].map((i) => i.value).join("-")).join(" "));
   page.mark = async (from, to) => { await page.at(from); await page.click(START); await page.at(to); await page.click(END); };
   page.panel = () => page.click("#viewer-cut");
-  page.clear = async () => { while (await page.locator(".cut-list .danger").count()) await page.locator(".cut-list .danger").first().click(); };
+  page.clear = async () => { while (await page.locator(".cut-remove").count()) await page.locator(".cut-remove").first().click(); };
+  page.what = (mode) => page.click(`.cut-choice [data-v="${mode}"]`);
   page.box = (sel) => page.locator(sel).first().boundingBox();
 }
 
 async function drag(page, sel, by, steps = 5) {
-  const b = await page.box(sel), y = b.y + b.height / 2, x = b.x + 3; // not at its middle
+  const b = await page.box(sel), y = b.y + b.height / 2, x = b.x + b.width / 3; // not at its middle
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + by, y, { steps });
@@ -197,8 +200,8 @@ async function desktop(page, url) {
   near((line.x - bar.x) / bar.width * LENGTH, 30, 0.5, "the start stays where it was set");
   await page.locator("#viewer-cut-panel .primary").last().click();
   assert.ok(!(await page.evaluate(() => UI.dialogOpen())), "nothing is cut while a part has no end");
-  assert.match(await page.locator(".cut-marks").textContent(), /0:30\.0/);
-  await page.click(".cut-marks .danger");
+  assert.match(await page.locator(".cut-told").textContent(), /0:30\.0/);
+  await page.click(".cut-told .danger");
   assert.ok(await page.isHidden(".cut-pending"));
 
   // Times typed in.
@@ -240,8 +243,8 @@ async function desktop(page, url) {
     delete track.setPointerCapture;
   }, [wide.x + wide.width * 190.5 / LENGTH, wide.y + 20]);
   assert.equal(await page.evaluate(() => rough), 188);
-  assert.match(await page.locator(".cut-marks").textContent(), /3:10\.[4-6]/, "marked where one clicked");
-  await page.click(".cut-marks .danger");
+  assert.match(await page.locator(".cut-told").textContent(), /3:10\.[4-6]/, "marked where one clicked");
+  await page.click(".cut-told .danger");
   await page.evaluate(() => { delete document.querySelector("#viewer video").fastSeek; });
 
   // The bar: a click goes to the place, also on a scaled page.
@@ -281,7 +284,7 @@ async function studio(page, url) {
   // A start goes to its key frame, also one without an end yet; never into the part before.
   await page.at(41.5);
   await page.click(START);
-  await page.waitForFunction(() => /0:40\.0/.test(document.querySelector(".cut-marks").textContent));
+  await page.waitForFunction(() => /0:40\.0/.test(document.querySelector(".cut-told").textContent));
   await page.at(61);
   await page.click(END);
   assert.equal(await page.parts(), "0:40.0-1:01.0");
@@ -290,9 +293,31 @@ async function studio(page, url) {
   assert.equal(await page.parts(), "0:40.0-1:01.0 1:02.0-1:10.0", "not into the part before");
   await drag(page, ".cut-handle.start", 20);
   await shows("0:44.0-1:01.0 1:02.0-1:10.0");
+  // Dragged by hand it snaps like a mark set with the button (0.50, the
+  // user's wish), and the film goes along to where the part begins now.
+  await page.waitForFunction(() => Math.abs(document.querySelector("#viewer video").currentTime - 44) < 0.05, null, { timeout: 3000 });
+  // Held still for a moment, its key frame is known before one lets go: then it is there at once.
+  const grip = await page.box(".cut-handle.start"), px = (await page.box(".cut-track")).width / LENGTH;
+  await page.mouse.move(grip.x + 1, grip.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 1 + 6.5 * px, grip.y + 20, { steps: 4 });
+  await page.waitForTimeout(1500);
+  assert.match(await page.locator(".cut-tip").textContent(), /^0:50\.[3-7]$/, "under the hand it stays where the hand is");
+  await page.mouse.up();
+  await page.waitForTimeout(60);
+  assert.equal(await page.parts(), "0:48.0-1:01.0 1:02.0-1:10.0", "at once");
+  // An end may lie anywhere and stays where one lets go.
+  await drag(page, ".cut-mark:nth-child(2) .cut-handle.end", 7 * px);
+  await page.waitForTimeout(1200);
+  assert.equal(await page.parts(), "0:48.0-1:01.0 1:02.0-1:17.0", "the end is free");
+  await page.locator(".cut-list input").nth(3).fill("1:10");
+  await page.locator(".cut-list input").nth(3).press("Enter");
+  await drag(page, ".cut-handle.start", -3 * px);
+  await shows("0:44.0-1:01.0 1:02.0-1:10.0");
+  await page.waitForTimeout(600);
   // With the keys from one key frame to the next and back.
   const start = await page.box(".cut-handle.start");
-  await page.mouse.click(start.x + 3, start.y + 20);
+  await page.mouse.click(start.x + 1, start.y + 20);
   await page.keyboard.press("ArrowRight");
   await shows("0:48.0-1:01.0 1:02.0-1:10.0");
   await page.waitForTimeout(1200);
@@ -304,11 +329,13 @@ async function studio(page, url) {
   await shows("0:48.0-1:01.0 1:02.0-1:10.0");
   // Removing parts it is the end, where the film goes on.
   await page.clear();
-  await page.selectOption("#viewer-cut-panel select >> nth=0", "drop");
+  await page.what("drop");
   await page.mark(41, 62);
   await shows("0:41.0-1:00.0");
-  await page.selectOption("#viewer-cut-panel select >> nth=0", "keep");
-  await page.uncheck(".cut-marks .check input");
+  await drag(page, ".cut-handle.end", 6 * px);
+  await shows("0:41.0-1:04.0");
+  await page.what("keep");
+  await page.uncheck(".cut-tools .check input");
   await page.clear();
   await page.mark(41, 61);
   await page.waitForTimeout(1500);
@@ -323,7 +350,7 @@ async function studio(page, url) {
   await page.at(42);
   await page.click(".cut-here >> nth=1");
   assert.equal(await page.parts(), "0:43.0-0:45.0", "an end before the start is refused");
-  await page.click(".cut-list .link >> text=/^(Show|Zeigen)$/");
+  await page.click(".cut-show");
   await page.waitForFunction(() => { const m = document.querySelector("#viewer video"); return m.paused && m.currentTime > 44.9; });
   near(await page.time(), 45, 0.01, "stopped at the end of the part");
   await page.keyboard.press("Control+ArrowRight");
@@ -368,9 +395,9 @@ async function studio(page, url) {
     m.addEventListener("seeked", () => { open = false; });
   });
   const h = await page.box(".cut-handle.end");
-  await page.mouse.move(h.x + 3, h.y + 20);
+  await page.mouse.move(h.x + 1, h.y + 20);
   await page.mouse.down();
-  for (let i = 1; i <= 60; i++) { await page.mouse.move(h.x + 3 + i * 4, h.y + 20); await page.waitForTimeout(10); }
+  for (let i = 1; i <= 60; i++) { await page.mouse.move(h.x + 1 + i * 4, h.y + 20); await page.waitForTimeout(10); }
   const tip = await page.locator(".cut-tip").textContent();
   await page.waitForTimeout(400);
   near(await page.time(), await page.evaluate((t) => Cut.parse(t), tip), 0.06, "at rest the film is where the handle is, before one lets go");
@@ -381,7 +408,7 @@ async function studio(page, url) {
   // The list beside the film on a wide screen, below it on a narrower one; nothing covers anything.
   for (const [width, height, beside] of [[1920, 950, true], [1100, 700, true], [1000, 800, false], [760, 900, false]]) {
     await page.setViewportSize({ width, height });
-    const [film, list, bar] = [await page.box("#viewer-body"), await page.box(".cut-side select"), await page.box(".cut-marks")];
+    const [film, list, bar] = [await page.box("#viewer-body"), await page.box(".cut-choice"), await page.box(".cut-marks")];
     assert.equal(list.x >= film.x + film.width - 1, beside, `the list at ${width}`);
     assert.ok(beside || list.y >= bar.y + bar.height, `the rows at ${width}`);
     assert.ok(film.height > height * 0.3, `room for the film at ${width}: ${film.height}`);
@@ -447,10 +474,10 @@ async function cutting(page, url) {
   assert.equal(await page.parts(), "0:44.0-1:01.0");
   await page.waitForTimeout(1500);
   assert.equal(await really.textContent(), "", "right at a key frame nothing comes along");
-  await page.selectOption("#viewer-cut-panel select >> nth=0", "drop");
+  await page.what("drop");
   if (process.env.KEEP) { await page.waitForTimeout(1500); await page.screenshot({ path: path.join(root, "drop.png") }); }
   await page.waitForFunction(() => /1:00\.0.*1:04\.0/.test(document.querySelector(".cut-list .cut-really").textContent));
-  await page.selectOption("#viewer-cut-panel select >> nth=0", "keep");
+  await page.what("keep");
   // A time typed in and at once a click on "Cut": the click counts.
   await page.locator(".cut-list input").nth(1).fill("1:03");
   await go.click();
@@ -474,13 +501,13 @@ async function cutting(page, url) {
   await again();
   await page.mark(40, 60);
   await page.mark(100, 120);
-  await page.selectOption("#viewer-cut-panel select >> nth=0", "drop");
+  await page.what("drop");
   await go.click();
   await wait("Film-cut (3).mp4");
   near(lengthOf("Film-cut (3).mp4"), LENGTH - 40, 0.4, "two parts removed");
 
   await again();
-  await page.selectOption("#viewer-cut-panel select >> nth=0", "keep");
+  await page.what("keep");
   await page.mark(40, 60);
   await page.mark(100, 120);
   await page.uncheck(".cut-go .check:not([hidden]) input >> nth=0");
@@ -508,10 +535,14 @@ async function finger(page, url) {
   await page.locator("#viewer-cut").tap();
   for (const [t, b] of [[50, START], [100, END], [110, END]]) { await page.at(t); await page.locator(b).tap(); }
   assert.equal(await page.parts(), "0:50.0-1:50.0");
+  // One bar for moving about; what belongs to the whole file is out of the way.
+  for (const sel of [".pctl .pother", ".pctl .ptime", ".pctl .prate", "#viewer-delete", "#viewer-download"]) assert.ok(await page.isHidden(sel), sel + " while cutting");
+  assert.equal(await page.locator(".cut-time").textContent(), "1:50.0 / 4:00.0");
+  for (const one of await page.locator(".pctl .pmain:visible").all()) { const at = await one.boundingBox(); assert.ok(at.width >= 40 && at.height >= 44, "wide enough for a finger: " + JSON.stringify(at)); }
   const b = await page.box(".cut-track");
   await page.touchscreen.tap(b.x + b.width / 4, b.y + b.height / 2);
   near(await page.time(), LENGTH / 4, 0.5, "a tap on the bar");
-  const steps = page.locator(".cut-steps button"), was = await page.time();
+  const steps = page.locator(".pctl .pcut:is(button)"), was = await page.time();
   await steps.nth(3).tap();
   near(await page.time(), was + 1, 0.002, "one second ahead");
   await steps.nth(1).tap();
@@ -530,10 +561,17 @@ async function finger(page, url) {
     const at = await page.box(side);
     assert.ok(at.x >= 0 && at.x + at.width <= 390, side + " stays on the screen at the edge");
   }
-  const [marks, mode] = [await page.box(".cut-marks"), await page.box(".cut-side select")];
+  const [marks, mode] = [await page.box(".cut-marks"), await page.box(".cut-choice")];
   assert.ok(mode.y >= marks.y + marks.height, "the rows do not cover each other");
   assert.ok(await page.evaluate(() => { const p = document.getElementById("viewer-cut-panel"); return p.scrollWidth <= p.clientWidth; }), "nothing to scroll sideways");
   if (process.env.KEEP) await page.screenshot({ path: path.join(root, "phone.png") });
+  // Scrolled down to the parts, the bar stays in view.
+  await page.evaluate(() => { const p = document.getElementById("viewer-cut-panel"); p.scrollTop = p.scrollHeight; });
+  assert.ok((await page.box(".cut-track")).y >= (await page.box("#viewer-cut-panel")).y, "the bar while scrolling");
+  // The panel closed, the player is as it was.
+  await page.locator("#viewer-cut").tap();
+  for (const sel of [".cut-time", ".pctl .pcut >> nth=0"]) assert.ok(await page.isHidden(sel), sel + " after cutting");
+  for (const sel of ["#viewer-delete", ".pctl .pother", ".pctl .prate"]) assert.ok(await page.isVisible(sel), sel + " after cutting");
   await page.close();
 }
 

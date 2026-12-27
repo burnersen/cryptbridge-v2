@@ -544,7 +544,8 @@ func checkVideo(file, wanted string, least int64) (string, error) {
 	return name, nil
 }
 
-// The portal logins, for the owner only: GET /api/logins, POST
+// The portal logins, for the owner and, since 0.50 (the user's wish), the
+// administrators, whose downloads use them anyway: GET /api/logins, POST
 // /api/logins {text}, POST /api/logins/delete {site}. The cookies
 // themselves never go back to the page.
 func (s *Server) apiLogins(w http.ResponseWriter, r *http.Request) {
@@ -570,7 +571,7 @@ func (s *Server) apiSaveLogins(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.log.Info("portal logins saved", "sites", len(sites))
+	s.log.Info("portal logins saved", "sites", len(sites), "by", whoOf(r).account.Name)
 	writeJSON(w, map[string]any{"sites": sites})
 }
 

@@ -365,6 +365,11 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/files/fetch/look":  requireJSON(s.apiFetchLook),
 		"POST /api/files/fetch/check": requireJSON(s.apiFetchCheck),
 		"GET /api/ytdlp":              s.apiYtDlp,
+		"GET /api/logins":             s.apiLogins, // 0.50, the user's wish, as the word list and the uploads of /api/space
+		"POST /api/logins":            requireJSON(s.apiSaveLogins),
+		"POST /api/logins/delete":     requireJSON(s.apiDeleteLogin),
+		"GET /api/files/names/words":  s.apiNameWords,
+		"POST /api/files/names/words": requireJSON(s.apiSetNameWords),
 		"PUT /api/upload":             s.apiUpload,
 		"GET /api/upload/part":        s.apiPartState,
 		"PUT /api/upload/part":        s.apiPartPut,
@@ -490,8 +495,9 @@ type RemoteVault struct {
 
 // apiSpace gives an administrator how full every vault it reaches is and
 // the space of its cloud or disk (0.29.12): the same figures the owner
-// sees on the vault cards, nothing of where a vault lies, its uploads or
-// its settings.
+// sees on the vault cards, and since 0.50 (the user's wish) the files on
+// their way into it: whoever uploads sees when they are safe. Nothing of
+// where a vault lies, its settings or what is watched from it.
 func (rm *remote) apiSpace(w http.ResponseWriter, r *http.Request) {
 	who := whoOf(r)
 	out := []map[string]any{}
@@ -499,7 +505,8 @@ func (rm *remote) apiSpace(w http.ResponseWriter, r *http.Request) {
 		if !who.reaches(v.ID, "") {
 			continue
 		}
-		out = append(out, map[string]any{"id": v.ID, "space": v.Space, "size": v.Size, "counting": v.Counting})
+		out = append(out, map[string]any{"id": v.ID, "space": v.Space, "size": v.Size, "counting": v.Counting,
+			"uploads": v.Uploads, "transfers": v.Transfers})
 	}
 	writeJSON(w, map[string]any{"vaults": out})
 }

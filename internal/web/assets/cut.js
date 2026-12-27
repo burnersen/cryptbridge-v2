@@ -5,7 +5,7 @@
 // Cutting a film without loss, as in vault-player: a bar over the whole
 // length of the film under the picture. Every marked part has its number and
 // a colour of its own, in the bar and in the list, and handles to drag; what
-// goes is plain, or hatched when the marked parts are the ones to remove. A
+// goes is hatched. A
 // line shows where the film is. The marks go to the program, which cuts with FFmpeg without
 // encoding anything anew (internal/server/cut.go); the new file lands
 // next to the original as NAME-cut. Keys while the panel is open: I marks
@@ -18,6 +18,11 @@
 // made longer (view, + and -, the wheel), a start goes to the key frame it
 // really begins at (snap, a switch), and on a wide screen the list stands
 // beside the film (style.css: cut-main, cut-side).
+//
+// Since 0.50 (the user's wish) it looks flat, like his Video Studio: the
+// time and the small steps are in the bar of the player (steps), one line
+// under the bar says what to do next (told), and a start dragged by hand
+// goes to its key frame like one set with the button (resting, dropped).
 //
 // The rules of the marks (0.48.1, a part of the user's lost the start he
 // had set) are the functions of Marks, tested by internal/web/test/cut_check.js:
@@ -112,7 +117,7 @@ const Cut = (() => {
   const kept = (c) => Marks.kept(c.cut.segments, c.cut.mode, length(c));
 
   function makeTimeline(c) {
-    const m = c.media, tl = { zoom: 1, view: null, held: null, aim: null, next: null, going: false, near: false, fine: false };
+    const m = c.media, tl = { zoom: 1, view: null, held: null, aim: null, next: null, going: false, near: false, fine: false, dropped: null };
     tl.track = h("div", { class: "cut-track", tabindex: "0", role: "slider", "aria-label": T("Position in the film") });
     tl.kept = h("div", { class: "cut-layer" });
     tl.early = h("div", { class: "cut-layer" });
@@ -122,18 +127,19 @@ const Cut = (() => {
     tl.tip = h("div", { class: "cut-tip", hidden: true });
     tl.track.append(tl.kept, tl.early, tl.pending, tl.marks, tl.playhead, tl.tip);
     tl.now = h("span", { class: "cut-now" });
-    tl.right = h("span", {});
-    tl.legend = h("span", { class: "cut-legend" });
-    tl.left = h("span", {});
+    tl.whole = h("span", { class: "muted" });
+    tl.scale = h("div", { class: "cut-scale", "aria-hidden": "true" }, [0, 1, 2, 3, 4].map(() => h("span", {})));
+    tl.told = h("div", { class: "cut-told" });
     tl.less = h("button", { type: "button", class: "ghost", text: "−", title: T("Show more of the film on the bar"), "aria-label": T("Show more of the film on the bar"), onclick: () => tl.setZoom(tl.zoom / 2) });
     tl.more = h("button", { type: "button", class: "ghost", text: "+", title: T("Show less of the film on the bar, for finer marks (mouse wheel)"), "aria-label": T("Show less of the film on the bar, for finer marks (mouse wheel)"), onclick: () => tl.setZoom(tl.zoom * 2) });
     tl.times = h("span", { class: "cut-times" });
     tl.zoomBox = h("span", { class: "cut-zoom" }, tl.less, tl.times, tl.more);
     tl.thumb = h("div", { class: "cut-thumb" });
     tl.scroll = h("div", { class: "cut-scroll", hidden: true }, tl.thumb);
-    tl.el = h("div", { class: "cut-bar" }, tl.track, tl.scroll, h("div", { class: "cut-scale" }, tl.left, tl.now, tl.legend, tl.zoomBox, tl.right));
+    tl.el = h("div", { class: "cut-bar" }, tl.scale, tl.track, tl.scroll);
     tl.main = h("div", { class: "cut-main" }, tl.el);
     tl.side = h("div", { class: "cut-side" });
+    steps(c, tl);
 
     // setZoom shows a stretch of the film zoom times shorter than all of it;
     // the time at stays where it is on the bar (without it: where the film is).
@@ -285,6 +291,23 @@ const Cut = (() => {
     return tl;
   }
 
+  // steps puts the time and the small steps into the bar of the player: it is
+  // the one bar for moving about while cutting (style.css shows them only then).
+  function steps(c, tl) {
+    const bar = c.under.querySelector(".pctl"), by = (seconds) => () => { tl.settle(); step(c, seconds); };
+    const button = (name, title, fn) => iconButton(name, title, fn, "pbtn pmain pcut");
+    const word = (text, title, fn) => h("button", { type: "button", class: "pbtn pmain pcut", text, title, "aria-label": title, onclick: fn });
+    const play = bar.querySelector(".pplay");
+    play.before(word("−1 s", T("One second back"), by(-1)), button("onedown", T("One picture back"), by(-PICTURE)));
+    play.after(button("oneup", T("One picture ahead"), by(PICTURE)), word("+1 s", T("One second ahead"), by(1)));
+    bar.querySelector(".ptime").after(h("span", { class: "pcut cut-time" }, tl.now, " / ", tl.whole));
+  }
+  function iconButton(name, title, onclick, cls = "cut-icon") {
+    const b = h("button", { type: "button", class: cls, title, "aria-label": title, onclick });
+    b.append(PlayerBar.icon(name));
+    return b;
+  }
+
   function drawPlayhead(c, at) {
     const tl = c.tl, cut = c.cut;
     const t = at !== undefined ? at : tl.held !== null ? tl.held : tl.aim !== null ? tl.aim : c.media.currentTime, x = pct(c, t);
@@ -293,8 +316,8 @@ const Cut = (() => {
     tl.track.setAttribute("aria-valuetext", stamp(t));
     tl.now.textContent = stamp(t);
     const v = viewOf(c);
-    tl.left.textContent = stamp(v.from);
-    tl.right.textContent = stamp(v.from + v.span);
+    tl.whole.textContent = stamp(length(c));
+    [...tl.scale.children].forEach((mark, i) => { mark.textContent = stamp(v.from + v.span * i / 4); });
     // A start is set: the part grows from there to where the film is now.
     if (cut.start === null) { tl.pending.hidden = true; return; }
     // Before the start only its line shows: the start stays where it was set.
@@ -313,9 +336,7 @@ const Cut = (() => {
     const tl = c.tl, cut = c.cut, segs = cut.segments;
     const drop = cut.mode === "drop";
     tl.track.classList.toggle("drop", drop);
-    // No hint before the first part (0.30.2, the user's wish: the buttons say it).
-    tl.legend.hidden = !segs.length;
-    tl.legend.textContent = segs.length ? (drop ? T("The hatched parts go, the rest stays.") : T("The coloured parts stay.")) : "";
+    tl.track.classList.toggle("marked", segs.length > 0);
     const most = Marks.most(length(c));
     tl.zoomBox.hidden = most === 1;
     tl.less.disabled = tl.zoom === 1;
@@ -361,31 +382,51 @@ const Cut = (() => {
   // A copied picture can begin only at a key frame, so a part begins at the
   // one before its start. The program is asked where that is (0.48.1, the
   // user's wish: to see where the cut really begins); what it said is kept
-  // by start in cut.keys.
-  const early = (c, start) => { const k = c.cut.keys.get(start); return k && start - k.begin > 0.05 ? k : null; };
-  function askKeys(c) {
+  // by start in cut.keys. It counts for the whole stretch up to the next
+  // key frame, so most places near a mark are known without asking.
+  function keyOf(c, t) {
+    const keys = c.cut.keys;
+    if (!keys.has(t)) {
+      const known = [...keys.values()].find((k) => k.begin <= t && t < k.next - 0.01); // next 0: unknown; right before it only the program knows
+      if (known) keys.set(t, known);
+    }
+    return keys.get(t);
+  }
+  const early = (c, start) => { const k = keyOf(c, start); return k && start - k.begin > 0.05 ? k : null; };
+  // The edge that has to stand at a key frame: the start of a part that
+  // stays, the end of one that goes, because there the film goes on.
+  const keyEdge = (c) => (c.cut.mode === "keep" ? 0 : 1);
+
+  // fetchKeys asks for the key frames of these places; one request at a time.
+  async function fetchKeys(c, starts) {
+    c.tl.busy = true;
+    try {
+      const { keys } = await UI.post("/api/files/cut/keys", { vault: c.vault, path: c.entry.path, starts });
+      (keys || []).forEach((k, i) => c.cut.keys.set(starts[i], k));
+      return !!keys;
+    } catch (err) {
+      console.warn("key frames", err); // the cut works without
+      return false;
+    } finally {
+      c.tl.busy = false;
+    }
+  }
+
+  // askKeys settles the marks once their key frames are known, after a
+  // moment: several marks in a row are one question.
+  function askKeys(c, wait = 400) {
     clearTimeout(c.tl.asking);
     c.tl.asking = setTimeout(async () => {
       // The picture comes first: both want the line to the cloud.
-      if (cur === c && isOpen() && (c.media.seeking || c.tl.held !== null || c.tl.aim !== null)) { askKeys(c); return; }
-      const starts = [...new Set([...kept(c).map(([a]) => a), ...(c.cut.start === null ? [] : [c.cut.start])])].filter((t) => t > 0 && !c.cut.keys.has(t));
+      if (cur === c && isOpen() && (c.tl.busy || c.media.seeking || c.tl.held !== null || c.tl.aim !== null)) { askKeys(c, 100); return; }
+      const edge = keyEdge(c);
+      const starts = [...new Set([...kept(c).map(([a]) => a), ...(c.cut.start === null || edge ? [] : [c.cut.start])])].filter((t) => t > 0 && !keyOf(c, t));
       if (!c.cut.segments.length && c.cut.start === null) return;
-      settle(); // of starts asked for before the answer is known already
-      if (!starts.length || c.tl.busy) return; // busy: asked again after the answer
-      c.tl.busy = true;
-      let known = false;
-      try {
-        const { keys } = await UI.post("/api/files/cut/keys", { vault: c.vault, path: c.entry.path, starts });
-        (keys || []).forEach((k, i) => c.cut.keys.set(starts[i], k));
-        known = !!keys;
-      } catch (err) {
-        console.warn("key frames", err); // the cut works without
-      }
-      c.tl.busy = false;
-      if (!known || cur !== c || !isOpen()) return;
+      settle(); // of starts the answer is known for already
+      if (!starts.length || !(await fetchKeys(c, starts)) || cur !== c || !isOpen()) return;
       settle();
       askKeys(c);
-    }, 400);
+    }, wait);
     const settle = () => {
       if (cur !== c || !isOpen()) return;
       if (snap.on && c.tl.held === null) snapAll(c);
@@ -394,18 +435,38 @@ const Cut = (() => {
     };
   }
 
+  // resting: a handle that has to stand at a key frame is held still. Its
+  // key frame is asked for now, after the picture, so it is there when one
+  // lets go (0.50, the user's wish: dragged by hand it snaps like a mark set
+  // with the button).
+  function resting(c, t) {
+    clearTimeout(c.tl.rest);
+    if (!snap.on || keyOf(c, t)) return;
+    c.tl.rest = setTimeout(() => {
+      if (cur !== c || !isOpen() || c.tl.held !== t) return;
+      if (c.media.seeking || c.tl.busy) { resting(c, t); return; }
+      fetchKeys(c, [t]);
+    }, 200);
+  }
+
   // snapAll puts every start to the key frame it begins at anyway (0.49, as
   // in the Video Studio): what the bar shows is what the cut becomes. Of
   // parts to remove it is the end, where the film goes on.
   function snapAll(c) {
-    const cut = c.cut, segs = cut.segments, k = cut.mode === "keep" ? 0 : 1;
+    const cut = c.cut, segs = cut.segments, k = keyEdge(c), tl = c.tl;
     const to = (t, lo) => {
       const key = early(c, t);
       if (!key || key.begin < lo) return t; // not into the part before
       cut.keys.set(key.begin, key);
       return key.begin;
     };
-    segs.forEach((seg, i) => { seg[k] = to(seg[k], Marks.room(segs, i, k, length(c))[0]); });
+    segs.forEach((seg, i) => {
+      const was = seg[k];
+      seg[k] = to(was, Marks.room(segs, i, k, length(c))[0]);
+      // Dragged there just now, and the film still shows that place: it goes along.
+      if (tl.dropped === was && seg[k] !== was && c.media.paused && tl.aim === null && Math.abs(c.media.currentTime - was) < 0.06) tl.seek(seg[k]);
+    });
+    if (tl.dropped !== null && keyOf(c, tl.dropped)) tl.dropped = null;
     if (cut.start !== null && k === 0) cut.start = to(cut.start, 0);
   }
 
@@ -413,7 +474,7 @@ const Cut = (() => {
   // offers the next key frame; move gets it, last is the latest it may be.
   function note(c, box, start, text, move, last) {
     let k = early(c, start);
-    const at = !k && snap.on && start > 0 ? c.cut.keys.get(start) : null; // it stands at one
+    const at = !k && snap.on && start > 0 ? keyOf(c, start) : null; // it stands at one
     if (at) k = at;
     box.replaceChildren(...(k ? [at ? "" : h("span", { class: "muted", text: text(stamp(k.begin)) }),
       k.next && k.next <= last ? h("button", { type: "button", class: "link", text: T("Only from {time}", { time: stamp(k.next) }),
@@ -427,6 +488,7 @@ const Cut = (() => {
       const segs = c.cut.segments;
       const v = segs[i][k] = Marks.fit(t, Marks.room(segs, i, k, length(c)));
       if (dragged) c.tl.follow(v); else c.tl.seek(v);
+      if (dragged && k === keyEdge(c)) resting(c, v);
       c.tl.tip.hidden = false;
       c.tl.tip.textContent = stamp(v);
       c.tl.tip.style.left = pct(c, v) + "%";
@@ -449,7 +511,9 @@ const Cut = (() => {
         set(Math.min(v.from + v.span, Math.max(v.from, c.tl.at(e.clientX) - beside)), true);
       };
       const up = () => {
-        c.tl.letGo(c.cut.segments[i][k]);
+        const at = c.cut.segments[i][k];
+        c.tl.letGo(at);
+        c.tl.dropped = moved && k === keyEdge(c) ? at : null;
         handle.classList.remove("dragging");
         c.tl.tip.hidden = true;
         handle.removeEventListener("pointermove", move);
@@ -459,6 +523,7 @@ const Cut = (() => {
         // through the film: a mark never moves unasked.
         if (moved) c.tl.track.focus({ preventScroll: true }); else handle.focus({ preventScroll: true });
         render(c); // the times in the list follow
+        if (moved) askKeys(c, 0);
       };
       handle.addEventListener("pointermove", move);
       handle.addEventListener("pointerup", up);
@@ -477,7 +542,7 @@ const Cut = (() => {
       // A start that keeps to the key frames goes to the next one: a
       // smaller step would only bring it back. (To the one before it goes
       // by itself.)
-      const at = c.cut.segments[i][k], key = snap.on && k === (c.cut.mode === "keep" ? 0 : 1) && c.cut.keys.get(at);
+      const at = c.cut.segments[i][k], key = snap.on && k === keyEdge(c) && keyOf(c, at);
       if (key && key.next && ev.key === "ArrowRight") { set(key.next); c.cut.segments[i][k] = Math.min(key.next, Marks.room(c.cut.segments, i, k, length(c))[1]); }
       else set(at + (ev.key === "ArrowLeft" ? -1 : 1) * (ev.shiftKey ? 1 : 0.1));
       c.tl.tip.hidden = true;
@@ -506,19 +571,21 @@ const Cut = (() => {
     return { input, label: h("label", { class: "check" }, input, h("span", { text })) };
   }
 
+  // choice: one of a few, side by side.
+  function choice(label, options, value, set) {
+    return h("div", { class: "cut-choice", role: "group", "aria-label": label }, options.map(([v, text]) =>
+      h("button", { type: "button", "data-v": v, "aria-pressed": String(v === value), text, onclick: () => set(v) })));
+  }
+
   function render(c) {
     const cut = c.cut, panel = el("viewer-cut-panel");
-    const mode = h("select", { "aria-label": T("What the marks mean") },
-      h("option", { value: "keep", text: T("Keep the marked parts") }),
-      h("option", { value: "drop", text: T("Remove the marked parts (adverts, say)") }));
-    mode.value = cut.mode;
-    mode.addEventListener("change", () => { cut.mode = mode.value; render(c); });
+    const mode = choice(T("What the marks mean"), [["keep", T("Keep what is marked")], ["drop", T("Remove what is marked")]], cut.mode, (v) => { cut.mode = v; render(c); });
 
     const notes = []; // of the rows, filled once the key frames are known
     c.tl.refresh = () => notes.forEach((fill) => fill());
     const list = h("ol", { class: "cut-list" }, cut.segments.map((seg, i) => {
       const really = h("span", { class: "cut-really" });
-      const k = cut.mode === "keep" ? 0 : 1; // removing parts, the film goes on where they end
+      const k = keyEdge(c); // removing parts, the film goes on where they end
       notes.push(() => note(c, really, seg[k], (time) => (k ? T("Goes on from {time}.", { time }) : T("Really begins at {time}.", { time })),
         (t) => { seg[k] = t; }, Marks.room(cut.segments, i, k, length(c))[1]));
       const inputs = [0, 1].map((k) => {
@@ -546,14 +613,12 @@ const Cut = (() => {
       const long = h("span", { class: "muted cut-long" });
       notes.push(() => { long.textContent = stamp(seg[1] - seg[0]); });
       // here puts the start or the end of this part to where the film is.
-      const here = (k) => h("button", { type: "button", class: "ghost cut-here", text: k ? "⇥" : "⇤",
-        title: k ? T("End of this part where the film is") : T("Start of this part where the film is"), "aria-label": k ? T("End of this part where the film is") : T("Start of this part where the film is"),
-        onclick: () => {
-          const v = now(c), [lo, hi] = Marks.room(cut.segments, i, k, length(c));
-          if (v < lo || v > hi) { toast(T("The end must come after the start, and parts must not overlap."), true); return; }
-          seg[k] = v;
-          render(c);
-        } });
+      const here = (k) => iconButton(k ? "end" : "start", k ? T("End of this part where the film is") : T("Start of this part where the film is"), () => {
+        const v = now(c), [lo, hi] = Marks.room(cut.segments, i, k, length(c));
+        if (v < lo || v > hi) { toast(T("The end must come after the start, and parts must not overlap."), true); return; }
+        seg[k] = v;
+        render(c);
+      }, "cut-icon cut-here");
       const show = (ev) => {
         ev.currentTarget.blur();
         c.tl.stop = null;
@@ -561,9 +626,10 @@ const Cut = (() => {
         c.tl.stop = [seg[0], seg[1]];
         c.media.play().catch(() => { /* the user presses play */ });
       };
-      return paint(h("li", { class: "cut-row" }, h("span", { class: "cut-span" }, no, here(0), inputs[0], h("span", { text: T("to") }), inputs[1], here(1)), long,
-        h("button", { type: "button", class: "link", text: T("Show"), title: T("Plays this part and stops at its end"), onclick: show }),
-        h("button", { type: "button", class: "link danger", text: T("Remove"), onclick: () => { cut.segments.splice(i, 1); render(c); } }), really), i);
+      return paint(h("li", {}, h("div", { class: "cut-head" }, no, long, really,
+        iconButton("play", T("Plays this part and stops at its end"), show, "cut-icon cut-show"),
+        iconButton("trash", T("Remove this part"), () => { cut.segments.splice(i, 1); render(c); }, "cut-icon cut-remove")),
+      h("div", { class: "cut-span" }, here(0), inputs[0], h("span", { class: "muted", text: T("to") }), inputs[1], here(1))), i);
     }));
 
     const join = check(T("Join the parts into one file"), cut.join);
@@ -577,10 +643,7 @@ const Cut = (() => {
     join.input.addEventListener("change", () => { cut.join = join.input.checked; });
     const trash = check(T("Delete the original once the cut is there"), cut.trash);
     trash.input.addEventListener("change", () => { cut.trash = trash.input.checked; });
-    const format = h("select", { "aria-label": T("Format") },
-      h("option", { value: "mp4", text: "MP4" }), h("option", { value: "mkv", text: "MKV" }), h("option", { value: "", text: T("Same format as the original") }));
-    format.value = cut.format;
-    format.addEventListener("change", () => { cut.format = format.value; });
+    const format = choice(T("Format"), [["mp4", "MP4"], ["mkv", "MKV"], ["", T("Like the original")]], cut.format, (v) => { cut.format = v; render(c); });
 
     const go = h("button", { type: "button", class: "primary", text: T("Cut") });
     go.addEventListener("click", async () => {
@@ -614,29 +677,32 @@ const Cut = (() => {
       if (snap.on) snapAll(c);
       render(c);
     });
-    const told = h("span", { class: "muted" });
-    notes.push(() => { told.textContent = cut.start === null ? T("Play to the start of a part, then mark it.") : T("Start at {time}. Now play to its end.", { time: stamp(cut.start) }); });
+    // One line under the bar: what to do next, or what the colours mean.
+    const told = h("span", {});
+    notes.push(() => {
+      told.textContent = cut.start !== null ? T("Start at {time}. Now play to its end.", { time: stamp(cut.start) }) :
+        !cut.segments.length ? T("Play to the start of a part, then mark it.") : cut.mode === "drop" ? T("The hatched parts go, the rest stays.") : T("Coloured stays, hatched goes.");
+    });
     const startNote = h("span", { class: "cut-really" });
     if (cut.start !== null && cut.mode === "keep") notes.push(() => cut.start !== null && note(c, startNote, cut.start, (time) => T("Really begins at {time}.", { time }), (t) => { cut.start = t; }, length(c)));
+    c.tl.told.replaceChildren(told, startNote,
+      cut.start === null ? "" : h("button", { type: "button", class: "link danger", text: T("Take the start away"), onclick: () => { cut.start = null; render(c); } }));
     // The time line stays in the page: taken out for a moment, a handle would
     // lose the focus, and the next arrow key move the film instead.
     const { main, side } = c.tl;
     if (panel.firstChild !== main) panel.replaceChildren(main, side);
-    while (main.lastChild !== c.tl.el) main.lastChild.remove();
-    main.append(
-      // A finger has no keys: buttons for the small steps (style.css shows them).
-      h("div", { class: "cut-row cut-steps" }, [["−1 s", T("One second back"), -1], [T("−1 picture"), T("One picture back"), -PICTURE],
-        [T("+1 picture"), T("One picture ahead"), PICTURE], ["+1 s", T("One second ahead"), 1]].map(([text, title, by]) =>
-        h("button", { type: "button", class: "ghost", text, title, "aria-label": title, onclick: () => step(c, by) }))),
-      h("div", { class: "cut-row cut-marks" },
-        h("button", { type: "button", class: "primary", text: touch ? T("Start here") : T("Start here (I)"), onclick: () => markStart(c) }),
-        h("button", { type: "button", class: "primary", text: touch ? T("End here") : T("End here (O)"), onclick: () => markEnd(c) }),
-        told, startNote,
-        cut.start === null ? "" : h("button", { type: "button", class: "link danger", text: T("Take the start away"), onclick: () => { cut.start = null; render(c); } }), snapping.label));
+    if (!c.tl.marksRow) {
+      const mark = (name, text, title, fn) => { const b = iconButton(name, title, () => fn(c), "cut-soft"); b.append(h("span", { text })); return b; };
+      c.tl.marksRow = h("div", { class: "cut-marks" }, mark("start", T("Part start"), T("Start here (I)"), markStart), mark("end", T("Part end"), T("End here (O)"), markEnd));
+      c.tl.tools = h("div", { class: "cut-tools" });
+      main.prepend(h("div", { class: "cut-top" }, c.tl.marksRow, c.tl.tools));
+      main.append(c.tl.told);
+    }
+    c.tl.tools.replaceChildren(snapping.label, c.tl.zoomBox);
     side.replaceChildren(
       mode, list,
-      h("div", { class: "cut-row cut-go" }, kepts, join.label, trash.label, format, go),
-      h("div", { class: "muted" }, h("div", { text: snap.on ? T("Every start goes to the key frame before it, because a part can begin nowhere else. Nothing is encoded anew.") :
+      h("div", { class: "cut-go" }, kepts, join.label, trash.label, format, go),
+      h("div", { class: "muted cut-help" }, h("div", { text: snap.on ? T("Every start goes to the key frame before it, because a part can begin nowhere else. Nothing is encoded anew.") :
         T("Every part starts at the key frame before its start, so it can begin a few seconds early. Nothing is encoded anew.") }),
         h("div", { class: "cut-keys", text: T("Space pause · ← → 10 s, with Shift 1 minute, with Ctrl 1 s · , . one picture back or ahead · I start · O end · a click on a handle, then the arrow keys move it") })));
     c.tl.refresh();
@@ -715,7 +781,7 @@ const Cut = (() => {
 
   // close: the viewer shows another file or closes.
   function close() {
-    if (cur && cur.tl) for (const t of ["later", "asking", "late"]) clearTimeout(cur.tl[t]);
+    if (cur && cur.tl) for (const t of ["later", "asking", "late", "rest"]) clearTimeout(cur.tl[t]);
     cur = null;
     const panel = el("viewer-cut-panel");
     panel.hidden = true;

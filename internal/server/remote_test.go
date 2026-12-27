@@ -237,9 +237,11 @@ func TestOtherDevicesSeeOnlyWhatIsTicked(t *testing.T) {
 	if _, body = a.get("/api/list" + q("")); names(t, body) != "Films,Private" {
 		t.Fatalf("admin top: %s", body)
 	}
-	// How full the vaults are (0.29.12): administrators, not users; and
-	// nothing of where a vault lies.
-	if code, body := a.get("/api/space"); code != http.StatusOK || !strings.Contains(string(body), `"id":"`+id+`"`) || strings.Contains(string(body), "location") || strings.Contains(string(body), "uploads") {
+	// How full the vaults are (0.29.12) and what is on its way into them
+	// (0.50): administrators, not users; and nothing of where a vault lies
+	// or what is watched from it.
+	if code, body := a.get("/api/space"); code != http.StatusOK || !strings.Contains(string(body), `"id":"`+id+`"`) || strings.Contains(string(body), "location") || strings.Contains(string(body), "downloads") ||
+		!strings.Contains(string(body), `"uploads":{"writing":0,"waiting":0,"failed":0,"cacheFull":false}`) || !strings.Contains(string(body), `"transfers":[]`) {
 		t.Fatalf("space as admin: %d %s", code, body)
 	}
 	if code, _ := d.get("/api/space"); code != http.StatusForbidden {
