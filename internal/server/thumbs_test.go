@@ -16,6 +16,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/rclone/rclone/fs"
 )
 
 // TestPreviewPictures: a photo gets a small sealed picture, a text file
@@ -116,37 +118,52 @@ func TestPreviewPictures(t *testing.T) {
 // A photo the cloud does not give right now is no photo without a picture
 // (0.40): the page is told to ask again, nothing is kept, and the next
 // question gets the picture. Before, the row stayed without one until the
-// page was loaded anew.
+// page was loaded anew. Only the folder of the photo goes away: when the
+// folder of the vault goes, the watcher (internal/app/watch.go) closes the
+// vault within a second, which is another answer (404).
 func TestPictureIsAskedAgainAfterAHiccup(t *testing.T) {
 	p, id := vaultPage(t)
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 400, 300))); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := p.upload(id, "a.png", buf.String(), ""); code != http.StatusOK {
+	p.mustPost("/api/files/mkdir", map[string]string{"vault": id, "dir": "", "name": "P"})
+	if code, out := p.upload(id, "P/a.png", buf.String(), ""); code != http.StatusOK {
 		t.Fatalf("upload: %d %v", code, out)
 	}
-	if got := p.list(id, ""); got != "a.png" {
+	if got := p.list(id, "P"); got != "a.png" {
 		t.Fatal(got)
 	}
 	d, err := p.srv.app.Drive(id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := d.Fs().Features().UnWrap().Root()
-	away := root + ".away"
-	if err := os.Rename(root, away); err != nil {
+	dirs, err := d.Fs().Features().UnWrap().List(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	photos := ""
+	for _, e := range dirs {
+		if _, ok := e.(fs.Directory); ok {
+			photos = filepath.Join(d.Fs().Features().UnWrap().Root(), e.Remote())
+		}
+	}
+	if photos == "" {
+		t.Fatal("the folder of the photo is not there")
+	}
+	away := photos + ".away"
+	if err := os.Rename(photos, away); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if code, body := p.get("/api/thumb?vault=" + id + "&path=a.png"); code != http.StatusServiceUnavailable {
+		if code, body := p.get("/api/thumb?vault=" + id + "&path=P/a.png"); code != http.StatusServiceUnavailable {
 			t.Fatalf("cloud away: %d %s, want 503", code, body)
 		}
 	}
-	if err := os.Rename(away, root); err != nil {
+	if err := os.Rename(away, photos); err != nil {
 		t.Fatal(err)
 	}
-	if code, body := p.get("/api/thumb?vault=" + id + "&path=a.png"); code != http.StatusOK || len(body) == 0 {
+	if code, body := p.get("/api/thumb?vault=" + id + "&path=P/a.png"); code != http.StatusOK || len(body) == 0 {
 		t.Fatalf("cloud back: %d", code)
 	}
 }
