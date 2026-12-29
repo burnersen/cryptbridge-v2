@@ -14,6 +14,12 @@ package drive
 // leaves the computer and the file stays for good, up to the size of the
 // film. noTrash, the layer every upload of a vault goes through, therefore
 // removes it here, with a context of its own.
+//
+// Known fault of rclone, open as of 29.12.2026: removeFailedPartialCopy in
+// its fs/operations/copy.go, the same in 1.76.0, 1.76.1 and the development
+// state of 26.12.2026. Whether a newer rclone still has it: let drop return
+// at once and run TestStoppedUploadLeavesNothing. While it fails that way,
+// this file is needed.
 
 import (
 	"context"

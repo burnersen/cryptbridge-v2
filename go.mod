@@ -7,7 +7,7 @@ require (
 	github.com/burnersen/ShrinkForge/shrinkforge v0.0.0-20261224091439-02c5d2c2974b
 	github.com/burnersen/VideoCatcher v0.10.11
 	github.com/godbus/dbus/v5 v5.1.0
-	github.com/rclone/rclone v1.76.0
+	github.com/rclone/rclone v1.76.1
 	github.com/t3rm1n4l/go-mega v0.0.0-20260717075258-c6acd6a5bd04
 	github.com/ulikunitz/xz v0.5.15
 	golang.org/x/crypto v0.60.0
@@ -92,7 +92,7 @@ require (
 	github.com/jcmturner/goidentity/v6 v6.0.1 // indirect
 	github.com/jcmturner/gokrb5/v8 v8.4.4 // indirect
 	github.com/jcmturner/rpc/v2 v2.0.3 // indirect
-	github.com/jlaffaye/ftp v0.2.4 // indirect
+	github.com/jlaffaye/ftp v0.2.5-0.20261123020948-2ec04ba41be0 // indirect
 	github.com/jtolds/gls v4.20.0+incompatible // indirect
 	github.com/jzelinskie/whirlpool v0.0.0-20201016144138-0675e54bb004 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.0 // indirect
