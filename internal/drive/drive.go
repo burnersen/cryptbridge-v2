@@ -67,7 +67,7 @@ func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
 		return nil, err
 	}
 	o := opt
-	d := &Drive{f: noTrash{f}, opened: time.Now()} // no desktop trash inside (notrash.go)
+	d := &Drive{f: noTrash{f, newPartials()}, opened: time.Now()} // no desktop trash inside (notrash.go)
 	if l, ok := f.(localFolder); ok {
 		d.f, d.plain = f, l.dir
 	}

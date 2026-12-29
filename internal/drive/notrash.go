@@ -27,8 +27,11 @@ import (
 )
 
 // noTrash is the file system of a vault as its VFS sees it: everything as
-// f, but no trash folder at the top.
-type noTrash struct{ fs.Fs }
+// f, but no trash folder at the top and no half uploads left behind.
+type noTrash struct {
+	fs.Fs
+	half *partials // the uploads on their way (partial.go)
+}
 
 // Mkdir refuses the trash folders of file managers at the top.
 func (n noTrash) Mkdir(ctx context.Context, dir string) error {
@@ -41,7 +44,7 @@ func (n noTrash) Mkdir(ctx context.Context, dir string) error {
 // Features are those of f; a folder still moves in one step.
 func (n noTrash) Features() *fs.Features {
 	ft := *n.Fs.Features()
-	ft.DirMove = dirMove(ft.DirMove)
+	ft.DirMove, ft.Move, ft.ListP = dirMove(ft.DirMove), n.move(ft.Move), n.listP(ft.ListP)
 	return &ft
 }
 
