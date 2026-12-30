@@ -425,6 +425,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .viewer-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); background: var(--card); border-bottom: 1px solid var(--border); }
 .viewer-bar .title { flex: 1 1 0; min-width: 120px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.viewer-bar .viewer-size { flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .viewer-bar .ghost { padding: 6px 12px; text-decoration: none; }
 .viewer-bar .ghost.armed { background: var(--danger); border-color: var(--danger); color: #fff; }
 .viewer-body { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; background: var(--stage); overflow: auto; }
@@ -651,7 +652,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .viewer.idle:fullscreen #viewer-under { opacity: 0; pointer-events: none; }
 .viewer.idle:fullscreen, .viewer.idle:fullscreen * { cursor: none; }
 @media (max-width: 600px) {
-  .viewer-bar .title { flex-basis: calc(100% - 140px); }
+  .viewer-bar .title { flex-basis: calc(100% - 220px); }
   .viewer-tools { order: 3; width: 100%; }
   .viewer-tools .ghost { flex: 1 0 auto; text-align: center; }
   .pctl { gap: 4px; padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
@@ -799,6 +800,13 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .transfer .ghost { grid-column: 2; grid-row: 1 / 3; align-self: start; padding: 4px 10px; font-size: 13px; }
 .transfer .ghost.fetch-finish { grid-column: 1 / 3; grid-row: auto; justify-self: start; }
 .transfer .error-box { grid-column: 1 / 3; margin: 0; }
+.transfer .error-box.asks, .transfer .error-box.asks * { color: inherit; }
+.transfer .error-box.asks { background: none; border: 0; padding: 0; }
+.transfer .fetch-there { grid-column: 1 / 3; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.transfer .fetch-there small { overflow-wrap: anywhere; }
+.transfer .fetch-there div { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (pointer: coarse) { .transfer .fetch-there .ghost { min-height: 44px; } }
+.transfer .left { list-style: none; margin: 4px 0; padding: 0; max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }
 
 /* Trash */
 /* The bar of a selection is taller on a phone: the list leaves room for it. */
@@ -1068,6 +1076,21 @@ html { touch-action: pan-x pan-y; }
 .clean-ff { background: var(--navy-soft); border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
 .clean-ff p { margin: 0 0 8px; }
 .check.clean-all { margin: 10px 0 0; }
+
+/* Finding duplicates (0.51, doubles.js): a wider window, every group a card
+   with its versions below each other. */
+.dialog:has(.doubles) { width: min(820px, 100%); }
+.doubles-where { display: flex; gap: 8px; margin: 8px 0; }
+.doubles-where select { flex: 1 1 0; min-width: 0; }
+.doubles-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.doubles-list { display: grid; gap: 10px; max-height: min(52vh, 560px); overflow: auto; }
+.double { border: 1px solid var(--border); border-radius: var(--radius-s); padding: 8px 10px 6px; min-width: 0; }
+.double.nothing-left { border-color: var(--danger); }
+.double h3 { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin: 0 0 2px; font-size: 14.5px; overflow-wrap: anywhere; }
+.double h3 small { font-weight: 500; }
+.doubles-same { color: var(--ok); }
+.doubles-name { padding: 0; text-align: left; overflow-wrap: anywhere; }
+.doubles-facts { font-size: 13px; font-variant-numeric: tabular-nums; }
 
 /* Converting videos (0.35, shrink.js): the window before a start uses the
    rows of clean names; the live state sits in the row of the job. */

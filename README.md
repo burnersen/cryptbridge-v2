@@ -80,7 +80,7 @@ The setup asks a few questions (the user, the host name, the master password) an
 - 💽 **Vaults as drives** in Explorer or as folders on Linux, with uploads in the background.
 - 🎬 **Player and viewer** for films, music, pictures, text and PDFs, with subtitles and sound tracks; plays what the browser cannot through FFmpeg.
 - ✂️ **MP4 or MKV in one click, cut films without loss, load videos from the internet** (yt-dlp).
-- 📂 **A file manager** with search through all vaults, upload, move, copy and ZIP download.
+- 📂 **A file manager** with search through all vaults, upload, move, copy and ZIP download, and a search for duplicates that take up space.
 - 📺 **Other devices:** accounts for TV, phone and family, WebDAV for Infuse, Kodi and VLC.
 - 🌍 **Your own Linux server** with HTTPS, set up by one command.
 - 🛟 **A rescue file** that opens a vault in any browser, without this program.

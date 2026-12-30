@@ -16,6 +16,7 @@ const Player = (() => {
   const SAVE_EVERY = 15000; // ms between saved positions while playing
   let current = null;       // the open file, see open()
   let changed = false;      // a file was deleted: the folder reads afresh on close
+  let deleted = [];         // the paths of what was deleted since the viewer opened
   let played = [];         // the saves of the places of what played since the viewer opened
   let app = { vaultName: () => "" };
 
@@ -55,6 +56,7 @@ const Player = (() => {
     el("viewer").hidden = false;
     el("viewer-title").textContent = entry.name;
     el("viewer-title").title = entry.name;
+    el("viewer-size").textContent = entry.size > 0 ? UI.size(entry.size) : "";
     showError(el("viewer-error"), null);
     info(null);
     el("viewer-check").hidden = true;
@@ -357,8 +359,9 @@ const Player = (() => {
     info(null);
     // watched: settles once the places of the films and songs played are
     // kept, so the list can show their bars at once (0.30.1).
-    const detail = { changed, watched: played.length ? Promise.allSettled(played) : null };
+    const detail = { changed, deleted, watched: played.length ? Promise.allSettled(played) : null };
     changed = false;
+    deleted = [];
     played = [];
     document.dispatchEvent(new CustomEvent("viewer-closed", { detail }));
   }
@@ -423,6 +426,7 @@ const Player = (() => {
       b.disabled = false;
     }
     changed = true;
+    deleted.push(c.entry.path);
     toast(later ? T("{name} is deleted as soon as the running task no longer needs it.", { name: c.entry.name }) : T("Deleted: {name}", { name: c.entry.name }));
     if (current) return; // another file was opened meanwhile
     if (then) open(c.vault, then, list, c.opts); else close();

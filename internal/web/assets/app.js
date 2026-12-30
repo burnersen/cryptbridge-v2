@@ -847,6 +847,8 @@
       open: openEntry,
     });
 
+    Doubles.init({ vaults: () => vaults });
+
     el("lock-form").addEventListener("submit", submitLock);
     el("lock-owner").addEventListener("click", () => { asOwner = !asOwner; showSignIn(); });
     el("lock-forgot").addEventListener("click", () => Dialogs.forgot(async () => {
@@ -866,6 +868,7 @@
     menu("menu-clouds", Dialogs.clouds);
     menu("menu-transfer", Dialogs.transfer);
     menu("menu-tasks", Files.showPanel);
+    menu("menu-doubles", () => Doubles.start(route.vault, route.path));
     menu("menu-shrink", () => Shrink.settings());
     menu("menu-look", Look.open);
     menu("menu-settings", Dialogs.settings);

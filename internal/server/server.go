@@ -99,6 +99,7 @@ type Server struct {
 	subs     subCache
 	thumbs   thumbWork             // the preview pictures of the rows (thumbs.go)
 	facts    kept[cleanname.Facts] // what the headers of videos said (cleanname.go)
+	lengths  kept[filmLook]        // how long videos are (doubles.go)
 	faults   kept[repairSeen]      // what was wrong with videos (repair.go)
 	// beforeSave, only in tests, runs when a job of FFmpeg starts saving.
 	beforeSave func()
@@ -419,6 +420,8 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/files/names/list":   requireJSON(s.apiCleanList),
 		"POST /api/files/names/look":   requireJSON(s.apiCleanNames),
 		"POST /api/files/names/apply":  requireJSON(s.apiCleanApply),
+		"POST /api/doubles":            requireJSON(s.apiDoubles),
+		"POST /api/doubles/look":       requireJSON(s.apiDoublesLook),
 		"GET /api/files/names/words":   s.apiNameWords,
 		"POST /api/files/names/words":  requireJSON(s.apiSetNameWords),
 		"POST /api/files/transfer":     requireJSON(s.apiTransfer),

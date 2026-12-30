@@ -254,6 +254,7 @@ const Files = (() => {
     el("row-mp4").hidden = !Convert.useful(e) || selected.size > 1;
     el("row-mkv").hidden = !Convert.toMKV(e) || selected.size > 1;
     el("row-shrink").hidden = el("row-repair").hidden = !(e.dir || e.kind === "video");
+    el("row-doubles").hidden = !e.dir || selected.size > 1;
     el("row-info").hidden = selected.size > 1;
     el("row-open").focus();
   }
@@ -580,7 +581,7 @@ const Files = (() => {
       try { await post("/api/jobs/finish", { id }); } catch (err) { b.disabled = false; toast(err2text(err), true); }
     } else if (b.dataset.act === "fetch-again") {
       const j = lastJobs.find((x) => x.id === id);
-      if (j) await Fetch.again(j);
+      if (j) await Fetch.again(j, b.dataset.mode || "");
       renderPanel();
     } else if (b.dataset.act === "stop-upload") {
       const u = uploads.find((x) => x.id === id);
@@ -621,19 +622,34 @@ const Files = (() => {
       if (!j.bytes) bar.removeAttribute("value");
       li.append(bar, h("small", { class: "muted", text: j.files ? T("{done} of {files} files", { done: j.done, files: j.files }) + (j.bytes ? " · " + size(j.moved) + " / " + size(j.bytes) : "") : "" }));
     } else if (j.state === "done") {
-      li.append(h("small", { class: "ok", text: T("Done") }), ...jobLines(j));
+      li.append(stayed(j) === j.count ? h("small", { class: "muted", text: T("Nothing was moved.") }) : h("small", { class: "ok", text: T("Done") }), ...jobLines(j));
     } else if (j.state === "cancelled") {
-      li.append(h("small", { class: "muted", text: T("Stopped. What was done until then stays done.") }), ...(j.kind === "repair" ? jobLines(j) : []));
+      li.append(h("small", { class: "muted", text: T("Stopped. What was done until then stays done.") }), ...(["repair", "move"].includes(j.kind) ? jobLines(j) : []));
     } else {
-      const box = h("div", { class: "error-box" });
+      // A question is no fault: the folder has a video of this name already.
+      const asks = j.kind === "fetch" && j.live && (j.live.again || []).length && j.live.again.every((v) => v.there);
+      const box = h("div", { class: asks ? "error-box asks" : "error-box" });
       showError(box, j.error || { msg: "Something went wrong." });
       li.append(box, ...jobLines(j));
     }
     return li;
   }
 
+  // stayed: how many files a move left where they were, because the target
+  // has their names already; leftBox says which.
+  const stayed = (j) => (j.kind === "move" && j.live && j.live.count) || 0;
+  function leftBox(j) {
+    const n = stayed(j), names = (n && j.live.left) || [];
+    if (!n) return [];
+    return [h("div", { class: "error-box", "data-k": "left" },
+      h("strong", { text: n === 1 ? T("Not moved, the target has this name already:") : T("{n} not moved, the target has these names already:", { n }) }),
+      h("ul", { class: "left" }, names.map((name) => h("li", { text: name }))),
+      n > names.length ? h("small", { text: T("and {n} more", { n: n - names.length }) }) : null,
+      h("small", { text: T("They are still where they were. Nothing was overwritten.") }))];
+  }
+
   // jobLines: what a job of several videos says about each.
-  const jobLines = (j) => (j.kind === "fetch" ? Fetch.jobLines(j) : j.kind === "repair" ? Repair.lines(j) :
+  const jobLines = (j) => (j.kind === "move" ? leftBox(j) : j.kind === "fetch" ? Fetch.jobLines(j) : j.kind === "repair" ? Repair.lines(j) :
     j.kind === "cut" && j.live ? [
       j.live.mkv ? h("small", { class: "muted", "data-k": "mkv", text: T("This film does not fit into an MP4, so the cut is an MKV.") }) : null,
       j.live.stayed ? h("small", { class: "muted", "data-k": "stayed", text: T("Too short to be left out without loss, so they stayed in: {n} places between two parts.", { n: j.live.stayed }) }) : null,
@@ -696,10 +712,11 @@ const Files = (() => {
     if (!rows.length && asked) rows.push(h("li", { class: "transfer", "data-k": "none" }, h("small", { class: "muted", text: T("Nothing is running right now.") })));
     UI.patchChildren(el("transfers-list"), h("ul", {}, rows));
     if (!rows.length) el("transfers").hidden = true;
-    // When all went well the panel goes away by itself; a failure stays.
+    // When all went well the panel goes away by itself; a failure stays,
+    // and so does what could not be moved.
     const all = [...uploads, ...lastJobs];
     clearTimeout(hideTimer);
-    if (!asked && all.length && all.every((x) => x.state === "done" || x.state === "cancelled")) {
+    if (!asked && all.length && all.every((x) => (x.state === "done" || x.state === "cancelled") && !stayed(x))) {
       hideTimer = setTimeout(() => { el("transfers").hidden = true; }, PANEL_STAYS);
     }
   }
@@ -737,6 +754,7 @@ const Files = (() => {
       if (before === "running" && j.state !== "running") {
         if (j.vault === r.vault || j.target === r.vault) changed = true;
         if (j.by) { knownJobs.set(j.id, j.state); continue; } // someone else's: no message
+        if (stayed(j)) toast(T("{n} not moved: the name is there already.", { n: stayed(j) }), true);
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
         if (j.state === "done" && j.kind === "mkv") toast(T("The MKV is ready, next to the original."));
         if (j.state === "done" && j.kind === "cut") toast(j.live && j.live.subs ? T("The cut is ready, next to the original. The subtitles lie beside it.") : T("The cut is ready, next to the original."));
@@ -1006,7 +1024,7 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", all: "all" };
+    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", doubles: "copy", all: "all" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
@@ -1029,6 +1047,7 @@ const Files = (() => {
     menu("row-clean", cleanNames);
     menu("row-shrink", shrink);
     menu("row-repair", repair);
+    menu("row-doubles", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Doubles.start(route().vault, e.path); });
     menu("row-move", () => moveOrCopy(true));
     menu("row-copy", () => moveOrCopy(false));
     menu("row-delete", () => remove());

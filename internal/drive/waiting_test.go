@@ -122,6 +122,32 @@ func TestChangesShowWhileAnUploadWaits(t *testing.T) {
 	want("Films/Other", "new.mp4 up.txt")
 }
 
+// A name that is on its way to the cloud is taken too: the cloud does not
+// list it yet.
+func TestMoveLeavesANameThatIsOnItsWay(t *testing.T) {
+	ctx := context.Background()
+	d := waitingDrive(t)
+	for _, dir := range []string{"Other", "Other/Films"} {
+		if _, err := d.Mkdir(ctx, parentOf(dir), filepath.Base(dir)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := d.Upload(ctx, "Other/late.txt", bytes.NewReader([]byte("o")), 1, time.Now(), UploadRefuse); err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	stay := func(p string) { left = append(left, p) }
+	if err := d.Move(ctx, []string{"Other/late.txt"}, d, "Films", nil, nil, stay); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Move(ctx, []string{"Other/Films"}, d, "", nil, nil, stay); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(left, " ") != "Other/late.txt Other/Films" {
+		t.Fatalf("left: %v", left)
+	}
+}
+
 // A change made elsewhere (another computer, the cloud's own page) shows
 // after a refresh, also while a file of the vault waits for its upload:
 // rclone's FlushDirCache alone keeps every folder above it as it was.

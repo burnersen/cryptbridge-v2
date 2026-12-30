@@ -137,6 +137,32 @@ func TestMoveAndCopyKeepBoth(t *testing.T) {
 	}
 }
 
+// What has a name that is taken in the target stays where it is, the
+// others go (the user's wish, 0.51).
+func TestMoveLeavesTakenNames(t *testing.T) {
+	ctx := context.Background()
+	d := testDrive(t, map[string][]byte{"A.txt": []byte("new"), "b.txt": []byte("B"), "G/x.txt": []byte("X"), "H/b.txt": []byte("second"),
+		"F/a.txt": []byte("old"), "F/G/y.txt": []byte("Y"), "F/here.txt": []byte("here")})
+	var prog Progress
+	var gone, left []string
+	err := d.Move(ctx, []string{"A.txt", "b.txt", "G", "H/b.txt", "F/here.txt"}, d, "F", &prog,
+		func(from, to string) { gone = append(gone, from+">"+to) }, func(p string) { left = append(left, p) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(gone, " ") != "b.txt>F/b.txt" || strings.Join(left, " ") != "A.txt G H/b.txt" {
+		t.Fatalf("gone %v, left %v", gone, left)
+	}
+	if got := names(t, d, "F"); got != "G/ a.txt b.txt here.txt" {
+		t.Fatalf("F: %s", got)
+	}
+	for p, want := range map[string]string{"A.txt": "new", "F/a.txt": "old", "F/b.txt": "B", "H/b.txt": "second", "G/x.txt": "X", "F/G/y.txt": "Y"} {
+		if got := read(t, d, p); got != want {
+			t.Errorf("%s: %q, want %q", p, got, want)
+		}
+	}
+}
+
 func TestTransferBetweenVaults(t *testing.T) {
 	ctx := context.Background()
 	a := testDrive(t, map[string][]byte{"D/f.txt": []byte("F")})

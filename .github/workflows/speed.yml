@@ -46,3 +46,6 @@ jobs:
 
       - name: cutting in the browser
         run: node internal/web/test/cut.browser.js
+
+      - name: finding duplicates in the browser
+        run: node internal/web/test/doubles.browser.js

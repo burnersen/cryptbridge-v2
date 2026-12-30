@@ -10,7 +10,8 @@ package drive
 // download and an upload, and nothing waits in a write cache. The VFS is
 // told afterwards which folders changed, so the next listing is fresh.
 //
-// Nothing here overwrites: a name that is taken gets " (2)" and so on,
+// Nothing here overwrites: a name that is taken gets " (2)" and so on (or
+// the file stays where it was, Move),
 // unless an upload asks to replace a file. Delete deletes for good; the
 // trash of a vault (trash.go) only keeps what earlier versions put there. The top of the vault, its check
 // file and its trash can not be renamed, moved or deleted.
@@ -195,6 +196,33 @@ func namesIn(ctx context.Context, f fs.Fs, dir string) (map[string]nameKind, err
 	return out, nil
 }
 
+// NamedFile is a file of a folder; Size is -1 when it is not known.
+type NamedFile struct {
+	Name string
+	Size int64
+}
+
+// FilesIn gives the files right in the folder dir, those that still wait
+// for their upload too.
+func (d *Drive) FilesIn(ctx context.Context, dir string) ([]NamedFile, error) {
+	dir, err := Clean(dir)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := d.Fs().List(ctx, dir)
+	if err != nil && !errors.Is(err, fs.ErrorDirNotFound) {
+		return nil, err
+	}
+	var files []NamedFile
+	entries.ForObject(func(o fs.Object) { files = append(files, NamedFile{path.Base(o.Remote()), o.Size()}) })
+	for _, p := range d.waitingFiles() {
+		if p = strings.TrimPrefix(p, "/"); parentOf(p) == dir {
+			files = append(files, NamedFile{path.Base(p), -1})
+		}
+	}
+	return files, nil
+}
+
 // freeName returns name, or "name (2).ext" and so on when it is taken.
 func freeName(name string, taken map[string]nameKind, dir bool) string {
 	if _, ok := taken[strings.ToLower(name)]; !ok {
@@ -331,6 +359,17 @@ func (d *Drive) Rename(ctx context.Context, p, name string) (string, error) {
 // then stays done. done is called for every file or folder that arrived,
 // with its old and new path (may be nil).
 func (d *Drive) Transfer(ctx context.Context, paths []string, target *Drive, dir string, moving bool, prog *Progress, done func(from, to string)) error {
+	return d.transfer(ctx, paths, target, dir, moving, prog, done, nil)
+}
+
+// Move is Transfer for moving, but what has a name that is taken in the
+// target stays where it is, a folder with all that is in it: left is
+// called with its path, and the others go on.
+func (d *Drive) Move(ctx context.Context, paths []string, target *Drive, dir string, prog *Progress, done func(from, to string), left func(p string)) error {
+	return d.transfer(ctx, paths, target, dir, true, prog, done, left)
+}
+
+func (d *Drive) transfer(ctx context.Context, paths []string, target *Drive, dir string, moving bool, prog *Progress, done func(from, to string), left func(p string)) error {
 	defer d.forgetSizes(paths...)
 	defer func() { target.forgetSizes(dir) }() // dir as cleaned below
 
@@ -365,14 +404,36 @@ func (d *Drive) Transfer(ctx context.Context, paths []string, target *Drive, dir
 		}
 		items = append(items, item{p, obj, isDir})
 	}
+	taken, err := namesIn(ctx, dst, dir)
+	if err != nil {
+		return err
+	}
+	if left != nil {
+		// A file on its way to the cloud has its name already.
+		for _, p := range target.waitingFiles() {
+			if below, ok := strings.CutPrefix("/"+p, path.Join("/", dir)+"/"); ok || dir == "" {
+				name, _, isDir := strings.Cut(strings.TrimPrefix(below, "/"), "/")
+				taken[strings.ToLower(name)] = nameKind{name: name, dir: isDir}
+			}
+		}
+		stay := func(it item) bool {
+			if target == d && parentOf(it.p) == dir {
+				return false // already there
+			}
+			name := strings.ToLower(path.Base(it.p))
+			if _, ok := taken[name]; ok {
+				left(it.p)
+				return true
+			}
+			taken[name] = nameKind{name: path.Base(it.p), dir: it.isDir} // two of one name: the first goes
+			return false
+		}
+		items = slices.DeleteFunc(items, stay)
+	}
 	for _, it := range items {
 		if !it.isDir {
 			prog.add(1, it.obj.Size())
 		}
-	}
-	taken, err := namesIn(ctx, dst, dir)
-	if err != nil {
-		return err
 	}
 	for _, it := range items {
 		if err := ctx.Err(); err != nil {
@@ -381,8 +442,11 @@ func (d *Drive) Transfer(ctx context.Context, paths []string, target *Drive, dir
 		if moving && target == d && parentOf(it.p) == dir {
 			continue // already there
 		}
-		name := freeName(path.Base(it.p), taken, it.isDir)
-		taken[strings.ToLower(name)] = nameKind{name: name, dir: it.isDir}
+		name := path.Base(it.p)
+		if left == nil {
+			name = freeName(name, taken, it.isDir)
+			taken[strings.ToLower(name)] = nameKind{name: name, dir: it.isDir}
+		}
 		to := path.Join(dir, name)
 		if moving {
 			err = move(ctx, src, it.p, it.obj, it.isDir, dst, to, prog)

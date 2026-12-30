@@ -343,6 +343,8 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/files/names/list":  requireJSON(s.apiCleanList),
 		"POST /api/files/names/look":  requireJSON(s.apiCleanNames),
 		"POST /api/files/names/apply": requireJSON(s.apiCleanApply),
+		"POST /api/doubles":           requireJSON(s.apiDoubles),
+		"POST /api/doubles/look":      requireJSON(s.apiDoublesLook),
 		"POST /api/files/transfer":    requireJSON(s.apiTransfer),
 		"POST /api/files/trash":       requireJSON(s.apiTrash),
 		"POST /api/files/delete":      requireJSON(s.apiDelete),

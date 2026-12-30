@@ -123,9 +123,9 @@ func (d *Drive) Abandon() {
 	d.vfs.Shutdown()
 }
 
-// waitingDirs returns every folder that holds, at any depth, a file
-// waiting for its upload, the top ("") included when there is one.
-func (d *Drive) waitingDirs() []string {
+// waitingFiles returns the path of every file that waits for its upload
+// or is on its way: the cloud does not list these yet.
+func (d *Drive) waitingFiles() []string {
 	call := rc.Calls.Get("vfs/queue")
 	if call == nil {
 		return nil
@@ -135,12 +135,26 @@ func (d *Drive) waitingDirs() []string {
 		return nil
 	}
 	queue, ok := out["queue"].([]writeback.QueueInfo)
-	if !ok || len(queue) == 0 {
+	if !ok {
+		return nil
+	}
+	files := make([]string, 0, len(queue))
+	for _, q := range queue {
+		files = append(files, q.Name)
+	}
+	return files
+}
+
+// waitingDirs returns every folder that holds, at any depth, a file
+// waiting for its upload, the top ("") included when there is one.
+func (d *Drive) waitingDirs() []string {
+	files := d.waitingFiles()
+	if len(files) == 0 {
 		return nil
 	}
 	seen := map[string]bool{"": true}
-	for _, q := range queue {
-		for dir := parentOf(q.Name); dir != "" && !seen[dir]; dir = parentOf(dir) {
+	for _, name := range files {
+		for dir := parentOf(name); dir != "" && !seen[dir]; dir = parentOf(dir) {
 			seen[dir] = true
 		}
 	}
@@ -371,4 +385,25 @@ func (d *Drive) CountDir(ctx context.Context, dir string) (Count, error) {
 		return c, err
 	}
 	return c, nil
+}
+
+// AllFiles hands every file below dir to add, in no order. It asks for the
+// whole tree in one listing where the cloud can, as CountDir does. When ctx
+// ends before everything was read it says so in partial.
+func (d *Drive) AllFiles(ctx context.Context, dir string, add func(Entry)) (partial bool, err error) {
+	err = walk.ListR(ctx, d.Fs(), dir, true, -1, walk.ListObjects, func(entries fs.DirEntries) error {
+		for _, e := range entries {
+			x, ok := e.(fs.Object)
+			if !ok || d.protected(x.Remote()) {
+				continue
+			}
+			name := path.Base(x.Remote())
+			add(Entry{Name: name, Path: x.Remote(), Size: x.Size(), Modified: x.ModTime(ctx), Kind: KindOf(name)})
+		}
+		return nil
+	})
+	if err != nil && ctx.Err() != nil {
+		return true, nil
+	}
+	return false, err
 }
