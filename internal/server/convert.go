@@ -172,6 +172,11 @@ func (s *Server) saveWork(ctx context.Context, d *drive.Drive, file, target stri
 
 // saveWorkOf is saveWork with the date the file gets.
 func (s *Server) saveWorkOf(ctx context.Context, d *drive.Drive, file, target string, modified time.Time, steps jobs.Steps) (string, error) {
+	return s.saveWorkAs(ctx, d, file, target, modified, drive.UploadKeep, steps)
+}
+
+// saveWorkAs also says what happens when the name is taken.
+func (s *Server) saveWorkAs(ctx context.Context, d *drive.Drive, file, target string, modified time.Time, mode drive.UploadMode, steps jobs.Steps) (string, error) {
 	if s.beforeSave != nil {
 		s.beforeSave()
 	}
@@ -185,7 +190,7 @@ func (s *Server) saveWorkOf(ctx context.Context, d *drive.Drive, file, target st
 		return "", err
 	}
 	body := &counting{r: d.GiveWay(ctx, f), size: st.Size(), steps: steps}
-	return d.Upload(ctx, target, body, st.Size(), modified, drive.UploadKeep)
+	return d.Upload(ctx, target, body, st.Size(), modified, mode)
 }
 
 // repack is the job.

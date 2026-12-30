@@ -800,6 +800,12 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .transfer .ghost { grid-column: 2; grid-row: 1 / 3; align-self: start; padding: 4px 10px; font-size: 13px; }
 .transfer .ghost.fetch-finish { grid-column: 1 / 3; grid-row: auto; justify-self: start; }
 .transfer .error-box { grid-column: 1 / 3; margin: 0; }
+.transfer .error-box.asks, .transfer .error-box.asks * { color: inherit; }
+.transfer .error-box.asks { background: none; border: 0; padding: 0; }
+.transfer .fetch-there { grid-column: 1 / 3; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.transfer .fetch-there small { overflow-wrap: anywhere; }
+.transfer .fetch-there div { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (pointer: coarse) { .transfer .fetch-there .ghost { min-height: 44px; } }
 .transfer .left { list-style: none; margin: 4px 0; padding: 0; max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }
 
 /* Trash */

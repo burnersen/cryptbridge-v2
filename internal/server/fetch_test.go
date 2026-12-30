@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
 )
@@ -420,6 +421,90 @@ func TestFetchWithRealYtDlp(t *testing.T) {
 		t.Fatalf("job %v", j)
 	}
 	if got := p.list(id, ""); got != "In a script.mp4 Stream.mp4 Two films (2).mp4 With a hole.mp4" {
+		t.Errorf("vault: %s", got)
+	}
+}
+
+// A video whose name the folder has already is not loaded a second time, and
+// never saved as "Name (2)" without being asked for (the user's wish).
+func TestFetchLeavesWhatIsThere(t *testing.T) {
+	p, id := vaultPage(t)
+	site := videoSite(t)
+	args := filepath.Join(t.TempDir(), "args.txt")
+	fakeYtDlp(t, p, `echo "$@" >> "`+args+`"
+echo "CBI NA A film: part 1"
+echo "CBP 1 2 NA"
+sleep 1
+head -c 6291456 /dev/zero > "dl/A film part 1.mp4"
+`)
+	fakeFFmpeg(t, p, "exit 0\n")
+	load := func(v map[string]any) map[string]any {
+		out := p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "videos": []map[string]any{v}})
+		return p.waitJob(out["job"].(string))
+	}
+	msg := func(j map[string]any) any { e, _ := j["error"].(map[string]any); return e["msg"] }
+	const there = "The folder already has a video of this name."
+
+	file := map[string]any{"url": site + "/Film.mp4", "title": "Film.mp4"}
+	if j := load(file); j["state"] != "done" {
+		t.Fatalf("first: %v", j)
+	}
+	j := load(file)
+	if j["state"] != "failed" || msg(j) != there {
+		t.Fatalf("second: %v", j)
+	}
+	// The title is known only once the download begins.
+	watch := map[string]any{"url": site + "/watch"}
+	if j := load(watch); j["state"] != "done" {
+		t.Fatalf("page: %v", j)
+	}
+	if j := load(watch); j["state"] != "failed" || msg(j) != there {
+		t.Fatalf("page, second: %v", j)
+	}
+	if got := p.list(id, ""); got != "A film part 1.mp4 Film.mp4" {
+		t.Errorf("vault: %s", got)
+	}
+	// Keep both: the page sends back what the job says, with its answer.
+	again := j["live"].(map[string]any)["again"].([]any)[0].(map[string]any)
+	if again["there"] != "Film.mp4" || again["size"] != float64(6<<20) {
+		t.Errorf("the page shows %v", again)
+	}
+	again["mode"] = "keep"
+	if j := load(again); j["state"] != "done" {
+		t.Fatalf("anyway: %v", j)
+	}
+	if got := p.list(id, ""); got != "A film part 1.mp4 Film (2).mp4 Film.mp4" {
+		t.Errorf("vault: %s", got)
+	}
+
+	// Replace: the same name, and one with another ending.
+	again["mode"] = "replace"
+	if j := load(again); j["state"] != "done" {
+		t.Fatalf("replace: %v", j)
+	}
+	d, err := p.srv.app.Drive(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Upload(t.Context(), "Second.mkv", strings.NewReader("old"), 3, time.Now(), drive.UploadRefuse); err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]any{"url": site + "/Film.mp4", "name": "Second"}
+	if j := load(named); j["state"] != "failed" || msg(j) != there {
+		t.Fatalf("another ending: %v", j)
+	}
+	named["mode"], named["there"] = "replace", "Second.mkv"
+	if j := load(named); j["state"] != "done" {
+		t.Fatalf("replace another ending: %v", j)
+	}
+	if got := p.list(id, ""); got != "A film part 1.mp4 Film (2).mp4 Film.mp4 Second.mp4" {
+		t.Errorf("vault: %s", got)
+	}
+	// A replacement that does not load leaves the old one.
+	if j := load(map[string]any{"url": site + "/gone", "name": "Second", "mode": "replace", "there": "Second.mp4"}); j["state"] != "failed" {
+		t.Fatalf("gone: %v", j)
+	}
+	if got := p.list(id, ""); !strings.Contains(got, "Second.mp4") {
 		t.Errorf("vault: %s", got)
 	}
 }

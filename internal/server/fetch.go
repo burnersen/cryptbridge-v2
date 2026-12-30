@@ -18,6 +18,7 @@ package server
 // a pause (fetchVideo).
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
@@ -54,6 +56,51 @@ type wanted struct {
 	Item  int    `json:"item"`
 	Title string `json:"title"`
 	Name  string `json:"name"`
+	// There is the file of this name the folder has already, and Size how
+	// large it is: such a video is not loaded, the page asks what to do. Mode
+	// is the answer: "keep" both (this one gets a number), or "replace" There
+	// once this one is loaded whole.
+	There string `json:"there,omitempty"`
+	Size  int64  `json:"size,omitempty"`
+	Mode  string `json:"mode,omitempty"`
+}
+
+// thereError: a video was not loaded because the folder has one of its name
+// already (the user's wish: no "Name (2)" nobody asked for).
+type thereError struct{ file drive.NamedFile }
+
+func (e *thereError) Error() string { return "a video of this name is there" }
+
+// sameTitle says whether a file is called title, whatever its ending is.
+// Signs do not count: a file name cannot hold all of them.
+func sameTitle(file, title string) bool {
+	plain := func(s string) string {
+		if ytdlp.MediaName(s) {
+			s = strings.TrimSuffix(s, path.Ext(s))
+		}
+		return strings.Map(func(r rune) rune {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				return unicode.ToLower(r)
+			}
+			return -1
+		}, s)
+	}
+	want := plain(title)
+	return want != "" && ytdlp.MediaName(file) && plain(file) == want
+}
+
+// there looks for a video called title in the folder of t.
+func (t fetchTask) there(ctx context.Context, title string) error {
+	files, err := t.d.FilesIn(ctx, t.folder)
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if sameTitle(f.Name, title) {
+			return userr.Wrap(&thereError{f}, http.StatusConflict, "The folder already has a video of this name.", "It was not loaded again, and nothing was changed. You choose what happens.")
+		}
+	}
+	return nil
 }
 
 // fetchTask is what a job loads.
@@ -131,6 +178,10 @@ func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, userr.New(http.StatusBadRequest, "This file name cannot be used.", "Leave it empty, or choose a name without / \\ : * ? \" < > |."))
 			return
 		}
+		if v.Mode != "" && v.Mode != "keep" && (v.Mode != "replace" || !drive.ValidName(v.There) || !ytdlp.MediaName(v.There)) {
+			s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
+			return
+		}
 		u, err := ytdlp.ParseURL(v.URL)
 		if err == nil && !checked[u.Hostname()] {
 			_, err = ytdlp.PublicURL(r.Context(), v.URL)
@@ -195,7 +246,10 @@ func (s *Server) fetchJob(ctx context.Context, t fetchTask, steps jobs.Steps, li
 			site = u.Hostname()
 		}
 		s.log.Warn("video not loaded", "site", site, "err", err)
-		v.Title = now.Title
+		v.Title, v.There, v.Size, v.Mode = now.Title, "", 0, ""
+		if have := (*thereError)(nil); errors.As(err, &have) {
+			v.There, v.Size = have.file.Name, have.file.Size
+		}
 		now.Again = append(slices.Clone(now.Again), v)
 		if len(t.videos) == 1 {
 			live(now)
@@ -238,6 +292,14 @@ func (s *Server) fetchVideo(ctx context.Context, t fetchTask, v wanted, steps jo
 // fetchOnce is one try of fetchVideo. Two load at a time, a third waits; a
 // live stream does not count.
 func (s *Server) fetchOnce(ctx context.Context, t fetchTask, v wanted, steps jobs.Steps, report ytdlp.Progress) error {
+	// Known before anything is loaded: the name the user chose, or the title
+	// the look found.
+	said := cmp.Or(v.Name, v.Title)
+	if v.Mode == "" {
+		if err := t.there(ctx, said); err != nil {
+			return err
+		}
+	}
 	steps("queue", -1)
 	select {
 	case s.fetchSlot <- struct{}{}:
@@ -252,14 +314,25 @@ func (s *Server) fetchOnce(ctx context.Context, t fetchTask, v wanted, steps job
 	}
 	defer os.RemoveAll(work) // ignore the error: emptied at the next start
 	least := int64(fetchMin)
-	file, err := s.loadVideo(ctx, work, v, t.quality, steps, func(r ytdlp.Report) {
+	loading, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	file, err := s.loadVideo(loading, work, v, t.quality, steps, func(r ytdlp.Report) {
 		if r.Live > 0 {
 			least = 0 // ended by the user after a minute, it is still what the user wanted
 			release() // it takes hours, the other videos need not wait for it
 		}
+		if r.Title != "" && r.Title != said && v.Name == "" && v.Mode == "" && r.Live == 0 {
+			said = r.Title // the site's own title, as the download begins
+			if err, have := t.there(ctx, said), (*thereError)(nil); errors.As(err, &have) {
+				stop(err)
+			}
+		}
 		steps("load", r.Share)
 		report(r)
 	})
+	if err, have := context.Cause(loading), (*thereError)(nil); ctx.Err() == nil && errors.As(err, &have) {
+		return err
+	}
 	if err != nil {
 		return err
 	}
@@ -273,8 +346,29 @@ func (s *Server) fetchOnce(ctx context.Context, t fetchTask, v wanted, steps job
 		return ctx.Err()
 	}
 	steps("save", 0)
-	_, err = s.saveWork(ctx, t.d, file, path.Join(t.folder, name), steps)
-	return err
+	mode, target := drive.UploadKeep, path.Join(t.folder, name)
+	switch {
+	case v.Mode == "replace" && strings.EqualFold(name, v.There):
+		mode = drive.UploadReplace
+	case v.Mode == "" && least > 0: // what was recorded of a live stream is there only once
+		if err := t.there(ctx, name); err != nil {
+			return err // it came while this one was loading
+		}
+		mode = drive.UploadRefuse
+	}
+	if _, err = s.saveWorkAs(ctx, t.d, file, target, time.Now(), mode, steps); err != nil || v.Mode != "replace" || mode == drive.UploadReplace {
+		return err
+	}
+	// The old one has another ending. It goes only now that the new one is
+	// in the folder, and only when it still is what the user was asked about.
+	files, err := t.d.FilesIn(ctx, t.folder)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(files, func(f drive.NamedFile) bool { return f.Name == v.There }) {
+		return nil
+	}
+	return t.d.Delete(ctx, []string{path.Join(t.folder, v.There)}, &drive.Progress{})
 }
 
 // loadVideo loads the video into work and gives the file.

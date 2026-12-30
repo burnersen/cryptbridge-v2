@@ -196,6 +196,33 @@ func namesIn(ctx context.Context, f fs.Fs, dir string) (map[string]nameKind, err
 	return out, nil
 }
 
+// NamedFile is a file of a folder; Size is -1 when it is not known.
+type NamedFile struct {
+	Name string
+	Size int64
+}
+
+// FilesIn gives the files right in the folder dir, those that still wait
+// for their upload too.
+func (d *Drive) FilesIn(ctx context.Context, dir string) ([]NamedFile, error) {
+	dir, err := Clean(dir)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := d.Fs().List(ctx, dir)
+	if err != nil && !errors.Is(err, fs.ErrorDirNotFound) {
+		return nil, err
+	}
+	var files []NamedFile
+	entries.ForObject(func(o fs.Object) { files = append(files, NamedFile{path.Base(o.Remote()), o.Size()}) })
+	for _, p := range d.waitingFiles() {
+		if p = strings.TrimPrefix(p, "/"); parentOf(p) == dir {
+			files = append(files, NamedFile{path.Base(p), -1})
+		}
+	}
+	return files, nil
+}
+
 // freeName returns name, or "name (2).ext" and so on when it is taken.
 func freeName(name string, taken map[string]nameKind, dir bool) string {
 	if _, ok := taken[strings.ToLower(name)]; !ok {

@@ -136,6 +136,53 @@ async function phone(browser, desktop) {
   await context.close();
 }
 
+// there: a video was not loaded because the folder has one of its name. The
+// running tasks say which, and each of the three answers does its thing.
+async function there(browser, desktop) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, locale: "de-DE", hasTouch: true, isMobile: true, deviceScaleFactor: pictures ? 2 : 1, storageState: await desktop.context().storageState() });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => { throw e; });
+  let jobs = [], sent = [];
+  const old = "Eine Woche an der Nordsee, mit dem Rad von Husum bis Sankt Peter-Ording.mp4";
+  const job = (id, again) => ({ id, kind: "fetch", vault: "v", dir: "Films", title: again[0].title, count: again.length, state: "failed", files: 0, done: 0, bytes: 0, moved: 0, share: 0, started: "2026-12-31T00:00:00Z", ended: "2026-12-31T00:01:00Z",
+    live: { n: 1, of: again.length, quality: "1080", again }, error: { msg: "The folder already has a video of this name.", hint: "It was not loaded again, and nothing was changed. You choose what happens." } });
+  await page.route("**/api/jobs", (r) => r.fulfill({ json: { jobs } }));
+  await page.route("**/api/jobs/clear", (r) => { sent.push(["clear", r.request().postDataJSON().id]); jobs = []; return r.fulfill({ json: { ok: true } }); });
+  await page.route("**/api/files/fetch", (r) => { sent.push(["fetch", r.request().postDataJSON()]); return r.fulfill({ json: { job: "new" } }); });
+  await page.goto(desktop.url().split("#")[0]);
+  await page.waitForSelector(".vault-card");
+  const isThere = { url: "https://example.org/a", item: 0, title: "Eine Woche an der Nordsee", name: "", there: old, size: 1400000000 };
+  const failed = { url: "https://example.org/b", item: 0, title: "Lost", name: "" };
+  for (const [i, answer] of ["leave", "replace", "keep"].entries()) {
+    sent = [];
+    jobs = [job("j" + i, [isThere])];
+    await page.evaluate(() => Files.showPanel());
+    await page.waitForSelector(`.fetch-there [data-id=j${i}][data-mode=${answer}]`);
+    const text = await page.textContent(".fetch-there");
+    assert.ok(text.includes(old) && /1[.,]4 GB/.test(text), text);
+    assert.equal(await page.locator(".transfer .fetch-finish").count(), 0, "no second button for the same");
+    if (!i) {
+      await shot(page, "there-phone");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "wider than the screen");
+    }
+    await page.click(`.fetch-there [data-mode=${answer}]`);
+    await page.waitForFunction(() => !document.querySelector(".fetch-there"));
+    const asked = sent.filter((x) => x[0] === "fetch").map((x) => x[1].videos[0]);
+    assert.deepEqual(asked.map((v) => [v.mode, v.there]), answer === "leave" ? [] : [[answer, old]]);
+    assert.deepEqual(sent.at(-1), ["clear", "j" + i]);
+  }
+  // Beside one that failed for another reason: each has its own button.
+  sent = [];
+  jobs = [job("mixed", [isThere, failed])];
+  await page.evaluate(() => Files.showPanel());
+  await page.click(".fetch-there [data-id=mixed][data-mode=keep]");
+  await page.waitForFunction(() => !document.querySelector(".fetch-there"));
+  await page.click(".transfer .fetch-finish");
+  await page.waitForFunction(() => !document.querySelector(".transfer .fetch-finish"));
+  assert.deepEqual(sent.map((x) => x[1].videos.map((v) => v.title)), [[isThere.title], ["Lost"]]);
+  await context.close();
+}
+
 async function run() {
   const exe = path.join(root, "cb2"), home = path.join(root, "home");
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
@@ -157,6 +204,7 @@ async function run() {
     await page.waitForSelector(".vault-card");
     await search(page);
     await phone(browser, page);
+    await there(browser, page);
     console.log("doubles.browser: ok");
   } finally {
     await browser.close();

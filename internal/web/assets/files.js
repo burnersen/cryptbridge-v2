@@ -581,7 +581,7 @@ const Files = (() => {
       try { await post("/api/jobs/finish", { id }); } catch (err) { b.disabled = false; toast(err2text(err), true); }
     } else if (b.dataset.act === "fetch-again") {
       const j = lastJobs.find((x) => x.id === id);
-      if (j) await Fetch.again(j);
+      if (j) await Fetch.again(j, b.dataset.mode || "");
       renderPanel();
     } else if (b.dataset.act === "stop-upload") {
       const u = uploads.find((x) => x.id === id);
@@ -626,7 +626,9 @@ const Files = (() => {
     } else if (j.state === "cancelled") {
       li.append(h("small", { class: "muted", text: T("Stopped. What was done until then stays done.") }), ...(["repair", "move"].includes(j.kind) ? jobLines(j) : []));
     } else {
-      const box = h("div", { class: "error-box" });
+      // A question is no fault: the folder has a video of this name already.
+      const asks = j.kind === "fetch" && j.live && (j.live.again || []).length && j.live.again.every((v) => v.there);
+      const box = h("div", { class: asks ? "error-box asks" : "error-box" });
       showError(box, j.error || { msg: "Something went wrong." });
       li.append(box, ...jobLines(j));
     }

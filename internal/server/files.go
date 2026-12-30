@@ -383,13 +383,15 @@ func (s *Server) apiFinishJob(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) apiClearJobs(w http.ResponseWriter, r *http.Request) {
-	var req struct{}
+	var req struct {
+		ID string `json:"id"` // only this one; "" clears all that ended
+	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	me := whoOf(r)
-	s.jobs.Clear(func(j jobs.Job) bool { return s.mayJob(me, j) })
+	s.jobs.Clear(func(j jobs.Job) bool { return s.mayJob(me, j) && (req.ID == "" || j.ID == req.ID) })
 	writeJSON(w, map[string]bool{"ok": true})
 }
 

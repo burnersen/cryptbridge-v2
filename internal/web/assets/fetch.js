@@ -296,16 +296,32 @@ const Fetch = (() => {
   }
 
   // again starts a new job with the videos of the job j that did not load.
-  const sentAgain = new Set(); // ids of the jobs whose failed videos are on their way once more
-  async function again(j) {
-    if (sentAgain.has(j.id)) return;
-    sentAgain.add(j.id);
+  // Those whose name the folder has already wait for an answer (mode):
+  // "leave" the one that is there, "replace" it, or "keep" both.
+  const sentAgain = new Set(); // jobs whose failed videos are on their way once more, or were answered
+  const isThere = (v) => !!v.there;
+  async function again(j, mode) {
+    const mark = j.id + (mode ? " there" : "");
+    if (sentAgain.has(mark)) return;
+    sentAgain.add(mark);
+    const all = j.live.again, videos = all.filter((v) => isThere(v) === !!mode).map((v) => (mode ? { ...v, mode } : v));
     try {
-      await Files.startJob("/api/files/fetch", { vault: j.vault, path: j.dir || "", quality: j.live.quality || "", videos: j.live.again });
+      if (mode !== "leave") await Files.startJob("/api/files/fetch", { vault: j.vault, path: j.dir || "", quality: j.live.quality || "", videos });
+      if (all.length === videos.length) await UI.post("/api/jobs/clear", { id: j.id });
     } catch (err) {
-      sentAgain.delete(j.id);
+      sentAgain.delete(mark);
       toast(err2text(err), true);
     }
+    Files.watchJobs();
+  }
+
+  // answers are the buttons for the videos that are there already.
+  function answers(j, there) {
+    const b = (mode, text) => h("button", { type: "button", class: "ghost", "data-k": mode, "data-act": "fetch-again", "data-id": j.id, "data-mode": mode, text });
+    return h("div", { class: "fetch-there", "data-k": "there" },
+      there.map((v) => h("small", { text: T("In the folder:") + " " + v.there + (v.size > 0 ? " · " + UI.size(v.size) : "") })),
+      h("div", {}, b("leave", T("Leave it")), b("replace", T("Replace")), b("keep", T("Keep both"))),
+      h("small", { class: "muted", text: T("Replace: the old file goes once the new one is loaded. Keep both: the new one gets a number.") }));
   }
 
   // jobLines is what the panel shows of a job beside its step: which of
@@ -325,7 +341,9 @@ const Fetch = (() => {
       out.push(h("ul", { class: "shrink-done fetch-failed", "data-k": "failed" }, l.failed.map((f, i) => h("li", { "data-k": "f" + i },
         h("span", { text: f.title }), h("small", { class: "bad-text", text: err2text(f) })))));
     }
-    if (j.state === "failed" && !j.by && (l.again || []).length && !sentAgain.has(j.id)) {
+    const there = (l.again || []).filter(isThere), failed = (l.again || []).length - there.length;
+    if (j.state === "failed" && !j.by && there.length && !sentAgain.has(j.id + " there")) out.push(answers(j, there));
+    if (j.state === "failed" && !j.by && failed && !sentAgain.has(j.id)) {
       out.push(h("button", { type: "button", class: "ghost fetch-finish", "data-k": "again", "data-act": "fetch-again", "data-id": j.id, text: j.count > 1 ? T("Load the failed ones again") : T("Try again") }));
     }
     return out;
