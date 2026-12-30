@@ -138,7 +138,7 @@ func TestMoveAndCopyKeepBoth(t *testing.T) {
 }
 
 // What has a name that is taken in the target stays where it is, the
-// others go (the user's wish, 0.50.3).
+// others go (the user's wish, 0.51).
 func TestMoveLeavesTakenNames(t *testing.T) {
 	ctx := context.Background()
 	d := testDrive(t, map[string][]byte{"A.txt": []byte("new"), "b.txt": []byte("B"), "G/x.txt": []byte("X"), "H/b.txt": []byte("second"),

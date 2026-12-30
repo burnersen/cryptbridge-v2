@@ -386,3 +386,24 @@ func (d *Drive) CountDir(ctx context.Context, dir string) (Count, error) {
 	}
 	return c, nil
 }
+
+// AllFiles hands every file below dir to add, in no order. It asks for the
+// whole tree in one listing where the cloud can, as CountDir does. When ctx
+// ends before everything was read it says so in partial.
+func (d *Drive) AllFiles(ctx context.Context, dir string, add func(Entry)) (partial bool, err error) {
+	err = walk.ListR(ctx, d.Fs(), dir, true, -1, walk.ListObjects, func(entries fs.DirEntries) error {
+		for _, e := range entries {
+			x, ok := e.(fs.Object)
+			if !ok || d.protected(x.Remote()) {
+				continue
+			}
+			name := path.Base(x.Remote())
+			add(Entry{Name: name, Path: x.Remote(), Size: x.Size(), Modified: x.ModTime(ctx), Kind: KindOf(name)})
+		}
+		return nil
+	})
+	if err != nil && ctx.Err() != nil {
+		return true, nil
+	}
+	return false, err
+}

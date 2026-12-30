@@ -254,6 +254,7 @@ const Files = (() => {
     el("row-mp4").hidden = !Convert.useful(e) || selected.size > 1;
     el("row-mkv").hidden = !Convert.toMKV(e) || selected.size > 1;
     el("row-shrink").hidden = el("row-repair").hidden = !(e.dir || e.kind === "video");
+    el("row-doubles").hidden = !e.dir || selected.size > 1;
     el("row-info").hidden = selected.size > 1;
     el("row-open").focus();
   }
@@ -1021,7 +1022,7 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", all: "all" };
+    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", doubles: "copy", all: "all" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
@@ -1044,6 +1045,7 @@ const Files = (() => {
     menu("row-clean", cleanNames);
     menu("row-shrink", shrink);
     menu("row-repair", repair);
+    menu("row-doubles", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Doubles.start(route().vault, e.path); });
     menu("row-move", () => moveOrCopy(true));
     menu("row-copy", () => moveOrCopy(false));
     menu("row-delete", () => remove());
