@@ -123,9 +123,9 @@ func (d *Drive) Abandon() {
 	d.vfs.Shutdown()
 }
 
-// waitingDirs returns every folder that holds, at any depth, a file
-// waiting for its upload, the top ("") included when there is one.
-func (d *Drive) waitingDirs() []string {
+// waitingFiles returns the path of every file that waits for its upload
+// or is on its way: the cloud does not list these yet.
+func (d *Drive) waitingFiles() []string {
 	call := rc.Calls.Get("vfs/queue")
 	if call == nil {
 		return nil
@@ -135,12 +135,26 @@ func (d *Drive) waitingDirs() []string {
 		return nil
 	}
 	queue, ok := out["queue"].([]writeback.QueueInfo)
-	if !ok || len(queue) == 0 {
+	if !ok {
+		return nil
+	}
+	files := make([]string, 0, len(queue))
+	for _, q := range queue {
+		files = append(files, q.Name)
+	}
+	return files
+}
+
+// waitingDirs returns every folder that holds, at any depth, a file
+// waiting for its upload, the top ("") included when there is one.
+func (d *Drive) waitingDirs() []string {
+	files := d.waitingFiles()
+	if len(files) == 0 {
 		return nil
 	}
 	seen := map[string]bool{"": true}
-	for _, q := range queue {
-		for dir := parentOf(q.Name); dir != "" && !seen[dir]; dir = parentOf(dir) {
+	for _, name := range files {
+		for dir := parentOf(name); dir != "" && !seen[dir]; dir = parentOf(dir) {
 			seen[dir] = true
 		}
 	}

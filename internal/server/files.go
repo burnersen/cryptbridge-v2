@@ -196,17 +196,45 @@ func (s *Server) apiTransfer(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fileErr(err))
 		return
 	}
-	kind := "copy"
-	if req.Move {
-		kind = "move"
+	info := jobs.Job{Kind: "copy", Vault: req.Vault, Target: req.ToVault, Dir: dir, Count: len(req.Paths)}
+	if len(req.Paths) > 0 {
+		info.Title = path.Base(req.Paths[0])
 	}
-	s.startJob(w, r, jobs.Job{Kind: kind, Vault: req.Vault, Target: req.ToVault, Dir: dir}, req.Paths, func(ctx context.Context, prog *drive.Progress) error {
-		var done func(from, to string)
-		if req.Move {
-			done = func(from, to string) { s.positionsMoved(req.Vault, from, req.ToVault, to) }
+	if !req.Move {
+		s.startJob(w, r, info, req.Paths, func(ctx context.Context, prog *drive.Progress) error {
+			return src.Transfer(ctx, req.Paths, dst, dir, false, prog, nil)
+		})
+		return
+	}
+	info.Kind = "move"
+	id := s.jobs.StartLive(jobOf(r, info), func(ctx context.Context, prog *drive.Progress, _ jobs.Steps, live jobs.Live) error {
+		var stayed moveLive
+		err := src.Move(ctx, req.Paths, dst, dir, prog,
+			func(from, to string) { s.positionsMoved(req.Vault, from, req.ToVault, to) },
+			func(p string) {
+				if stayed.Count++; len(stayed.Left) < maxLeft {
+					stayed.Left = append(stayed.Left, path.Base(p))
+				}
+			})
+		if stayed.Count > 0 {
+			live(stayed)
 		}
-		return src.Transfer(ctx, req.Paths, dst, dir, req.Move, prog, done)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			s.log.Warn("job failed", "kind", info.Kind, "err", err)
+		}
+		return err
 	})
+	writeJSON(w, map[string]string{"job": id})
+}
+
+// maxLeft is how many names of a moveLive the page gets.
+const maxLeft = 50
+
+// moveLive is what the job "move" tells: what stayed where it was, because
+// the target has the name already.
+type moveLive struct {
+	Left  []string `json:"left"`  // names, maxLeft at most
+	Count int      `json:"count"` // all of them
 }
 
 // pathsRequest is a vault and some of its files and folders.

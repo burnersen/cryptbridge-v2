@@ -799,6 +799,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .transfer .ghost { grid-column: 2; grid-row: 1 / 3; align-self: start; padding: 4px 10px; font-size: 13px; }
 .transfer .ghost.fetch-finish { grid-column: 1 / 3; grid-row: auto; justify-self: start; }
 .transfer .error-box { grid-column: 1 / 3; margin: 0; }
+.transfer .left { list-style: none; margin: 4px 0; padding: 0; max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }
 
 /* Trash */
 /* The bar of a selection is taller on a phone: the list leaves room for it. */

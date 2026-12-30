@@ -149,6 +149,18 @@ func TestFileManager(t *testing.T) {
 		t.Fatalf("into itself: %v", j)
 	}
 
+	// Moving where the name is taken: it stays, and the job says so.
+	p.mustPost("/api/files/mkdir", map[string]string{"vault": id, "dir": "", "name": "Taken"})
+	p.job("/api/files/transfer", map[string]any{"vault": id, "paths": []string{"Holiday.mp4"}, "toDir": "Taken", "move": false})
+	j = p.job("/api/files/transfer", map[string]any{"vault": id, "paths": []string{"Holiday.mp4"}, "toDir": "Taken", "move": true})
+	if live, _ := j["live"].(map[string]any); live["count"] != 1.0 || live["left"].([]any)[0] != "Holiday.mp4" || j["count"] != 1.0 {
+		t.Fatalf("what stayed: %v", j)
+	}
+	if got := p.list(id, "") + "/" + p.list(id, "Taken"); got != "Old Taken Holiday.mp4/Holiday.mp4" {
+		t.Fatalf("after a move onto a taken name: %s", got)
+	}
+	p.job("/api/files/delete", map[string]any{"vault": id, "paths": []string{"Taken"}, "forGood": true})
+
 	// Deleting is for good, also through the address pages of earlier
 	// versions call (/api/files/trash): nothing goes into the trash.
 	p.job("/api/files/trash", map[string]any{"vault": id, "paths": []string{"Holiday.mp4"}})
