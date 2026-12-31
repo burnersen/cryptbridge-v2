@@ -63,7 +63,14 @@ type Job struct {
 	Share float64 `json:"share"`
 	// Live is what a job shows beyond its step (shrink: the file now,
 	// Auto-CQ's tries, the outcomes so far); it stays when the job ends.
-	Live    any       `json:"live,omitempty"`
+	Live any `json:"live,omitempty"`
+	// Paused: the user wants a break (Pause); a job that knows no break
+	// (Pauses) is never paused.
+	Paused bool `json:"paused,omitempty"`
+	Pauses bool `json:"pauses,omitempty"`
+	// Lasts: the job goes on by itself after a restart of the program, so it
+	// is no reason to put one off (Busy), except while it says so (Hold).
+	Lasts   bool      `json:"-"`
 	Error   error     `json:"-"`
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended"`
@@ -74,9 +81,42 @@ type job struct {
 	prog   drive.Progress
 	cancel context.CancelCauseFunc
 	finish chan struct{}
+	change chan struct{} // closed and made anew by every Pause
+	hold   bool
 }
 
 type finishKey struct{}
+
+type selfKey struct{}
+
+// self is a job as its own function sees it.
+type self struct {
+	r *Runner
+	j *job
+}
+
+// Paused says whether the job of ctx is to take a break. next is closed when
+// the user has pressed Pause or Go on, also when that changes nothing: a job
+// that waits for something tries again then.
+func Paused(ctx context.Context) (on bool, next <-chan struct{}) {
+	me, ok := ctx.Value(selfKey{}).(self)
+	if !ok {
+		return false, nil
+	}
+	me.r.mu.Lock()
+	defer me.r.mu.Unlock()
+	return me.j.Paused, me.j.change
+}
+
+// Hold says whether a restart of the program would cost the job of ctx
+// something just now, although it goes on afterwards (Job.Lasts).
+func Hold(ctx context.Context, on bool) {
+	if me, ok := ctx.Value(selfKey{}).(self); ok {
+		me.r.mu.Lock()
+		me.j.hold = on
+		me.r.mu.Unlock()
+	}
+}
 
 // Finishing tells a job that it should come to an end and keep what it has
 // (Finish): the recording of a live stream. nil outside of a job.
@@ -127,8 +167,8 @@ func (r *Runner) StartLive(info Job, fn func(ctx context.Context, prog *drive.Pr
 	_, _ = rand.Read(b) // never fails (Go 1.24 and newer)
 	id := hex.EncodeToString(b)
 	ctx, cancel := context.WithCancelCause(accounting.WithStatsGroup(r.ctx, GroupPrefix+id))
-	j := &job{Job: info, cancel: cancel, finish: make(chan struct{}, 1)}
-	ctx = context.WithValue(ctx, finishKey{}, j.finish)
+	j := &job{Job: info, cancel: cancel, finish: make(chan struct{}, 1), change: make(chan struct{})}
+	ctx = context.WithValue(context.WithValue(ctx, finishKey{}, j.finish), selfKey{}, self{r, j})
 	j.ID, j.State, j.Started = id, Running, time.Now()
 	steps := func(step string, share float64) {
 		r.mu.Lock()
@@ -232,6 +272,20 @@ func (r *Runner) Cancel(id string) bool {
 	return true
 }
 
+// Pause lets a running job take a break (on) or go on.
+func (r *Runner) Pause(id string, on bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	j, ok := r.jobs[id]
+	if !ok || j.State != Running || !j.Pauses {
+		return false
+	}
+	j.Paused = on
+	close(j.change)
+	j.change = make(chan struct{})
+	return true
+}
+
 // Finish asks a running job to come to an end and keep what it has
 // (Finishing). A job that has nothing to end goes on.
 func (r *Runner) Finish(id string) bool {
@@ -259,12 +313,12 @@ func (r *Runner) Clear(may func(Job) bool) {
 	}
 }
 
-// Busy says whether a job is running.
+// Busy says whether a job is running that a restart of the program would end.
 func (r *Runner) Busy() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, j := range r.jobs {
-		if j.State == Running {
+		if j.State == Running && (!j.Lasts || j.hold) {
 			return true
 		}
 	}

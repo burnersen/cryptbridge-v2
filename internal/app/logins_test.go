@@ -21,7 +21,7 @@ func TestLoginAgent(t *testing.T) {
 		{"# User-Agent: " + agent + "\n" + cookie, "example.com", ""},
 		{cookie, "www.example.org", ""},
 	} {
-		if _, err := a.SaveLogins(c.text); err != nil {
+		if _, _, err := a.SaveLogins(c.text, ""); err != nil {
 			t.Fatal(err)
 		}
 		if got := a.LoginAgent(c.host); got != c.want {
@@ -45,7 +45,7 @@ func TestSaveLoginsReplacesOldNames(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.SaveLogins(".zdf.de\tTRUE\t/\tTRUE\t0\tlogin\tx\nwww.zdf.de\tFALSE\t/\tTRUE\t0\tsession\tnew\n"); err != nil {
+	if _, _, err := a.SaveLogins(".zdf.de\tTRUE\t/\tTRUE\t0\tlogin\tx\nwww.zdf.de\tFALSE\t/\tTRUE\t0\tsession\tnew\n", ""); err != nil {
 		t.Fatal(err)
 	}
 	got := k.Data().Logins

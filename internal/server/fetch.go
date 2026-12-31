@@ -7,18 +7,14 @@ package server
 // Loading a video from the internet into a folder of a vault, as in
 // vault-player: a video file straight away, the page of a video portal
 // with yt-dlp (package ytdlp: the newest release, only with its valid
-// signature). The job loads into the work folder, checks the file (a real
-// video of 5 MB or more) and only then puts it into the vault. Whatever
-// goes wrong, nothing is left behind. It goes on with the page closed.
+// signature). The job itself, with its breaks and tries, is in downloads.go.
 // The portal logins (cookies) come from the keyring, as a file of this
-// one job. Before loading, the page can ask what is at an address
+// one job, and from Firefox when the user allowed it. Before loading, the page can ask what is at an address
 // (apiFetchLook): title, length, size and the qualities to choose from, or
 // the videos of a playlist; and whether a video really loads
-// (apiFetchCheck). When the connection fails, a video is tried again after
-// a pause (fetchVideo).
+// (apiFetchCheck).
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,10 +24,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -42,8 +35,19 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
 )
 
-// fetchMin: a smaller download did not work (an error page, a teaser).
-const fetchMin = 5 << 20
+// A smaller download did not work (an error page, a teaser). Until 0.52 it
+// was 5 MB, too much for a short clip of YouTube or Instagram.
+const (
+	fetchMin      = 1 << 20
+	fetchMinSound = 100 << 10
+)
+
+func leastOf(quality string) int64 {
+	if ytdlp.IsSound(quality) {
+		return fetchMinSound
+	}
+	return fetchMin
+}
 
 func (s *Server) apiYtDlp(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.ytdlp.Info())
@@ -99,14 +103,15 @@ func sameTitle(file, title string) bool {
 	return want != "" && ytdlp.MediaName(file) && plain(file) == want
 }
 
-// there looks for a video called title in the folder of t.
+// there looks for a video called title in the folder of t; when only the
+// sound is wanted, for a song.
 func (t fetchTask) there(ctx context.Context, title string) error {
 	files, err := t.d.FilesIn(ctx, t.folder)
 	if err != nil {
 		return err
 	}
 	for _, f := range files {
-		if sameTitle(f.Name, title) {
+		if sameTitle(f.Name, title) && (drive.KindOf(f.Name) == "audio") == ytdlp.IsSound(t.quality) {
 			return userr.Wrap(&thereError{file: f}, http.StatusConflict, "The folder already has a video of this name.", "It was not loaded again, and nothing was changed. You choose what happens.")
 		}
 	}
@@ -136,8 +141,32 @@ type fetchLive struct {
 	Gaps   []fetchGap    `json:"gaps,omitempty"`
 	// Again are the videos that did not load, as the request named them, and
 	// Quality its quality: the page can send them once more.
-	Again   []wanted `json:"again,omitempty"`
-	Quality string   `json:"quality,omitempty"`
+	Again []wanted `json:"again,omitempty"`
+	fetchHow
+	// Login is the site that wanted a login (of a single video; of several it
+	// stands with each).
+	Login string `json:"login,omitempty"`
+	// NoSubs are the videos that have no subtitles in the wanted languages.
+	NoSubs []string `json:"noSubs,omitempty"`
+	// Wait: nothing can be done before this.
+	Wait *fetchWait `json:"wait,omitempty"`
+}
+
+// fetchHow is how the videos of a request are loaded.
+type fetchHow struct {
+	Quality  string `json:"quality,omitempty"`
+	Clean    bool   `json:"clean,omitempty"` // give them clean names (package cleanname)
+	Subs     string `json:"subs,omitempty"`  // ytdlp.Page.Subs
+	AutoSubs bool   `json:"autoSubs,omitempty"`
+}
+
+// fetchWait is why a job waits, and until when.
+type fetchWait struct {
+	Title string            `json:"title"`
+	Until int64             `json:"until"` // Unix seconds
+	Msg   string            `json:"msg"`
+	Hint  string            `json:"hint"`
+	Args  map[string]string `json:"args,omitempty"`
 }
 
 // fetchGap is a video that was loaded without parts the site does not have.
@@ -152,19 +181,20 @@ type fetchFailed struct {
 	Msg   string            `json:"msg"`
 	Hint  string            `json:"hint"`
 	Args  map[string]string `json:"args,omitempty"`
+	Login string            `json:"login,omitempty"` // the site that wants one
 }
 
-// apiFetch starts the job: POST /api/files/fetch {vault, path, quality,
-// videos: [{url, item, title, name}]}; path is the folder the videos go
+// apiFetch starts the job: POST /api/files/fetch {vault, path, quality, clean,
+// subs, autoSubs, videos: [{url, item, title, name}]}; path is the folder the videos go
 // into. One video may also come as {url, name} (a page cached before 0.43).
 func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Vault   string   `json:"vault"`
-		Path    string   `json:"path"`
-		Quality string   `json:"quality"`
-		Videos  []wanted `json:"videos"`
-		URL     string   `json:"url"`
-		Name    string   `json:"name"`
+		Vault string `json:"vault"`
+		Path  string `json:"path"`
+		fetchHow
+		Videos []wanted `json:"videos"`
+		URL    string   `json:"url"`
+		Name   string   `json:"name"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -174,7 +204,7 @@ func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 		req.Videos = []wanted{{URL: req.URL, Name: req.Name}}
 	}
 	folder, err := drive.Clean(req.Path)
-	if err != nil || !ytdlp.ValidQuality(req.Quality) || len(req.Videos) > ytdlp.ListMax {
+	if err != nil || !ytdlp.ValidQuality(req.Quality) || !ytdlp.ValidSubs(req.Subs) || len(req.Videos) > ytdlp.ListMax {
 		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
 		return
 	}
@@ -225,232 +255,44 @@ func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	task := fetchTask{d: d, vault: req.Vault, folder: folder, quality: req.Quality, videos: req.Videos}
-	if slices.ContainsFunc(req.Videos, func(v wanted) bool { return v.Mode == "" }) {
-		task.films = newVaultFilms(d, s.nameRules(), func(p string) bool { return who.sees(req.Vault, p) })
+	keep := &keptFetch{Vault: req.Vault, Folder: folder, How: req.fetchHow, Of: len(req.Videos)}
+	if !who.owner {
+		keep.Owner, keep.By = who.account.ID, who.account.Name
 	}
-	info := jobOf(r, jobs.Job{Kind: "fetch", Vault: req.Vault, Dir: folder, Count: len(req.Videos), Title: req.Videos[0].Title})
-	id := s.jobs.StartLive(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps, live jobs.Live) error {
-		return s.fetchJob(ctx, task, steps, live)
-	})
+	for i, v := range req.Videos {
+		keep.Items = append(keep.Items, &fetchItem{wanted: v, N: i + 1})
+	}
+	id, err := s.startDownload(keep)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, map[string]string{"job": id})
 }
 
-// fetchJob loads the videos of one request one after the other. A single
-// one fails with its own reason; of several the others go on, and the page
-// lists what did not load.
-func (s *Server) fetchJob(ctx context.Context, t fetchTask, steps jobs.Steps, live jobs.Live) error {
-	if t.films != nil {
-		go t.films.read(ctx)
-	}
-	now := fetchLive{Of: len(t.videos), Quality: t.quality}
-	for i, v := range t.videos {
-		now.N, now.Title, now.Speed, now.Left = i+1, v.Title, 0, 0
-		live(now)
-		missing := 0
-		err := s.fetchVideo(ctx, t, v, steps, func(r ytdlp.Report) {
-			if r.Title != "" {
-				now.Title = r.Title
-			}
-			now.Speed, now.Left = r.Speed, max(r.Left, 0)
-			now.Live, now.Bytes = r.Live.Seconds(), r.Bytes
-			missing = max(missing, r.Missing)
-			live(now)
-		})
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if err == nil {
-			if missing > 0 {
-				now.Gaps = append(slices.Clone(now.Gaps), fetchGap{Title: now.Title, Parts: missing})
-			}
-			continue
-		}
-		site := v.URL
-		if u, uerr := ytdlp.ParseURL(v.URL); uerr == nil {
-			site = u.Hostname()
-		}
-		s.log.Warn("video not loaded", "site", site, "err", err)
-		v.Title, v.There, v.Size, v.Mode = now.Title, "", 0, ""
-		v.Other, v.In, v.Marks, v.Lines = false, "", "", 0
-		if have := (*thereError)(nil); errors.As(err, &have) {
-			v.There, v.Size = have.file.Name, have.file.Size
-			if o := have.other; o != nil {
-				v.Other, v.In, v.Marks, v.Lines = true, o.in, o.marks, o.lines
-			}
-		}
-		now.Again = append(slices.Clone(now.Again), v)
-		if len(t.videos) == 1 {
-			live(now)
-			return err
-		}
-		failed := fetchFailed{Title: now.Title, Msg: "Something went wrong.", Hint: "The log file has the details."}
-		if ue, ok := userr.As(fileErr(err)); ok {
-			failed.Msg, failed.Hint, failed.Args = ue.Msg, ue.Hint, ue.Args
-		}
-		now.Failed = append(slices.Clone(now.Failed), failed)
-	}
-	now.Speed, now.Left = 0, 0
-	live(now)
-	if n := len(now.Failed); n > 0 {
-		return userr.New(http.StatusBadGateway, "{failed} of {n} videos did not load.", "The others are in the folder.").
-			With("failed", strconv.Itoa(n)).With("n", strconv.Itoa(len(t.videos)))
-	}
-	return nil
-}
-
-// fetchVideo loads one video and puts it into the vault. After trouble with
-// the connection it waits and tries again; the others go on meanwhile.
-func (s *Server) fetchVideo(ctx context.Context, t fetchTask, v wanted, steps jobs.Steps, report ytdlp.Progress) error {
-	for try := 0; ; try++ {
-		err := s.fetchOnce(ctx, t, v, steps, report)
-		if err == nil || ctx.Err() != nil || try >= len(s.fetchWaits) || !ytdlp.OnTheWay(err) {
-			return err
-		}
-		s.log.Info("video: the connection failed, one more try after a pause", "pause", s.fetchWaits[try], "err", err)
-		report(ytdlp.Report{Left: -1})
-		steps("again", -1)
-		select {
-		case <-time.After(s.fetchWaits[try]):
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-}
-
-// fetchOnce is one try of fetchVideo. Two load at a time, a third waits; a
-// live stream does not count.
-func (s *Server) fetchOnce(ctx context.Context, t fetchTask, v wanted, steps jobs.Steps, report ytdlp.Progress) error {
-	// Known before anything is loaded: the name the user chose, or the title
-	// the look found.
-	said := cmp.Or(v.Name, v.Title)
-	if v.Mode == "" {
-		if err := t.there(ctx, said); err != nil {
-			return err
-		}
-	}
-	steps("queue", -1)
-	select {
-	case s.fetchSlot <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	release := sync.OnceFunc(func() { <-s.fetchSlot })
-	defer release()
-	work, err := s.newWork("fetch-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(work) // ignore the error: emptied at the next start
-	least := int64(fetchMin)
-	loading, stop := context.WithCancelCause(ctx)
-	defer stop(nil)
-	looked := make(chan struct{}) // another version was looked for
-	look := func(r ytdlp.Report) {
-		title := said
-		go func() {
-			defer close(looked)
-			if err := s.otherVersion(loading, t, title, r); err != nil {
-				stop(err)
-			}
-		}()
-	}
-	begun := v.Mode != "" || t.films == nil
-	if begun {
-		close(looked)
-	}
-	file, err := s.loadVideo(loading, work, v, t.quality, steps, func(r ytdlp.Report) {
-		if r.Live > 0 {
-			least = 0 // ended by the user after a minute, it is still what the user wanted
-			release() // it takes hours, the other videos need not wait for it
-		}
-		if r.Title != "" && r.Title != said && v.Name == "" && v.Mode == "" && r.Live == 0 {
-			said = r.Title // the site's own title, as the download begins
-			if err, have := t.there(ctx, said), (*thereError)(nil); errors.As(err, &have) {
-				stop(err)
-			}
-		}
-		if !begun && r.Live == 0 && (r.Title != "" || r.Share >= 0) {
-			begun = true
-			look(r)
-		}
-		steps("load", r.Share)
-		report(r)
-	})
-	if err == nil && begun {
-		select {
-		case <-looked:
-		case <-time.After(versionsLast): // it is loaded, nobody waits long for a slow cloud
-		}
-	}
-	if err, have := context.Cause(loading), (*thereError)(nil); ctx.Err() == nil && errors.As(err, &have) {
-		return err
-	}
-	if err != nil {
-		return err
-	}
-	name, err := checkVideo(file, v.Name, least)
-	if err != nil {
-		return err
-	}
-	report(ytdlp.Report{Left: -1})
-	s.mendFilm(ctx, file, nil, false, func() { steps("repair", -1) })
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	steps("save", 0)
-	mode, target := drive.UploadKeep, path.Join(t.folder, name)
-	switch {
-	case v.Mode == "replace" && !v.Other && strings.EqualFold(name, v.There):
-		mode = drive.UploadReplace
-	case v.Mode == "" && least > 0: // what was recorded of a live stream is there only once
-		if err := t.there(ctx, name); err != nil {
-			return err // it came while this one was loading
-		}
-		mode = drive.UploadRefuse
-	}
-	if _, err = s.saveWorkAs(ctx, t.d, file, target, time.Now(), mode, steps); err != nil || v.Mode != "replace" || mode == drive.UploadReplace {
-		return err
-	}
-	if v.Other {
-		return t.dropOther(ctx, v)
-	}
-	// The old one has another ending. It goes only now that the new one is
-	// in the folder, and only when it still is what the user was asked about.
-	files, err := t.d.FilesIn(ctx, t.folder)
-	if err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(files, func(f drive.NamedFile) bool { return f.Name == v.There }) {
-		return nil
-	}
-	return t.d.Delete(ctx, []string{path.Join(t.folder, v.There)}, &drive.Progress{})
-}
-
-// loadVideo loads the video into work and gives the file.
-func (s *Server) loadVideo(ctx context.Context, work string, v wanted, quality string, steps jobs.Steps, report ytdlp.Progress) (string, error) {
+// loadVideo loads the video into dir and gives the file; what an earlier try
+// left there is gone on with. work is for what may not stay: the logins.
+func (s *Server) loadVideo(ctx context.Context, dir, work string, v wanted, how fetchHow, steps jobs.Steps, report ytdlp.Progress) (string, error) {
 	u, err := ytdlp.PublicURL(ctx, v.URL)
 	if err != nil {
 		return "", err
 	}
-	direct := filepath.Join(work, "direct")
-	if err := os.Mkdir(direct, 0o700); err != nil {
-		return "", err
-	}
+	direct := filepath.Join(dir, "direct")
 	cookies := s.app.CookieFile()
 	steps("load", -1)
-	if v.Item == 0 {
+	if v.Item == 0 && (!ytdlp.IsSound(how.Quality) || drive.KindOf(u.Path) == "audio") {
 		file, err := ytdlp.Direct(ctx, u, cookies, s.app.LoginAgent(u.Hostname()), direct, report)
 		if err != nil || file != "" {
 			return file, err
 		}
 	}
 	// A web page: one for yt-dlp.
-	page, err := s.portalPage(ctx, work, u, cookies, steps)
+	page, err := s.portalPage(ctx, work, u, steps)
 	if err != nil {
 		return "", err
 	}
-	page.Item, page.Quality, page.Finish = v.Item, quality, jobs.Finishing(ctx)
+	page.Item, page.Quality, page.Finish = v.Item, how.Quality, jobs.Finishing(ctx)
+	page.Subs, page.AutoSubs = how.Subs, how.AutoSubs
 	// FFmpeg joins the picture and the sound of a portal's video.
 	ff, ok := s.ffmpeg.Path()
 	if !ok && s.ffmpeg.Info().Available {
@@ -465,12 +307,12 @@ func (s *Server) loadVideo(ctx context.Context, work string, v wanted, quality s
 	}
 	page.FFmpeg = ff
 	steps("load", -1)
-	return ytdlp.Portal(ctx, page, work, report)
+	return ytdlp.Portal(ctx, page, dir, report)
 }
 
 // portalPage makes everything ready that yt-dlp needs for the page u:
-// yt-dlp itself, Deno where the site needs it, the cookies as a file in work.
-func (s *Server) portalPage(ctx context.Context, work string, u *url.URL, cookies string, steps jobs.Steps) (ytdlp.Page, error) {
+// yt-dlp itself, Deno where the site needs it, the logins as files in work.
+func (s *Server) portalPage(ctx context.Context, work string, u *url.URL, steps jobs.Steps) (ytdlp.Page, error) {
 	page := ytdlp.Page{URL: u.String(), Another: func(way string, err error) {
 		s.log.Info("video: one more try", "site", u.Hostname(), "way", way, "err", err)
 	}}
@@ -499,14 +341,39 @@ func (s *Server) portalPage(ctx context.Context, work string, u *url.URL, cookie
 	if page.Plugins, err = s.reader.Ready(); err != nil { // the sites yt-dlp knows do not need it
 		s.log.Warn("yt-dlp goes on without the closer look at pages", "err", err)
 	}
-	page.Agent = s.app.LoginAgent(u.Hostname())
-	if cookies != "" {
-		page.Cookies = filepath.Join(work, "cookies.txt")
-		if err := os.WriteFile(page.Cookies, []byte(cookies), 0o600); err != nil {
-			return page, err
-		}
+	logins, err := s.loginsFor(work, u.Hostname())
+	if err == nil && len(logins) > 0 {
+		page.Login, page.More = logins[0], logins[1:]
 	}
-	return page, nil
+	return page, err
+}
+
+// loginsFor are the logins for the site of host, in the order they are
+// tried: the kept cookies when there are some of this site, else Firefox's
+// (when the user allowed them) first.
+func (s *Server) loginsFor(work, host string) (list []ytdlp.Login, err error) {
+	if cookies := s.app.CookieFile(); cookies != "" { // all of them: a player can come from another site
+		l := ytdlp.Login{Cookies: filepath.Join(work, "cookies.txt"), Agent: s.app.LoginAgent(host)}
+		if err := os.WriteFile(l.Cookies, []byte(cookies), 0o600); err != nil {
+			return nil, err
+		}
+		list = append(list, l)
+	}
+	s.mu.Lock()
+	firefox := s.prefs.FirefoxLogins
+	s.mu.Unlock()
+	if !firefox {
+		return list, nil
+	}
+	l, err := ytdlp.FirefoxLogin(filepath.Join(work, "firefox"))
+	if err != nil {
+		s.log.Warn("the logins of Firefox cannot be used", "err", err)
+		return list, nil
+	}
+	if s.app.HasLogin(host) {
+		return append(list, l), nil
+	}
+	return append([]ytdlp.Login{l}, list...), nil
 }
 
 // apiFetchLook says which videos are at an address, before anything is
@@ -558,7 +425,7 @@ func (s *Server) lookAt(ctx context.Context, address, quality string, list bool)
 		return nil, err
 	}
 	defer os.RemoveAll(work) // ignore the error: emptied at the next start
-	page, err := s.portalPage(ctx, work, u, cookies, func(string, float64) {})
+	page, err := s.portalPage(ctx, work, u, func(string, float64) {})
 	if err != nil {
 		return nil, err
 	}
@@ -635,7 +502,7 @@ func (s *Server) checkLoads(ctx context.Context, address string, item int, quali
 		return err
 	}
 	defer os.RemoveAll(work) // ignore the error: emptied at the next start
-	page, err := s.portalPage(ctx, work, u, s.app.CookieFile(), func(string, float64) {})
+	page, err := s.portalPage(ctx, work, u, func(string, float64) {})
 	if err != nil {
 		return err
 	}
@@ -643,7 +510,7 @@ func (s *Server) checkLoads(ctx context.Context, address string, item int, quali
 	page.FFmpeg, _ = s.ffmpeg.Path() // not there yet: the first part comes without it as well
 	file, err := ytdlp.Check(ctx, page, work)
 	if err == nil && file != "" { // a short one, complete already
-		_, err = checkVideo(file, "", fetchMin)
+		_, _, err = checkVideo(file, "", leastOf(quality))
 	}
 	return err
 }
@@ -652,19 +519,20 @@ func (s *Server) checkLoads(ctx context.Context, address string, item int, quali
 var containerExt = map[string]string{"mp4": ".mp4", "mov": ".mov", "matroska": ".mkv", "webm": ".webm"}
 
 // checkVideo lets only a real video (or song) of least bytes through and
-// gives the name it gets in the vault: wanted, or else the name of file.
-func checkVideo(file, wanted string, least int64) (string, error) {
+// gives the name it gets in the vault (wanted, or else the name of file) and
+// what its headers say.
+func checkVideo(file, wanted string, least int64) (string, probe.Info, error) {
 	f, err := os.Open(file)
 	if err != nil {
-		return "", err
+		return "", probe.Info{}, err
 	}
 	defer f.Close() // read only
 	fi, err := f.Stat()
 	if err != nil {
-		return "", err
+		return "", probe.Info{}, err
 	}
 	if fi.Size() < least {
-		return "", userr.New(http.StatusUnprocessableEntity, "The download is smaller than 5 MB, so it did not work.", "Nothing was kept. If the video only plays when logged in, save the cookies of the site under Menu > Portal logins.")
+		return "", probe.Info{}, userr.New(http.StatusUnprocessableEntity, "The download is so small that it cannot be the video.", "Nothing was kept. If the video only plays when logged in, save the cookies of the site under Menu > Portal logins.")
 	}
 	base := filepath.Base(file)
 	info, err := probe.File(f, fi.Size(), base)
@@ -674,7 +542,7 @@ func checkVideo(file, wanted string, least int64) (string, error) {
 		media = media || st.Type == "video" || st.Type == "audio"
 	}
 	if (known && !media) || (!known && !ytdlp.MediaName(base)) {
-		return "", userr.New(http.StatusUnprocessableEntity, "The download is no video.", "Nothing was kept. Check the address in your browser.")
+		return "", probe.Info{}, userr.New(http.StatusUnprocessableEntity, "The download is no video.", "Nothing was kept. Check the address in your browser.")
 	}
 	ext := strings.ToLower(path.Ext(base))
 	if !ytdlp.MediaName(base) {
@@ -691,32 +559,62 @@ func checkVideo(file, wanted string, least int64) (string, error) {
 	if !drive.ValidName(name) {
 		name = "video" + ext
 	}
-	return name, nil
+	return name, info, nil
 }
 
 // The portal logins, for the owner and, since 0.50 (the user's wish), the
 // administrators, whose downloads use them anyway: GET /api/logins, POST
-// /api/logins {text}, POST /api/logins/delete {site}. The cookies
-// themselves never go back to the page.
+// /api/logins {text, site}, POST /api/logins/delete {site}. The cookies
+// themselves never go back to the page. A text without the name of its site
+// is answered with needSite, and the page asks. Firefox's logins are for the
+// owner alone to allow: POST /api/logins/firefox {on}.
 func (s *Server) apiLogins(w http.ResponseWriter, r *http.Request) {
 	list, err := s.app.Logins()
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, map[string]any{"logins": list, "ytdlp": s.ytdlp.Info()})
+	s.mu.Lock()
+	firefox := s.prefs.FirefoxLogins
+	s.mu.Unlock()
+	writeJSON(w, map[string]any{"logins": list, "ytdlp": s.ytdlp.Info(),
+		"firefox": map[string]bool{"found": ytdlp.HasFirefox(), "on": firefox, "may": whoOf(r).owner}})
+}
+
+func (s *Server) apiFirefoxLogins(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		On bool `json:"on"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.mu.Lock()
+	p := s.prefs
+	s.mu.Unlock()
+	p.FirefoxLogins = req.On
+	if err := s.savePrefs(p); err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The settings could not be saved.", "The log has the details."))
+		return
+	}
+	writeJSON(w, map[string]bool{"on": req.On})
 }
 
 func (s *Server) apiSaveLogins(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Text string `json:"text"`
+		Site string `json:"site"` // of a text that does not name it
 	}
 	// A cookies.txt can be larger than the other JSON actions.
 	if err := json.NewDecoder(io.LimitReader(r.Body, 3*ytdlp.CookiesMax)).Decode(&req); err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusBadRequest, "The request is not valid.", "Reload the page."))
 		return
 	}
-	sites, err := s.app.SaveLogins(req.Text)
+	sites, needSite, err := s.app.SaveLogins(req.Text, req.Site)
+	if needSite {
+		writeJSON(w, map[string]any{"needSite": true})
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

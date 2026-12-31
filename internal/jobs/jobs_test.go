@@ -105,3 +105,40 @@ func TestJobLive(t *testing.T) {
 		t.Fatalf("a plain job has no live state: %+v", j)
 	}
 }
+
+// A break: the job hears of it and of the end of it, and a job that goes on
+// after a restart does not put one off.
+func TestPause(t *testing.T) {
+	r := New(context.Background())
+	said := make(chan string)
+	id := r.Start(Job{Kind: "fetch", Pauses: true, Lasts: true}, func(ctx context.Context, _ *drive.Progress) error {
+		for range 3 {
+			on, next := Paused(ctx)
+			said <- map[bool]string{true: "paused", false: "on"}[on]
+			<-next
+		}
+		Hold(ctx, true)
+		said <- "hold"
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	if got := <-said; got != "on" || r.Busy() || !r.Pause(id, true) {
+		t.Fatal(got)
+	}
+	if j, _ := r.Get(id); <-said != "paused" || !j.Paused || !r.Pause(id, false) {
+		t.Fatal("not paused")
+	}
+	if <-said != "on" || !r.Pause(id, false) || <-said != "hold" || !r.Busy() { // "try now"
+		t.Fatal("does not go on")
+	}
+	r.Cancel(id)
+	r.Wait()
+	other := r.Start(Job{Kind: "copy"}, func(ctx context.Context, _ *drive.Progress) error { <-ctx.Done(); return ctx.Err() })
+	if r.Pause(other, true) || !r.Busy() || r.Pause("x", true) {
+		t.Error("a job that knows no break")
+	}
+	r.Cancel(other)
+	if on, next := Paused(context.Background()); on || next != nil {
+		t.Error("outside of a job")
+	}
+}

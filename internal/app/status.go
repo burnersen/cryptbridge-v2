@@ -330,12 +330,27 @@ func (a *App) askSpace(v keyring.Vault) {
 	if err != nil {
 		return // the vault shows its problem where it is used
 	}
+	sp := a.spaceOf(ctx, f, v.ID)
+	a.stat.mu.Lock()
+	a.stat.space[v.ID] = sp
+	a.stat.mu.Unlock()
+}
+
+// FreeNow asks how much room a vault has right now; -1: its cloud does not
+// say, or not in time.
+func (a *App) FreeNow(ctx context.Context, id string, d *drive.Drive) int64 {
+	ctx, cancel := context.WithTimeout(ctx, spaceTimeout)
+	defer cancel()
+	return a.spaceOf(ctx, d.Fs(), id).Free
+}
+
+func (a *App) spaceOf(ctx context.Context, f fs.Fs, id string) *Space {
 	about := f.Features().About
 	sp := &Space{Total: -1, Used: -1, Free: -1, At: a.now()}
 	if about != nil {
 		u, err := about(ctx)
 		if err != nil {
-			a.log.Debug("space of a vault", "vault", v.ID, "err", err)
+			a.log.Debug("space of a vault", "vault", id, "err", err)
 		} else {
 			value := func(p *int64) int64 {
 				if p == nil {
@@ -349,9 +364,7 @@ func (a *App) askSpace(v keyring.Vault) {
 			}
 		}
 	}
-	a.stat.mu.Lock()
-	a.stat.space[v.ID] = sp
-	a.stat.mu.Unlock()
+	return sp
 }
 
 // CountSize starts counting the files of a vault (all but its trash). The
