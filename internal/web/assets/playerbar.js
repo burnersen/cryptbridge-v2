@@ -163,6 +163,48 @@ const PlayerBar = (() => {
     document.addEventListener("webkitfullscreenchange", wake);
   }
 
+  // bare shows the film alone, without the bars above and below it. Only on a
+  // phone or tablet: a computer with a touch screen is always "landscape".
+  const sideways = window.matchMedia("(orientation: landscape) and (pointer: coarse)");
+  function bare(on) { viewerEl().classList.toggle("bare", on); }
+  window.addEventListener("resize", () => { if (!sideways.matches) bare(false); });
+
+  // peek shows above the time line where one lands (0.63, the user's choice):
+  // the nearest moment of the overview, which is there already. A film
+  // without one shows nothing, and nothing is made for it.
+  function peek(c, seek) {
+    const pic = h("span", { class: "ppeek-pic" }), time = h("span", { class: "ppeek-time" });
+    const box = h("div", { class: "ppeek", hidden: true, "aria-hidden": "true" }, pic, time);
+    let o = null, asked = false, share = -1; // share: where it is wanted; -1: nowhere
+    const draw = () => {
+      const long = c.media.duration;
+      if (share < 0 || !o || !o.cells.length || !isFinite(long)) { box.hidden = true; return; }
+      const at = share * long;
+      Overview.cutOut(pic, o, o.cells.reduce((a, b) => (Math.abs(b.at - at) < Math.abs(a.at - at) ? b : a)));
+      time.textContent = clock(at);
+      box.hidden = false;
+      const half = box.offsetWidth / 2, all = box.offsetParent ? box.offsetParent.clientWidth : 0;
+      box.style.left = Math.max(half + 6, Math.min(all - half - 6, seek.offsetLeft + seek.offsetWidth * share)) + "px";
+    };
+    const ask = () => {
+      if (asked) return;
+      asked = true;
+      Overview.of(c.vault, c.entry, null).then((x) => { o = x; draw(); }).catch(() => { /* the film plays without it */ });
+    };
+    const at = (x) => { share = Math.max(0, Math.min(1, x)); ask(); draw(); };
+    // Asked again the next time: another one may be made while the film is open.
+    const gone = () => { share = -1; asked = false; draw(); };
+    seek.addEventListener("input", () => at(seek.value / seek.max));
+    seek.addEventListener("change", gone);
+    for (const what of ["pointerup", "pointercancel", "pointerleave", "blur"]) seek.addEventListener(what, gone);
+    seek.addEventListener("pointermove", (ev) => {
+      if (ev.pointerType !== "mouse" || ev.buttons) return;
+      const r = seek.getBoundingClientRect();
+      if (r.width) at((ev.clientX - r.left) / r.width);
+    });
+    return box;
+  }
+
   // build makes the bar for c (player.js: media, stage, under, before,
   // after, go(entry), alive()) and gives the functions the keys use.
   function build(c) {
@@ -240,16 +282,26 @@ const PlayerBar = (() => {
       }
     });
     seek.addEventListener("change", () => { dragging = false; });
+    const peekBox = media.tagName === "VIDEO" ? peek(c, seek) : null;
 
     // A click on the film plays or pauses it, a double click goes full
     // screen. With the option "double tap" a finger tapping twice on the
     // left or right third skips 10 seconds; the middle stays as it is.
+    // Held sideways a tap of a finger shows the film alone and brings the bars
+    // back (0.63, the user's choice): there they take half of the height.
     let clickTimer = 0;
+    let byFinger = false;
+    const tapped = () => {
+      if (viewerEl().classList.contains("bare")) bare(false);
+      else if (byFinger && media.tagName === "VIDEO" && !Cut.isOpen() && !inFullscreen() && sideways.matches) bare(true);
+      else play();
+    };
     let tap = { at: 0, side: 0 };
     let skippedAt = 0;
     const surface = media.tagName === "VIDEO" ? media : c.stage;
     surface.addEventListener("pointerup", (ev) => {
       let side = 0;
+      byFinger = ev.pointerType === "touch";
       if (ev.pointerType === "touch" && media.tagName === "VIDEO" && opt("doubletap")) {
         const r = media.getBoundingClientRect();
         const x = r.width ? (ev.clientX - r.left) / r.width : 0.5;
@@ -268,7 +320,7 @@ const PlayerBar = (() => {
       if (Date.now() - idle.wokeByTap < 600) return; // the tap only brought the bar back
       clearTimeout(clickTimer);
       if (Date.now() - skippedAt < 400) return;
-      clickTimer = setTimeout(play, tap.side ? 350 : 220);
+      clickTimer = setTimeout(tapped, tap.side ? 350 : 220);
     });
     surface.addEventListener("dblclick", () => {
       clearTimeout(clickTimer);
@@ -315,7 +367,7 @@ const PlayerBar = (() => {
     for (const b of [prev, back, playBtn, fwd, next]) b.classList.add("pmain");
     playBtn.classList.add("pplay");
     for (const b of [prev, next]) b.classList.add("pother"); // other files: not while cutting
-    const bar = h("div", { class: "pctl" }, seek, prev, back, playBtn, fwd,
+    const bar = h("div", { class: "pctl" }, peekBox, seek, prev, back, playBtn, fwd,
       next, timeBtn, h("span", { class: "pgap" }),
       subsBtn, audioBtn, muteBtn, slider, rateBtn, optsBtn);
     // Picture in picture: Safari's own way first (the standard one does
@@ -520,5 +572,5 @@ const PlayerBar = (() => {
     }
   }
 
-  return { build, ended, mediaSession, mediaSessionEnd, sleepStop, store, opt, icon };
+  return { build, ended, mediaSession, mediaSessionEnd, sleepStop, bare, store, opt, icon };
 })();

@@ -19,18 +19,7 @@ const Second = (() => {
   const day = (unix) => UI.date(new Date(unix * 1000).toISOString());
 
   function copyButton(text) {
-    return ghost(T("Copy"), async (e) => {
-      try {
-        await navigator.clipboard.writeText(text);
-        toast(T("Copied."));
-      } catch (err) { // http in the home network has no clipboard: mark it to copy by hand
-        const box = e.target.closest(".copyrow, .codes-box").querySelector(".selectable");
-        const range = document.createRange();
-        range.selectNodeContents(box);
-        getSelection().removeAllRanges();
-        getSelection().addRange(range);
-      }
-    });
+    return ghost(T("Copy"), (e) => UI.copyText(text, e.target.closest(".copyrow, .codes-box").querySelector(".selectable")));
   }
 
   // A form with an error box: send() runs busy, its error is shown.

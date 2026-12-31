@@ -16,26 +16,29 @@ const Search = (() => {
   const KINDS = () => [["", T("All")], ["type:video", T("Videos")], ["type:audio", T("Music")], ["type:image", T("Pictures")], ["type:subtitle", T("Subtitles")],
     ["type:text,pdf", T("Documents")], ["type:folder", T("Folders")], ["type:empty", T("Empty folders")]];
   const SIZES = () => [["", T("Any size")], ["size:<100mb", T("Up to 100 MB")], ["size:100mb..1gb", T("100 MB to 1 GB")], ["size:1gb..5gb", T("1 to 5 GB")], ["size:>5gb", T("Over 5 GB")]];
+  // Which films still need one (0.63, the user's wish), to make them all at once.
+  const NO_OVERVIEW = "overview:no";
   const DATES = () => [["", T("Any date")], ["date:today", T("Today")], ["date:week", T("Last 7 days")], ["date:month", T("Last month")], ["date:year", T("Last year")]];
   const has = (list, word) => word !== "" && list.some(([w]) => w === word);
 
   /** split takes a query apart into the text and what the buttons say. */
   function split(q) {
-    const out = { text: "", kind: "", size: "", date: "" };
+    const out = { text: "", kind: "", size: "", date: "", overview: "" };
     const text = [];
     for (const word of q.trim().split(/\s+/)) {
       if (!out.kind && has(KINDS(), word)) out.kind = word;
       else if (!out.size && has(SIZES(), word)) out.size = word;
       else if (!out.date && has(DATES(), word)) out.date = word;
+      else if (word === NO_OVERVIEW) out.overview = word;
       else text.push(word);
     }
     out.text = text.join(" ");
     return out;
   }
   /** join is the query of a text and the buttons. */
-  const join = (s) => [s.text.trim(), s.kind, s.size, s.date].filter(Boolean).join(" ");
+  const join = (s) => [s.text.trim(), s.kind, s.size, s.date, s.overview].filter(Boolean).join(" ");
 
-  let on = { kind: "", size: "", date: "" };
+  let on = { kind: "", size: "", date: "", overview: "" };
   let saved = null;  // the saved searches; null: not asked yet
   let open = false;  // the field was used: the buttons show without a search too
   let app = null;    // { search, allowed }
@@ -45,7 +48,7 @@ const Search = (() => {
   /** set shows the query q in the field and the buttons, without searching. */
   function set(q) {
     const s = split(q);
-    on = { kind: s.kind, size: s.size, date: s.date };
+    on = { kind: s.kind, size: s.size, date: s.date, overview: s.overview };
     el("search").value = s.text;
     open = open && q !== "";
     draw();
@@ -80,6 +83,7 @@ const Search = (() => {
       ...KINDS().slice(0, 7).map(([w, text]) => chip(text, on.kind === w, () => choose({ kind: on.kind === w ? "" : w }))),
       picker(T("Size"), SIZES(), on.size, (w) => choose({ size: w })),
       picker(T("Changed"), DATES(), on.date, (w) => choose({ date: w })),
+      UI.mode.change || on.overview ? chip(T("Without an overview"), !!on.overview, () => choose({ overview: on.overview ? "" : NO_OVERVIEW }), { title: T("Films without an overview") }) : "",
       ...KINDS().slice(7).map(([w, text]) => chip(text, on.kind === w, () => choose({ kind: on.kind === w ? "" : w }))),
       ...list.map((s) => chip("★ " + s.name, s === mine, () => { set(s === mine ? "" : s.q); open = true; draw(); app.search(); }, { title: s.q })),
       ...(!q ? [] : mine
@@ -91,7 +95,7 @@ const Search = (() => {
 
   function save(q) {
     const label = (list, w) => { const x = list.find(([word]) => w && word === w); return x ? x[1] : ""; };
-    const name = [el("search").value.trim(), label(KINDS(), on.kind), label(SIZES(), on.size), label(DATES(), on.date)].filter(Boolean).join(", ");
+    const name = [el("search").value.trim(), label(KINDS(), on.kind), label(SIZES(), on.size), label(DATES(), on.date), on.overview ? T("Without an overview") : ""].filter(Boolean).join(", ");
     Files.nameDialog(T("Save this search"), name.slice(0, 40), T("Save"), (as) =>
       post("/api/searches", { searches: [...(saved || []), { name: as.slice(0, 40), q }] }).then(() => { saved = [...(saved || []), { name: as.slice(0, 40), q }]; draw(); }));
   }

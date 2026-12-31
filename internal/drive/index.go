@@ -43,7 +43,7 @@ const (
 	indexSilent   = 10 * time.Minute
 	indexHere     = 15 * time.Second // a folder of this computer is read quickly
 	indexSaves    = 10 * time.Minute
-	indexFormat   = 1
+	indexFormat   = 2 // 2: dates to the nanosecond (0.63), so a hit is told apart as its row is
 )
 
 // indexGap is the least time between two reads of the whole vault.
@@ -54,13 +54,13 @@ type indexed struct {
 	name, fold string
 	dir        bool
 	size       int64
-	modified   int64 // Unix milliseconds
+	modified   int64 // Unix nanoseconds; 0: not known
 }
 
 func (x indexed) entry(dir string) Entry {
 	e := Entry{Name: x.name, Path: path.Join(dir, x.name), Dir: x.dir, Size: x.size, Kind: "folder"}
 	if x.modified != 0 {
-		e.Modified = time.UnixMilli(x.modified)
+		e.Modified = time.Unix(0, x.modified)
 	}
 	if !x.dir {
 		e.Kind = KindOf(x.name)
@@ -73,8 +73,8 @@ func toIndexed(name string, dir bool, size int64, modified time.Time) indexed {
 	if !dir {
 		x.size = size
 	}
-	if !modified.IsZero() {
-		x.modified = modified.UnixMilli()
+	if y := modified.Year(); y > 1678 && y < 2262 { // what nanoseconds can say
+		x.modified = modified.UnixNano()
 	}
 	return x
 }

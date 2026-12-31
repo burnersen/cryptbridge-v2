@@ -32,6 +32,9 @@ type SearchHow struct {
 	// Hidden: also what the system hides (a disk).
 	Hidden bool
 	May    func(p string) bool // nil: everything may be seen
+	// Overview tells whether a film has its overview (overview:yes, overview:no);
+	// nil: none has.
+	Overview func(Entry) bool
 }
 
 func (how SearchHow) most() int {
@@ -48,6 +51,14 @@ type SearchResult struct {
 	Truncated bool    `json:"truncated"` // not all are in Hits, or not all of the vault was looked at
 	Updating  bool    `json:"updating"`  // the index is being read: ask again in a moment
 	Files     int     `json:"files"`     // how many entries the index knows
+}
+
+// takes is what decides beside the query itself.
+func (how SearchHow) takes(q *Query, e Entry) bool {
+	if how.May != nil && !how.May(e.Path) {
+		return false
+	}
+	return q.overview == "" || (how.Overview != nil && how.Overview(e)) == (q.overview == "yes")
 }
 
 // Search looks for names in dir and, with Deep, in all folders below it;
@@ -72,7 +83,7 @@ func (d *Drive) Search(ctx context.Context, dir, query string, how SearchHow) (S
 			return res, err
 		}
 		for _, e := range entries {
-			if (how.Hidden || !e.Hidden) && q.Match(e) && (how.May == nil || how.May(e.Path)) {
+			if (how.Hidden || !e.Hidden) && q.Match(e) && how.takes(q, e) {
 				res.Hits = append(res.Hits, e)
 			}
 		}
@@ -94,7 +105,7 @@ func (d *Drive) Search(ctx context.Context, dir, query string, how SearchHow) (S
 			return
 		}
 		e := x.entry(in)
-		if q.match(e, in, x.fold, empty) && (how.May == nil || how.May(e.Path)) {
+		if q.match(e, in, x.fold, empty) && how.takes(q, e) {
 			res.Hits = append(res.Hits, e)
 		}
 	})
@@ -135,7 +146,7 @@ func (d *Drive) walkSearch(ctx context.Context, dir string, q *Query, how Search
 		}
 		for _, e := range entries {
 			seen++
-			if q.Match(e) && (how.May == nil || how.May(e.Path)) {
+			if q.Match(e) && how.takes(q, e) {
 				res.Hits = append(res.Hits, e)
 			}
 			if e.Dir && how.Deep {

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"image/color"
 	"io"
 	"net/http"
@@ -449,5 +450,96 @@ func TestOverviewOnThisComputer(t *testing.T) {
 	}
 	if !isThere(dir, "film.mkv") || len(p.list(testDisk, onDisk(dir))) != len("film.mkv") {
 		t.Error("something else lies beside the film")
+	}
+}
+
+// TestOverviewMarks: the lists say which films have an overview (0.63), a
+// folder and the hits of a search alike, and one can search for the others.
+// The hits come out of the index: their dates must be the exact ones.
+func TestOverviewMarks(t *testing.T) {
+	p, dir := start(t), filepath.Join(t.TempDir(), "V")
+	p.enter()
+	p.mustPost("/api/setup", map[string]string{"password": master})
+	id := p.mustPost("/api/vaults/create", map[string]any{
+		"name": "Films", "location": vault.Location{Path: dir}, "crypt": vault.DefaultCrypt(),
+		"keys": vault.Keys{Password: "vault password", Salt: "vault salt"}, "profile": "films",
+	})["vault"].(map[string]any)["id"].(string)
+	for i, name := range []string{"Films/one.mp4", "Films/two.mp4", "Films/Sub/three.mkv", "Films/note.txt"} {
+		p.upload(id, name, strings.Repeat("content", i+1), "")
+	}
+	d, err := p.srv.app.Drive(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Dates as a computer gives them, to the nanosecond (an upload has seconds).
+	at := time.Now().Add(-time.Hour).Truncate(time.Second).Add(123456789)
+	if err := filepath.WalkDir(dir, func(file string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			return os.Chtimes(file, at, at)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d.Refresh()
+	marked := func(from string) (names string) {
+		t.Helper()
+		code, body := p.get(from)
+		var res map[string]json.RawMessage
+		if code != http.StatusOK || json.Unmarshal(body, &res) != nil {
+			t.Fatalf("%s: %d %s", from, code, body)
+		}
+		var list []struct {
+			Path     string
+			Overview bool
+		}
+		for _, field := range []string{"entries", "hits"} {
+			if res[field] != nil && json.Unmarshal(res[field], &list) != nil {
+				t.Fatalf("%s: %s", from, body)
+			}
+		}
+		for _, e := range list {
+			if e.Overview {
+				names += e.Path + " "
+			}
+		}
+		return names
+	}
+	folder, hits := "/api/list?vault="+id+"&path=Films", "/api/search?vault="+id+"&path=&deep=1&q=type:video"
+	if got := p.settled(id, "overview:no"); strings.Count(got, ".m") != 3 {
+		t.Fatalf("none has one: %q", got)
+	}
+	if got := marked(folder) + marked(hits); got != "" {
+		t.Fatalf("nothing is made yet: %q", got)
+	}
+	since := d.Changes()
+	for _, name := range []string{"Films/one.mp4", "Films/Sub/three.mkv"} {
+		e, err := d.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e.Modified.Nanosecond()%1e6 == 0 {
+			t.Fatalf("%s: %v has no nanoseconds, so this proves less", name, e.Modified)
+		}
+		if err := p.srv.keepSheet(id, e, sheet.Sheet{Image: []byte("picture")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.Announce()
+	if d.Changes() == since {
+		t.Error("the open pages are not told")
+	}
+	if got := marked(folder); got != "Films/one.mp4 " {
+		t.Errorf("the folder: %q", got)
+	}
+	if got := marked(hits); strings.Count(got, "Films/") != 2 || strings.Contains(got, "two") {
+		t.Errorf("the hits: %q", got)
+	}
+	for query, want := range map[string]string{
+		"overview:no": "Films/two.mp4", "übersicht:nein": "Films/two.mp4", "overview:yes three": "Films/Sub/three.mkv", "overview:no type:audio": "",
+	} {
+		if got := p.settled(id, query); got != want {
+			t.Errorf("%s: %q, want %q", query, got, want)
+		}
 	}
 }

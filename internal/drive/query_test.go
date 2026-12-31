@@ -115,7 +115,11 @@ func TestQuery(t *testing.T) {
 		{"breaking -s01e01|sample", "Bad.Breaking.mkv"},
 		{"hits|", "#1 Hits.mp3"},
 		{"|", ""},
+		// Only films have an overview; which, the search is told (below).
+		{"overview:no breaking", "Bad.Breaking.mkv|Breaking Bad S01E02 sample.mkv|Breaking.Bad.S01E01.mkv"},
+		{"übersicht:nein typ:bild", ""},
 		// Not a filter: searched as text.
+		{"overview:maybe", ""},
 		{"date:soon", ""},
 		{"datum:31.02.2024", ""},
 		{"size:..", ""},
@@ -165,5 +169,36 @@ func TestSearchQueryInAVault(t *testing.T) {
 	res, _ = d.Search(context.Background(), "", "type:video size>1", SearchHow{Deep: true})
 	if len(res.Hits) != 1 || res.Hits[0].Path != "Films/Deep/clip(1).mkv" {
 		t.Fatalf("size: %+v", res)
+	}
+}
+
+// Which films have an overview, the search is told by who asks; one film
+// has it, a picture never counts.
+func TestSearchOverview(t *testing.T) {
+	d := testDrive(t, map[string][]byte{"a.mp4": []byte("1"), "b.mp4": []byte("22"), "c.jpg": []byte("333"), "deep/d.mkv": []byte("4444")})
+	has := func(e Entry) bool { return e.Name == "a.mp4" }
+	for _, c := range []struct {
+		q    string
+		how  SearchHow
+		want string
+	}{
+		{"overview:yes", SearchHow{Deep: true, Overview: has}, "a.mp4"},
+		{"overview:no", SearchHow{Deep: true, Overview: has}, "b.mp4|d.mkv"},
+		{"übersicht:nein", SearchHow{Overview: has}, "b.mp4"},
+		{"overview:no", SearchHow{Deep: true, Overview: has, May: func(p string) bool { return p != "b.mp4" }}, "d.mkv"},
+		{"overview:yes", SearchHow{Deep: true}, ""},
+	} {
+		res, err := d.Search(context.Background(), "", c.q, c.how)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, e := range res.Hits {
+			got = append(got, e.Name)
+		}
+		sort.Strings(got)
+		if strings.Join(got, "|") != c.want {
+			t.Errorf("%s: %s, wanted %s", c.q, strings.Join(got, "|"), c.want)
+		}
 	}
 }

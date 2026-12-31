@@ -117,6 +117,51 @@ const UI = (() => {
     toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
   }
 
+  // copyText puts text into the clipboard. Without the clipboard of the
+  // browser (plain HTTP in the home network) through a hidden text field;
+  // failing that what is shown of it is selected.
+  async function copyText(text, shown) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(T("Copied."));
+      return;
+    } catch (err) {
+      // no clipboard here: the old way
+    }
+    const area = h("textarea", { class: "offscreen", readonly: true });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    let done = false;
+    try { done = document.execCommand("copy"); } catch (err) { done = false; }
+    area.remove();
+    if (done) {
+      toast(T("Copied."));
+      return;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(shown);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    toast(T("Selected. Copy it with Ctrl+C."), true);
+  }
+
+  // With a finger nothing on the page can be marked (style.css, 0.63, the
+  // user's wish), so what is there to be taken along, an address, a password
+  // of the emergency sheet, is copied by a tap.
+  const finger = window.matchMedia("(pointer: coarse)");
+  document.addEventListener("click", (ev) => {
+    if (!finger.matches || !ev.target.closest) return;
+    const value = ev.target.closest(".sheet dd, p.mono.selectable");
+    if (value) copyText(value.textContent, value);
+  });
+  // The menu of the browser for a picture or a link under a finger that
+  // stays; in a field it is there for pasting.
+  document.addEventListener("contextmenu", (ev) => {
+    if (ev.pointerType === "touch" && !(ev.target.closest && ev.target.closest("input, textarea"))) ev.preventDefault();
+  });
+
   // Dialogs: one at a time. open(nodes) shows them, close() ends it.
   let dialogClose = null;
   function openDialog(build, onClose) {
@@ -307,7 +352,7 @@ const UI = (() => {
   return { patchChildren,
     mode, setMode,
     el, h, call, get, post, ApiError, showError, errorBox, toast, openDialog, closeDialog, dialogOpen,
-    confirmDialog, busy, download, appleApp, size, date, dateTime, clock, remember, recall, setTheme, showTheme, nextTheme, themeNow,
+    confirmDialog, busy, copyText, download, appleApp, size, date, dateTime, clock, remember, recall, setTheme, showTheme, nextTheme, themeNow,
     compare, setCollatorLang, set onLocked(fn) { onLocked = fn; },
   };
 })();

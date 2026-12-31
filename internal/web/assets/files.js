@@ -137,6 +137,13 @@ const Files = (() => {
   // ---------- icons of the actions (0.28) ----------
 
   const ACT = {
+    // Only in the bar of the viewer (player.js).
+    left: "M15 5l-7 7 7 7",
+    right: "M9 5l7 7-7 7",
+    close: "M6 6l12 12M18 6L6 18",
+    picture: "M4 4h16v16H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01",
+    slides: "M3 5h18v14H3zM10 9v6l5-3z",
+    full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
     open: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
     link: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7",
     download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
@@ -1231,5 +1238,5 @@ const Files = (() => {
   // uploading: this page is handing files over just now.
   const uploading = () => uploads.some((u) => u.state === "running");
 
-  return { init, uploading, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, removeFiles, showPanel, nameDialog, relabel: renderPanel };
+  return { init, uploading, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, removeFiles, showPanel, nameDialog, relabel: renderPanel, actIcon };
 })();

@@ -33,6 +33,10 @@ const Player = (() => {
   const containerFails = (name) => WEBKIT && NO_WEBKIT_CONTAINER.test(name);
   const extension = (name) => (name.match(/\.([^.]+)$/) || ["", ""])[1].toUpperCase();
 
+  // breakable: a name may go on in the next line after a dot, a dash or an
+  // underscore, not in the middle of a word.
+  const breakable = (name) => (name.match(/[^._-]*[._-]+|[^._-]+/g) || []).flatMap((part, i) => (i ? [h("wbr"), part] : [part]));
+
   function isOpen() { return !el("viewer").hidden; }
 
   // open shows entry of vault; list is its folder (or the hits of a
@@ -45,6 +49,7 @@ const Player = (() => {
     const c = { vault, entry, list: (list || []).filter((e) => !e.dir), opts: Object.assign({}, opts), media: null, controls: null,
       saved: 0, ended: false, closed: false, at: opts && opts.at };
     delete c.opts.at; // counts for this film only, not for the next one
+    if (entry.kind !== "video") PlayerBar.bare(false);
     const kinds = steppable(entry.kind);
     const same = c.list.filter((e) => kinds.includes(e.kind));
     const i = same.findIndex((e) => e.path === entry.path);
@@ -55,7 +60,7 @@ const Player = (() => {
     current = c;
 
     el("viewer").hidden = false;
-    el("viewer-title").textContent = entry.name;
+    el("viewer-title").replaceChildren(...breakable(entry.name));
     el("viewer-title").title = entry.name;
     el("viewer-size").textContent = entry.size > 0 ? UI.size(entry.size) : "";
     showError(el("viewer-error"), null);
@@ -351,6 +356,7 @@ const Player = (() => {
     finish();
     Picture.leave();
     PlayerBar.sleepStop();
+    PlayerBar.bare(false);
     if (how !== "back" && history.state && history.state.cb2Viewer) {
       if (how === "stay") history.replaceState(null, ""); else history.back();
     }
@@ -384,13 +390,17 @@ const Player = (() => {
   let armedFrom = 0;
   let armedUntil = 0;
   let armTimer = 0;
+  function deleteSays(long, short) {
+    el("viewer-delete").querySelector(".long").textContent = long;
+    el("viewer-delete").querySelector(".short").textContent = short;
+  }
   function disarm() {
     armedFrom = 0;
     armedUntil = 0;
     clearTimeout(armTimer);
     const b = el("viewer-delete");
     b.classList.remove("armed");
-    b.textContent = T("Delete");
+    deleteSays(T("Delete"), T("Delete"));
     b.title = current && Files.toTrash(current.vault)
       ? T("Into the trash: tap twice, with a short pause (or press Delete twice).")
       : T("Delete for good: tap twice, with a short pause (or press Delete twice).");
@@ -408,7 +418,7 @@ const Player = (() => {
     armedFrom = now + armPause;
     armedUntil = now + 3000;
     b.classList.add("armed");
-    b.textContent = T("Really delete?");
+    deleteSays(T("Really delete?"), T("Sure?"));
     clearTimeout(armTimer);
     armTimer = setTimeout(disarm, 3050);
   }
@@ -493,6 +503,7 @@ const Player = (() => {
 
   function init(opts) {
     app = Object.assign(app, opts || {});
+    document.querySelectorAll(".viewer-bar [data-icon]").forEach((b) => b.prepend(Files.actIcon(b.dataset.icon)));
     el("viewer-close").addEventListener("click", () => close());
     el("viewer-prev").addEventListener("click", () => step(-1));
     el("viewer-next").addEventListener("click", () => step(1));

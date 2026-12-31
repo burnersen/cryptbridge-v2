@@ -326,7 +326,7 @@ const Thumbs = (() => {
       UI.toast(T(err.msg || "Something went wrong.", err.args), true);
       return false;
     }
-    if (sheets) { Overview.forget(); UI.toast(T("Overviews removed.")); return true; }
+    if (sheets) { Overview.forget(); UI.toast(T("Overviews removed.")); document.dispatchEvent(new Event("cb2-reload")); return true; }
     forget(vault, dir || "");
     UI.toast(T("Preview pictures removed."));
     document.dispatchEvent(new Event("cb2-folders")); // app.js shows the list anew
