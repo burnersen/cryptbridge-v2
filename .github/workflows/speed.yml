@@ -4,8 +4,12 @@
 #
 # The real program in a real browser: how fast it is against the last
 # release (internal/web/test/speed.browser.js), and whether cutting works
-# (cut.browser.js). Called by ci.yml for every pull request and by
-# release.yml before anything is published.
+# (cut.browser.js) and all the other tests of the page. Called by ci.yml,
+# so for every pull request and before anything is published.
+#
+# Four computers share the tests, so that nobody waits for the slowest. A new
+# test gets its name into one of the lists, best the shortest (ci.yml fails
+# when one is in none). What is measured stays on a computer of its own.
 name: Speed
 
 on:
@@ -17,47 +21,43 @@ permissions:
 
 jobs:
   browser:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: speed of the player
+            tests: speed:player
+          - name: speed of the cut
+            tests: speed:cut
+          - name: cut, duplicates
+            tests: live cut doubles
+          - name: search, overviews, computer, sign-in
+            tests: search overview computer second
     env:
       PLAYWRIGHT_VERSION: 1.63.0
+      TESTS: ${{ matrix.tests }}
     steps:
       - uses: actions/checkout@v7
+      - run: echo browser > .cache-kind
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache-dependency-path: |
+            go.sum
+            .cache-kind
 
+      # The libraries of Chromium are there, the runner has Chrome.
       - name: browser and ffmpeg for the test films
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q ffmpeg
-          npm install --no-save --prefix "$RUNNER_TEMP/pw" "playwright@$PLAYWRIGHT_VERSION"
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+          bash .github/ci/ffmpeg.sh "$RUNNER_TEMP/ffmpeg" &
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "playwright@$PLAYWRIGHT_VERSION"
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install chromium
+          wait $!
+          echo "$RUNNER_TEMP/ffmpeg" >> "$GITHUB_PATH"
           echo "NODE_PATH=$RUNNER_TEMP/pw/node_modules" >> "$GITHUB_ENV"
 
-      - name: nothing slower than in the last release
-        run: node internal/web/test/speed.browser.js
-
-      - name: a mark of a cut reads little, pictures for the overviews
-        env:
-          CRYPTBRIDGE_V2_TEST_FFMPEG: mirror
-        run: go test -count=1 -v -run 'TestLiveKeyTimes|TestLiveStills' ./internal/ffmpeg
-
-      - name: cutting in the browser
-        run: node internal/web/test/cut.browser.js
-
-      - name: finding duplicates in the browser
-        run: node internal/web/test/doubles.browser.js
-
-      - name: the search in the browser
-        run: node internal/web/test/search.browser.js
-
-      - name: the overviews of films in the browser
-        run: node internal/web/test/overview.browser.js
-
-      - name: this computer in the browser
-        run: node internal/web/test/computer.browser.js
-
-      - name: the second step of the sign-in in the browser
-        run: node internal/web/test/second.browser.js
+      - name: tests in the browser
+        run: bash .github/ci/browser.sh $TESTS

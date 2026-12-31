@@ -41,8 +41,10 @@ node internal/web/test/second.browser.js        # the second step and streaming 
 node internal/web/test/overview.browser.js      # the overviews of films in Chromium, computer and phone
 node internal/web/test/doubles.browser.js       # "Find duplicates" in Chromium, with a vault of its own (Playwright, ffmpeg)
 node internal/web/test/cut.browser.js [PART]    # after a change of the cutting panel: the real program in Chromium (Playwright, ffmpeg), in CI since 0.49 (speed.yml)
-node internal/web/test/speed.browser.js  # against the last release through a slow line: nothing may get slower (CI, and before every release)
+node internal/web/test/speed.browser.js [player|cut]  # against the last release through a slow line: nothing may get slower (CI, and before every release)
 ```
+
+**The checks on GitHub are cut into pieces that run at the same time** (the user's wish of 31.12.2026: faults were seen far too late, 15 minutes for a pull request and 16 more for a release): `ci.yml`, about one job per piece, each one to three minutes; `release.yml` calls the same checks beside the build and Mozilla's signature. Keep it so: a new test goes into the shortest piece, a piece over three minutes is cut in two (`gotest.sh PACKAGE 1/3`), nothing waits for another piece without a reason. Open the pull request as a draft as soon as something runs, and look at the first pieces after a minute or two instead of at the end. After a merge nothing is checked again when main has the same files as the pull request that passed (`known`).
 
 Release: write `.github/release-notes/1.2.3.md`, then push the tag `v1.2.3` or start "Release > Run workflow" (`07-build-and-release.md`). The security guard of the kit (`.github/workflows/guard.yml`, `.github/guard/guard.sh`, since 0.29.12) does this by itself every day when Go or a module has a fixable flaw (`govulncheck`), with the checks of `GUARD_TEST`; on trouble it opens the issue "Security guard needs a look". Mozilla's signature for the Firefox extension: `extension/sign.js` (a version is taken only once, so after a failure the signed file is fetched, not sent again).
 
