@@ -133,6 +133,23 @@ func (s *Server) keepSheet(vault string, e drive.Entry, made sheet.Sheet) error 
 	return s.sheetCache().Put(k, sheetKey(vault, e), raw)
 }
 
+// markSheets says of every film whether it has an overview (0.63, the user's
+// wish: a dot beside its picture), with one look at the disk for all.
+func (s *Server) markSheets(vault string, list []listEntry) {
+	film := func(e listEntry) bool { return !e.Dir && e.Kind == "video" }
+	if !slices.ContainsFunc(list, film) {
+		return
+	}
+	k, err := s.app.Keyring()
+	if err != nil {
+		return
+	}
+	kept := s.sheetCache().Kept(k, vault)
+	for i := range list {
+		list[i].Overview = film(list[i]) && kept(list[i].Size, list[i].Modified)
+	}
+}
+
 // ---------- making one ----------
 
 // sheetFilm is a film to make an overview of, in a vault or in a work folder.
@@ -559,6 +576,7 @@ func (s *Server) apiOverview(w http.ResponseWriter, r *http.Request) {
 	if err := s.keepSheet(req.Vault, e, made); err != nil {
 		s.log.Warn("overview not kept", "err", err)
 	}
+	d.Announce() // the dot of the film, on every page that is open
 	if req.Anew && mayChange(whoOf(r)) && set.Save != "" {
 		if err := s.saveSheet(context.WithoutCancel(r.Context()), d, set.FileOf(e.Path), made); err != nil {
 			s.fail(w, r, fileErr(err))
@@ -691,6 +709,7 @@ func (s *Server) sheetJob(ctx context.Context, t sheetTask, steps jobs.Steps, li
 	if err := s.ffmpegThere(ctx, steps); err != nil {
 		return err
 	}
+	defer t.d.Announce()
 	now := sheetLive{Files: len(t.paths)}
 	for i, p := range t.paths {
 		now.File, now.Name = i+1, path.Base(p)
@@ -792,6 +811,7 @@ func (s *Server) sheetOfLoaded(ctx context.Context, d *drive.Drive, vault, file,
 		if err := s.keepSheet(vault, e, made); err != nil {
 			return err
 		}
+		d.Announce()
 		if set.Save == "" {
 			return nil
 		}

@@ -111,6 +111,10 @@ func (n *news) bump() {
 	n.mu.Unlock()
 }
 
+// Announce lets the open pages read their folder again: something they show
+// of its files is new, the files are not.
+func (d *Drive) Announce() { d.news.bump() }
+
 // Changes is the number of changes seen so far (it only grows).
 func (d *Drive) Changes() uint64 {
 	d.news.mu.Lock()

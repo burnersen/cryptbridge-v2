@@ -371,6 +371,8 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .entry > .thumb { display: grid; place-items: center; width: var(--thumb-w); height: var(--thumb-h); border-radius: 4px; overflow: hidden; }
 .entry > .thumb.has-pic { background: var(--stage); box-shadow: 0 0 0 1px var(--border); }
 .entry > .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* A film that has its overview: a small dot between picture and name. */
+.entry > .ov-dot { grid-column: 1; grid-row: 1; justify-self: end; width: 6px; height: 6px; margin-right: -4px; border-radius: 50%; background: var(--accent-text); }
 /* With a picture the box of a selection stands in its corner and the
    picture stays in view. */
 .entry:has(> .thumb.has-pic) > .pick-box { justify-self: start; align-self: start; margin: 1px 0 0 3px; position: relative; z-index: 1; width: 16px; height: 16px; }
@@ -431,12 +433,66 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 /* Viewer: film, music, picture, text. Bar and body follow the theme; only
    the area behind a picture or film is dark in every theme. */
 .viewer { position: fixed; inset: 0; z-index: 15; height: calc(100vh / var(--zoom, 1)); height: calc(100dvh / var(--zoom, 1)); background: var(--bg); display: flex; flex-direction: column; outline: none; }
-.viewer-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); background: var(--card); border-bottom: 1px solid var(--border); }
-.viewer-bar .title { flex: 1 1 0; min-width: 120px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.viewer-tools { display: flex; gap: 6px; flex-wrap: wrap; }
-.viewer-bar .viewer-size { flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.viewer-bar .ghost { padding: 6px 12px; text-decoration: none; }
-.viewer-bar .ghost.armed { background: var(--danger); border-color: var(--danger); color: #fff; }
+/* The bar at the top (0.63, the user's wish: the whole name, and buttons
+   that follow the size of the screen). A wide window with a mouse has one
+   row; everything else the name in a row of its own and the buttons under
+   it, all as wide as one another. How much stands on a button goes by the
+   width of the bar itself, not of the window: a symbol beside the word, then
+   a shorter word, on a phone held upright the symbol above it. */
+.viewer-bar { container: vbar / inline-size; display: flex; align-items: center; gap: 8px 10px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); background: var(--card); border-bottom: 1px solid var(--border); }
+.viewer-head { flex: 1 1 0; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.viewer-head .title { font-weight: 650; }
+.viewer-head .viewer-size { margin-left: 4px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.viewer-tools { display: flex; gap: 6px; }
+.vtool { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 6px 12px; border: 0; border-radius: 11px; background: var(--navy-soft); color: var(--fg); font-size: 13.5px; font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.vtool .act-icon { color: var(--accent-text); }
+.vtool .short { display: none; }
+.vtool .short::first-letter { text-transform: uppercase; }
+.vtool.danger { background: var(--danger-soft); color: var(--danger); }
+.vtool.danger .act-icon, .vtool.on .act-icon, .vtool.armed .act-icon { color: inherit; }
+.vtool.on { background: var(--navy); color: var(--on-navy); }
+.vtool.armed, .vtool.armed:hover { background: var(--danger); color: var(--card); }
+.vtool:disabled { opacity: .35; cursor: default; }
+.vtool:active:not(:disabled) { transform: scale(.96); }
+@media (hover: hover) { .vtool:hover:not(:disabled):not(.on):not(.armed) { background: color-mix(in srgb, currentColor 14%, var(--card)); } }
+.vclose { flex: none; }
+@media (pointer: coarse), (max-width: 1099px) {
+  .viewer-bar { flex-wrap: wrap; }
+  .viewer-tools { order: 3; flex: 1 0 100%; flex-wrap: wrap; justify-content: center; }
+  .viewer-tools .vtool { flex: 1 1 0; min-width: min-content; max-width: 260px; }
+  .viewer-tools .vstep { flex: 0 1 52px; }
+  .vclose { width: 38px; padding: 0; border-radius: 50%; }
+  .vclose span { display: none; }
+}
+@media (pointer: coarse) {
+  .vtool { min-height: 44px; }
+  .vclose { width: 44px; }
+}
+@media (pointer: coarse) and (min-width: 700px) and (min-height: 600px) {
+  .viewer-head { font-size: 16px; }
+  .vtool { gap: 9px; font-size: 15px; }
+  .vtool .act-icon { width: 21px; height: 21px; }
+}
+/* A phone held sideways: every line counts, the film needs it. */
+@media (max-height: 520px) {
+  .viewer-bar { gap: 5px 10px; padding-top: max(5px, env(safe-area-inset-top)); padding-bottom: 6px; }
+  .viewer-head { font-size: 14px; }
+  .vtool { min-height: 36px; padding: 4px 8px; }
+  .vclose { width: 36px; padding: 0; }
+}
+@container vbar (max-width: 700px) {
+  .vtool .long { display: none; }
+  .vtool .short { display: inline-block; }
+}
+@container vbar (max-width: 820px) {
+  .viewer-tools:has(#viewer-folder:not([hidden])) .vtool .long { display: none; }
+  .viewer-tools:has(#viewer-folder:not([hidden])) .vtool .short { display: inline-block; }
+}
+@container vbar (max-width: 520px) {
+  .viewer-tools .vtool { flex-direction: column; gap: 4px; min-height: 54px; padding: 7px 3px 6px; border-radius: 13px; font-size: clamp(10.5px, 3cqw, 13px); }
+  .viewer-tools .vtool .act-icon { width: 21px; height: 21px; }
+  .viewer-tools .vstep { flex: 0 1 38px; }
+}
 .viewer-body { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; background: var(--stage); overflow: auto; }
 /* The picture keeps at least a third of the player: the panels under it
    (details, check, cutting) scroll instead of pushing it small (0.28). */
@@ -451,7 +507,6 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .viewer-body.picture.zoomed { cursor: grab; }
 .viewer-body.picture.zoomed:active { cursor: grabbing; }
 .viewer.pic-full .viewer-bar, .viewer.pic-full #viewer-info, .viewer.pic-full #viewer-check { display: none; }
-#viewer-slides.on { background: var(--navy-soft); border-color: var(--navy); }
 .viewer-body video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; cursor: pointer; }
 .viewer-body.song { cursor: pointer; }
 .viewer-body .psong { color: #fff; font-size: clamp(18px, 4vw, 30px); font-weight: 650; text-align: center; padding: 20px; overflow-wrap: anywhere; }
@@ -503,7 +558,8 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   .pbtn:hover:not(:disabled) { background: var(--cut-soft); }
   .pbtn.pplay, .pbtn.pplay:hover { min-width: 60px; min-height: 42px; margin: 0 4px; border-radius: 12px; background: var(--navy); color: var(--on-navy); }
   .cut-time { align-items: baseline; gap: 6px; margin-left: 12px; color: var(--muted); font: 13px var(--mono); }
-  #viewer-cut { background: var(--cut-soft); border-color: transparent; color: var(--accent-text); }
+  #viewer-cut { background: var(--navy); color: var(--on-navy); }
+  #viewer-cut .act-icon { color: inherit; }
 }
 .cut-now { color: var(--fg); font-weight: 700; font-size: 17px; }
 .cut-main { display: contents; } /* so the bar stays in view while the parts scroll */
@@ -550,11 +606,20 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   .cut-main { grid-column: 1; grid-row: 7; display: flex; flex-direction: column; gap: 10px; padding: 0 14px max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); background: var(--card); font-size: 13.5px; }
   .cut-side { grid-column: 2; grid-row: 3 / -1; min-height: 0; overflow: auto; padding: 14px max(14px, env(safe-area-inset-right)) 14px 14px; background: var(--card); border-left: 1px solid var(--border); font-size: 13.5px; }
 }
+/* On a phone the cut needs the room: of the buttons of the file only its own
+   stays, in the row of the name. */
+@media (max-height: 520px), (pointer: coarse) and (max-width: 700px) {
+  .viewer:not(:fullscreen):has(.cut:not([hidden])) {
+    .viewer-tools { order: 0; flex: none; }
+    .viewer-tools > :not(#viewer-cut) { display: none; }
+    .viewer-tools .vtool { flex-direction: row; min-height: 40px; padding: 4px 12px; font-size: 13.5px; }
+    .viewer-head { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  }
+}
 /* A phone held sideways: the bar first, and the buttons right under it. */
 @media (max-height: 520px) {
   .viewer:not(:fullscreen):has(.cut:not([hidden])) {
     #viewer-info, #viewer-check { display: none; }
-    .viewer-bar { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
     .pctl { margin: 6px 14px; padding: 2px 8px; }
     .cut { height: auto; flex: 1 0 142px; gap: 6px; }
     .cut-bar { order: -1; }
@@ -661,9 +726,6 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .viewer.idle:fullscreen #viewer-under { opacity: 0; pointer-events: none; }
 .viewer.idle:fullscreen, .viewer.idle:fullscreen * { cursor: none; }
 @media (max-width: 600px) {
-  .viewer-bar .title { flex-basis: calc(100% - 220px); }
-  .viewer-tools { order: 3; width: 100%; }
-  .viewer-tools .ghost { flex: 1 0 auto; text-align: center; }
   .pctl { gap: 4px; padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
   .pbtn { min-width: 38px; padding: 8px 7px; }
 }
@@ -701,9 +763,6 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
      row of the bar go, the picture is as high as a wide film needs it, and
      the panel takes all the rest of the screen. */
   .viewer:not(:fullscreen):has(.cut:not([hidden])) {
-    .viewer-tools { order: 0; width: auto; }
-    .viewer-tools > :not(#viewer-cut) { display: none; }
-    .viewer-bar .title { flex-basis: 0; min-width: 60px; }
     .viewer-body { flex: 0 0 auto; height: auto; aspect-ratio: 16 / 9; max-height: 34vh; max-height: 34dvh; min-height: 0; margin: 12px 14px 0; border-radius: 14px; overflow: hidden; }
     &, #viewer-under { background: var(--card); border: 0; }
     #viewer-info, #viewer-check { display: none; }
@@ -1223,9 +1282,19 @@ a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
   .ov-tiles.large { grid-template-columns: 1fr 1fr; }
 }
 @media (pointer: coarse) {
-  /* A finger that stays on a film opens its overview (Overview.hold): no marking of text, no menu of the browser. */
-  .entries .entry { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .entries .entry.held { background: var(--navy-soft); transition: background .3s .1s; }
   .ov-chip { min-height: 40px; padding: 4px 15px; }
   .ov-step button { min-width: 44px; min-height: 44px; }
+}
+
+/* With a finger nothing on the page can be marked, and a finger that stays
+   opens no menu of the browser and lifts no picture off the page: only
+   fields one types into are left to the browser (0.63, the user's wish).
+   What one wants to take along is copied by a tap (ui.js). Last in this
+   file, so it wins over the places above that allow it for a mouse. */
+@media (pointer: coarse) {
+  html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .selectable, .sheet dd, .pdetails dd { -webkit-user-select: none; user-select: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  a, img { -webkit-user-drag: none; }
 }

@@ -44,9 +44,6 @@ func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This folder could not be read.", "It may have been moved or deleted. Go one folder up or read afresh."))
 		return
 	}
-	if res.Hits == nil {
-		res.Hits = []drive.Entry{}
-	}
 	if !who.owner {
 		res.Files = 0 // how much is in the vault is not theirs to know
 	}
@@ -58,7 +55,18 @@ func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 		defer func() { _ = z.Close() }() // ignore: the connection is gone, as in writeJSON
 		w = packed{w, z}
 	}
-	writeJSON(w, res)
+	hits := make([]listEntry, len(res.Hits))
+	for i, e := range res.Hits {
+		hits[i].Entry = e
+	}
+	s.markSheets(id, hits)
+	writeJSON(w, searchAnswer{res, hits})
+}
+
+// searchAnswer: the hits as the rows of a folder, in the place of the plain ones.
+type searchAnswer struct {
+	drive.SearchResult
+	Hits []listEntry `json:"hits"`
 }
 
 // packed writes the body of an answer through gzip.

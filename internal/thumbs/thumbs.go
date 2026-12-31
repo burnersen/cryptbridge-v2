@@ -234,6 +234,22 @@ func (c *Cache) Get(s Sealer, k Key) (jpg []byte, ok bool) {
 	return plain, true
 }
 
+// Kept tells for many files of one vault which have a picture (At 0), with
+// one look at the folder of the cache instead of one per file.
+func (c *Cache) Kept(s Sealer, vault string) func(size int64, mod time.Time) bool {
+	names := map[string]bool{}
+	if dir, err := os.Open(filepath.Dir(c.file(s, Key{Vault: vault}))); err == nil { // else nothing is kept yet
+		list, _ := dir.Readdirnames(-1) // ignore: what was read until then counts
+		_ = dir.Close()                 // read only
+		for _, n := range list {
+			names[n] = true
+		}
+	}
+	return func(size int64, mod time.Time) bool {
+		return len(names) > 0 && names[filepath.Base(c.file(s, Key{Vault: vault, Size: size, Mod: mod}))]
+	}
+}
+
 // noPicture stands in the cache for a file that gives no picture.
 var noPicture = []byte{0}
 

@@ -248,40 +248,10 @@ const PlayCheck = (() => {
     const more = h("details", {}, h("summary", { text: T("More details") }),
       h("div", { class: "pgroups" }, all.map((g) => h("div", { class: "pgroup" }, h("div", { class: "pgroup-title", text: g.title }), h("dl", { class: "pdetails" }, pairs(g.rows))))));
     const copy = h("button", { type: "button", class: "link", text: T("Copy all details") });
-    copy.addEventListener("click", () => copyText([name, ...j.rows.map(([k, v]) => k + ": " + v),
+    copy.addEventListener("click", () => UI.copyText([name, ...j.rows.map(([k, v]) => k + ": " + v),
       ...all.flatMap((g) => ["", g.title, ...g.rows.map(([k, v]) => "  " + k + ": " + v)])].join("\n"), box));
     box.append(more, h("div", { class: "pcopy" }, copy));
     return box;
-  }
-
-  // copyText puts text into the clipboard. Without the clipboard of the
-  // browser (plain HTTP in the home network) through a hidden text field;
-  // failing that the details are selected.
-  async function copyText(text, shown) {
-    try {
-      await navigator.clipboard.writeText(text);
-      UI.toast(T("Copied."));
-      return;
-    } catch (err) {
-      // no clipboard here: the old way
-    }
-    const area = UI.h("textarea", { class: "offscreen", readonly: true });
-    area.value = text;
-    document.body.append(area);
-    area.select();
-    let done = false;
-    try { done = document.execCommand("copy"); } catch (err) { done = false; }
-    area.remove();
-    if (done) {
-      UI.toast(T("Copied."));
-      return;
-    }
-    const range = document.createRange();
-    range.selectNodeContents(shown);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-    UI.toast(T("Selected. Copy it with Ctrl+C."), true);
   }
 
   return { judge, plays, groups, details };

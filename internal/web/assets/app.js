@@ -578,7 +578,7 @@
     let res;
     try { res = await get("/api/list", Computer.ask(route.vault, { vault: route.vault, path: route.path })); } catch (err) { return false; }
     if (here !== route.vault + "/" + route.path) return true;
-    const sig = (list) => JSON.stringify(list.map((e) => [e.path, e.dir, e.size, e.modified, e.watched || null]));
+    const sig = (list) => JSON.stringify(list.map((e) => [e.path, e.dir, e.size, e.modified, e.watched || null, !!e.overview]));
     if (sig(res.entries) === sig(entries) && res.hidden === hiddenHere) return true;
     entries = res.entries;
     hiddenHere = res.hidden;
@@ -888,6 +888,22 @@
   const nameCell = (e) => h("span", { class: "name" }, h("span", { class: "name-text", text: e.name }),
     e.link ? h("span", { class: "link-mark", title: T("Link: it leads to another place"), "aria-label": T("Link: it leads to another place"), text: "↗" }) : null, ...watchedMark(e));
 
+  // The dot beside the picture of a film: it has its overview (0.63, the
+  // user's wish: to see where nothing is left to make).
+  const overviewDot = () => h("span", { class: "ov-dot", role: "img", title: T("Has an overview"), "aria-label": T("Has an overview") });
+
+  // An overview this page made or fetched: its row shows it at once, also
+  // among the hits of a search.
+  document.addEventListener("cb2-overview", (ev) => {
+    const { vault, path } = ev.detail;
+    for (const li of document.querySelectorAll(".entries .entry")) {
+      const e = li._entry;
+      if (!e || e.path !== path || vaultOf(e) !== vault) continue;
+      e.overview = true;
+      if (!li.querySelector(".ov-dot")) li.querySelector(".name").before(overviewDot());
+    }
+  });
+
   function entryRow(e, list, found) {
     const parent = parentOf(e);
     const li = h("li", { class: "entry" + (e.watched && e.watched.seen ? " seen" : "") + (e.hidden ? " hidden-file" : ""), tabindex: "0", title: e.name,
@@ -904,10 +920,12 @@
         }
       } },
       Thumbs.cell(vaultOf(e), e, icon(e.dir ? "dir" : e.kind)),
+      e.overview ? overviewDot() : null,
       nameCell(e),
       metaOf(e),
       e.vault ? h("span", { class: "in", text: T("in {folder}", { folder: vaultName(e.vault) + (parent ? " › " + parent.split("/").join(" › ") : "") }) })
         : found && parent !== route.path ? h("span", { class: "in", text: T("in {folder}", { folder: parent || vaultName(route.vault) }) }) : null);
+    li._entry = e;
     Files.decorate(li, e);
     return li;
   }
@@ -949,10 +967,10 @@
     const at = new Map(old.map((e) => [(e.vault || "") + "/" + e.path, e]));
     return now.map((e) => {
       const o = at.get((e.vault || "") + "/" + e.path);
-      return o && o.dir === e.dir && (dirs || !e.dir) && o.size === e.size && o.modified === e.modified ? o : e;
+      return o && o.dir === e.dir && (dirs || !e.dir) && o.size === e.size && o.modified === e.modified && !o.overview === !e.overview ? o : e;
     });
   }
-  const same = (a, b) => JSON.stringify(a.map((e) => [e.vault, e.path, e.size, e.modified])) === JSON.stringify(b.map((e) => [e.vault, e.path, e.size, e.modified]));
+  const same = (a, b) => JSON.stringify(a.map((e) => [e.vault, e.path, e.size, e.modified, !!e.overview])) === JSON.stringify(b.map((e) => [e.vault, e.path, e.size, e.modified, !!e.overview]));
 
   // foundText: how many there are, and what is not to be seen of them.
   function foundText(shown, are) {
@@ -1109,6 +1127,8 @@
 
   // The rows the arrow keys go through: the entries of the folder, on the
   // start page the films to continue and the vaults, or the hits.
+  let reloadShown = () => {}; // reads anew what is on the page (init)
+
   function rows() {
     if (route.vault) return [...el("entries").querySelectorAll(".entry")];
     return [...el(route.computer ? "computer-view" : "home-view").querySelectorAll("li[tabindex]")].filter((x) => x.offsetParent !== null);
@@ -1136,7 +1156,7 @@
     document.addEventListener("program-ended", ended);
     Files.init({
       route: () => route,
-      reload: () => { if (route.vault) { if (Search.query()) search(1); else stayReload(); } else if (home.q) searchAll(home.q, true); },
+      reload: reloadShown = () => { if (route.vault) { if (Search.query()) search(1); else stayReload(); } else if (home.q) searchAll(home.q, true); },
       vaults: () => vaults,
       place: (id) => vaults.find((v) => v.id === id) || Computer.place(id) || {},
       vaultName,
@@ -1210,6 +1230,7 @@
       .observe(el("folder-top"));
     el("refresh-button").addEventListener("click", refresh);
     document.addEventListener("cb2-folders", redraw);
+    document.addEventListener("cb2-reload", () => reloadShown());
     document.addEventListener("cb2-hidden", () => { if (Computer.is(route.vault) && !el("folder-view").hidden) { if (hits) search(); stayReload(); } });
     window.addEventListener("scroll", growSoon, { passive: true });
     window.addEventListener("resize", growSoon);

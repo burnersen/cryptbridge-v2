@@ -159,21 +159,20 @@
 
   <div id="viewer" class="viewer" hidden tabindex="-1" role="dialog" aria-labelledby="viewer-title">
     <div class="viewer-bar">
-      <span class="title selectable" id="viewer-title"></span>
-      <span class="viewer-size" id="viewer-size"></span>
+      <div class="viewer-head"><span class="title" id="viewer-title"></span> <span class="viewer-size" id="viewer-size"></span></div>
       <div class="viewer-tools">
-        <button type="button" class="ghost" id="viewer-prev" aria-label="Previous file">‹</button>
-        <button type="button" class="ghost" id="viewer-next" aria-label="Next file">›</button>
-        <button type="button" class="ghost" id="viewer-folder" data-t hidden>Open the folder</button>
-        <button type="button" class="ghost" id="viewer-cut" data-change data-t hidden>Cut</button>
-        <button type="button" class="ghost" id="viewer-thumb" data-change data-t data-t-title="Use this moment as the preview picture" title="Use this moment as the preview picture" hidden>Preview picture</button>
-        <button type="button" class="ghost" id="viewer-overview" data-t data-t-title="Pictures of the whole film, a tap starts it there" title="Pictures of the whole film, a tap starts it there" hidden>Overview</button>
-        <button type="button" class="ghost" id="viewer-slides" data-t-title="Slideshow (S)" title="Slideshow (S)" hidden data-t>Slideshow</button>
-        <button type="button" class="ghost" id="viewer-full" data-t-title="Full screen (F, double click)" title="Full screen (F, double click)" hidden data-t>Full screen</button>
-        <a class="ghost" id="viewer-download" href="#" data-t>Download</a>
-        <button type="button" class="ghost danger" id="viewer-delete" data-change data-t>Delete</button>
+        <button type="button" class="vtool vstep" id="viewer-prev" data-icon="left" aria-label="Previous file"></button>
+        <button type="button" class="vtool vstep" id="viewer-next" data-icon="right" aria-label="Next file"></button>
+        <button type="button" class="vtool" id="viewer-folder" data-icon="open" hidden><span class="long" data-t>Open the folder</span><span class="short" data-t>Folder</span></button>
+        <button type="button" class="vtool" id="viewer-cut" data-icon="cut" data-change hidden><span data-t>Cut</span></button>
+        <button type="button" class="vtool" id="viewer-thumb" data-icon="picture" data-change data-t-title="Use this moment as the preview picture" title="Use this moment as the preview picture" hidden><span class="long" data-t>Preview picture</span><span class="short" data-t>Preview</span></button>
+        <button type="button" class="vtool" id="viewer-overview" data-icon="overview" data-t-title="Pictures of the whole film, a tap starts it there" title="Pictures of the whole film, a tap starts it there" hidden><span class="long" data-t>Overview</span><span class="short" data-t>overview</span></button>
+        <button type="button" class="vtool" id="viewer-slides" data-icon="slides" data-t-title="Slideshow (S)" title="Slideshow (S)" hidden><span data-t>Slideshow</span></button>
+        <button type="button" class="vtool" id="viewer-full" data-icon="full" data-t-title="Full screen (F, double click)" title="Full screen (F, double click)" hidden><span data-t>Full screen</span></button>
+        <a class="vtool" id="viewer-download" href="#" data-icon="download"><span class="long" data-t>Download</span><span class="short">Download</span></a>
+        <button type="button" class="vtool danger" id="viewer-delete" data-icon="delete" data-change><span class="long" data-t>Delete</span><span class="short" data-t>Delete</span></button>
       </div>
-      <button type="button" class="ghost" id="viewer-close" data-t>Close</button>
+      <button type="button" class="vtool vclose" id="viewer-close" data-icon="close" data-t-title="Close" title="Close"><span data-t>Close</span></button>
     </div>
     <div id="viewer-error" class="error-box" hidden></div>
     <div class="viewer-body" id="viewer-body"></div>

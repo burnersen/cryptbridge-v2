@@ -55,7 +55,9 @@ const Overview = (() => {
     const res = await post("/api/overview", Object.assign({ vault, path: e.path, lang: I18N.lang(), have: mine ? mine.stamp : "" }, how), signal);
     if (res.same && kept.get(key) === mine) return mine;
     if (res.same) return of(vault, e, how, signal); // dropped meanwhile
-    return res.none ? null : keep(key, unpack(res));
+    if (res.none) return null;
+    document.dispatchEvent(new CustomEvent("cb2-overview", { detail: { vault, path: e.path } })); // the dot in its row (app.js)
+    return keep(key, unpack(res));
   }
 
   // ---------- the picture with its moments ----------
