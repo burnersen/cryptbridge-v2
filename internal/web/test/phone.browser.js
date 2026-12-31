@@ -47,8 +47,18 @@ const post = (page, to, body) => page.evaluate(async ([to, body]) => {
 const row = (page, name) => page.locator("#entries .entry", { hasText: name }).first();
 const dots = (page) => page.evaluate(() => [...document.querySelectorAll(".entries .entry")].filter((x) => x.offsetParent && x.querySelector(".ov-dot")).map((x) => x.querySelector(".name-text").textContent));
 
-// bar: the bar of the viewer as it stands on this screen.
+// bar: the bar of the viewer as it stands on this screen, also with letters
+// a good tenth wider, as the font of another device (0.63: with GitHub's font
+// the sixth button jumped into a second row).
 async function bar(page, name, what) {
+  await barOnce(page, name, what);
+  const wide = (em) => page.evaluate((v) => document.querySelectorAll(".vtool").forEach((b) => b.style.setProperty("letter-spacing", v, "important")), em);
+  await wide(".06em");
+  await barOnce(page, name, what + ", a wider font", 1);
+  await wide("");
+  return barOnce(page, name, what);
+}
+async function barOnce(page, name, what, wider) {
   const seen = await page.evaluate(() => {
     const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width, h: r.height }; };
     const head = document.querySelector(".viewer-head");
@@ -69,7 +79,9 @@ async function bar(page, name, what) {
   assert.ok(!seen.cut, "the whole name is to be read, " + says);
   assert.deepEqual(seen.tight, [], "every word fits on its button, " + says);
   assert.ok(seen.buttons.length >= 5 && seen.buttons.every((b) => b.icon && b.text), says);
-  assert.equal(new Set(seen.buttons.map((b) => Math.round(b.y))).size, 1, "one row of buttons, " + says);
+  // Six buttons in a wide font on the smallest phone may take a second row.
+  const rows = wider && seen.buttons.length > 5 && await page.evaluate(() => innerWidth < 340) ? 2 : 1;
+  assert.ok(new Set(seen.buttons.map((b) => Math.round(b.y))).size <= rows, "one row of buttons, " + says);
   assert.equal(new Set(seen.buttons.map((b) => Math.round(b.h))).size, 1, "all as high as one another, " + says);
   assert.ok(seen.close.y < seen.head.bottom && seen.close.x >= seen.head.right, "closing stands beside the name, " + says);
   return seen;

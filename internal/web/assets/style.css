@@ -495,14 +495,18 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   .vtool .long { display: none; }
   .vtool .short { display: inline-block; }
 }
-@container vbar (max-width: 820px) {
+@container vbar (max-width: 900px) {
   .viewer-tools:has(#viewer-folder:not([hidden])) .vtool .long { display: none; }
   .viewer-tools:has(#viewer-folder:not([hidden])) .vtool .short { display: inline-block; }
+  .viewer-tools:has(#viewer-folder:not([hidden])) .vtool { gap: 6px; padding-inline: 6px; }
 }
 @container vbar (max-width: 520px) {
   .viewer-tools .vtool { flex-direction: column; gap: 4px; min-height: 54px; padding: 7px 3px 6px; border-radius: 13px; font-size: clamp(10.5px, 3cqw, 13px); }
   .viewer-tools .vtool .act-icon { width: 21px; height: 21px; }
   .viewer-tools .vstep { flex: 0 1 38px; }
+  /* Six buttons (a hit of a search): the fonts of some devices are a good tenth wider. */
+  .viewer-tools:has(#viewer-folder:not([hidden])) { gap: 4px; }
+  .viewer-tools:has(#viewer-folder:not([hidden])) .vtool { padding-inline: 1px; font-size: clamp(10px, 2.75cqw, 13px); }
 }
 @container vbar (max-width: 340px) {
   .viewer-tools { gap: 4px; }
