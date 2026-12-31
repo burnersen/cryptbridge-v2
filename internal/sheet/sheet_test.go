@@ -194,3 +194,34 @@ func TestStale(t *testing.T) {
 		t.Error("only the folder counts here")
 	}
 }
+
+func TestSameLook(t *testing.T) {
+	a := Defaults()
+	for name, c := range map[string]struct {
+		change func(*Settings)
+		same   bool
+	}{
+		"nothing":       {func(*Settings) {}, true},
+		"where it lies": {func(s *Settings) { s.Save = SaveFolder }, true},
+		"order of facts": {func(s *Settings) {
+			s.Show = []string{"subtitles", "sound", "colour", "fps", "resolution", "codec", "container", "bitrate", "size", "length", "name"}
+		}, true},
+		"columns":  {func(s *Settings) { s.Cols = 3 }, false},
+		"rows":     {func(s *Settings) { s.Rows = 6 }, false},
+		"distance": {func(s *Settings) { s.Every = 60 }, false},
+		"light":    {func(s *Settings) { s.Light = true }, false},
+		"facts":    {func(s *Settings) { s.Show = nil }, false},
+		"language": {func(s *Settings) { s.Lang = "de" }, false},
+	} {
+		b := Defaults()
+		c.change(&b)
+		if a.SameLook(b) != c.same || b.SameLook(a) != c.same {
+			t.Errorf("%s: not %v", name, c.same)
+		}
+	}
+	a.Every, a.Rows = 60, 9
+	b := a
+	if b.Rows = 2; !a.SameLook(b) {
+		t.Error("rows do not count with a distance")
+	}
+}
