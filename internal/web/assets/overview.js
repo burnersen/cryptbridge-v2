@@ -53,7 +53,11 @@ const Overview = (() => {
   async function of(vault, e, how, signal) {
     const key = keyOf(vault, e), mine = kept.get(key);
     const res = await post("/api/overview", Object.assign({ vault, path: e.path, lang: I18N.lang(), have: mine ? mine.stamp : "" }, how), signal);
-    if (res.same && kept.get(key) === mine) return mine;
+    if (res.same && kept.get(key) === mine) {
+      kept.delete(key);
+      kept.set(key, mine); // looked at last, so it goes last
+      return mine;
+    }
     if (res.same) return of(vault, e, how, signal); // dropped meanwhile
     if (res.none) return null;
     document.dispatchEvent(new CustomEvent("cb2-overview", { detail: { vault, path: e.path } })); // the dot in its row (app.js)
@@ -120,38 +124,140 @@ const Overview = (() => {
   // ---------- the window that shows one ----------
 
   /** show opens the overview of a film and makes it when there is none.
-   *  list are the files beside it, for the player. */
+   *  list are the files beside it, for the player and for going on: a swipe
+   *  or an arrow key shows the film before or after (0.64, the user's wish:
+   *  to look through one's films for the one one is after). */
   async function show(vault, e, list, opts, how) {
-    const ctl = new AbortController();
-    const body = h("div", { class: "ov-body" }, h("p", { class: "muted ov-wait", role: "status", text: T("Reading …") }));
+    let films = (list || []).filter((x) => !x.dir && x.kind === "video"), at = films.findIndex((x) => x.path === e.path);
+    if (at < 0) { films = [e]; at = 0; }
+    let turn = 0, dir = 1, swiped = 0; // turn: which film the answers are for
+    const title = h("h2"), place = h("p", { class: "muted ov-place" });
+    const body = h("div", { class: "ov-body" });
     const errBox = h("div", { class: "error-box", hidden: true });
     const more = h("div", { class: "ov-more" });
     const close = h("button", { type: "button", class: "primary", text: T("Close"), onclick: closeDialog });
-    openDialog(h("div", { class: "ov" }, h("h2", { text: e.name }), body, errBox, h("div", { class: "dialog-buttons" }, more, close)), () => ctl.abort());
+    const win = h("div", { class: "ov ov-one" }, title, place, body, errBox, h("div", { class: "dialog-buttons" }, more, close));
+    const under = new Map(); // key -> { ctl, making, done }: what is on its way, for this film and those beside it
+    openDialog(win, () => { turn++; for (const f of under.values()) f.ctl.abort(); });
+    document.addEventListener("keydown", onkey);
+    swipes(win, (by) => { swiped = Date.now(); go(by); });
     close.focus();
-    const play = (at) => {
-      closeDialog();
-      Player.playAt(vault, e, list || [e], opts, at);
-    };
-    try {
-      let o = how && how.anew ? null : await of(vault, e, null, ctl.signal);
-      if (!o) {
-        body.replaceChildren(h("p", { class: "muted ov-wait", role: "status" }, h("span", { class: "ov-spin", "aria-hidden": "true" }), T("Making the overview …")));
-        o = await of(vault, e, Object.assign({ make: true }, how), ctl.signal);
-      }
-      if (ctl.signal.aborted) return;
-      const long = timesOf(o);
-      body.replaceChildren(h("p", { class: "muted ov-hint", text: T("A tap on a picture starts the film there.") }), picture(o, play, long), tiles(o, play, long));
-      more.replaceChildren(...[
-        UI.mode.change ? h("button", { type: "button", class: "ghost", text: T("Other grid"), onclick: () => create(vault, [e], list, opts) }) : null,
-        h("button", { type: "button", class: "ghost", text: T("Save the picture"), onclick: () => save(o, e) }),
-      ].filter(Boolean));
-    } catch (err) {
-      if (ctl.signal.aborted) return;
-      body.replaceChildren();
-      if (err.status === 409 && await offer(body, () => show(vault, e, list, opts, how), errBox)) return;
-      showError(errBox, err);
+    await film(how);
+
+    function onkey(ev) {
+      if (!win.isConnected) { document.removeEventListener("keydown", onkey); return; }
+      if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+      if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") { ev.preventDefault(); go(ev.key === "ArrowRight" ? 1 : -1); }
+      else if (ev.key.toLowerCase() === "v" && !ev.repeat) closeDialog(); // the key that opened it (files.js)
     }
+
+    function go(by) {
+      if (!films[at + by]) return; // the first and the last one are the end
+      at += by;
+      dir = by;
+      film();
+    }
+
+    // load fetches the overview of a film, or joins the one who does already.
+    function load(x, make) {
+      const key = keyOf(vault, x), on = under.get(key);
+      if (on) return on;
+      const f = { ctl: new AbortController(), making: false, told: null };
+      f.done = (async () => {
+        try {
+          let o = make && make.anew ? null : await of(vault, x, null, f.ctl.signal);
+          if (o || !make) return o;
+          f.making = true;
+          if (f.told) f.told();
+          return await of(vault, x, Object.assign({ make: true }, make), f.ctl.signal);
+        } finally { under.delete(key); }
+      })();
+      under.set(key, f);
+      return f;
+    }
+
+    // film shows the film at at.
+    async function film(make) {
+      const mine = ++turn, x = films[at];
+      const here = () => mine === turn;
+      const near = films.slice(Math.max(0, at - 1), at + 2).map((y) => keyOf(vault, y));
+      for (const [key, f] of under) if (!near.includes(key)) f.ctl.abort();
+      title.textContent = x.name;
+      place.textContent = films.length > 1 ? T("Film {n} of {count}", { n: at + 1, count: films.length }) : "";
+      showError(errBox, null);
+      // Going on, one of an earlier look is there at once; it is asked for all the same.
+      const have = mine > 1 && !make ? kept.get(keyOf(vault, x)) : null;
+      if (have) draw(x, have);
+      else {
+        body.style.minHeight = body.offsetHeight + "px"; // the window does not jump
+        body.replaceChildren(h("p", { class: "muted ov-wait", role: "status", text: T("Reading …") }));
+        more.replaceChildren();
+      }
+      let ready = true;
+      try {
+        let f = load(x, make || {});
+        const told = () => { if (here() && !have) body.replaceChildren(h("p", { class: "muted ov-wait", role: "status" }, h("span", { class: "ov-spin", "aria-hidden": "true" }), T("Making the overview …"))); };
+        f.told = told;
+        if (f.making) told();
+        let o = await f.done;
+        if (!o && here()) { f = load(x, {}); f.told = told; o = await f.done; } // only looked for before, without making it
+        if (here() && o !== have) draw(x, o); // new, or another grid by now
+      } catch (err) {
+        if (!here() || have) return;
+        body.replaceChildren();
+        more.replaceChildren();
+        ready = err.status !== 409;
+        if (ready || !await offer(body, () => film(make), errBox)) showError(errBox, err);
+      } finally {
+        if (here()) body.style.minHeight = "";
+      }
+      if (here() && ready) ahead(here);
+    }
+
+    // ahead has the films beside this one ready before one goes there. The
+    // next one is also made when it has none yet (the user's wish).
+    async function ahead(here) {
+      for (const [by, make] of [[dir, {}], [-dir, null], [2 * dir, null]]) {
+        const x = films[at + by];
+        if (!x || !make && kept.has(keyOf(vault, x))) continue;
+        try { await load(x, make).done; } catch (err) { /* said when one gets there */ }
+        if (!here()) return;
+      }
+    }
+
+    function draw(x, o) {
+      const long = timesOf(o);
+      const play = (sec) => {
+        if (Date.now() - swiped < 300) return; // the finger that swiped, no tap
+        closeDialog();
+        Player.playAt(vault, x, list || [x], opts, sec);
+      };
+      const hint = films.length < 2 ? T("A tap on a picture starts the film there.")
+        : window.matchMedia("(pointer: coarse)").matches ? T("Tap a picture: the film starts there. Swipe: the next film.")
+          : T("Click a picture: the film starts there. ← and →: the film before and the next one.");
+      body.replaceChildren(h("p", { class: "muted ov-hint", text: hint }), picture(o, play, long), tiles(o, play, long));
+      more.replaceChildren(...[
+        UI.mode.change ? h("button", { type: "button", class: "ghost", text: T("Other grid"), onclick: () => create(vault, [x], list, opts) }) : null,
+        h("button", { type: "button", class: "ghost", text: T("Save the picture"), onclick: () => save(o, x) }),
+      ].filter(Boolean));
+      win.parentNode.scrollTop = 0;
+    }
+  }
+
+  // swipes calls go with 1 (to the left: the next one) or -1.
+  function swipes(win, go) {
+    let from = null;
+    win.addEventListener("pointerdown", (ev) => {
+      const edge = ev.clientX < 25 || ev.clientX > window.innerWidth - 25; // gestures of the system
+      from = ev.pointerType === "mouse" || !ev.isPrimary || edge ? null : { x: ev.clientX, y: ev.clientY, t: Date.now() };
+    });
+    win.addEventListener("pointercancel", () => { from = null; });
+    win.addEventListener("pointerup", (ev) => {
+      if (!from || !ev.isPrimary) return;
+      const dx = ev.clientX - from.x, dy = ev.clientY - from.y, t = Date.now() - from.t;
+      from = null;
+      if (t < 700 && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) go(dx < 0 ? 1 : -1);
+    });
   }
 
   // save hands the picture to the device: on a phone through its own menu

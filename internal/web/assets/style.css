@@ -1254,6 +1254,9 @@ a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
    the whole film. On a phone its pictures two by two, for a finger. */
 .dialog:has(.ov) { width: min(1100px, 100%); }
 .ov h2 { overflow-wrap: anywhere; }
+.dialog:has(.ov-one) { touch-action: pan-y; } /* a swipe to the side shows the next film (swipes in overview.js) */
+.ov-place { margin: -8px 0 8px; font-size: 13px; }
+.ov-place:empty { display: none; }
 .ov-wait { display: flex; gap: 10px; align-items: center; justify-content: center; min-height: 160px; margin: 0; }
 .ov-spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--navy); animation: ov-turn .8s linear infinite; }
 @keyframes ov-turn { to { transform: rotate(360deg); } }
