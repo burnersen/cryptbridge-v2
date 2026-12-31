@@ -61,27 +61,49 @@ const submit = (page) => page.click("#dialog button[type=submit]");
 const menu = async (page, id) => { await page.click("#menu-button"); await page.click(id); };
 
 // setUp goes from the question for the password to the end; gives the key.
+// own: first another text, then a picture of the QR code from the start.
 async function setUp(page, words, name, own) {
-  await dialog(page, "Zweiten Schritt einrichten");
+  await dialog(page, "2FA einschalten");
   await fits(page, name);
   await page.fill("#dialog input[type=password]", words);
-  if (own) {
-    await page.click("#dialog summary");
-    await page.fill("#dialog details input", "123456");
-    await submit(page);
-    await page.waitForSelector("#dialog .error-box:not([hidden])");
-    await page.fill("#dialog details input", own);
-    await fits(page, name + ", own key");
-    await shot(page, name + "-own");
-  }
   await submit(page);
-  await page.waitForSelector("#dialog .qr", { state: "attached" });
-  if (own) await page.click("#dialog summary"); // the picture is folded
-  assert.ok(await page.$eval("#dialog .qr", async (i) => { await i.decode(); return i.clientWidth; }) > 150, "the picture is there");
-  assert.match(await page.getAttribute("#dialog a", "href"), /^otpauth:\/\/totp\//);
-  await fits(page, name + ", picture");
-  await shot(page, name + "-qr");
-  const key = own ? own.replace(/ /g, "").toUpperCase() : await page.$eval("#dialog details .mono", (e) => e.textContent);
+  const picture = async (what) => {
+    await page.waitForSelector("#dialog .qr");
+    assert.ok(await page.$eval("#dialog .qr", async (i) => { await i.decode(); return i.clientWidth; }) > 150, "the picture is there");
+    assert.match(await page.getAttribute("#dialog a", "href"), /^otpauth:\/\/totp\//);
+    await fits(page, name + what);
+    await shot(page, name + what);
+    return (await page.textContent("#dialog .copyrow .mono")).replace(/ /g, "");
+  };
+  let key = await picture("-qr"); // made by the program, at once
+  if (own) {
+    const made = key;
+    const png = await page.locator("#dialog .qr").screenshot();
+    const open = async () => { await page.getByRole("button", { name: "Eigenen QR-Code oder Text nehmen" }).click(); await dialog(page, "Eigener QR-Code oder Text"); };
+    const refused = () => page.waitForSelector("#dialog .error-box:not([hidden])");
+    await open();
+    await page.fill("#dialog .mono", own);
+    await fits(page, name + ", own");
+    await shot(page, name + "-own");
+    await page.fill("#dialog .mono", "123456");
+    await submit(page);
+    await refused();
+    await page.setInputFiles("#dialog input[type=file]", { name: "empty.png", mimeType: "image/png", buffer: await page.locator("#dialog h2").screenshot() });
+    await page.waitForFunction(() => /kein QR-Code/.test(document.querySelector("#dialog .error-box").textContent));
+    await page.fill("#dialog .mono", own);
+    await submit(page);
+    await dialog(page, "2FA einschalten");
+    key = await picture("-own-qr");
+    assert.equal(key, own.replace(/ /g, "").toUpperCase());
+    // Another one after all, then the first one again, from its picture.
+    await page.getByRole("button", { name: "Doch einen neuen" }).click();
+    await page.getByRole("button", { name: "Eigenen QR-Code oder Text nehmen" }).waitFor();
+    assert.notEqual(await picture("-again"), key);
+    await open();
+    await page.setInputFiles("#dialog input[type=file]", { name: "code.png", mimeType: "image/png", buffer: png });
+    await page.waitForSelector("#dialog .qr");
+    assert.equal(key = await picture("-from-picture"), made, "the key of the picture");
+  }
   await page.fill("#dialog input[inputmode=numeric]", "000000");
   await submit(page);
   await page.waitForSelector("#dialog .error-box:not([hidden])");
@@ -176,11 +198,11 @@ async function phone(browser) {
   await page.goto(site);
   // The duty: nothing else opens, leaving signs out.
   await signIn(page, "Anna", WORDS);
-  await dialog(page, "Zweiten Schritt einrichten");
+  await dialog(page, "2FA einschalten");
   await shot(page, "phone-must");
   await page.keyboard.press("Escape");
   await page.reload();
-  await dialog(page, "Zweiten Schritt einrichten");
+  await dialog(page, "2FA einschalten");
   assert.ok(await page.isHidden("#main-view"));
   await page.click("#dialog .dialog-buttons .ghost");
   await page.waitForFunction(() => document.querySelector("#overlay").hidden);
@@ -275,7 +297,7 @@ async function run() {
     assert.equal(await here.locator("#dialog input").count(), 1, "no code here");
     await here.fill("#dialog input", MASTER);
     await submit(here);
-    await here.waitForSelector("#dialog .primary:has-text('Einrichten')");
+    await here.waitForSelector("#dialog .primary:has-text('Einschalten')");
     console.log("second.browser: ok");
   } finally {
     await browser.close();

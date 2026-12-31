@@ -128,15 +128,15 @@ page, with only what is ticked and without the settings.
 ## A second step at the sign-in (2FA)
 
 A server stands open to the whole internet, so switch it on (0.55): sign in with the master password,
-*Menu > Sign-in and security > Set up*, scan the picture with an app on your phone and put the spare codes
-away. From then on the master password alone lets nobody in from outside. Every account can do the same,
+*Menu > Sign-in and security > Switch on*, scan the QR code with an app on your phone (or type its text),
+confirm with the number the app shows and put the spare codes away. From then on the master password alone lets nobody in from outside. Every account can do the same,
 and on the page of an account you can make it a duty.
 
-**One entry in the app for several programs of your own:** open *Choose the key myself* before *Next* and
-type a key you made up, or the one you use elsewhere already (at least 16 characters, only A to Z and 2 to 7,
-or its otpauth link). VideoCatcher-v2 takes the same one (from 1.0.0-beta.22 on). Whoever knows the key has
-the codes of all of them, so keep separate ones for mail, bank and clouds. To change a key, switch the
-second step off and set it up again.
+**One entry in the app for several programs of your own:** below the QR code, *Use my own QR code or text*
+takes the one you use elsewhere already, as a picture (a photo, a picture of the screen, or one entry of
+*Transfer accounts* in Google Authenticator) or as a text (at least 16 characters, only A to Z and 2 to 7;
+one you made up will do, too). VideoCatcher-v2 takes the same one. Whoever knows it has the numbers of all of
+them, so keep separate ones for mail, bank and clouds. To change it, switch the second step off and on again.
 
 Video players cannot ask for a code: give each its own streaming password **before** you switch the second
 step of its account on, the password of the account stops working there. A player that still asks with the

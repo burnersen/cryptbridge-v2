@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"rsc.io/qr"
+
 	"github.com/burnersen/cryptbridge-v2/internal/access"
 )
 
@@ -124,10 +126,29 @@ func TestSecondStepOfAnAccount(t *testing.T) {
 	if !other.signedIn() {
 		t.Fatal("not switched on yet, and another device is out")
 	}
-	// A key of one's own: a wrong one is refused, a right one gives its codes.
-	d.want(http.StatusBadRequest, "/api/second", m{"what": "begin", "password": annaWords, "secret": "123456"}, nil)
-	if a := d.want(http.StatusOK, "/api/second", m{"what": "begin", "password": annaWords, "secret": "jbsw y3dp ehpk 3pxp"}, nil); a["secret"] != ownKey || !strings.Contains(a["link"].(string), ownKey) {
-		t.Fatalf("own key: %v", a)
+	// The user's own in place of the one that is offered: as a text or as a
+	// picture of its QR code; a wrong one changes nothing.
+	was := d.want(http.StatusOK, "/api/second", m{"what": "begin", "password": annaWords}, nil)["secret"]
+	c, err := qr.Encode("otpauth://totp/Other:me?secret="+ownKey+"&issuer=Other", qr.M)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []m{{"secret": "123456", "was": was}, {"picture": []byte("no picture"), "was": was}} {
+		bad["what"] = "own"
+		d.want(http.StatusBadRequest, "/api/second", bad, nil)
+	}
+	for _, was := range []any{"", "JBSWY3DPEHPK3PXQ"} {
+		d.want(http.StatusConflict, "/api/second", m{"what": "own", "secret": ownKey, "was": was}, nil)
+	}
+	for _, own := range []m{{"secret": "jbsw y3dp ehpk 3pxp"}, {"picture": c.PNG()}} {
+		a := d.want(http.StatusOK, "/api/second", m{"what": "own", "was": was, "secret": own["secret"], "picture": own["picture"]}, nil)
+		if a["secret"] != ownKey || !strings.Contains(a["link"].(string), ownKey) {
+			t.Fatalf("own key: %v", a)
+		}
+		// And back to one the program makes.
+		if was = d.want(http.StatusOK, "/api/second", m{"what": "own", "was": ownKey}, nil)["secret"]; was == ownKey || len(was.(string)) != 32 {
+			t.Fatalf("a new one instead: %v", was)
+		}
 	}
 	secret, spare := d.setUp(annaWords, nil)
 	if !d.signedIn() || other.signedIn() {

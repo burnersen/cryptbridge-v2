@@ -7,6 +7,7 @@ require (
 	github.com/burnersen/ShrinkForge/shrinkforge v0.0.0-20261224091439-02c5d2c2974b
 	github.com/burnersen/VideoCatcher v0.10.11
 	github.com/godbus/dbus/v5 v5.1.0
+	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/rclone/rclone v1.76.1
 	github.com/t3rm1n4l/go-mega v0.0.0-20260717075258-c6acd6a5bd04
 	github.com/ulikunitz/xz v0.5.15
@@ -148,6 +149,7 @@ require (
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
+	golang.org/x/xerrors v0.0.0-20200804184101-5ec99f83aff1 // indirect
 	google.golang.org/api v0.304.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261005182115-fad411399dd8 // indirect
 	google.golang.org/grpc v1.85.0-dev.0.20260825072537-93e31b48545e // indirect
