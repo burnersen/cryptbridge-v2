@@ -194,13 +194,9 @@ jobs:
           (cd extension/dist/firefox && zip -qr "$GITHUB_WORKSPACE/dist/cryptbridge-v2-cookies-firefox.zip" .)
           if [ "$DRY_RUN" != true ] && [ -n "$AMO_JWT_ISSUER" ] && [ -n "$AMO_JWT_SECRET" ]; then
             node extension/sign.js dist/cryptbridge-v2-cookies-firefox.xpi
-            # Mozilla signs a version once. When a run before this one had it
-            # signed and the extension was changed since, the old one would
-            # come back: then the version has to be raised.
             signed="$RUNNER_TEMP/signed"
             unzip -q dist/cryptbridge-v2-cookies-firefox.xpi -d "$signed"
-            diff -r -x META-INF -x manifest.json "$signed" extension/dist/firefox &&
-              diff <(jq -S . "$signed/manifest.json") <(jq -S . extension/dist/firefox/manifest.json) ||
+            bash .github/ci/same-extension.sh "$signed" extension/dist/firefox ||
               { echo "::error::Mozilla signed another extension as $NUMERIC: raise the version"; exit 1; }
           else
             echo "::notice::Firefox extension not signed (dry run or no AMO keys)."

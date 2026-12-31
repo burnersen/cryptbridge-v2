@@ -126,6 +126,22 @@ function load(api) {
     check("signing: a version Mozilla does not know", (await signedFile({ ...ask, version: "9.9.9" })) === null);
     check("signing: the key says who and for how long", (() => { const c = JSON.parse(Buffer.from(token("me", "s").split(".")[1], "base64url")); return c.iss === "me" && c.exp - c.iat === 60; })());
     amo.close();
+
+    // After signing: the same extension, also with the note web-ext leaves in
+    // the folder it sent (the release of 0.63.0 stopped at it); a changed one
+    // is found.
+    const fs = require("fs"), path = require("path"), { spawnSync } = require("child_process");
+    const two = fs.mkdtempSync(path.join(require("os").tmpdir(), "cb2-ext-"));
+    const put = (name, text) => { fs.mkdirSync(path.dirname(path.join(two, name)), { recursive: true }); fs.writeFileSync(path.join(two, name), text); };
+    const same = () => spawnSync("bash", [path.join(__dirname, "..", ".github", "ci", "same-extension.sh"), path.join(two, "signed"), path.join(two, "built")]).status === 0;
+    put("built/manifest.json", '{"name":"a","version":"1"}'); put("built/src/a.js", "a"); put("built/.amo-upload-uuid", "x");
+    put("signed/manifest.json", '{ "version": "1", "name": "a" }'); put("signed/src/a.js", "a"); put("signed/META-INF/mozilla.rsa", "s");
+    check("signing: Mozilla's file is the one that was sent", same());
+    put("built/src/a.js", "b");
+    check("signing: a changed script is found", !same());
+    put("built/src/a.js", "a"); put("built/manifest.json", '{"name":"a","version":"2"}');
+    check("signing: a changed manifest is found", !same());
+    fs.rmSync(two, { recursive: true, force: true });
   }
 
   console.log(failures ? `\n${failures} failure(s)` : "\nall checks passed");

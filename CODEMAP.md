@@ -169,7 +169,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `extension/` | the browser extension for cookies.txt (`extension/build.js`, `extension/sign.js` (Mozilla's signature, in a release), `extension/extension_check.js`, `extension/src/`) |
 | `docs/` | `linux-server.md`, `home-network.md`, `own-apps.md`, screenshots |
 | `tools/notices.py` | rewrites `THIRD_PARTY_NOTICES.md` |
-| `.github/workflows/` | `ci.yml` (checks), `speed.yml` (the tests in the browser, in four lists), `release.yml`, `.github/ci/` (what they run: `gotest.sh`, `browser.sh`, `ffmpeg.sh`), `.github/actions/packages` (packages of Ubuntu, kept between runs), `guard.yml` (daily security guard, `.github/guard/`), `mirror-ffmpeg.yml`, `mirror-deno.yml` |
+| `.github/workflows/` | `ci.yml` (checks), `speed.yml` (the tests in the browser, in five lists), `release.yml`, `.github/ci/` (what they run: `gotest.sh`, `browser.sh`, `ffmpeg.sh`, `same-extension.sh`), `.github/actions/packages` (packages of Ubuntu, kept between runs), `guard.yml` (daily security guard, `.github/guard/`), `mirror-ffmpeg.yml`, `mirror-deno.yml` |
 | `.github/release-notes/` | one file per version |
 
 ## API addresses
