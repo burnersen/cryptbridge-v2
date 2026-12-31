@@ -277,8 +277,8 @@ func (d *Drive) Mkdir(ctx context.Context, dir, name string) (string, error) {
 		return "", ErrBadName
 	}
 	p := path.Join(dir, name)
-	if d.protected(p) || d.Internal(dir) {
-		return "", ErrProtected
+	if d.protected(p) || d.closed(dir) {
+		return "", d.refused()
 	}
 	f := d.Fs()
 	taken, err := namesIn(ctx, f, dir)
@@ -304,7 +304,7 @@ func (d *Drive) Rename(ctx context.Context, p, name string) (string, error) {
 		return "", err
 	}
 	if d.protected(p) {
-		return "", ErrProtected
+		return "", d.refused()
 	}
 	if !ValidName(name) {
 		return "", ErrBadName
@@ -315,7 +315,7 @@ func (d *Drive) Rename(ctx context.Context, p, name string) (string, error) {
 		return p, nil
 	}
 	if d.protected(to) {
-		return "", ErrProtected
+		return "", d.refused()
 	}
 	f := d.Fs()
 	obj, isDir, err := stat(ctx, f, p)
@@ -378,8 +378,8 @@ func (d *Drive) transfer(ctx context.Context, paths []string, target *Drive, dir
 	if err != nil {
 		return err
 	}
-	if target.Internal(dir) {
-		return ErrProtected
+	if target.closed(dir) {
+		return target.refused()
 	}
 	src, dst := d.Fs(), target.Fs()
 	type item struct {
@@ -393,10 +393,13 @@ func (d *Drive) transfer(ctx context.Context, paths []string, target *Drive, dir
 		if err != nil {
 			return err
 		}
-		if d.protected(p) {
-			return ErrProtected
+		if d.mayNotLeave(p, moving) {
+			return d.refused()
 		}
 		if target == d && (dir == p || strings.HasPrefix(dir+"/", p+"/")) {
+			return ErrIntoItself
+		}
+		if target != d && d.intoItself(p, target, dir) {
 			return ErrIntoItself
 		}
 		obj, isDir, err := stat(ctx, src, p)
@@ -582,7 +585,7 @@ func (d *Drive) Delete(ctx context.Context, paths []string, prog *Progress) erro
 			return err
 		}
 		if d.protected(p) {
-			return ErrProtected
+			return d.refused()
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -668,7 +671,7 @@ func (d *Drive) Upload(ctx context.Context, p string, body io.Reader, size int64
 		return "", err
 	}
 	if p == "" || d.protected(p) {
-		return "", ErrProtected
+		return "", d.refused()
 	}
 	for _, part := range strings.Split(p, "/") {
 		if !ValidName(part) {

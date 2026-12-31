@@ -418,7 +418,7 @@ const Player = (() => {
     finish(); // the file is let go before it is deleted
     let later;
     try {
-      later = await Files.runNow("/api/files/delete", { vault: c.vault, paths: [c.entry.path], forGood: !Files.toTrash(c.vault) });
+      later = await Files.removeFiles(Files.runNow, c.vault, [c.entry.path], c.entry.name);
     } catch (err) {
       showError(el("viewer-error"), err);
       return;

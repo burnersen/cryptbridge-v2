@@ -61,7 +61,10 @@ func (d *Drive) Search(ctx context.Context, dir, query string, how SearchHow) (S
 	if q.Empty() {
 		return res, nil
 	}
-	if !how.Deep && !q.NeedsTree() {
+	if d.guard != nil && how.Deep {
+		return d.searchDisk(ctx, dir, q, how)
+	}
+	if !how.Deep && (!q.NeedsTree() || d.guard != nil) {
 		entries, err := d.List(dir)
 		if err != nil {
 			return res, err
@@ -102,6 +105,9 @@ func (d *Drive) Search(ctx context.Context, dir, query string, how SearchHow) (S
 
 // WarmSearch gets the index ready, so the first search has it.
 func (d *Drive) WarmSearch() {
+	if d.guard != nil {
+		return // a disk has no index
+	}
 	go func() { _, _ = d.index.ready(d.index.ctx) }() // ignore: the search says it
 }
 

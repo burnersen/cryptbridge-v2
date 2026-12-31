@@ -424,6 +424,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/remotes/label":      requireJSON(s.apiRemoteLabel),
 		"GET /api/remotes/space":       s.apiRemoteSpace,
 		"POST /api/browse":             requireJSON(s.apiBrowse),
+		"GET /api/disks":               s.apiDisks,
 		"GET /api/settings":            s.apiSettings,
 		"GET /api/browsers":            s.apiBrowsers,
 		"POST /api/settings":           requireJSON(s.apiSaveSettings),

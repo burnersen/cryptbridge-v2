@@ -29,7 +29,7 @@ import (
 
 	_ "github.com/rclone/rclone/backend/local" // the folders of this computer
 	rfs "github.com/rclone/rclone/fs"
-	"github.com/rclone/rclone/lib/encoder"
+	"github.com/rclone/rclone/fs/walk"
 
 	"github.com/burnersen/cryptbridge-v2/internal/recycle"
 )
@@ -38,7 +38,8 @@ import (
 // without the folders of the system at its top.
 type localFolder struct {
 	rfs.Fs
-	dir string
+	dir   string
+	guard *Guard // a whole disk (disk.go); nil: a folder
 }
 
 // LocalFolder opens the folder dir of this computer without encryption.
@@ -62,7 +63,11 @@ func LocalFolder(ctx context.Context, dir string) (rfs.Fs, error) {
 }
 
 func (l localFolder) List(ctx context.Context, dir string) (rfs.DirEntries, error) {
-	entries, err := l.Fs.List(ctx, dir)
+	list := l.Fs.List
+	if l.guard != nil {
+		list = l.listDisk
+	}
+	entries, err := list(ctx, dir)
 	if dir != "" {
 		return entries, err
 	}
@@ -108,7 +113,7 @@ func (d *Drive) HasTrash() bool { return d.Plain() && recycle.Has(d.plain) }
 
 // diskPath is where p lies on the disk (a folder without encryption).
 func (d *Drive) diskPath(p string) string {
-	return filepath.Join(d.plain, filepath.FromSlash(encoder.OS.FromStandardPath(p)))
+	return fullPath(d.plain, p)
 }
 
 // deletePlain puts one file or folder into the trash of the computer, or
@@ -141,6 +146,9 @@ func (d *Drive) hidden(dir, name string) bool {
 
 // protected are the paths the user can not change.
 func (d *Drive) protected(p string) bool {
+	if d.guard != nil {
+		return p == "" || d.diskProtected(p)
+	}
 	if d.Plain() {
 		return p == "" || systemFolder(path.Clean(p))
 	}
@@ -149,7 +157,53 @@ func (d *Drive) protected(p string) bool {
 
 // Internal reports whether p is no file of the user: the check file or in
 // the trash. Never shown or changed from outside (WebDAV).
-func (d *Drive) Internal(p string) bool { return p != "" && d.protected(p) }
+func (d *Drive) Internal(p string) bool {
+	if d.guard != nil {
+		return d.diskInternal(p)
+	}
+	return p != "" && d.protected(p)
+}
+
+// closed reports whether nothing may be put into the folder p.
+func (d *Drive) closed(p string) bool {
+	if d.guard != nil {
+		return d.diskClosed(p)
+	}
+	return d.Internal(p)
+}
+
+// mayNotLeave reports whether p is not moved, or not copied, elsewhere.
+func (d *Drive) mayNotLeave(p string, moving bool) bool {
+	if d.guard != nil && !moving {
+		return p == "" || d.Internal(p)
+	}
+	return d.protected(p)
+}
+
+// refused is the error for a protected path.
+func (d *Drive) refused() error {
+	if d.guard != nil {
+		return ErrDiskProtected
+	}
+	return ErrProtected
+}
+
+// notCounted are the paths that do not count as the user's files.
+func (d *Drive) notCounted(p string) bool {
+	if d.Plain() {
+		return systemFolder(p)
+	}
+	return protected(p)
+}
+
+// walk hands everything below dir to fn, in one listing where the cloud
+// can; of a disk only the files the user sees, unless folders count too.
+func (d *Drive) walk(ctx context.Context, dir string, what walk.ListType, fn func(rfs.DirEntries) error) error {
+	if d.guard == nil {
+		return walk.ListR(ctx, d.Fs(), dir, true, -1, what, fn)
+	}
+	return d.walkDisk(ctx, dir, what == walk.ListAll, fn)
+}
 
 // bare is the file system below the program's own layers.
 func bare(f rfs.Fs) rfs.Fs {

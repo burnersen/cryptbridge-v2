@@ -350,8 +350,12 @@ func (a *App) askSpace(v keyring.Vault) {
 }
 
 // FreeNow asks how much room a vault has right now; -1: its cloud does not
-// say, or not in time.
-func (a *App) FreeNow(ctx context.Context, id string, d *drive.Drive) int64 {
+// say, or not in time. dir is the folder it is for: a disk of "This
+// computer" can hold others.
+func (a *App) FreeNow(ctx context.Context, id string, d *drive.Drive, dir string) int64 {
+	if free, ok := d.FreeIn(dir); ok {
+		return free
+	}
 	ctx, cancel := context.WithTimeout(ctx, spaceTimeout)
 	defer cancel()
 	return a.spaceOf(ctx, d.Fs(), id).Free
