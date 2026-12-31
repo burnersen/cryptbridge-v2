@@ -56,9 +56,26 @@
 
   // ---------- lock screen and first start ----------
 
+  // askState asks the program who this page is. A page that stayed open over
+  // an update (a phone keeps it for days) is still the one of the version
+  // before and knows nothing of what is new: it loads itself anew (0.59.1),
+  // once for each version. Nothing gets lost: the restart ended every
+  // sign-in, so there was nothing going on any more but a file on its way.
+  async function askState() {
+    const s = await get("/api/state");
+    const mine = document.documentElement.dataset.version;
+    if (!mine || !s.version || s.version === mine || Files.uploading()) return s;
+    try {
+      if (sessionStorage.getItem("cb2.renewed") === s.version) return s;
+      sessionStorage.setItem("cb2.renewed", s.version);
+    } catch (err) { return s; } // no storage: rather old than loading for ever
+    location.reload();
+    return new Promise(() => {}); // the page ends here
+  }
+
   async function start() {
     try {
-      state = await get("/api/state");
+      state = await askState();
     } catch (err) {
       showLock();
       showError(el("lock-error"), err);
@@ -157,7 +174,7 @@
   }
 
   async function signedIn() {
-    state = await get("/api/state");
+    state = await askState();
     el("lock-password").value = "";
     askCode(false);
     vaults = [];
@@ -210,7 +227,7 @@
           // Not worth stopping the start for: the settings show the state.
           try { await post("/api/autostart", { enabled: el("lock-autostart").checked }); } catch (err) { toast(T(err.msg, err.args), true); }
         }
-        state = await get("/api/state");
+        state = await askState();
         el("lock-password").value = el("lock-repeat").value = "";
         showMain();
       } catch (err) {
@@ -243,7 +260,7 @@
   // restate asks again who this page is: the owner who locked on another
   // device gets the sign-in of other devices back.
   async function restate() {
-    try { state = await get("/api/state"); } catch (err) { /* keep what is known */ }
+    try { state = await askState(); } catch (err) { /* keep what is known */ }
     applyMode();
   }
 
@@ -252,7 +269,7 @@
   async function watchLock() {
     if (el("lock-view").hidden === false || document.visibilityState !== "visible") return;
     try {
-      const s = await get("/api/state");
+      const s = await askState();
       if (remote() ? !(s.running && s.signedIn && !s.mustStep) : !s.unlocked) { state = s; locked(); }
     } catch (err) { /* the program is gone; the next click says so */ }
   }
@@ -1062,7 +1079,7 @@
     el("lock-owner").addEventListener("click", () => { asOwner = !asOwner; showSignIn(); });
     el("lock-passkey").addEventListener("click", passkeySignIn);
     el("lock-forgot").addEventListener("click", () => Dialogs.forgot(async () => {
-      state = await get("/api/state");
+      state = await askState();
       showLock();
       toast(T("Started again. Choose a new master password."));
     }));

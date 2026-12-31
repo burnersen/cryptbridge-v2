@@ -1105,7 +1105,7 @@ const Files = (() => {
     el("transfers-list").addEventListener("click", panelClick);
     // A browser hands over files only while the page is open.
     window.addEventListener("beforeunload", (ev) => {
-      if (!uploads.some((u) => u.state === "running")) return;
+      if (!uploading()) return;
       ev.preventDefault();
       ev.returnValue = ""; // Chrome before 119
     });
@@ -1165,5 +1165,8 @@ const Files = (() => {
     showSelection();
   }
 
-  return { init, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, showPanel, nameDialog, relabel: renderPanel };
+  // uploading: this page is handing files over just now.
+  const uploading = () => uploads.some((u) => u.state === "running");
+
+  return { init, uploading, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, showPanel, nameDialog, relabel: renderPanel };
 })();
