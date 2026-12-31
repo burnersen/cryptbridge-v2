@@ -5,12 +5,17 @@
 # Checks every pull request and main after a merge; a branch without a pull
 # request is not checked, or everything would run twice. A change of texts
 # only (no test reads them) needs no run: the release checks for itself.
-# Nothing is published here.
+# Nothing is published here; release.yml calls this file before it publishes.
 #
-# Linux runs the tests: the program logic is platform neutral, so it runs
-# anywhere, and Linux runners are fast. The Windows code is vetted from
-# Linux for x64 and ARM64, then built and smoke-tested once on a real
-# Windows runner.
+# Everything runs at the same time on computers of its own, in pieces of one
+# to three minutes: a fault shows where it is as soon as its piece is done,
+# and no piece waits for another one. A new push to a pull request ends the
+# run of the one before. Which test runs where: .github/ci/ (gotest.sh,
+# browser.sh) and speed.yml.
+#
+# Go's cache: every kind of job has one of its own (the file .cache-kind goes
+# into its key). With one for all, the first job that ended filled it, and the
+# others built everything anew in every run.
 #
 # Windows builds carry the build tag cmount: rclone keeps its WinFsp mount
 # behind it. It needs no cgo on Windows (cgofuse loads WinFsp's DLL at run
@@ -33,21 +38,61 @@ on:
       - 'CLAUDE.md'
       - 'AGENTS.md'
       - '.github/release-notes/**'
+  workflow_call:
 
 permissions:
   contents: read
+  actions: read # what was checked already
+  pull-requests: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
+  # After a merge: when main is, file by file, what the pull request was when
+  # its checks passed, there is nothing new to check.
+  known:
+    name: checked already?
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 3
+    outputs:
+      same: ${{ steps.look.outputs.same }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        # Whatever goes wrong here means: check.
+        run: |
+          tree=$(gh api "repos/$REPO/commits/$GITHUB_SHA" --jq .commit.tree.sha) || exit 0
+          for head in $(gh api "repos/$REPO/commits/$GITHUB_SHA/pulls" --jq '.[].head.sha'); do
+            [ "$(gh api "repos/$REPO/commits/$head" --jq .commit.tree.sha)" = "$tree" ] || continue
+            passed=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count) || continue
+            if [ "$passed" -gt 0 ]; then
+              echo "The same files passed as $head."
+              echo "same=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+  # What needs no building: the quickest answer.
+  quick:
+    name: quick checks
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.same != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      - run: echo quick > .cache-kind
       - uses: actions/setup-go@v7
         with:
           # The go line in go.mod is the version releases are built with.
           go-version-file: go.mod
-          cache: true
+          cache-dependency-path: |
+            go.sum
+            .cache-kind
 
       # gofmt -l only lists offenders and exits 0; turning its output into
       # the verdict is the point of this step.
@@ -56,40 +101,22 @@ jobs:
           unformatted=$(gofmt -l .)
           if [ -n "$unformatted" ]; then echo "::error::not gofmt-clean:"; echo "$unformatted"; exit 1; fi
 
-      - name: go vet (Linux x64 and ARM64, Windows x64 and ARM64)
-        run: |
-          go vet ./...
-          GOOS=linux GOARCH=arm64 go vet ./...
-          GOOS=windows GOARCH=amd64 go vet ./...
-          GOOS=windows GOARCH=amd64 go vet -tags cmount ./...
-          GOOS=windows GOARCH=arm64 go vet -tags cmount ./...
-
-      # With fusermount3 the drive tests mount real FUSE drives.
-      - name: FUSE for the drive tests
-        run: sudo apt-get install -y fuse3
-
-      - name: go test
-        run: go test -race -count=1 ./...
-
       - name: scripts of the page parse
         run: for f in internal/web/assets/*.js internal/web/test/*.js extension/*.js extension/src/*.js; do node --check "$f"; done
 
-      - name: rules of the marks of a cut
-        run: node internal/web/test/cut_check.js && node internal/web/test/doubles_check.js && node internal/web/test/search_check.js
-
-      # The package repair is in three programs, each with its own copy: a
-      # newer one elsewhere is said, never an error (compare.sh).
-      - name: the package repair against its copies
-        run: bash internal/repair/compare.sh || true
-
-      # The rescue file inside the program must be the one its sources give,
-      # and it must open vaults written by rclone: a small rclone built from
-      # the program's own rclone version writes them.
-      - name: rescue file
+      # A list nobody is on would pass while checking nothing.
+      - name: every test in the browser is run by speed.yml
         run: |
-          node rescue/build.mjs --check
-          go build -o "$RUNNER_TEMP/rclone-mini" ./rescue/test/rclone
-          CRYPTBRIDGE_TEST_RCLONE="$RUNNER_TEMP/rclone-mini" node --test rescue/test/crypt.test.mjs
+          for f in internal/web/test/*.browser.js; do
+            name=$(basename "$f" .browser.js)
+            grep -qE "tests:.*[ :]$name(:| |\$)" .github/workflows/speed.yml || { echo "::error::speed.yml does not run $f"; exit 1; }
+          done
+
+      - name: rules of the page
+        run: for f in internal/web/test/*_check.js; do echo "$f"; node "$f"; done
+
+      - name: rescue file
+        run: node rescue/build.mjs --check
 
       - name: browser extension
         run: |
@@ -97,57 +124,151 @@ jobs:
           node extension/build.js 0.0.1
           npx --yes web-ext@10.8.0 lint --source-dir extension/dist/firefox --warnings-as-errors
 
-      # The setup of a Linux server. With Caddy and fail2ban installed the
-      # test checks the Caddyfile and the fail2ban filter with the real tools.
-      - name: server setup script
-        run: |
-          shellcheck -x -S warning linux/setup.sh linux/tests/setup_test.sh
-          sudo apt-get install -y caddy fail2ban
-          bash linux/tests/setup_test.sh
+      # The package repair is in three programs, each with its own copy: a
+      # newer one elsewhere is said, never an error (compare.sh).
+      - name: the package repair against its copies
+        run: bash internal/repair/compare.sh || true
 
+      - name: go vet (Linux x64)
+        run: go vet ./...
+
+  # The code for every system the release is built for.
+  code:
+    name: code (${{ matrix.system }})
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.same != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [linux, windows]
+    env:
+      GOOS: ${{ matrix.system }}
+      TAGS: ${{ matrix.system == 'windows' && 'cmount' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "code $GOOS" > .cache-kind
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            .cache-kind
+      - name: go vet
+        run: |
+          [ "$GOOS" = linux ] || GOARCH=amd64 go vet ./...
+          [ "$GOOS" = linux ] || GOARCH=amd64 go vet -tags "$TAGS" ./...
+          GOARCH=arm64 go vet -tags "$TAGS" ./...
+      - name: builds for every release target
+        run: |
+          GOARCH=amd64 go build -tags "$TAGS" -o /dev/null .
+          GOARCH=arm64 go build -tags "$TAGS" -o /dev/null .
       # Built with the toolchain from go.mod (GOTOOLCHAIN=local): a
       # govulncheck built with an older Go cannot read newer sources.
       - name: govulncheck
         run: |
-          GOTOOLCHAIN=local go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          GOOS=linux GOTOOLCHAIN=local go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
           govulncheck ./...
-          GOOS=windows govulncheck ./...
-
-      - name: builds for every release target
+      # The rescue file must open vaults written by rclone: a small rclone
+      # built from the program's own rclone version writes them.
+      - name: rescue file
+        if: matrix.system == 'linux'
         run: |
-          GOOS=windows GOARCH=amd64 go build -tags cmount -o /dev/null .
-          GOOS=windows GOARCH=arm64 go build -tags cmount -o /dev/null .
-          GOOS=linux GOARCH=amd64 go build -o /dev/null .
-          GOOS=linux GOARCH=arm64 go build -o /dev/null .
+          go build -o "$RUNNER_TEMP/rclone-mini" ./rescue/test/rclone
+          CRYPTBRIDGE_TEST_RCLONE="$RUNNER_TEMP/rclone-mini" node --test rescue/test/crypt.test.mjs
+
+  # With fusermount3 the drive tests mount real FUSE drives.
+  test:
+    name: go test (${{ matrix.part }})
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.same != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [internal/drive 1/2, internal/drive 2/2, internal/server 1/2, internal/server 2/2, others]
+    env:
+      PART: ${{ matrix.part }}
+      TEST_FLAGS: -race
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo "race ${PART%% *}" > .cache-kind
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            .cache-kind
+      - name: FUSE for the drive tests
+        run: command -v fusermount3 || sudo apt-get install -y fuse3
+      - name: go test
+        run: bash .github/ci/gotest.sh $PART # two words
+
+  # The setup of a Linux server. With Caddy and fail2ban installed the
+  # test checks the Caddyfile and the fail2ban filter with the real tools.
+  setup:
+    name: server setup script
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.same != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: shellcheck -x -S warning linux/setup.sh linux/tests/setup_test.sh .github/ci/*.sh
+      - uses: ./.github/actions/packages
+        with:
+          packages: caddy fail2ban
+      - run: bash linux/tests/setup_test.sh
 
   # The real program in a real browser, against the last release: an update
   # may not make anything slower (0.48.1 did, and no test noticed).
   speed:
+    name: browser
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.same != 'true' }}
     uses: ./.github/workflows/speed.yml
 
   windows:
+    name: Windows (${{ matrix.part }})
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.same != 'true' }}
     runs-on: windows-latest
-    needs: test
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [internal/drive, internal/server, others, program]
     # The runner has a C compiler: with cgo, cgofuse would want WinFsp's
     # headers. Without cgo it loads WinFsp's DLL at run time, as the
     # cross-compiled release builds do.
     env:
       CGO_ENABLED: "0"
+      PART: ${{ matrix.part }}
+      TEST_FLAGS: -tags cmount
     steps:
       - uses: actions/checkout@v7
+      - shell: bash
+        run: echo "windows $PART" > .cache-kind
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache-dependency-path: |
+            go.sum
+            .cache-kind
       - name: go test (native Windows)
-        run: go test -tags cmount -count=1 ./...
+        if: matrix.part != 'program'
+        shell: bash
+        run: bash .github/ci/gotest.sh $PART # two words
       - name: build
+        if: matrix.part == 'program'
         run: go build -tags cmount -trimpath -ldflags "-H windowsgui" -o cryptbridge-v2.exe .
       # The exe must start, answer and end with the documented exit codes.
       # It is a program without a console (like the release), so the shell
       # does not wait for it by itself.
       - name: smoke test
+        if: matrix.part == 'program'
         shell: pwsh
         run: |
           $p = Start-Process ./cryptbridge-v2.exe -ArgumentList '-version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput version.txt
@@ -159,6 +280,7 @@ jobs:
       # A test build to try out, from the run's summary page. Not a release:
       # unsigned and without a version number.
       - uses: actions/upload-artifact@v7
+        if: matrix.part == 'program'
         with:
           name: cryptbridge-v2-test-build-x64
           path: cryptbridge-v2.exe

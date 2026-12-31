@@ -13,6 +13,8 @@
 //   node internal/web/test/speed.browser.js            against the last release
 //   BASE=/path/to/program node ...                     against another program
 //   NEW=/path/to/program node ...                      instead of this folder
+//   node internal/web/test/speed.browser.js player     only the lists and the player
+//   node internal/web/test/speed.browser.js cut        only the cutting panel
 //
 // Needs Playwright with Chromium and ffmpeg.
 "use strict";
@@ -35,16 +37,19 @@ const WAIT = 1000, RATE = 8e6; // ms until a place of a film comes, then bytes p
 // What is measured. limit: never more (less, where more is better), whatever
 // the last release does, or ten small steps would make it slow after all. The
 // limits leave room for a slow computer; the comparison is the sharp one.
-const MEASURES = [
-  { id: "folder", name: "open a folder of 2000 files", unit: "ms", limit: 5000, slack: 300 },
-  { id: "search", name: "search in it, first hits", unit: "ms", limit: 3000, slack: 300 },
-  { id: "open", name: "open a film, first picture", unit: "ms", limit: 6 * WAIT },
-  { id: "jump", name: "jump in the player, first picture", unit: "ms", limit: 5 * WAIT },
-  { id: "click", name: "jump while cutting, first picture", unit: "ms", limit: 1.8 * WAIT },
-  { id: "exact", name: "jump while cutting, the exact place", unit: "ms", limit: 5 * WAIT },
-  { id: "asked", name: "jump while cutting, asked of the cloud", unit: "times", limit: 4, slack: 1 },
-  { id: "drag", name: "drag while cutting, pictures in 4 s", unit: "pictures", more: true, limit: 10, slack: 3 },
+const ALL = [
+  { part: "player", id: "folder", name: "open a folder of 2000 files", unit: "ms", limit: 5000, slack: 300 },
+  { part: "player", id: "search", name: "search in it, first hits", unit: "ms", limit: 3000, slack: 300 },
+  { part: "player", id: "open", name: "open a film, first picture", unit: "ms", limit: 6 * WAIT },
+  { part: "player", id: "jump", name: "jump in the player, first picture", unit: "ms", limit: 5 * WAIT },
+  { part: "cut", id: "click", name: "jump while cutting, first picture", unit: "ms", limit: 1.8 * WAIT },
+  { part: "cut", id: "exact", name: "jump while cutting, the exact place", unit: "ms", limit: 5 * WAIT },
+  { part: "cut", id: "asked", name: "jump while cutting, asked of the cloud", unit: "times", limit: 4, slack: 1 },
+  { part: "cut", id: "drag", name: "drag while cutting, pictures in 4 s", unit: "pictures", more: true, limit: 10, slack: 3 },
 ];
+const PART = process.argv[2] || ""; // CI measures the two parts on two computers
+const MEASURES = ALL.filter((m) => !PART || m.part === PART);
+if (!MEASURES.length) throw new Error("no such part: " + PART);
 const SHARE = 0.15, SLACK = 150; // the noise of a measurement: this share and this many ms
 
 const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
@@ -183,6 +188,10 @@ async function pictures({ page }, at, act) {
 
 // round measures everything once; n chooses places no round before had.
 async function round(it, n) {
+  return { ...(PART === "cut" ? {} : await roundPlayer(it, n)), ...(PART === "player" ? {} : await roundCut(it, n)) };
+}
+
+async function roundPlayer(it, n) {
   const { page, slow } = it, got = {};
   slow.fast = false;
   await fresh(it);
@@ -210,8 +219,13 @@ async function round(it, n) {
   got.open = await openFilm(it);
   const digit = [7, 4, 8, 3, 6][n % 5];
   got.jump = (await pictures(it, LENGTH * digit / 10, () => page.keyboard.press(String(digit))))[0];
+  return got;
+}
 
-  // From here with the cutting panel, in a player that has nothing loaded.
+// The cutting panel, in a player that has nothing loaded.
+async function roundCut(it, n) {
+  const { page, slow } = it, got = {};
+  slow.fast = false;
   await fresh(it);
   await openFilm(it);
   await page.click("#viewer-cut");

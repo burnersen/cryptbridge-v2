@@ -22,6 +22,9 @@
 # checked, the files stay on the run page for two weeks, nothing is
 # published. Pull requests that change this workflow or winres/ get a dry
 # run by themselves.
+#
+# The checks (all of ci.yml, Windows too), the build and Mozilla's signature
+# (minutes of waiting) run at the same time; "publish" waits for all of them.
 name: Release
 
 on:
@@ -42,7 +45,7 @@ on:
       - 'winres/**'
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   DRY_RUN: ${{ github.event_name == 'pull_request' || inputs.dry_run == true }}
@@ -52,21 +55,17 @@ concurrency:
   group: ${{ github.event_name == 'pull_request' && format('release-dry-{0}', github.ref) || 'release' }}
 
 jobs:
-  # Nothing is published that is slower than the last release.
-  speed:
-    uses: ./.github/workflows/speed.yml
-
-  release:
-    needs: speed
+  # What a slip of the hand gets wrong is said first.
+  version:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      numeric: ${{ steps.version.outputs.numeric }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-
       - name: version
+        id: version
         # Inputs go through the environment, never pasted into the script.
         env:
           INPUT_VERSION: ${{ inputs.version }}
@@ -81,7 +80,8 @@ jobs:
             echo "::error::a release is made from main only, not from $GITHUB_REF_NAME"; exit 1
           fi
           echo "VERSION=$v" >> "$GITHUB_ENV"
-          echo "NUMERIC=${v%%-*}" >> "$GITHUB_ENV"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "numeric=${v%%-*}" >> "$GITHUB_OUTPUT"
 
       - name: release notes
         run: |
@@ -94,9 +94,50 @@ jobs:
           else
             cp "$notes" "$RUNNER_TEMP/notes.md"
           fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: ${{ runner.temp }}/notes.md
+          retention-days: 14
 
-      - name: tests
-        run: go test -count=1 ./...
+      # The step "publish" replaces a draft and refuses a published release;
+      # that is said here, not after everything was built.
+      - name: not published yet
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+            echo "::error::release v$VERSION is published already: raise the version first"; exit 1
+          fi
+
+  # Nothing is published that fails a test, or that is slower than the last
+  # release. A dry run of a pull request has its checks beside it.
+  checks:
+    needs: version
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      NUMERIC: ${{ needs.version.outputs.numeric }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: echo release > .cache-kind
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            .cache-kind
 
       - name: build
         run: |
@@ -119,7 +160,20 @@ jobs:
           # The rescue file: opens a vault in a browser without the program.
           node rescue/build.mjs --check
           install -m 0644 internal/rescue/CryptBridge-Rescue.html dist/CryptBridge-Rescue.html
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-program
+          path: dist/
+          retention-days: 14
 
+  extension:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NUMERIC: ${{ needs.version.outputs.numeric }}
+    steps:
+      - uses: actions/checkout@v7
       # The browser extension (cookies.txt for the portal logins), same
       # version. Chrome and Edge load the unpacked folder from the zip;
       # Firefox needs a file signed by Mozilla (unlisted, for this release
@@ -132,6 +186,7 @@ jobs:
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
           set -euo pipefail
+          mkdir -p dist
           node extension/extension_check.js
           node extension/build.js "$NUMERIC"
           npx --yes web-ext@10.8.0 lint --source-dir extension/dist/firefox --warnings-as-errors
@@ -139,13 +194,56 @@ jobs:
           (cd extension/dist/firefox && zip -qr "$GITHUB_WORKSPACE/dist/cryptbridge-v2-cookies-firefox.zip" .)
           if [ "$DRY_RUN" != true ] && [ -n "$AMO_JWT_ISSUER" ] && [ -n "$AMO_JWT_SECRET" ]; then
             node extension/sign.js dist/cryptbridge-v2-cookies-firefox.xpi
+            # Mozilla signs a version once. When a run before this one had it
+            # signed and the extension was changed since, the old one would
+            # come back: then the version has to be raised.
+            signed="$RUNNER_TEMP/signed"
+            unzip -q dist/cryptbridge-v2-cookies-firefox.xpi -d "$signed"
+            diff -r -x META-INF -x manifest.json "$signed" extension/dist/firefox &&
+              diff <(jq -S . "$signed/manifest.json") <(jq -S . extension/dist/firefox/manifest.json) ||
+              { echo "::error::Mozilla signed another extension as $NUMERIC: raise the version"; exit 1; }
           else
             echo "::notice::Firefox extension not signed (dry run or no AMO keys)."
           fi
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-extension
+          path: dist/
+          retention-days: 14
+
+  publish:
+    needs: [version, checks, build, extension]
+    # The checks are left out in a dry run of a pull request, never otherwise.
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' && needs.build.result == 'success' && needs.extension.result == 'success' &&
+      (needs.checks.result == 'success' || (github.event_name == 'pull_request' && needs.checks.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: files-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: notes
+          path: notes
+
+      # One missing file would leave a link of the README without its target.
       - name: checksums
         run: |
           set -euo pipefail
+          for f in cryptbridge-v2.exe cryptbridge-v2-arm64.exe cryptbridge-v2-linux-x86_64 cryptbridge-v2-linux-aarch64 \
+            cryptbridge-v2-setup.sh CryptBridge-Rescue.html cryptbridge-v2-cookies-chromium.zip cryptbridge-v2-cookies-firefox.zip; do
+            [ -s "dist/$f" ] || { echo "::error::$f is missing"; exit 1; }
+          done
           (cd dist && sha256sum -- * > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
@@ -177,4 +275,4 @@ jobs:
           extra=()
           [[ "$VERSION" == *-* ]] && extra+=(--prerelease)
           gh release create "$tag" dist/* --target "$GITHUB_SHA" \
-            --title "CryptBridge-v2 $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${extra[@]}"
+            --title "CryptBridge-v2 $VERSION" --notes-file notes/notes.md "${extra[@]}"

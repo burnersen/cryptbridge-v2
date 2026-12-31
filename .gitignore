@@ -9,6 +9,7 @@ secrets/
 
 # --- Build output: belongs to a release, not to the repository ---
 /dist/
+/.cache-kind
 *.exe
 /cryptbridge-v2
 /cryptbridge-v2-*
