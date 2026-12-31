@@ -27,6 +27,12 @@ var errWay = errors.New("the connection to the site failed")
 // moment later, so another try is worth it.
 func OnTheWay(err error) bool { return errors.Is(err, errWay) }
 
+// errLogin marks a site that wants a login, or another one (NeedsLogin).
+var errLogin = errors.New("the site wants a login")
+
+// NeedsLogin says whether a download failed because the site wants a login.
+func NeedsLogin(err error) bool { return errors.Is(err, errLogin) }
+
 func has(low string, words ...string) bool {
 	for _, w := range words {
 		if strings.Contains(low, w) {
@@ -47,11 +53,11 @@ func explain(said string) error {
 	const status = http.StatusUnprocessableEntity
 	switch {
 	case has(low, "not a bot"):
-		return userr.Wrap(cause, status, "The site takes this internet connection for a robot.", "Wait an hour, or save the cookies of the site under Menu > Portal logins. Servers in a data center often need that.")
+		return userr.Wrap(fmt.Errorf("%w: %w", errLogin, cause), status, "The site takes this internet connection for a robot.", "Wait an hour, or save the cookies of the site under Menu > Portal logins. Servers in a data center often need that.")
 	case has(low, "sign in to confirm", "login required", "http error 401", "unauthorized", "requires authentication",
 		"registered users", "you need to log in", "private video", "this video is private", "members-only", "join this channel",
 		"premium", "subscriber", "purchase", "confirm your age", "age-restricted", "age restricted", "inappropriate for some users"):
-		return userr.Wrap(cause, status, "The site only shows this video to logged-in users.", "Save the cookies of the site under Menu > Portal logins and try again.")
+		return userr.Wrap(fmt.Errorf("%w: %w", errLogin, cause), status, "The site only shows this video to logged-in users.", "Save the cookies of the site under Menu > Portal logins and try again.")
 	case has(low, "drm"):
 		return userr.Wrap(cause, status, "The video is protected against copying (DRM).", "yt-dlp cannot load protected videos.")
 	case has(low, "not available in your country", "geo restrict", "geo-restrict", "blocked it in your country"):

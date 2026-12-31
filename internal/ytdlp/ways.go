@@ -5,15 +5,17 @@
 package ytdlp
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
 )
 
 // What a download tries after a failure, each once, as VideoCatcher does
-// (its ways.go): go on without parts the server does not have, answer like
-// a browser, take another quality.
+// (its ways.go): take the next login, go on without parts the server does not
+// have, answer like a browser, take another quality.
 
 // toolSaid is what yt-dlp said when it failed: the cause of the error the
 // user sees (explain).
@@ -26,12 +28,14 @@ type ways struct {
 	skipGaps bool // leave parts out that are missing on the server
 	browsers int  // answer like a browser (--impersonate): 1 the login's, else Chrome; 2 another one
 	checked  bool // take a quality that really loads
+	logins   int  // so many of Page.More are used up
 	before   error
 	wall     error // the site said that it checks for a real browser
 }
 
 // The names of the ways, for the log.
 const (
+	wayLogin   = "with the other login"
 	wayGaps    = "without the missing parts"
 	wayBrowser = "as a browser"
 	waySecond  = "as another browser"
@@ -48,13 +52,20 @@ func (p *Page) next(err error, gone bool) error {
 	if p.ways.before != nil && cannotImpersonate(low) {
 		return p.ways.before // that try never reached the site
 	}
-	if p.ways.checked && has(low, "requested format is not available") {
+	if p.ways.checked && p.ways.before != nil && has(low, "requested format is not available") {
 		return p.ways.before // no quality loads: why the first one did not says more
 	}
 	if p.ways.wall == nil && has(low, "cloudflare", "anti-bot") {
 		p.ways.wall = err
 	}
-	way := p.ways.pick(err, gone)
+	way := ""
+	if NeedsLogin(err) && p.ways.logins < len(p.More) {
+		p.Login = p.More[p.ways.logins]
+		p.ways.logins++
+		way = wayLogin
+	} else {
+		way = p.ways.pick(err, gone)
+	}
 	if way == "" {
 		// To a browser that is refused yt-dlp only says "403".
 		if p.ways.wall != nil && refused(low) {
@@ -67,6 +78,35 @@ func (p *Page) next(err error, gone bool) error {
 		p.Another(way, err)
 	}
 	return nil
+}
+
+// waysNote is what the note about the ways in the folder of a download
+// holds, so it goes on after a pause or a restart in the way that worked.
+type waysNote struct {
+	SkipGaps bool `json:"skipGaps,omitempty"`
+	Browsers int  `json:"browsers,omitempty"`
+	Checked  bool `json:"checked,omitempty"`
+	Logins   int  `json:"logins,omitempty"`
+}
+
+func (p *Page) keepWays(file string) {
+	data, err := json.Marshal(waysNote{p.ways.skipGaps, p.ways.browsers, p.ways.checked, p.ways.logins})
+	if err == nil {
+		err = os.WriteFile(file, data, 0o600)
+	}
+	_ = err // ignore: without it the next run begins with the first way
+}
+
+func (p *Page) takeUp(file string) {
+	var n waysNote
+	data, err := os.ReadFile(file)
+	if err != nil || json.Unmarshal(data, &n) != nil {
+		return
+	}
+	p.ways.skipGaps, p.ways.browsers, p.ways.checked = n.SkipGaps, min(max(n.Browsers, 0), 2), n.Checked
+	if n.Logins > 0 && n.Logins <= len(p.More) {
+		p.ways.logins, p.Login = n.Logins, p.More[n.Logins-1]
+	}
 }
 
 func (w *ways) pick(err error, gone bool) string {

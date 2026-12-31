@@ -18,12 +18,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
@@ -160,6 +162,9 @@ type Report struct {
 	// as the site says so (0: not known).
 	Seconds float64
 	Lines   int
+	// Total is the size of the whole video in bytes, as far as the site says
+	// it (0: not known); often an estimate.
+	Total int64
 	// Live is how long a live stream is being recorded (0: it is none) and
 	// Bytes how much of it there is.
 	Live  time.Duration
@@ -259,14 +264,24 @@ func directRequest(ctx context.Context, u *url.URL, cookies, agent string) (*htt
 // these pauses, if the server can do that; with new data they begin anew.
 var goOnAfter = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second}
 
-// goOn asks for the rest of the file first gave, from the byte done on. nil:
-// the server cannot do that, or the file is another one by now.
-func goOn(ctx context.Context, first *http.Response, cookies, agent string, done int64) (*http.Response, error) {
+// sameFile is the mark by which the file of an answer is known again later;
+// "" when the server names none, or cannot give a file from the middle on.
+func sameFile(first *http.Response) string {
 	same := first.Header.Get("ETag")
 	if same == "" || strings.HasPrefix(same, "W/") {
 		same = first.Header.Get("Last-Modified")
 	}
-	if same == "" || first.ContentLength <= 0 || first.Header.Get("Accept-Ranges") != "bytes" {
+	if first.ContentLength <= 0 || first.Header.Get("Accept-Ranges") != "bytes" {
+		return ""
+	}
+	return same
+}
+
+// goOn asks for the rest of the file first gave, from the byte done on. nil:
+// the server cannot do that, or the file is another one by now.
+func goOn(ctx context.Context, first *http.Response, cookies, agent string, done int64) (*http.Response, error) {
+	same := sameFile(first)
+	if same == "" {
 		return nil, nil
 	}
 	req, err := directRequest(ctx, first.Request.URL, cookies, agent)
@@ -318,8 +333,47 @@ func openDirect(ctx context.Context, u *url.URL, cookies, agent string) (*http.R
 	return nil, err
 }
 
+// directNote is the name of the note beside a half loaded file.
+const directNote = "file.json"
+
+// halfFile is that note: what is needed to go on at the same place after a
+// pause, a break or a restart of the program.
+type halfFile struct {
+	Name string `json:"name"`
+	Same string `json:"same"` // sameFile
+	Size int64  `json:"size"`
+}
+
+// openHalf opens the file of an earlier try in dir at its end, when it is
+// the same file as now; else dir is emptied and the file begins anew.
+func openHalf(dir string, now halfFile) (f *os.File, done int64, err error) {
+	target, note := filepath.Join(dir, now.Name), filepath.Join(dir, directNote)
+	var before halfFile
+	data, err := os.ReadFile(note)
+	if err == nil && json.Unmarshal(data, &before) == nil && before == now && now.Same != "" {
+		if fi, err := os.Stat(target); err == nil && fi.Mode().IsRegular() && fi.Size() <= now.Size {
+			f, err := os.OpenFile(target, os.O_WRONLY|os.O_APPEND, 0o600)
+			return f, fi.Size(), err
+		}
+	}
+	if err := errors.Join(os.RemoveAll(dir), os.MkdirAll(dir, 0o700)); err != nil {
+		return nil, 0, err
+	}
+	if now.Same != "" {
+		if data, err = json.Marshal(now); err == nil {
+			err = os.WriteFile(note, data, 0o600)
+		}
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+	f, err = os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	return f, 0, err
+}
+
 // Direct loads the video file at u into dir and gives its path; "" when
-// the address is one for yt-dlp (openDirect).
+// the address is one for yt-dlp (openDirect). dir is for this file alone:
+// what an earlier try left there is gone on with, if the server can do that.
 func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progress Progress) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -339,16 +393,33 @@ func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progres
 	if name == "" {
 		name = "video"
 	}
-	target := filepath.Join(dir, filepath.Base(name))
-	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	total, same := resp.ContentLength, sameFile(resp)
+	if name = filepath.Base(name); name == directNote {
+		name = "video"
+	}
+	target := filepath.Join(dir, name)
+	f, done, err := openHalf(dir, halfFile{Name: name, Same: same, Size: total})
 	if err != nil {
 		return "", err
 	}
-	total, done := resp.ContentLength, int64(0)
+	if done > 0 && done < total {
+		next, err := goOn(ctx, first, cookies, agent, done)
+		if err == nil && next != nil {
+			_ = resp.Body.Close() // ignore: the rest comes from next
+			resp = next
+		} else { // from the beginning, with the answer that is there
+			done = 0
+			if err := f.Truncate(0); err != nil {
+				_ = f.Close() // ignore: that error counts
+				return "", err
+			}
+		}
+	}
 	speed := &meter{}
 	buf := make([]byte, 256<<10)
-	broken := 0 // breaks since the last new data
-	for err == nil {
+	broken := 0    // breaks since the last new data
+	other := false // the server cannot go on, or has another file by now
+	for err == nil && (total <= 0 || done < total) {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
 			stall.Reset(idle)
@@ -357,11 +428,12 @@ func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progres
 			if _, err = f.Write(buf[:n]); err != nil {
 				break
 			}
+			r := speed.report(-1, float64(done))
 			if total > 0 {
-				progress(speed.report(float64(done)/float64(total), float64(done)))
-			} else {
-				progress(speed.report(-1, float64(done)))
+				r = speed.report(float64(done)/float64(total), float64(done))
 			}
+			r.Total = max(total, 0)
+			progress(r)
 		}
 		if errors.Is(rerr, io.EOF) {
 			break
@@ -384,7 +456,8 @@ func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progres
 				resp, err = next, nil
 				stall.Reset(idle)
 			} else if rerr == nil {
-				break // not possible here
+				other = true
+				break
 			}
 		}
 	}
@@ -395,7 +468,9 @@ func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progres
 		err = io.ErrUnexpectedEOF
 	}
 	if err != nil {
-		_ = os.Remove(target) // ignore: nothing half done stays
+		if same == "" || other {
+			_ = errors.Join(os.Remove(target), os.Remove(filepath.Join(dir, directNote))) // ignore: nothing half done stays
+		}
 		if ctx.Err() != nil && !stalled.Load() {
 			return "", ctx.Err()
 		}
@@ -405,6 +480,7 @@ func Direct(ctx context.Context, u *url.URL, cookies, agent, dir string, progres
 		}
 		return "", userr.Wrap(err, http.StatusBadGateway, "The download broke off.", "Try again. Nothing was left behind.")
 	}
+	_ = os.Remove(filepath.Join(dir, directNote)) // ignore: it may not be there
 	return target, nil
 }
 
@@ -416,12 +492,19 @@ const (
 	// Best: the highest resolution up to 4K, in whatever codec the site has
 	// it (AV1, VP9); newer devices play it.
 	Best = "best"
+	// Sound: only the sound, as M4A (most sites have it like that, so it
+	// stays as it is) or as MP3 for old devices.
+	Sound    = "sound"
+	SoundMP3 = "mp3"
 )
+
+// IsSound says whether q stands for the sound alone.
+func IsSound(q string) bool { return q == Sound || q == SoundMP3 }
 
 // ValidQuality says whether q can be a Page.Quality.
 func ValidQuality(q string) bool {
 	n, err := strconv.Atoi(q)
-	return q == "" || sorts[q] != "" || err == nil && n > 0 && n < 10000 && strconv.Itoa(n) == q
+	return q == "" || sorts[q] != "" || IsSound(q) || err == nil && n > 0 && n < 10000 && strconv.Itoa(n) == q
 }
 
 // sortBy is yt-dlp's order of the formats for a quality.
@@ -441,20 +524,107 @@ var sorts = map[string]string{
 	Best:       "res:2160,fps,acodec:m4a",
 }
 
+// soundFormats: the sound alone where the site has it, else a video with a
+// small picture that is thrown away.
+var soundFormats = map[string]string{
+	Sound:    "ba[ext=m4a]/ba/b[height<=720]/b",
+	SoundMP3: "ba/b[height<=720]/b",
+}
+
+// SubsAll are all subtitles of a video that people made.
+const SubsAll = "all"
+
+// subLangs are the names sites give a language, as patterns for yt-dlp
+// ("de", "de-DE", "de_AT", "ger"; "de-orig" is YouTube's own transcript).
+var subLangs = map[string]string{
+	"de": "de,de[-_][A-Z][A-Z],de-orig,ger,deu",
+	"en": "en,en[-_][A-Z][A-Z],en-orig,eng",
+}
+
+// ValidSubs says whether s can be Page.Subs: "", SubsAll, or languages of
+// subLangs with a comma.
+func ValidSubs(s string) bool {
+	if s == "" || s == SubsAll {
+		return true
+	}
+	for _, l := range strings.Split(s, ",") {
+		if subLangs[l] == "" {
+			return false
+		}
+	}
+	return true
+}
+
+// subsMax: so many subtitles of one video are taken at most.
+const subsMax = 40
+
+// subsTime ends the look for subtitles; the video is there by then.
+const subsTime = 3 * time.Minute
+
+// loadSubs loads the subtitles of file as SRT files beside it. This is a run
+// of its own after the video: within the same one, yt-dlp gives the video up
+// when a subtitle cannot be had, and YouTube refuses them often.
+func (p Page) loadSubs(ctx context.Context, dir, file string) {
+	if p.Subs == "" || !ValidSubs(p.Subs) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, subsTime)
+	defer cancel()
+	base := filepath.Base(file)
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	item, _, _ := strings.Cut(stem, "-") // see loadArgs
+	if n, err := strconv.Atoi(item); err != nil || n < 1 {
+		item = strconv.Itoa(max(p.Item, 1))
+	}
+	args := p.args(append(append(p.ways.args(false, p.Agent), p.subArgs()...), "--skip-download", "--ignore-errors", "--no-playlist", "--playlist-items", item,
+		"-o", filepath.Join(filepath.Dir(file), strings.ReplaceAll(stem, "%", "%%")+".%(ext)s"))...)
+	if err := p.run(ctx, io.Discard, subsTime, nil, dir, args); err != nil && p.Another != nil {
+		p.Another("subtitles", err)
+	}
+}
+
+func (p Page) subArgs() []string {
+	langs := "all,-live_chat"
+	if p.Subs != SubsAll {
+		var all []string
+		for _, l := range strings.Split(p.Subs, ",") {
+			all = append(all, subLangs[l])
+		}
+		langs = strings.Join(all, ",")
+	}
+	a := []string{"--write-subs", "--sub-langs", langs, "--sub-format", "srt/vtt/best"}
+	if p.AutoSubs && p.Subs != SubsAll { // of all languages that would be a hundred translations
+		a = append(a, "--write-auto-subs")
+	}
+	if p.FFmpeg != "" {
+		a = append(a, "--convert-subs", "srt")
+	}
+	return a
+}
+
 // atOnce: so many parts of a video that comes in parts are loaded at a time.
 const atOnce = "4"
 
+// Login is one way to be logged in at a site.
+type Login struct {
+	Cookies string // a cookies.txt, or ""
+	Browser string // a browser yt-dlp reads itself (FirefoxLogin), or ""
+	Agent   string // the User-Agent the cookies belong to, or ""
+}
+
 // Page is a page of a video portal and what yt-dlp gets for it.
 type Page struct {
-	URL     string
-	Item    int    // which video of the page or list, from 1; 0: the one there
-	Quality string // Everywhere (also ""), Best, or the most lines of the picture ("1080")
-	Exe     string // the checked yt-dlp (Tool.Ready)
-	Deno    string // the JavaScript runtime (Deno.For), or ""
-	FFmpeg  string // the FFmpeg that joins picture and sound, or ""
-	Cookies string // a cookies.txt, or ""
-	Agent   string // the User-Agent of the browser the site's cookies come from, or ""
-	Plugins string // the folder of VideoCatcher's part of yt-dlp (Plugin.Ready), or ""
+	URL      string
+	Item     int     // which video of the page or list, from 1; 0: the one there
+	Quality  string  // Everywhere (also ""), Best, Sound, SoundMP3, or the most lines of the picture ("1080")
+	Exe      string  // the checked yt-dlp (Tool.Ready)
+	Deno     string  // the JavaScript runtime (Deno.For), or ""
+	FFmpeg   string  // the FFmpeg that joins picture and sound, or ""
+	Login            // the first one that is tried
+	More     []Login // the ones after it, each when the site still asks for a login
+	Subs     string  // subtitles beside the video (ValidSubs)
+	AutoSubs bool    // also those the site wrote down or translated by itself
+	Plugins  string  // the folder of VideoCatcher's part of yt-dlp (Plugin.Ready), or ""
 
 	// Another, when not nil, is told of every further way that is tried
 	// after a failure, and why (for the log).
@@ -483,10 +653,16 @@ func (p Page) args(more ...string) []string {
 	if p.Cookies != "" {
 		args = append(args, "--cookies", p.Cookies)
 	}
+	if p.Browser != "" {
+		args = append(args, "--cookies-from-browser", p.Browser)
+	}
 	return append(args, "--", p.URL)
 }
 
-// loadArgs load one video as an MP4. Parts missing on the server are left
+// loadArgs load one video as an MP4, or only its sound. The files are named
+// by the video's place on the page and its format, not by the title (that
+// one comes with CBN): a run that goes on after a pause finds its parts
+// again, and never mixes those of two qualities. Parts missing on the server are left
 // out only when the run before stopped at one (ways), and are counted;
 // --no-quiet, because --print alone hides what partsWatch reads. Several
 // videos on a page without a choice (Item 0): the first ones are loaded and
@@ -496,14 +672,25 @@ func (p Page) loadArgs(out string) []string {
 	if p.Item > 0 {
 		items = strconv.Itoa(p.Item)
 	}
-	return p.args(append(p.ways.args(true, p.Agent), "--no-playlist", "--playlist-items", items, "--newline", "--no-mtime", "--progress", "--no-quiet",
+	a := p.ways.args(true, p.Agent)
+	if f := soundFormats[p.Quality]; f != "" {
+		format := "m4a"
+		if p.Quality == SoundMP3 {
+			format = "mp3"
+		}
+		a = append(a, "-f", f, "-x", "--audio-format", format, "--audio-quality", "0", "--embed-metadata")
+	} else {
+		a = append(a, "--merge-output-format", "mp4")
+	}
+	return p.args(append(a, "--no-playlist", "--playlist-items", items, "--newline", "--no-mtime", "--progress", "--no-quiet",
 		"--print", "before_dl:CBL %(live_status)s",
-		"--print", "before_dl:CBF %(duration)s %(height)s",
+		"--print", "before_dl:CBF %(duration)s %(height)s %(filesize,filesize_approx)s",
+		"--print", "before_dl:CBN %(filename)j %(title)S",
 		"--print", "before_dl:CBI %(requested_formats.:.{format_id,filesize,filesize_approx})j %(title)s",
 		"--progress-template", "download:CBP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
-		"--merge-output-format", "mp4", "--concurrent-fragments", atOnce,
+		"--concurrent-fragments", atOnce,
 		"--retry-sleep", "fragment:exp=1:20",
-		"--windows-filenames", "--trim-filenames", "150", "-o", filepath.Join(out, "%(title)s.%(ext)s"))...)
+		"--windows-filenames", "-o", filepath.Join(out, "%(playlist_index|0)s-%(format_id).60B.%(ext)s"))...)
 }
 
 // portalProgress reads yt-dlp's lines. A video comes in parts (the
@@ -521,11 +708,13 @@ type portalProgress struct {
 	share   float64
 	speed   meter
 	parts   partsWatch
-	stop    func()     // ends the run (partsWatch); may be nil
-	live    *recording // begins when the video is a live stream; may be nil
-	isNow   bool       // the video that comes now is one
-	seconds float64    // how long the video is that comes now (CBF)
-	lines   int        // how high its picture is
+	stop    func()            // ends the run (partsWatch); may be nil
+	live    *recording        // begins when the video is a live stream; may be nil
+	isNow   bool              // the video that comes now is one
+	seconds float64           // how long the video is that comes now (CBF)
+	lines   int               // how high its picture is
+	total   float64           // its size, 0: not known
+	names   map[string]string // the titles by the files they are loaded into (CBN)
 }
 
 func (p *portalProgress) Write(b []byte) (int, error) {
@@ -554,9 +743,18 @@ func (p *portalProgress) read(line string) {
 		return
 	}
 	if rest, ok := strings.CutPrefix(line, "CBF "); ok {
-		seconds, lines, _ := strings.Cut(rest, " ")
-		p.seconds, _ = strconv.ParseFloat(seconds, 64) // ignore the errors: "NA" is not known
-		p.lines, _ = strconv.Atoi(lines)
+		f := append(strings.Fields(rest), "", "", "")
+		p.seconds, _ = strconv.ParseFloat(f[0], 64) // ignore the errors: "NA" is not known
+		p.lines, _ = strconv.Atoi(f[1])
+		p.total, _ = strconv.ParseFloat(f[2], 64)
+		return
+	}
+	if rest, ok := strings.CutPrefix(line, "CBN "); ok {
+		var file string
+		if dec := json.NewDecoder(strings.NewReader(rest)); dec.Decode(&file) == nil {
+			file = filepath.Base(file)
+			p.names[strings.TrimSuffix(file, filepath.Ext(file))] = strings.TrimSpace(rest[dec.InputOffset():])
+		}
 		return
 	}
 	f := strings.Fields(line)
@@ -589,14 +787,15 @@ func (p *portalProgress) read(line string) {
 		share = p.share
 	}
 	r := p.speed.report(share, p.whole+got)
-	r.Title, r.Missing = p.title, p.parts.all()
+	r.Title, r.Missing, r.Total = p.title, p.parts.all(), int64(p.total)
 	p.fn(r)
 }
 
 // begin reads what CBI says of the video that comes now: the list of its
 // parts ("NA" or empty: one part) and the title.
 func (p *portalProgress) begin(said string) {
-	*p = portalProgress{fn: p.fn, line: p.line, stop: p.stop, live: p.live, isNow: p.isNow, seconds: p.seconds, lines: p.lines, parts: partsWatch{skipping: p.parts.skipping}}
+	*p = portalProgress{fn: p.fn, line: p.line, stop: p.stop, live: p.live, isNow: p.isNow, seconds: p.seconds, lines: p.lines,
+		total: p.total, names: p.names, parts: partsWatch{skipping: p.parts.skipping}}
 	var parts []struct {
 		Size   float64 `json:"filesize"`
 		Approx float64 `json:"filesize_approx"`
@@ -613,7 +812,7 @@ func (p *portalProgress) begin(said string) {
 	if p.title = strings.TrimSpace(said); p.title == "NA" {
 		p.title = ""
 	}
-	p.fn(Report{Share: -1, Left: -1, Title: p.title, Seconds: p.seconds, Lines: p.lines})
+	p.fn(Report{Share: -1, Left: -1, Title: p.title, Seconds: p.seconds, Lines: p.lines, Total: int64(p.total)})
 	if p.isNow && p.live != nil && p.live.quit == nil {
 		p.live.title = p.title
 		p.live.start()
@@ -696,12 +895,13 @@ func (p Page) run(ctx context.Context, stdout io.Writer, silence time.Duration, 
 
 // load is one run of yt-dlp that loads into out. It gives the file when it
 // was finished here (a live stream), else "": it is in out. gone: the run
-// ended because a part of the video is not on the server.
-func (p Page) load(ctx context.Context, dir, out string, progress Progress) (file string, gone bool, err error) {
+// ended because a part of the video is not on the server. names gets the
+// titles by the files.
+func (p Page) load(ctx context.Context, dir, out string, names map[string]string, progress Progress) (file string, gone bool, err error) {
 	ctx2, stop := context.WithCancel(ctx)
 	defer stop()
 	var mu sync.Mutex // a live stream is reported by its watcher
-	said := &portalProgress{stop: stop, parts: partsWatch{skipping: p.ways.skipGaps}, fn: func(r Report) {
+	said := &portalProgress{stop: stop, names: names, parts: partsWatch{skipping: p.ways.skipGaps}, fn: func(r Report) {
 		mu.Lock()
 		defer mu.Unlock()
 		progress(r)
@@ -745,6 +945,10 @@ const (
 	checkPause  = 300 * time.Millisecond // how often a check looks
 )
 
+// worthKeeping: with so much loaded, a break of the connection is no reason
+// to look for another way.
+const worthKeeping = 1 << 20
+
 var errEnough = errors.New("enough of the video is there")
 
 // Check finds out whether the video of p loads: it begins to load it like
@@ -776,34 +980,75 @@ func Check(ctx context.Context, p Page, dir string) (file string, err error) {
 
 // Portal loads the video of p with yt-dlp into dir and gives its path.
 // After a failure it tries what else may help (ways). A live stream is
-// recorded (live.go).
+// recorded (live.go). A run that was ended (a pause, the end of the
+// program) or lost the connection goes on where it was when dir is the same.
+// The file is called like the video; its subtitles lie beside it (SubsOf).
 func Portal(ctx context.Context, p Page, dir string, progress Progress) (string, error) {
 	out := filepath.Join(dir, "dl")
+	note := filepath.Join(dir, "ways.json")
+	p.takeUp(note)
+	names := map[string]string{}
+	goesOn := dropFragments(out)
 	for {
 		if err := os.MkdirAll(out, 0o700); err != nil {
 			return "", err
 		}
-		file, gone, err := p.load(ctx, dir, out, progress)
-		if err == nil && file != "" {
-			return file, nil
+		file, gone, err := p.load(ctx, dir, out, names, progress)
+		if err == nil && file == "" {
+			file, err = largest(out, p.URL)
+			if err != nil {
+				return "", err
+			}
 		}
 		if err == nil {
-			return largest(out, p.URL)
+			p.loadSubs(ctx, dir, file)
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			return called(file, names)
 		}
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
+		if goesOn && strings.Contains(err.Error(), "HTTP Error 416") { // what was there is whole, or of another file
+			goesOn = false
+			if err := os.RemoveAll(out); err != nil {
+				return "", err
+			}
+			continue
+		}
+		if OnTheWay(err) && p.Plugins != "" && folderSize(out) > worthKeeping {
+			return "", err // the next try goes on with what is there
+		}
 		if err := p.next(err, gone); err != nil {
 			return "", err
 		}
-		// Every try begins anew. Going on where the last one stopped would
-		// lose parts without a word: with several parts at a time yt-dlp
-		// notes the wrong place in its .ytdl file (it counts the parts that
-		// arrived, not the ones that are in the file).
+		// Every further way begins anew: what it loads may be another file.
+		// (To go on in the same way after a break is right only with
+		// videocatcher_resume.py of the plugins: with several parts at a time
+		// yt-dlp alone notes the wrong place in its .ytdl file.)
 		if err := os.RemoveAll(out); err != nil {
 			return "", err
 		}
+		p.keepWays(note)
 	}
+}
+
+// fragment is a part of a stream that is not in the file yet.
+var fragment = regexp.MustCompile(`\.part-Frag\d+(\.part)?$`)
+
+// dropFragments makes out, the folder of a run that was ended, ready to go
+// on, and says whether there is something in it. The few parts that were on
+// their way are loaded again: of one that had just become whole yt-dlp asks
+// for the rest, is refused (416) ten times, and gives the video up.
+func dropFragments(out string) bool {
+	entries, _ := os.ReadDir(out) // ignore: then there is nothing
+	for _, e := range entries {
+		if fragment.MatchString(e.Name()) {
+			_ = os.Remove(filepath.Join(out, e.Name())) // ignore: then yt-dlp says what is wrong
+		}
+	}
+	return len(entries) > 0
 }
 
 // largest is the largest finished file in out: a page can hold several videos.
@@ -812,18 +1057,83 @@ func largest(out, address string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	best, size := "", int64(-1)
+	best, size, half := "", int64(-1), true
 	for _, e := range entries {
 		ext := strings.ToLower(filepath.Ext(e.Name()))
-		if e.IsDir() || ext == ".part" || ext == ".ytdl" || ext == ".temp" {
+		stem := strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))
+		if e.IsDir() || ext == ".part" || ext == ".ytdl" || ext == ".temp" || strings.HasSuffix(stem, ".temp") || subExt[ext] {
 			continue
 		}
-		if fi, err := e.Info(); err == nil && fi.Size() > size {
-			best, size = filepath.Join(out, e.Name()), fi.Size()
+		// Picture or sound alone only when there is nothing else.
+		one := formatSuffix.MatchString(stem)
+		if fi, err := e.Info(); err == nil && (half && !one || half == one && fi.Size() > size) {
+			best, size, half = filepath.Join(out, e.Name()), fi.Size(), one
 		}
 	}
 	if best == "" {
 		return "", explain("Unsupported URL: " + address)
 	}
 	return best, nil
+}
+
+// subExt: endings of subtitle files.
+var subExt = map[string]bool{".srt": true, ".vtt": true, ".ass": true, ".ssa": true, ".ttml": true, ".srv3": true, ".json3": true, ".lrc": true}
+
+// nameBytes is the most a title may take of a file name: the ending and the
+// language of a subtitle need room too, and a vault takes 150 (drive.ValidName).
+const nameBytes = 130
+
+// called gives the finished file, and the subtitles beside it, the name of
+// the video. names are the titles by the files they were loaded into.
+func called(file string, names map[string]string) (string, error) {
+	dir, base := filepath.Split(file)
+	ext := filepath.Ext(base)
+	stem := strings.TrimSuffix(base, ext)
+	title := names[stem]
+	if title == "" {
+		return file, nil
+	}
+	for len(title) > nameBytes {
+		_, n := utf8.DecodeLastRuneInString(title)
+		title = title[:len(title)-n]
+	}
+	title = strings.TrimRight(title, " .") // Windows takes no name that ends so
+	if title == "" || title == stem {
+		return file, nil
+	}
+	for _, sub := range SubsOf(file) {
+		name := filepath.Base(sub)
+		if err := os.Rename(sub, filepath.Join(dir, title+strings.TrimPrefix(name, stem))); err != nil {
+			return "", err
+		}
+	}
+	to := filepath.Join(dir, title+ext)
+	return to, os.Rename(file, to)
+}
+
+// SubsOf are the subtitles that lie beside file: "Film.de.srt" of "Film.mp4".
+func SubsOf(file string) []string {
+	dir, base := filepath.Split(file)
+	stem := strings.TrimSuffix(base, filepath.Ext(base)) + "."
+	entries, _ := os.ReadDir(dir) // ignore: then there are none
+	var subs []string
+	for _, e := range entries {
+		ext := filepath.Ext(e.Name())
+		if e.Type().IsRegular() && strings.HasPrefix(e.Name(), stem) && (ext == ".srt" || ext == ".vtt") &&
+			len(e.Name()) > len(stem)+len(ext) && len(subs) < subsMax {
+			subs = append(subs, filepath.Join(dir, e.Name()))
+		}
+	}
+	return subs
+}
+
+// Leftover makes a finished file of a live stream whose recording in dir was
+// ended with the program: such a stream is on only once. "" when there is
+// nothing of it.
+func Leftover(ctx context.Context, p Page, dir string) (string, error) {
+	file, err := p.keepRecorded(ctx, filepath.Join(dir, "dl"))
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	return file, err
 }
