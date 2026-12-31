@@ -63,11 +63,21 @@ type wanted struct {
 	There string `json:"there,omitempty"`
 	Size  int64  `json:"size,omitempty"`
 	Mode  string `json:"mode,omitempty"`
+	// Other: There is another version of this film (versions.go), in the
+	// folder In of the vault; Marks says what is inside ("720p h264"), and
+	// Lines how high the picture of the new one is.
+	Other bool   `json:"other,omitempty"`
+	In    string `json:"in,omitempty"`
+	Marks string `json:"marks,omitempty"`
+	Lines int    `json:"lines,omitempty"`
 }
 
 // thereError: a video was not loaded because the folder has one of its name
 // already (the user's wish: no "Name (2)" nobody asked for).
-type thereError struct{ file drive.NamedFile }
+type thereError struct {
+	file  drive.NamedFile
+	other *otherFilm // nil: a file of the same name
+}
 
 func (e *thereError) Error() string { return "a video of this name is there" }
 
@@ -97,7 +107,7 @@ func (t fetchTask) there(ctx context.Context, title string) error {
 	}
 	for _, f := range files {
 		if sameTitle(f.Name, title) {
-			return userr.Wrap(&thereError{f}, http.StatusConflict, "The folder already has a video of this name.", "It was not loaded again, and nothing was changed. You choose what happens.")
+			return userr.Wrap(&thereError{file: f}, http.StatusConflict, "The folder already has a video of this name.", "It was not loaded again, and nothing was changed. You choose what happens.")
 		}
 	}
 	return nil
@@ -106,6 +116,8 @@ func (t fetchTask) there(ctx context.Context, title string) error {
 // fetchTask is what a job loads.
 type fetchTask struct {
 	d       *drive.Drive
+	vault   string
+	films   *vaultFilms // for other versions; nil: not looked for
 	folder  string
 	quality string
 	videos  []wanted
@@ -166,7 +178,8 @@ func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
 		return
 	}
-	if !whoOf(r).sees(req.Vault, folder) {
+	who := whoOf(r)
+	if !who.sees(req.Vault, folder) {
 		s.fail(w, r, errNotShared())
 		return
 	}
@@ -181,6 +194,12 @@ func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 		if v.Mode != "" && v.Mode != "keep" && (v.Mode != "replace" || !drive.ValidName(v.There) || !ytdlp.MediaName(v.There)) {
 			s.fail(w, r, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page."))
 			return
+		}
+		if v.Other && v.Mode == "replace" { // it deletes this file, once the new one is there
+			if v.In, err = drive.Clean(v.In); err != nil || !who.sees(req.Vault, path.Join(v.In, v.There)) {
+				s.fail(w, r, errNotShared())
+				return
+			}
 		}
 		u, err := ytdlp.ParseURL(v.URL)
 		if err == nil && !checked[u.Hostname()] {
@@ -206,7 +225,10 @@ func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	task := fetchTask{d: d, folder: folder, quality: req.Quality, videos: req.Videos}
+	task := fetchTask{d: d, vault: req.Vault, folder: folder, quality: req.Quality, videos: req.Videos}
+	if slices.ContainsFunc(req.Videos, func(v wanted) bool { return v.Mode == "" }) {
+		task.films = newVaultFilms(d, s.nameRules(), func(p string) bool { return who.sees(req.Vault, p) })
+	}
 	info := jobOf(r, jobs.Job{Kind: "fetch", Vault: req.Vault, Dir: folder, Count: len(req.Videos), Title: req.Videos[0].Title})
 	id := s.jobs.StartLive(info, func(ctx context.Context, _ *drive.Progress, steps jobs.Steps, live jobs.Live) error {
 		return s.fetchJob(ctx, task, steps, live)
@@ -218,6 +240,9 @@ func (s *Server) apiFetch(w http.ResponseWriter, r *http.Request) {
 // one fails with its own reason; of several the others go on, and the page
 // lists what did not load.
 func (s *Server) fetchJob(ctx context.Context, t fetchTask, steps jobs.Steps, live jobs.Live) error {
+	if t.films != nil {
+		go t.films.read(ctx)
+	}
 	now := fetchLive{Of: len(t.videos), Quality: t.quality}
 	for i, v := range t.videos {
 		now.N, now.Title, now.Speed, now.Left = i+1, v.Title, 0, 0
@@ -247,8 +272,12 @@ func (s *Server) fetchJob(ctx context.Context, t fetchTask, steps jobs.Steps, li
 		}
 		s.log.Warn("video not loaded", "site", site, "err", err)
 		v.Title, v.There, v.Size, v.Mode = now.Title, "", 0, ""
+		v.Other, v.In, v.Marks, v.Lines = false, "", "", 0
 		if have := (*thereError)(nil); errors.As(err, &have) {
 			v.There, v.Size = have.file.Name, have.file.Size
+			if o := have.other; o != nil {
+				v.Other, v.In, v.Marks, v.Lines = true, o.in, o.marks, o.lines
+			}
 		}
 		now.Again = append(slices.Clone(now.Again), v)
 		if len(t.videos) == 1 {
@@ -316,6 +345,20 @@ func (s *Server) fetchOnce(ctx context.Context, t fetchTask, v wanted, steps job
 	least := int64(fetchMin)
 	loading, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
+	looked := make(chan struct{}) // another version was looked for
+	look := func(r ytdlp.Report) {
+		title := said
+		go func() {
+			defer close(looked)
+			if err := s.otherVersion(loading, t, title, r); err != nil {
+				stop(err)
+			}
+		}()
+	}
+	begun := v.Mode != "" || t.films == nil
+	if begun {
+		close(looked)
+	}
 	file, err := s.loadVideo(loading, work, v, t.quality, steps, func(r ytdlp.Report) {
 		if r.Live > 0 {
 			least = 0 // ended by the user after a minute, it is still what the user wanted
@@ -327,9 +370,19 @@ func (s *Server) fetchOnce(ctx context.Context, t fetchTask, v wanted, steps job
 				stop(err)
 			}
 		}
+		if !begun && r.Live == 0 && (r.Title != "" || r.Share >= 0) {
+			begun = true
+			look(r)
+		}
 		steps("load", r.Share)
 		report(r)
 	})
+	if err == nil && begun {
+		select {
+		case <-looked:
+		case <-time.After(versionsLast): // it is loaded, nobody waits long for a slow cloud
+		}
+	}
 	if err, have := context.Cause(loading), (*thereError)(nil); ctx.Err() == nil && errors.As(err, &have) {
 		return err
 	}
@@ -348,7 +401,7 @@ func (s *Server) fetchOnce(ctx context.Context, t fetchTask, v wanted, steps job
 	steps("save", 0)
 	mode, target := drive.UploadKeep, path.Join(t.folder, name)
 	switch {
-	case v.Mode == "replace" && strings.EqualFold(name, v.There):
+	case v.Mode == "replace" && !v.Other && strings.EqualFold(name, v.There):
 		mode = drive.UploadReplace
 	case v.Mode == "" && least > 0: // what was recorded of a live stream is there only once
 		if err := t.there(ctx, name); err != nil {
@@ -358,6 +411,9 @@ func (s *Server) fetchOnce(ctx context.Context, t fetchTask, v wanted, steps job
 	}
 	if _, err = s.saveWorkAs(ctx, t.d, file, target, time.Now(), mode, steps); err != nil || v.Mode != "replace" || mode == drive.UploadReplace {
 		return err
+	}
+	if v.Other {
+		return t.dropOther(ctx, v)
 	}
 	// The old one has another ending. It goes only now that the new one is
 	// in the folder, and only when it still is what the user was asked about.

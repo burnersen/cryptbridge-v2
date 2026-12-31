@@ -156,6 +156,10 @@ type Report struct {
 	// Missing counts the parts the site does not have; the video is loaded
 	// without them.
 	Missing int
+	// Seconds is how long the video is and Lines how high its picture, as far
+	// as the site says so (0: not known).
+	Seconds float64
+	Lines   int
 	// Live is how long a live stream is being recorded (0: it is none) and
 	// Bytes how much of it there is.
 	Live  time.Duration
@@ -494,6 +498,7 @@ func (p Page) loadArgs(out string) []string {
 	}
 	return p.args(append(p.ways.args(true, p.Agent), "--no-playlist", "--playlist-items", items, "--newline", "--no-mtime", "--progress", "--no-quiet",
 		"--print", "before_dl:CBL %(live_status)s",
+		"--print", "before_dl:CBF %(duration)s %(height)s",
 		"--print", "before_dl:CBI %(requested_formats.:.{format_id,filesize,filesize_approx})j %(title)s",
 		"--progress-template", "download:CBP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
 		"--merge-output-format", "mp4", "--concurrent-fragments", atOnce,
@@ -506,19 +511,21 @@ func (p Page) loadArgs(out string) []string {
 // site tells them, and the title; CBP is how far the part now is, and each
 // new part starts at 0 again. CBL before it says whether it is live.
 type portalProgress struct {
-	fn    Progress
-	line  []byte
-	title string
-	sizes []float64 // of the parts; 0: not known
-	part  int
-	last  float64 // bytes of the part now
-	whole float64 // bytes of the parts before
-	share float64
-	speed meter
-	parts partsWatch
-	stop  func()     // ends the run (partsWatch); may be nil
-	live  *recording // begins when the video is a live stream; may be nil
-	isNow bool       // the video that comes now is one
+	fn      Progress
+	line    []byte
+	title   string
+	sizes   []float64 // of the parts; 0: not known
+	part    int
+	last    float64 // bytes of the part now
+	whole   float64 // bytes of the parts before
+	share   float64
+	speed   meter
+	parts   partsWatch
+	stop    func()     // ends the run (partsWatch); may be nil
+	live    *recording // begins when the video is a live stream; may be nil
+	isNow   bool       // the video that comes now is one
+	seconds float64    // how long the video is that comes now (CBF)
+	lines   int        // how high its picture is
 }
 
 func (p *portalProgress) Write(b []byte) (int, error) {
@@ -544,6 +551,12 @@ func (p *portalProgress) read(line string) {
 	}
 	if rest, ok := strings.CutPrefix(line, "CBL "); ok {
 		p.isNow = rest == "is_live"
+		return
+	}
+	if rest, ok := strings.CutPrefix(line, "CBF "); ok {
+		seconds, lines, _ := strings.Cut(rest, " ")
+		p.seconds, _ = strconv.ParseFloat(seconds, 64) // ignore the errors: "NA" is not known
+		p.lines, _ = strconv.Atoi(lines)
 		return
 	}
 	f := strings.Fields(line)
@@ -583,7 +596,7 @@ func (p *portalProgress) read(line string) {
 // begin reads what CBI says of the video that comes now: the list of its
 // parts ("NA" or empty: one part) and the title.
 func (p *portalProgress) begin(said string) {
-	*p = portalProgress{fn: p.fn, line: p.line, stop: p.stop, live: p.live, isNow: p.isNow, parts: partsWatch{skipping: p.parts.skipping}}
+	*p = portalProgress{fn: p.fn, line: p.line, stop: p.stop, live: p.live, isNow: p.isNow, seconds: p.seconds, lines: p.lines, parts: partsWatch{skipping: p.parts.skipping}}
 	var parts []struct {
 		Size   float64 `json:"filesize"`
 		Approx float64 `json:"filesize_approx"`
@@ -600,7 +613,7 @@ func (p *portalProgress) begin(said string) {
 	if p.title = strings.TrimSpace(said); p.title == "NA" {
 		p.title = ""
 	}
-	p.fn(Report{Share: -1, Left: -1, Title: p.title})
+	p.fn(Report{Share: -1, Left: -1, Title: p.title, Seconds: p.seconds, Lines: p.lines})
 	if p.isNow && p.live != nil && p.live.quit == nil {
 		p.live.title = p.title
 		p.live.start()

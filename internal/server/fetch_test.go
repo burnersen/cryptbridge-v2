@@ -423,6 +423,16 @@ func TestFetchWithRealYtDlp(t *testing.T) {
 	if got := p.list(id, ""); got != "In a script.mp4 Stream.mp4 Two films (2).mp4 With a hole.mp4" {
 		t.Errorf("vault: %s", got)
 	}
+
+	// The same film once more, into another folder: yt-dlp says how long it
+	// is, so the version that is there is found.
+	p.mustPost("/api/files/mkdir", map[string]string{"vault": id, "dir": "", "name": "Else"})
+	out = p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "Else", "videos": []any{map[string]any{"url": srv.URL + "/Stream.m3u8"}}})
+	j = p.waitJob(out["job"].(string))
+	live, _ = j["live"].(map[string]any)
+	if again, _ := live["again"].([]any); j["state"] != "failed" || len(again) != 1 || again[0].(map[string]any)["there"] != "Stream.mp4" || again[0].(map[string]any)["other"] != true {
+		t.Fatalf("another version: %v", j)
+	}
 }
 
 // A video whose name the folder has already is not loaded a second time, and
@@ -506,5 +516,74 @@ head -c 6291456 /dev/zero > "dl/A film part 1.mp4"
 	}
 	if got := p.list(id, ""); !strings.Contains(got, "Second.mp4") {
 		t.Errorf("vault: %s", got)
+	}
+}
+
+// A film that is in the vault in another version is asked about, wherever
+// it lies, but not a film of another length that only shares the name.
+func TestFetchFindsAnotherVersion(t *testing.T) {
+	p, id := vaultPage(t)
+	site := videoSite(t)
+	film, err := os.ReadFile("../probe/testdata/hevc-ac3.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.mustPost("/api/files/mkdir", map[string]string{"vault": id, "dir": "", "name": "Old"})
+	if code, out := p.upload(id, "Old/A.film.cf.480p.h265.mp4", string(film), ""); code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	waitFor(t, func() bool { // it is on its way to the vault for a moment
+		return p.mustPost("/api/doubles", map[string]any{"vault": id, "path": ""})["files"] == float64(1)
+	})
+	seconds := p.mustPost("/api/doubles/look", map[string]any{"vault": id, "path": "Old/A.film.cf.480p.h265.mp4"})["seconds"].(float64)
+	fakeFFmpeg(t, p, "exit 0\n")
+	site2 := func(long string) {
+		fakeYtDlp(t, p, "echo 'CBF "+long+" 1080'\necho 'CBI NA A film'\necho 'CBP 1 2 NA'\nsleep 2\nhead -c 6291456 /dev/zero > 'dl/A film.mp4'\n")
+	}
+	load := func(v map[string]any) map[string]any {
+		return p.waitJob(p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "videos": []map[string]any{v}})["job"].(string))
+	}
+	watch := map[string]any{"url": site + "/watch"}
+
+	site2(strconv.FormatFloat(seconds, 'f', 1, 64))
+	j := load(watch)
+	if e, _ := j["error"].(map[string]any); j["state"] != "failed" || e["msg"] != "You have this film already, in another version." {
+		t.Fatalf("not asked: %v", j)
+	}
+	again := j["live"].(map[string]any)["again"].([]any)[0].(map[string]any)
+	if again["there"] != "A.film.cf.480p.h265.mp4" || again["in"] != "Old" || again["other"] != true || again["marks"] != "48p h265" || again["lines"] != float64(1080) || again["size"] != float64(len(film)) {
+		t.Errorf("the page shows %v", again)
+	}
+	if got := p.list(id, ""); got != "Old/" && got != "Old" {
+		t.Errorf("vault: %s", got)
+	}
+	again["mode"] = "keep"
+	if j := load(again); j["state"] != "done" {
+		t.Fatalf("keep: %v", j)
+	}
+	if got := p.list(id, "Old"); got != "A.film.cf.480p.h265.mp4" {
+		t.Errorf("Old: %s", got)
+	}
+	p.job("/api/files/delete", map[string]any{"vault": id, "paths": []string{"A film.mp4"}})
+
+	again["mode"] = "replace"
+	if j := load(again); j["state"] != "done" {
+		t.Fatalf("replace: %v", j)
+	}
+	if top, old := p.list(id, ""), p.list(id, "Old"); !strings.Contains(top, "A film.mp4") || old != "" {
+		t.Errorf("vault: %s, Old: %s", top, old)
+	}
+	p.job("/api/files/delete", map[string]any{"vault": id, "paths": []string{"A film.mp4"}})
+
+	// Another film of that name; and one whose length nobody says.
+	if code, out := p.upload(id, "Old/A.film.cf.480p.h265.mp4", string(film), ""); code != http.StatusOK {
+		t.Fatalf("%d %v", code, out)
+	}
+	for _, long := range []string{"5400", "NA"} {
+		site2(long)
+		if j := load(watch); j["state"] != "done" {
+			t.Fatalf("length %s: %v", long, j)
+		}
+		p.job("/api/files/delete", map[string]any{"vault": id, "paths": []string{"A film.mp4"}})
 	}
 }

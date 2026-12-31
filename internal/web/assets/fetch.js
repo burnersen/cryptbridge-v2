@@ -315,13 +315,21 @@ const Fetch = (() => {
     Files.watchJobs();
   }
 
+  // otherText says which other version of the film v is there, and what the
+  // new one has.
+  function otherText(v) {
+    const file = (v.in ? v.in + "/" : "") + v.there;
+    return [T("In another version:") + " " + file, v.marks, v.size > 0 ? UI.size(v.size) : "", v.lines > 0 ? T("the new one: {lines}", { lines: v.lines + "p" }) : ""].filter(Boolean).join(" · ");
+  }
+
   // answers are the buttons for the videos that are there already.
   function answers(j, there) {
     const b = (mode, text) => h("button", { type: "button", class: "ghost", "data-k": mode, "data-act": "fetch-again", "data-id": j.id, "data-mode": mode, text });
     return h("div", { class: "fetch-there", "data-k": "there" },
-      there.map((v) => h("small", { text: T("In the folder:") + " " + v.there + (v.size > 0 ? " · " + UI.size(v.size) : "") })),
+      there.map((v) => h("small", { text: v.other ? otherText(v) : T("In the folder:") + " " + v.there + (v.size > 0 ? " · " + UI.size(v.size) : "") })),
       h("div", {}, b("leave", T("Leave it")), b("replace", T("Replace")), b("keep", T("Keep both"))),
-      h("small", { class: "muted", text: T("Replace: the old file goes once the new one is loaded. Keep both: the new one gets a number.") }));
+      h("small", { class: "muted", text: there.every((v) => v.other) ? T("Replace: the version you have goes once the new one is loaded. Keep both: both stay.") :
+        T("Replace: the old file goes once the new one is loaded. Keep both: the new one gets a number.") }));
   }
 
   // jobLines is what the panel shows of a job beside its step: which of

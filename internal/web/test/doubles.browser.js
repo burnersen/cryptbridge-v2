@@ -171,6 +171,19 @@ async function there(browser, desktop) {
     assert.deepEqual(asked.map((v) => [v.mode, v.there]), answer === "leave" ? [] : [[answer, old]]);
     assert.deepEqual(sent.at(-1), ["clear", "j" + i]);
   }
+  // Another version of the film, in another folder: which one, where it is,
+  // and what the new one has.
+  sent = [];
+  jobs = [job("other", [{ ...isThere, there: "Nordsee.720p.h264.mp4", other: true, in: "Alt/Reisen", marks: "720p h264", lines: 1080 }])];
+  jobs[0].error = { msg: "You have this film already, in another version.", hint: "It was not loaded, and nothing was changed. You choose what happens." };
+  await page.evaluate(() => Files.showPanel());
+  await page.waitForSelector(".fetch-there [data-id=other][data-mode=replace]");
+  const text = await page.textContent(".fetch-there");
+  assert.ok(text.includes("In anderer Fassung: Alt/Reisen/Nordsee.720p.h264.mp4 · 720p h264 · 1") && text.includes("die neue: 1080p") && text.includes("Deine vorhandene Fassung"), text);
+  await shot(page, "other-phone");
+  await page.click(".fetch-there [data-mode=replace]");
+  await page.waitForFunction(() => !document.querySelector(".fetch-there"));
+  assert.deepEqual(sent.filter((x) => x[0] === "fetch").map((x) => [x[1].videos[0].mode, x[1].videos[0].other, x[1].videos[0].in]), [["replace", true, "Alt/Reisen"]]);
   // Beside one that failed for another reason: each has its own button.
   sent = [];
   jobs = [job("mixed", [isThere, failed])];
