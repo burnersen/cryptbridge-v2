@@ -145,7 +145,13 @@ func (s *Server) apiSecondState(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"step": st, "owner": sender.owner}
+	keys, err := s.app.Passkeys(sender.accountID())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// host: the name a new passkey would be for, "" where there are none.
+	out := map[string]any{"step": st, "owner": sender.owner, "passkeys": keys, "host": s.hostOfPasskeys(r)}
 	if sender.owner {
 		s.mu.Lock()
 		rm := s.remote

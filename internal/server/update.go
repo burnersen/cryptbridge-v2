@@ -84,20 +84,45 @@ func (s *Server) apiUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"latest": rel.Version(), "state": update.Decide(s.opt.Version, rel.Tag), "way": s.updateWay()})
 }
 
-// updateFree refuses while work runs: the restart would cut it off.
-func (s *Server) updateFree() error {
-	if s.jobs.Busy() || s.app.PendingUploads() > 0 {
-		return userr.New(http.StatusConflict, "Work is still running.", "The restart would cut it off. Wait until the jobs and uploads are done, then try again.")
+// updateFree refuses while work runs that the restart would cut off, and says
+// what it is (0.59: the user saw "work is running" and found nothing). With
+// anyway the user has read that and wants it all the same. Files from a
+// drive are no reason: they go on by themselves afterwards.
+func (s *Server) updateFree(anyway bool) error {
+	jobs, files := s.jobs.Busy(), s.app.PageUploads()
+	if anyway || len(jobs) == 0 && files == 0 {
+		if n := len(jobs) + s.app.PendingUploads(); n > 0 {
+			s.log.Info("another version while something is on its way", "jobs", len(jobs), "uploads", s.app.PendingUploads())
+		}
+		return nil
 	}
-	return nil
+	var err *userr.Error
+	switch {
+	case len(jobs) == 1:
+		err = userr.New(http.StatusConflict, "Still running: {title}.", "The restart would cut it off. Wait until it is done (menu, Running tasks), or go on anyway.").With("title", jobs[0].Title)
+	case len(jobs) > 1:
+		err = userr.New(http.StatusConflict, "Still running: {title} and {n} more.", "The restart would cut it off. Wait until it is done (menu, Running tasks), or go on anyway.").With("title", jobs[0].Title).With("n", strconv.Itoa(len(jobs)-1))
+	default:
+		err = userr.New(http.StatusConflict, "Files a page is uploading just now: {n}.", "The restart would cut it off. Wait until it is done (menu, Running tasks), or go on anyway.").With("n", strconv.Itoa(files))
+	}
+	return err.With("anyway", "1") // the page offers it
+}
+
+// wantsAnyway reads whether the user goes on although something runs.
+func wantsAnyway(r *http.Request) (bool, error) {
+	var req struct {
+		Anyway bool `json:"anyway"`
+	}
+	err := readJSON(r, &req)
+	return req.Anyway, err
 }
 
 // updateBegin takes the one place for an update or the way back.
-func (s *Server) updateBegin() error {
+func (s *Server) updateBegin(anyway bool) error {
 	if s.updateWay() != "self" {
 		return userr.New(http.StatusConflict, "This copy of the program cannot replace itself.", "On a server: sudo cryptbridge-v2-setup update. Else download the new version and put it in place of the old one.")
 	}
-	if err := s.updateFree(); err != nil {
+	if err := s.updateFree(anyway); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -118,8 +143,8 @@ func (s *Server) updateEnd() {
 // askHelper asks the setup of the server for what ("update" or "back").
 // The file says only that it is there; the answer to the page comes at
 // once, the restart follows when the setup is done.
-func (s *Server) askHelper(w http.ResponseWriter, r *http.Request, what, version string) {
-	if err := s.updateFree(); err != nil {
+func (s *Server) askHelper(w http.ResponseWriter, r *http.Request, what, version string, anyway bool) {
+	if err := s.updateFree(anyway); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -168,6 +193,11 @@ func (s *Server) helperFailed() string {
 // apiUpdateInstall: POST /api/update/install loads the newest release,
 // checks it, puts it in place (the old one stays as .bak) and starts it.
 func (s *Server) apiUpdateInstall(w http.ResponseWriter, r *http.Request) {
+	anyway, err := wantsAnyway(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if s.updateWay() == "helper" {
 		rel, err := update.Newest(r.Context(), updateClient, updateReleases)
 		if err != nil {
@@ -178,10 +208,10 @@ func (s *Server) apiUpdateInstall(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, userr.New(http.StatusConflict, "There is no newer version.", "Nothing was changed."))
 			return
 		}
-		s.askHelper(w, r, "update", rel.Version())
+		s.askHelper(w, r, "update", rel.Version(), anyway)
 		return
 	}
-	if err := s.updateBegin(); err != nil {
+	if err := s.updateBegin(anyway); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -212,7 +242,7 @@ func (s *Server) apiUpdateInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Once more, now that the download is done: nothing may have begun.
-	if err := s.updateFree(); err != nil {
+	if err := s.updateFree(anyway); err != nil {
 		_ = os.Remove(fresh) // ignore: the refusal counts; a leftover is written over next time
 		s.fail(w, r, err)
 		return
@@ -229,15 +259,20 @@ func (s *Server) apiUpdateInstall(w http.ResponseWriter, r *http.Request) {
 // apiUpdateBack: POST /api/update/back brings the version before back (and
 // keeps this one as the backup, so the same click undoes it).
 func (s *Server) apiUpdateBack(w http.ResponseWriter, r *http.Request) {
+	anyway, err := wantsAnyway(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if s.updateWay() == "helper" {
 		if !update.HasBackup(s.opt.Exe) {
 			s.fail(w, r, userr.New(http.StatusConflict, "There is no version from before an update.", "Nothing was changed."))
 			return
 		}
-		s.askHelper(w, r, "back", "")
+		s.askHelper(w, r, "back", "", anyway)
 		return
 	}
-	if err := s.updateBegin(); err != nil {
+	if err := s.updateBegin(anyway); err != nil {
 		s.fail(w, r, err)
 		return
 	}

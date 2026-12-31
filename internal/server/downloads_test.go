@@ -78,7 +78,7 @@ func TestDownloadTakesABreak(t *testing.T) {
 	if j := p.step(job, "paused"); j["paused"] != true || j["state"] != "running" {
 		t.Fatalf("job %v", j)
 	}
-	if p.srv.jobs.Busy() {
+	if len(p.srv.jobs.Busy()) > 0 {
 		t.Error("a paused download puts an update off")
 	}
 	p.mustPost("/api/jobs/pause", map[string]any{"id": job, "on": false})

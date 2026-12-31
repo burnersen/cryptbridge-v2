@@ -20,6 +20,7 @@ import (
 	"path"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -41,11 +42,16 @@ type Account struct {
 	Must bool       `json:"must,omitempty"`
 	// Players are the streaming passwords (player.go).
 	Players []Player `json:"players,omitempty"`
+	// Passkeys sign in without the password (passkey.go). Cut counts the
+	// ones taken back: then every session ends (Stamp).
+	Passkeys []Passkey `json:"passkeys,omitempty"`
+	Cut      int       `json:"cut,omitempty"`
 }
 
 // Clone returns a deep copy.
 func (a Account) Clone() Account {
 	a.Rules, a.Players, a.Step = slices.Clone(a.Rules), slices.Clone(a.Players), a.Step.Clone()
+	a.Passkeys = ClonePasskeys(a.Passkeys)
 	return a
 }
 
@@ -54,7 +60,9 @@ func (a Account) NeedsStep() bool { return a.Must || a.Step.On() }
 
 // Stamp changes when the password or the second step does: every session
 // from before ends.
-func (a Account) Stamp() string { return a.Hash + "|" + a.Step.Secret }
+func (a Account) Stamp() string {
+	return a.Hash + "|" + a.Step.Secret + "|" + strconv.Itoa(a.Cut)
+}
 
 // Rule ticks (Allow) or leaves out a folder or file of a vault. Path is
 // relative to the top of the vault, "" for the whole vault.

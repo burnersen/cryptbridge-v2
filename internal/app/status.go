@@ -221,20 +221,33 @@ func (a *App) Status() Status {
 // PendingUploads counts the files of all vaults that are not in their
 // vault yet.
 func (a *App) PendingUploads() int {
+	drives, page := a.uploadsNow()
+	return drives + page
+}
+
+// PageUploads counts the files a page is sending just now: a restart would
+// cut them off. Files from a drive wait in the cache on the disk and go on by
+// themselves after it.
+func (a *App) PageUploads() int {
+	_, page := a.uploadsNow()
+	return page
+}
+
+func (a *App) uploadsNow() (drives, page int) {
 	a.mu.Lock()
 	open := make([]*drive.Drive, 0, len(a.open))
 	for _, d := range a.open {
 		open = append(open, d)
 	}
 	a.mu.Unlock()
-	n := 0
 	for _, d := range open {
-		n += uploadsOf(d.VFS().Stats()).Pending() + d.Sending()
+		drives += uploadsOf(d.VFS().Stats()).Pending()
+		page += d.Sending()
 	}
 	for _, c := range a.arrivingNow() {
-		n += c
+		page += c
 	}
-	return n
+	return drives, page
 }
 
 // uploadsOf reads the counts of rclone's cache from the statistics of a

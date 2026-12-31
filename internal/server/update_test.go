@@ -5,9 +5,11 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/update"
 )
 
@@ -127,6 +131,45 @@ func TestUpdateOnlyOnAClick(t *testing.T) {
 	p.mustPost("/api/update/back", map[string]any{})
 	if got, _ := os.ReadFile(exe); string(got) != oldProgram || *restarts != 2 {
 		t.Fatal("the version before is not back")
+	}
+}
+
+// What the restart would cut off is named, and the user may go on anyway.
+func TestUpdateSaysWhatIsRunning(t *testing.T) {
+	updateHelperDir = t.TempDir()
+	requests := filepath.Join(updateHelperDir, "requests")
+	if err := os.Mkdir(requests, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p, _, _ := updatePage(t, true)
+	fakeReleases(t, "v1.4.0", map[string]string{update.SumsName: sumOf(newProgram) + "  x\n"})
+	var ids []string
+	t.Cleanup(func() {
+		for _, id := range ids {
+			p.srv.jobs.Cancel(id)
+		}
+		p.srv.jobs.Wait()
+	})
+	start := func(title string) {
+		ids = append(ids, p.srv.jobs.Start(jobs.Job{Kind: "cut", Title: title}, func(ctx context.Context, _ *drive.Progress) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}))
+	}
+	start("Film.mkv")
+	if code, body := p.post("/api/update/install", map[string]any{}); code != http.StatusConflict || !strings.Contains(fmt.Sprint(body), "Film.mkv") || !strings.Contains(fmt.Sprint(body), "anyway:1") {
+		t.Fatalf("%d %v", code, body)
+	}
+	start("Second.mkv")
+	if code, body := p.post("/api/update/install", map[string]any{}); code != http.StatusConflict || !strings.Contains(fmt.Sprint(body), "n:1") {
+		t.Fatalf("%d %v", code, body)
+	}
+	if _, err := os.Stat(filepath.Join(requests, "update")); err == nil {
+		t.Fatal("asked for although something runs")
+	}
+	p.mustPost("/api/update/install", map[string]any{"anyway": true})
+	if _, err := os.Stat(filepath.Join(requests, "update")); err != nil {
+		t.Fatal(err)
 	}
 }
 

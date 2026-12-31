@@ -39,7 +39,7 @@ func TestJobsEndFailAndStop(t *testing.T) {
 	if j := wait(t, r, bad); j.State != Failed || j.Error == nil {
 		t.Fatalf("bad: %+v", j)
 	}
-	if !r.Busy() || !r.Cancel(slow) {
+	if len(r.Busy()) == 0 || !r.Cancel(slow) {
 		t.Fatal("the slow job should run and stop")
 	}
 	if j := wait(t, r, slow); j.State != Cancelled || j.Error != nil {
@@ -122,19 +122,19 @@ func TestPause(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	})
-	if got := <-said; got != "on" || r.Busy() || !r.Pause(id, true) {
+	if got := <-said; got != "on" || len(r.Busy()) > 0 || !r.Pause(id, true) {
 		t.Fatal(got)
 	}
 	if j, _ := r.Get(id); <-said != "paused" || !j.Paused || !r.Pause(id, false) {
 		t.Fatal("not paused")
 	}
-	if <-said != "on" || !r.Pause(id, false) || <-said != "hold" || !r.Busy() { // "try now"
+	if <-said != "on" || !r.Pause(id, false) || <-said != "hold" || len(r.Busy()) == 0 { // "try now"
 		t.Fatal("does not go on")
 	}
 	r.Cancel(id)
 	r.Wait()
 	other := r.Start(Job{Kind: "copy"}, func(ctx context.Context, _ *drive.Progress) error { <-ctx.Done(); return ctx.Err() })
-	if r.Pause(other, true) || !r.Busy() || r.Pause("x", true) {
+	if r.Pause(other, true) || len(r.Busy()) == 0 || r.Pause("x", true) {
 		t.Error("a job that knows no break")
 	}
 	r.Cancel(other)

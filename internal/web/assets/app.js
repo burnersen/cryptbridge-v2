@@ -131,6 +131,7 @@
     el("lock-autostart-field").hidden = true;
     el("lock-repeat").required = false;
     el("lock-forgot").hidden = true;
+    el("lock-passkey").hidden = el("lock-passkey-hint").hidden = !(state.passkeys && Second.canPasskey());
     el("lock-submit").textContent = T("Sign in");
     el("lock-password").value = "";
     (asOwner || el("lock-name").value ? el("lock-password") : el("lock-name")).focus();
@@ -155,6 +156,25 @@
       () => { UI.closeDialog(); signOut(); });
   }
 
+  async function signedIn() {
+    state = await get("/api/state");
+    el("lock-password").value = "";
+    askCode(false);
+    vaults = [];
+    applyMode();
+    if (!pageOpen()) { showLock(); return; }
+    showMain();
+  }
+
+  // Face ID, a finger or Windows Hello in the place of all the fields.
+  async function passkeySignIn() {
+    const box = el("lock-error");
+    showError(box, null);
+    await UI.busy(el("lock-passkey"), T("Checking …"), async () => {
+      try { if (await Second.passkeySignIn()) await signedIn(); } catch (err) { showError(box, err); }
+    });
+  }
+
   async function submitSignIn() {
     const box = el("lock-error");
     showError(box, null);
@@ -165,13 +185,7 @@
           ? await post("/api/owner/unlock", Object.assign({ password: el("lock-password").value }, step))
           : await post("/api/account/signin", Object.assign({ name: el("lock-name").value.trim(), password: el("lock-password").value }, step));
         if (res.needsCode) { askCode(true); return; }
-        state = await get("/api/state");
-        el("lock-password").value = "";
-        askCode(false);
-        vaults = [];
-        applyMode();
-        if (!pageOpen()) { showLock(); return; }
-        showMain();
+        await signedIn();
       } catch (err) {
         showError(box, err);
         el(el("lock-code-field").hidden ? "lock-password" : "lock-code").select();
@@ -949,6 +963,7 @@
 
     el("lock-form").addEventListener("submit", submitLock);
     el("lock-owner").addEventListener("click", () => { asOwner = !asOwner; showSignIn(); });
+    el("lock-passkey").addEventListener("click", passkeySignIn);
     el("lock-forgot").addEventListener("click", () => Dialogs.forgot(async () => {
       state = await get("/api/state");
       showLock();

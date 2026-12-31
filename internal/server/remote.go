@@ -313,6 +313,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 	mux.HandleFunc("GET /api/state", rm.apiState)
 	mux.HandleFunc("POST /api/account/signin", requireJSON(rm.apiSignIn))
 	mux.HandleFunc("POST /api/account/signout", requireJSON(rm.apiSignOut))
+	mux.HandleFunc("POST /api/passkey", requireJSON(rm.apiPasskeySignIn))
 	// Also for an account that has to set its second step up first.
 	mux.HandleFunc("GET /api/second", rm.signedIn(s.apiSecondState))
 	mux.HandleFunc("POST /api/second", rm.signedIn(requireJSON(s.apiSecond)))
@@ -334,6 +335,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/probe":          requireJSON(s.apiProbe),
 		"GET /api/ffmpeg":          s.apiFFmpeg,
 		"GET /api/text":            s.apiText,
+		"POST /api/passkeys":       requireJSON(s.apiPasskeys),
 		"POST /api/players/add":    requireJSON(s.apiAddPlayer),
 		"POST /api/players/remove": requireJSON(s.apiRemovePlayer),
 		"GET /api/thumb":           s.apiThumb,
@@ -461,6 +463,9 @@ func (rm *remote) apiState(w http.ResponseWriter, r *http.Request) {
 		if acc, ok := rm.sessions.find(r, rm.s.app.Account); ok {
 			out["signedIn"], out["name"], out["admin"] = true, acc.Name, acc.Admin
 			out["mustStep"] = acc.Must && !acc.Step.On()
+		}
+		if host := rm.passkeyHost(r); host != "" {
+			out["passkeys"] = rm.s.app.AnyPasskey(host, rm.opt.Owner)
 		}
 	}
 	writeJSON(w, out)
