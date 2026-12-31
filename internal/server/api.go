@@ -327,8 +327,10 @@ func (s *Server) apiList(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("hidden") != "1" {
 		list = slices.DeleteFunc(list, func(e drive.Entry) bool { return e.Hidden })
 	}
-	entries := s.withWatched(r, id, list)
-	s.markSheets(id, entries)
+	entries, has := s.withWatched(r, id, list), s.keptSheets(id)
+	for i, e := range list {
+		entries[i].Overview = has(e)
+	}
 	writeJSON(w, map[string]any{"entries": entries, "hidden": hidden})
 }
 

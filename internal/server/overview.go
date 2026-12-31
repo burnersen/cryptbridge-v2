@@ -133,21 +133,18 @@ func (s *Server) keepSheet(vault string, e drive.Entry, made sheet.Sheet) error 
 	return s.sheetCache().Put(k, sheetKey(vault, e), raw)
 }
 
-// markSheets says of every film whether it has an overview (0.63, the user's
-// wish: a dot beside its picture), with one look at the disk for all.
-func (s *Server) markSheets(vault string, list []listEntry) {
-	film := func(e listEntry) bool { return !e.Dir && e.Kind == "video" }
-	if !slices.ContainsFunc(list, film) {
-		return
-	}
-	k, err := s.app.Keyring()
-	if err != nil {
-		return
-	}
-	kept := s.sheetCache().Kept(k, vault)
-	for i := range list {
-		list[i].Overview = film(list[i]) && kept(list[i].Size, list[i].Modified)
-	}
+// keptSheets tells of the films of a vault which have an overview (0.63, the
+// user's wish: a dot beside its picture). The disk is looked at once, at the
+// first film.
+func (s *Server) keptSheets(vault string) func(drive.Entry) bool {
+	kept := sync.OnceValue(func() func(int64, time.Time) bool {
+		k, err := s.app.Keyring()
+		if err != nil {
+			return func(int64, time.Time) bool { return false } // locked meanwhile
+		}
+		return s.sheetCache().Kept(k, vault)
+	})
+	return func(e drive.Entry) bool { return !e.Dir && e.Kind == "video" && kept()(e.Size, e.Modified) }
 }
 
 // ---------- making one ----------

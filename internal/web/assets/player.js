@@ -49,6 +49,7 @@ const Player = (() => {
     const c = { vault, entry, list: (list || []).filter((e) => !e.dir), opts: Object.assign({}, opts), media: null, controls: null,
       saved: 0, ended: false, closed: false, at: opts && opts.at };
     delete c.opts.at; // counts for this film only, not for the next one
+    if (entry.kind !== "video") PlayerBar.bare(false);
     const kinds = steppable(entry.kind);
     const same = c.list.filter((e) => kinds.includes(e.kind));
     const i = same.findIndex((e) => e.path === entry.path);
@@ -355,6 +356,7 @@ const Player = (() => {
     finish();
     Picture.leave();
     PlayerBar.sleepStop();
+    PlayerBar.bare(false);
     if (how !== "back" && history.state && history.state.cb2Viewer) {
       if (how === "stay") history.replaceState(null, ""); else history.back();
     }

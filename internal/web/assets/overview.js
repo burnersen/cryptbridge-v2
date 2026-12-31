@@ -79,6 +79,16 @@ const Overview = (() => {
     return box;
   }
 
+  // cutOut gives the box img the moment c of the overview o as its picture.
+  const pct = (at, part, whole) => (whole > part ? 100 * at / (whole - part) : 0) + "%";
+  function cutOut(img, o, c) {
+    img.style.aspectRatio = c.w + " / " + c.h;
+    img.style.backgroundImage = "url(\"" + o.url + "\")";
+    img.style.backgroundSize = 100 * o.w / c.w + "% " + 100 * o.h / c.h + "%";
+    img.style.backgroundPosition = pct(c.x, c.w, o.w) + " " + pct(c.y, c.h, o.h);
+    return img;
+  }
+
   // tiles shows the same on a phone, with times one can read and the facts as
   // text: in the grid that was chosen (0.62.1; before, always two side by
   // side, so another grid seemed to do nothing), or large, by choice.
@@ -93,15 +103,10 @@ const Overview = (() => {
         h("button", { type: "button", class: v === large ? "active" : "", "aria-pressed": String(v === large), onclick: () => { UI.remember("overviewLarge", v ? "1" : ""); way(v); }, text })));
     };
     way(cols > 2 && UI.recall("overviewLarge", ["1", ""], "") === "1");
-    const pct = (at, part, whole) => (whole > part ? 100 * at / (whole - part) : 0) + "%";
     return h("div", { class: "ov-phone" },
       h("div", { class: "ov-side" }, o.lines.length ? h("div", { class: "ov-facts" }, o.lines.map((l) => h("p", {}, l.head ? h("span", { class: "muted", text: l.head + " " }) : null, l.items.join(" · ")))) : null, size),
       (grid.append(...o.cells.map((c) => {
-        const img = h("span", { class: "ov-tile-pic" });
-        img.style.aspectRatio = c.w + " / " + c.h;
-        img.style.backgroundImage = "url(\"" + o.url + "\")";
-        img.style.backgroundSize = 100 * o.w / c.w + "% " + 100 * o.h / c.h + "%";
-        img.style.backgroundPosition = pct(c.x, c.w, o.w) + " " + pct(c.y, c.h, o.h);
+        const img = cutOut(h("span", { class: "ov-tile-pic" }), o, c);
         return h("button", { type: "button", class: "ov-tile", "aria-label": T("Play from {time}", { time: long(c.at) }), onclick: () => onpick(c.at) }, img, h("span", { class: "ov-tile-at", text: long(c.at) }));
       })), grid));
   }
@@ -425,5 +430,5 @@ const Overview = (() => {
       l.bad ? h("ul", { class: "left", "data-k": "failed" }, l.failed.map((f) => h("li", { text: f.name + ": " + T(f.msg) }))) : null].filter(Boolean);
   }
 
-  return { show, hold, create, of, forget, ended, lines };
+  return { show, hold, create, of, cutOut, forget, ended, lines };
 })();

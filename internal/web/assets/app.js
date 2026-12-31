@@ -726,13 +726,14 @@
       ["size:1gb..5gb", T("From 1 to 5 GB. size:1gb is about 1 GB.")],
       ["date:today", T("Changed today. Also yesterday, week, month, year, 7d, 2025, 2025-03, 14.03.2025, 2024..2025, date>2025.")],
       ["folder:series", T("Only what lies in a folder with this in its name.")],
+      ["overview:no", T("Films without an overview; overview:yes those that have one.")],
       ["film|series", T("One or the other.")],
       ["type:empty", T("Empty folders.")],
     ];
     UI.openDialog([
       h("h2", { text: T("How to search") }),
       h("div", { class: "search-rules" }, ...rows.flatMap(([ex, text]) => [h("code", { text: ex }), h("span", { text })])),
-      h("p", { class: "hint", text: T("Upper and lower case and accents do not count. German words work too: typ:bild, endung:ts, größe>1gb, datum:heute, ordner:serien, leer:.") }),
+      h("p", { class: "hint", text: T("Upper and lower case and accents do not count. German words work too: typ:bild, endung:ts, größe>1gb, datum:heute, ordner:serien, leer:, übersicht:nein.") }),
       h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", text: T("Close"), onclick: () => UI.closeDialog() })),
     ], () => el("search").focus());
   }
@@ -1127,6 +1128,29 @@
 
   // The rows the arrow keys go through: the entries of the folder, on the
   // start page the films to continue and the vaults, or the hits.
+  // headroom: on a phone held sideways the bar and the head of the list take
+  // most of the screen, so they go while one scrolls down and come back with
+  // the first bit upwards (0.63, the user's choice). Only a finger does that,
+  // never the page itself, which scrolls to the row one came from.
+  function headroom() {
+    const low = window.matchMedia("(pointer: coarse) and (max-height: 520px)");
+    const root = document.documentElement, TURN = 24; // px, so a trembling finger does nothing
+    let turn = 0, finger = false;
+    const show = () => root.classList.remove("heads-away");
+    window.addEventListener("touchmove", () => { finger = true; }, { passive: true });
+    window.addEventListener("hashchange", () => { finger = false; show(); });
+    window.addEventListener("resize", () => { if (!low.matches) show(); });
+    document.addEventListener("focusin", (ev) => { if (ev.target.closest(".topbar, .folder-top")) show(); });
+    window.addEventListener("scroll", () => {
+      const y = Math.max(0, Math.min(window.scrollY, root.scrollHeight - window.innerHeight)); // without the rubber band of an iPhone
+      const away = root.classList.contains("heads-away");
+      if (!low.matches || !finger || y < 80 || document.activeElement === el("search")) { turn = y; show(); return; }
+      if (away ? y > turn : y < turn) turn = y; // goes on the same way
+      if (!away && y > turn + TURN) { root.classList.add("heads-away"); turn = y; }
+      else if (away && y < turn - TURN) { show(); turn = y; }
+    }, { passive: true });
+  }
+
   let reloadShown = () => {}; // reads anew what is on the page (init)
 
   function rows() {
@@ -1229,6 +1253,7 @@
     new ResizeObserver(() => document.documentElement.style.setProperty("--folder-top-h", el("folder-top").offsetHeight + "px"))
       .observe(el("folder-top"));
     el("refresh-button").addEventListener("click", refresh);
+    headroom();
     document.addEventListener("cb2-folders", redraw);
     document.addEventListener("cb2-reload", () => reloadShown());
     document.addEventListener("cb2-hidden", () => { if (Computer.is(route.vault) && !el("folder-view").hidden) { if (hits) search(); stayReload(); } });

@@ -425,7 +425,7 @@ func (d *Drive) searchDisk(ctx context.Context, dir string, q *Query, how Search
 			if !isDir {
 				e.Size, e.Kind = x.Size(), KindOf(name)
 			}
-			if q.Match(e) && (how.May == nil || how.May(e.Path)) {
+			if q.Match(e) && how.takes(q, e) {
 				res.Hits = append(res.Hits, e)
 			}
 		}

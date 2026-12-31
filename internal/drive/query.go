@@ -23,6 +23,8 @@ package drive
 //	folder:series    also ordner:, in: - a folder on the way has this in its
 //	                 name
 //	type:empty       empty folders (also leer:, empty:)
+//	overview:no      films without an overview, overview:yes with one (also
+//	                 übersicht:nein, übersicht:ja)
 //	film|series      one or the other
 //
 // Letters and digits are compared without case and accents; space, dot,
@@ -55,6 +57,9 @@ type Query struct {
 	dates   []func(time.Time) bool
 	folders []func(dir string) bool // on the path of the folder the entry is in
 	empty   bool
+	// overview: "yes", "no" or "" (not asked); only films. Who searches knows
+	// which have one (SearchHow.Overview).
+	overview string
 }
 
 // NeedsTree reports whether the query asks for what only the index knows.
@@ -64,7 +69,7 @@ func (q *Query) NeedsTree() bool { return q.empty }
 func (q *Query) Empty() bool {
 	return len(q.words) == 0 && len(q.phrases) == 0 && len(q.not) == 0 &&
 		len(q.kinds) == 0 && len(q.exts) == 0 && len(q.sizes) == 0 &&
-		len(q.dates) == 0 && len(q.folders) == 0 && !q.empty
+		len(q.dates) == 0 && len(q.folders) == 0 && !q.empty && q.overview == ""
 }
 
 // fold makes a name comparable: lower case, accents removed, every run of
@@ -255,16 +260,18 @@ var (
 		"folder": "folder", "ordner": "folder", "dir": "folder",
 		"file": "file", "datei": "file", "dateien": "file", "files": "file",
 	}
-	dateKeys   = map[string]bool{"date": true, "datum": true}
-	folderKeys = map[string]bool{"folder": true, "ordner": true, "in": true}
-	emptyWords = map[string]bool{"empty": true, "leer": true}
-	dateFilter = regexp.MustCompile(`^(.+?)(<=|>=|<|>|=)(.+)$`)
-	oneSize    = regexp.MustCompile(`^([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]*)$`)
-	lastDays   = regexp.MustCompile(`^([0-9]{1,4})[dt]$`)
-	yearFirst  = regexp.MustCompile(`^([0-9]{4})(?:-([0-9]{1,2})(?:-([0-9]{1,2}))?)?$`)
-	yearLast   = regexp.MustCompile(`^(?:(?:([0-9]{1,2})\.)?([0-9]{1,2})\.)([0-9]{4})$`)
-	sizeFilter = regexp.MustCompile(`^(.+?)(<=|>=|<|>|=)([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]*)$`)
-	sizeUnits  = map[string]float64{"": 1, "b": 1, "k": 1e3, "kb": 1e3, "m": 1e6, "mb": 1e6, "g": 1e9, "gb": 1e9, "t": 1e12, "tb": 1e12}
+	dateKeys     = map[string]bool{"date": true, "datum": true}
+	folderKeys   = map[string]bool{"folder": true, "ordner": true, "in": true}
+	overviewKeys = map[string]bool{"overview": true, "übersicht": true, "uebersicht": true}
+	yesNo        = map[string]string{"yes": "yes", "ja": "yes", "no": "no", "nein": "no"}
+	emptyWords   = map[string]bool{"empty": true, "leer": true}
+	dateFilter   = regexp.MustCompile(`^(.+?)(<=|>=|<|>|=)(.+)$`)
+	oneSize      = regexp.MustCompile(`^([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]*)$`)
+	lastDays     = regexp.MustCompile(`^([0-9]{1,4})[dt]$`)
+	yearFirst    = regexp.MustCompile(`^([0-9]{4})(?:-([0-9]{1,2})(?:-([0-9]{1,2}))?)?$`)
+	yearLast     = regexp.MustCompile(`^(?:(?:([0-9]{1,2})\.)?([0-9]{1,2})\.)([0-9]{4})$`)
+	sizeFilter   = regexp.MustCompile(`^(.+?)(<=|>=|<|>|=)([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]*)$`)
+	sizeUnits    = map[string]float64{"": 1, "b": 1, "k": 1e3, "kb": 1e3, "m": 1e6, "mb": 1e6, "g": 1e9, "gb": 1e9, "t": 1e12, "tb": 1e12}
 )
 
 // filter takes a filter word; false: it is none, search it as text.
@@ -305,6 +312,9 @@ func (q *Query) filter(t string) bool {
 		return false
 	}
 	switch {
+	case overviewKeys[key]:
+		q.overview = yesNo[strings.ToLower(value)]
+		return q.overview != ""
 	case typeKeys[key] && emptyWords[strings.ToLower(value)]:
 		q.empty = true
 		return true
@@ -505,6 +515,9 @@ func (q *Query) Match(e Entry) bool {
 // name as the search compares it, empty whether it is an empty folder.
 func (q *Query) match(e Entry, dir, folded string, empty bool) bool {
 	if q.Empty() || (q.empty && !empty) {
+		return false
+	}
+	if q.overview != "" && (e.Dir || KindOf(e.Name) != "video") {
 		return false
 	}
 	if len(q.kinds) > 0 {

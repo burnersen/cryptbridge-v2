@@ -34,6 +34,7 @@ func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	if !who.owner {
 		how.May = func(p string) bool { return who.reaches(id, p) }
 	}
+	how.Overview = s.keptSheets(id)
 	if strings.TrimSpace(v.Get("q")) == "" { // the field was opened: get ready
 		d.WarmSearch()
 	}
@@ -57,9 +58,8 @@ func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	hits := make([]listEntry, len(res.Hits))
 	for i, e := range res.Hits {
-		hits[i].Entry = e
+		hits[i] = listEntry{Entry: e, Overview: how.Overview(e)}
 	}
-	s.markSheets(id, hits)
 	writeJSON(w, searchAnswer{res, hits})
 }
 

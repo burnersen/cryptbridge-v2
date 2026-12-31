@@ -93,6 +93,110 @@ async function stay(page, where) {
   assert.equal(await page.evaluate(() => getSelection().toString()), "", where + ": a finger that stays marks nothing");
 }
 
+const touches = async (page) => {
+  const cdp = await page.context().newCDPSession(page);
+  return (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+};
+
+// peek: the time line shows where one lands, from the overview.
+async function peek(page, way) {
+  await page.evaluate(() => document.querySelector("#viewer video").pause());
+  const b = await page.locator(".pseek").boundingBox();
+  const y = b.y + b.height / 2;
+  for (const share of [0.02, 0.5, 0.98]) {
+    const x = b.x + b.width * share;
+    if (share === 0.5 || way === "computer" || way === "window") await page.mouse.move(x, y); // a mouse only rests there
+    if (way !== "computer" && way !== "window") await page.evaluate((v) => { const s = document.querySelector(".pseek"); s.value = v; s.dispatchEvent(new Event("input")); }, share * 1000);
+    await page.waitForSelector(".ppeek:not([hidden])");
+    const seen = await page.evaluate(() => { const r = document.querySelector(".ppeek").getBoundingClientRect(), s = document.querySelector(".pseek").getBoundingClientRect();
+      return { x: r.x, right: r.right, y: r.y, bottom: r.bottom, line: s.y, w: innerWidth, time: document.querySelector(".ppeek-time").textContent, pic: getComputedStyle(document.querySelector(".ppeek-pic")).backgroundImage }; });
+    assert.ok(seen.x >= 0 && seen.right <= seen.w && seen.y >= 0 && seen.bottom <= seen.line + 2, way + ", the picture above the time line: " + JSON.stringify(seen));
+    assert.match(seen.pic, /^url\("blob:/);
+    assert.ok(Math.abs(Number(seen.time.split(":")[1]) + 60 * Number(seen.time.split(":")[0]) - 60 * share) < 2, seen.time);
+    if (share === 0.5) await shot(page, way + "-peek");
+  }
+  await page.evaluate(() => document.querySelector(".pseek").dispatchEvent(new Event("change")));
+  await page.mouse.move(3, 3);
+  await page.waitForFunction(() => document.querySelector(".ppeek").hidden);
+}
+
+// alone: held sideways a tap shows the film alone, the next one brings the
+// bars back, and it goes on playing meanwhile; upright a tap pauses as ever.
+async function alone(page, way, sideways) {
+  const paused = () => page.evaluate(() => document.querySelector("#viewer video").paused);
+  const high = () => page.evaluate(() => document.getElementById("viewer-body").getBoundingClientRect().height);
+  await page.evaluate(() => { const v = document.querySelector("#viewer video"); v.currentTime = 5; return v.play(); });
+  const was = await high();
+  await page.locator("#viewer video").tap();
+  await page.waitForTimeout(500);
+  if (!sideways) {
+    assert.ok(await paused(), way + ": a tap pauses");
+    assert.ok(await page.isVisible(".viewer-bar"));
+    return;
+  }
+  assert.ok(!await paused(), way + ": it goes on");
+  assert.ok(await page.isHidden(".viewer-bar") && await page.isHidden(".pctl"), way + ": the film alone");
+  assert.ok(Math.abs(await high() - page.viewportSize().height) < 1 && await high() > was + 80, way + ": all of the screen");
+  await shot(page, way + "-alone");
+  await page.locator("#viewer video").tap();
+  await page.waitForTimeout(500);
+  assert.ok(!await paused() && await page.isVisible(".viewer-bar") && await page.isVisible(".pctl"), way + ": the bars are back");
+  assert.equal(await high(), was);
+  // Closed while the film is alone: the next one has its bars.
+  await page.locator("#viewer video").tap();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => history.back());
+  await page.waitForSelector("#viewer", { state: "hidden" });
+  await row(page, LONG).locator(".name").click();
+  await page.waitForSelector("#viewer-overview:not([hidden])");
+  assert.ok(await page.isVisible(".viewer-bar") && await page.isVisible(".pctl"), way + ": opened anew");
+}
+
+// cutting: of the buttons of the file only its own stays, beside the name.
+async function cutting(page, way) {
+  await page.locator("#viewer-cut").tap();
+  await page.waitForSelector(".cut-track");
+  await shot(page, way + "-cut");
+  const phone = way === "upright" || way === "side";
+  assert.equal(await page.isHidden("#viewer-delete"), phone, way);
+  if (phone) {
+    const at = await page.evaluate(() => ["viewer-cut", "viewer-close"].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y + r.height / 2, r.right]; }));
+    assert.ok(Math.abs(at[0][1] - at[1][1]) < 6 && at[0][2] <= at[1][0], "in the row of the name: " + JSON.stringify(at));
+  }
+  await page.locator("#viewer-cut").tap();
+  await page.waitForSelector("#viewer-delete:visible");
+}
+
+// heads: held sideways the heads of a list go while a finger scrolls down
+// and come back with the first bit upwards.
+async function heads(page) {
+  const touch = await touches(page);
+  const drag = async (from, to) => {
+    await touch("touchStart", 300, from);
+    for (let i = 1; i <= 10; i++) { await touch("touchMove", 300, from + (to - from) * i / 10); await page.waitForTimeout(16); }
+    await touch("touchEnd");
+    await page.waitForTimeout(500);
+  };
+  const seen = () => page.evaluate(() => [".topbar", ".folder-top"].map((s) => document.querySelector(s).getBoundingClientRect().bottom > 1));
+  assert.deepEqual(await seen(), [true, true]);
+  await drag(380, 60);
+  await drag(380, 60);
+  assert.ok(await page.evaluate(() => scrollY) > 200);
+  assert.deepEqual(await seen(), [false, false], "gone while scrolling down");
+  await shot(page, "side-list-scrolled");
+  await drag(200, 270);
+  assert.deepEqual(await seen(), [true, true], "back with a bit upwards");
+  await drag(380, 60);
+  assert.deepEqual(await seen(), [false, false]);
+  await page.setViewportSize({ width: 393, height: 750 });
+  await page.waitForTimeout(300);
+  assert.deepEqual(await seen(), [true, true], "upright they stay");
+  await drag(600, 200);
+  assert.deepEqual(await seen(), [true, true]);
+  await page.setViewportSize({ width: 750, height: 393 });
+  await page.evaluate(() => scrollTo(0, 0));
+}
+
 async function screen(browser, first, [way, viewport, touch]) {
   const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: pictures ? 2 : 1, locale: "de-DE", storageState: await first.context().storageState() });
   const page = await context.newPage();
@@ -101,6 +205,7 @@ async function screen(browser, first, [way, viewport, touch]) {
   await row(page, LONG).waitFor();
   if (touch) await finger(page, way + ", the list");
   await shot(page, way + "-list");
+  if (way === "side") await heads(page);
   const press = (where) => (touch ? page.locator(where).tap() : page.locator(where).click());
   await row(page, LONG).locator(".name").click();
   await page.waitForFunction(() => { const m = document.querySelector("#viewer video"); return m && m.readyState > 1; }, null, { timeout: 15000 });
@@ -115,8 +220,12 @@ async function screen(browser, first, [way, viewport, touch]) {
     const w = seen.buttons.map((b) => b.w);
     assert.ok(Math.max(...w) - Math.min(...w) < 24, "about the same width: " + w);
   }
+  await peek(page, way);
+  if (touch) await alone(page, way, viewport.width > viewport.height);
+  if (touch && way !== "small") await cutting(page, way);
   // The question before deleting fits too, and goes away by itself.
   await press("#viewer-delete");
+  await page.waitForTimeout(200); // the button is let go
   assert.equal(await page.locator("#viewer-delete").innerText(), await page.evaluate(() => (document.querySelector("#viewer-delete .short").offsetParent ? "Sicher?" : "Wirklich löschen?")));
   await bar(page, LONG, way + ", asking");
   await shot(page, way + "-delete");
@@ -130,6 +239,7 @@ async function screen(browser, first, [way, viewport, touch]) {
   // From a search in the folders below: one button more.
   await page.fill("#search", "harbour");
   await row(page, "Below").waitFor({ timeout: 10000 });
+  await shot(page, way + "-search");
   await row(page, "Below").locator(".name").click();
   await page.waitForSelector("#viewer-folder:not([hidden])");
   await page.waitForSelector("#viewer-cut:not([hidden])");
@@ -169,8 +279,12 @@ async function dot(page) {
   await page.fill("#search", "harbour");
   await page.waitForFunction(() => document.querySelectorAll("#entries .entry").length === 2);
   assert.deepEqual(await dots(page), [LONG], "among the hits");
+  // The films that still need one, by a button.
   await page.fill("#search", "");
-  await row(page, "Other").waitFor();
+  await page.locator("#search-bar .chip", { hasText: "Without an overview" }).click();
+  await page.waitForFunction(() => { const t = [...document.querySelectorAll("#entries .name-text")].map((x) => x.textContent).sort().join(); return t === "Harbour.Below.mp4,Other.mp4"; }, null, { timeout: 10000 });
+  await page.locator("#search-bar .chip", { hasText: "Without an overview" }).click();
+  await page.locator("#entries .entry", { hasText: "Sub" }).first().waitFor();
   await page.evaluate(() => Thumbs.clear("", "", true));
   await page.waitForFunction(() => !document.querySelector("#entries .ov-dot"));
   await post(page, "/api/overview", { vault: await page.evaluate(() => location.hash.match(/v=([^&]+)/)[1]), path: LONG, make: true });
@@ -180,6 +294,7 @@ async function dot(page) {
   fs.mkdirSync(path.join(root, "films", "Sub"), { recursive: true });
   film(LONG, 60);
   film("Other.mp4", 20);
+  for (let i = 10; i < 50; i++) fs.writeFileSync(path.join(root, "films", "Page " + i + ".txt"), "text " + i);
   film(path.join("Sub", "Harbour.Below.mp4"), 20);
   const exe = path.join(root, "cryptbridge-v2");
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
