@@ -27,6 +27,7 @@ import (
 	"golang.org/x/net/webdav"
 
 	"github.com/burnersen/cryptbridge-v2/internal/access"
+	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 )
 
@@ -37,7 +38,9 @@ import (
 // make folders, upload, move, copy and delete (into the trash of the
 // vault). Players sign in with HTTP Basic on every request: a checked
 // password is kept for some minutes as a salted hash in memory, so the
-// slow Argon2id runs once, not for every piece of a film.
+// slow Argon2id runs once, not for every piece of a film. Players have
+// streaming passwords of their own (access/player.go), only for reading; an
+// account with a second step gets in here with these alone.
 
 const (
 	davPrefix   = "/dav"
@@ -55,6 +58,8 @@ type davAuth struct {
 type davAuthEntry struct {
 	account string
 	hash    string // of the account's password when it was checked
+	player  string // the streaming password it was, "" for the account's own
+	refused bool   // right, but not good here any more (app.PlayerNeedsOwn)
 	until   time.Time
 }
 
@@ -73,25 +78,38 @@ func (a *davAuth) key(name, password string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// known returns the account of a pair checked a moment ago, as it is now.
-func (a *davAuth) known(key string, lookup func(id string) (access.Account, bool)) (access.Account, bool) {
+// known answers a pair checked a moment ago for the account as it is now;
+// player is the id of a streaming password.
+func (a *davAuth) known(key string, lookup func(id string) (access.Account, bool)) (acc access.Account, player string, v app.PlayerVerdict) {
 	a.mu.Lock()
 	e, ok := a.byKey[key]
 	a.mu.Unlock()
 	if !ok || a.now().After(e.until) {
-		return access.Account{}, false
+		return access.Account{}, "", app.PlayerWrong
 	}
 	acc, found := lookup(e.account)
-	if !found || acc.Hash != e.hash {
-		a.mu.Lock()
-		delete(a.byKey, key)
-		a.mu.Unlock()
-		return access.Account{}, false
+	switch {
+	case !found:
+	case e.player != "":
+		p, _ := acc.PlayerByID(e.player)
+		if p.ID != "" && p.Works(a.now()) {
+			return acc, e.player, app.PlayerOK
+		}
+		return acc, e.player, app.PlayerNeedsOwn
+	case acc.Hash != e.hash || e.refused != acc.NeedsStep():
+		// Looked at anew: another password, a second step on or off.
+	case e.refused:
+		return acc, "", app.PlayerNeedsOwn
+	default:
+		return acc, "", app.PlayerOK
 	}
-	return acc, true
+	a.mu.Lock()
+	delete(a.byKey, key)
+	a.mu.Unlock()
+	return access.Account{}, "", app.PlayerWrong
 }
 
-func (a *davAuth) remember(key string, acc access.Account) {
+func (a *davAuth) remember(key string, acc access.Account, player string, refused bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := a.now()
@@ -100,7 +118,7 @@ func (a *davAuth) remember(key string, acc access.Account) {
 			delete(a.byKey, k)
 		}
 	}
-	a.byKey[key] = davAuthEntry{account: acc.ID, hash: acc.Hash, until: now.Add(davAuthKeep)}
+	a.byKey[key] = davAuthEntry{account: acc.ID, hash: acc.Hash, player: player, refused: refused, until: now.Add(davAuthKeep)}
 }
 
 // serveDAV answers everything under /dav/.
@@ -116,16 +134,20 @@ func (rm *remote) serveDAV(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "The program is locked on its computer. Ask its owner to unlock it.", http.StatusServiceUnavailable)
 		return
 	}
-	acc, ok := rm.davAccount(w, r)
+	sender, ok := rm.davAccount(w, r)
 	if !ok {
 		return
 	}
-	fsys := &davFS{s: rm.s, who: who{account: acc}}
+	fsys := &davFS{s: rm.s, who: sender}
 	switch r.Method {
 	case http.MethodOptions, http.MethodGet, http.MethodHead, "PROPFIND":
 		// read: for everyone
 	default:
-		if !acc.Admin {
+		if sender.reading {
+			http.Error(w, "A streaming password is only for reading.", http.StatusForbidden)
+			return
+		}
+		if !sender.account.Admin {
 			http.Error(w, "Only administrators may change files.", http.StatusForbidden)
 			return
 		}
@@ -166,38 +188,49 @@ func (rm *remote) serveDAV(w http.ResponseWriter, r *http.Request) {
 }
 
 // davAccount checks the Basic sign-in of the request; without one it asks
-// for it.
-func (rm *remote) davAccount(w http.ResponseWriter, r *http.Request) (access.Account, bool) {
+// for it. With a streaming password (0.55) the sender only reads.
+func (rm *remote) davAccount(w http.ResponseWriter, r *http.Request) (who, bool) {
+	refuse := func(text string) (who, bool) {
+		w.Header().Set("WWW-Authenticate", davRealm)
+		http.Error(w, text, http.StatusUnauthorized)
+		return who{}, false
+	}
 	name, password, ok := r.BasicAuth()
 	if !ok {
-		w.Header().Set("WWW-Authenticate", davRealm)
-		http.Error(w, "Please sign in.", http.StatusUnauthorized)
-		return access.Account{}, false
+		return refuse("Please sign in.")
 	}
 	key := rm.davAuth.key(name, password)
-	if acc, ok := rm.davAuth.known(key, rm.s.app.Account); ok {
-		return acc, true
+	acc, player, verdict := rm.davAuth.known(key, rm.s.app.Account)
+	if verdict == app.PlayerWrong {
+		byName := rm.brakes.get("name:" + strings.ToLower(strings.TrimSpace(name)))
+		byAddr := rm.brakes.get("addr:" + rm.client(r))
+		if d := max(byName.wait(), byAddr.wait()); d > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
+			http.Error(w, "Too many wrong tries. Wait a moment.", http.StatusTooManyRequests)
+			return who{}, false
+		}
+		acc, player, verdict = rm.s.app.SignInPlayer(name, password)
+		switch verdict {
+		case app.PlayerWrong:
+			byName.failed()
+			byAddr.failed()
+			rm.s.log.Warn("WebDAV sign-in refused", "client", rm.client(r))
+			return refuse("Wrong name or password.")
+		case app.PlayerNeedsOwn:
+			// Not a guess: a player still set up as before asks again and
+			// again. No brake, and other words in the log than fail2ban
+			// waits for, or the whole home of its owner would be shut out.
+			rm.s.log.Info("WebDAV: a player needs a streaming password", "account", acc.ID, "client", rm.client(r))
+		default:
+			byName.succeeded()
+			byAddr.succeeded()
+		}
+		rm.davAuth.remember(key, acc, player, verdict == app.PlayerNeedsOwn)
 	}
-	byName := rm.brakes.get("name:" + strings.ToLower(strings.TrimSpace(name)))
-	byAddr := rm.brakes.get("addr:" + rm.client(r))
-	if d := max(byName.wait(), byAddr.wait()); d > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
-		http.Error(w, "Too many wrong tries. Wait a moment.", http.StatusTooManyRequests)
-		return access.Account{}, false
+	if verdict == app.PlayerNeedsOwn {
+		return refuse("Video players need a streaming password for this account. Make one on the page: Menu > Sign-in and security.")
 	}
-	acc, ok := rm.s.app.SignIn(name, password)
-	if !ok {
-		byName.failed()
-		byAddr.failed()
-		rm.s.log.Warn("WebDAV sign-in refused", "client", rm.client(r))
-		w.Header().Set("WWW-Authenticate", davRealm)
-		http.Error(w, "Wrong name or password.", http.StatusUnauthorized)
-		return access.Account{}, false
-	}
-	byName.succeeded()
-	byAddr.succeeded()
-	rm.davAuth.remember(key, acc)
-	return acc, true
+	return who{account: acc, reading: player != ""}, true
 }
 
 // ---------- the tree: vaults as folders ----------
@@ -331,7 +364,7 @@ func (f *davFS) OpenFile(ctx context.Context, name string, flag int, perm os.Fil
 	if flag&(os.O_WRONLY|os.O_RDWR|os.O_CREATE|os.O_TRUNC|os.O_APPEND) != 0 {
 		// A LOCK on a new name (macOS Finder, Windows) makes an empty file
 		// first; anything else that writes goes through PUT.
-		if flag&os.O_CREATE == 0 || !f.who.account.Admin || t.p == "" {
+		if flag&os.O_CREATE == 0 || !f.who.account.Admin || f.who.reading || t.p == "" {
 			return nil, os.ErrPermission
 		}
 		if _, err := f.stat(t); errors.Is(err, os.ErrNotExist) {

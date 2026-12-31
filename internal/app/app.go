@@ -232,6 +232,11 @@ func (a *App) ChangeMaster(old, next string) error {
 		return userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be saved.", "The old master password still works. The log has the details.")
 	}
 	a.log.Info("master password changed")
+	if s, _, err := a.step(""); err == nil && len(s.Trusted) > 0 {
+		if err := a.ForgetDevices(""); err != nil {
+			a.log.Warn("remembered devices could not be forgotten", "err", err)
+		}
+	}
 	return nil
 }
 

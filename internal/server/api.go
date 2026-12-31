@@ -86,7 +86,7 @@ func (s *Server) apiUnlock(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request) {
-	if err := s.sessions.start(w, false); err != nil {
+	if err := s.sessions.start(w, fromFar(r)); err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "Something went wrong.", "The log file has the details."))
 		return
 	}

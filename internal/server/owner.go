@@ -17,7 +17,8 @@ import (
 // owner then gets the whole page, as on the computer itself: vaults,
 // clouds, accounts, settings. The session is the owner's session of the
 // page (session.go): it locks after the set idle time, and its cookie is
-// Secure. Wrong master passwords slow down per address and in all.
+// Secure. Wrong master passwords slow down per address and in all. With a
+// second step (second.go) a code is asked for too.
 
 // ownerHere reports whether the request comes from the signed-in owner.
 func (rm *remote) ownerHere(r *http.Request) bool {
@@ -25,7 +26,10 @@ func (rm *remote) ownerHere(r *http.Request) bool {
 }
 
 func (rm *remote) apiOwnerUnlock(w http.ResponseWriter, r *http.Request) {
-	var req passwordRequest
+	var req struct {
+		passwordRequest
+		stepAnswer
+	}
 	if err := readJSON(r, &req); err != nil {
 		rm.s.fail(w, r, err)
 		return
@@ -51,6 +55,9 @@ func (rm *remote) apiOwnerUnlock(w http.ResponseWriter, r *http.Request) {
 			rm.s.log.Warn("owner sign-in from another device refused", "client", rm.client(r))
 		}
 		rm.s.fail(w, r, err)
+		return
+	}
+	if !rm.secondStep(w, r, "", req.stepAnswer, "owner sign-in from another device refused", byAddr, rm.s.brake) {
 		return
 	}
 	byAddr.succeeded()

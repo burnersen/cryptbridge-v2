@@ -814,7 +814,8 @@ const Dialogs = (() => {
     const where = network(res);
     const list = h("ul", { class: "list" }, res.accounts.map((a) => h("li", {},
       h("span", { class: "grow" }, h("span", { text: a.name }),
-        h("span", { class: "hint", text: a.admin ? T("Administrator: sees everything and changes files") : a.vaults === 1 ? T("Watches only: sees something in 1 vault") : T("Watches only: sees something in {n} vaults", { n: a.vaults }) })),
+        h("span", { class: "hint", text: a.admin ? T("Administrator: sees everything and changes files") : a.vaults === 1 ? T("Watches only: sees something in 1 vault") : T("Watches only: sees something in {n} vaults", { n: a.vaults }) }),
+        a.step || a.must ? h("span", { class: "hint", text: a.step ? T("Second step (2FA): on") : T("Second step (2FA): not set up yet") }) : null),
       h("button", { type: "button", class: "link", text: T("Open"), onclick: () => accountPage(a.id) }))));
     if (!res.accounts.length) list.replaceChildren(h("li", {}, h("span", { class: "muted", text: T("No account yet.") })));
     openDialog([
@@ -867,9 +868,9 @@ const Dialogs = (() => {
         h("p", { text: T("In a browser of the other device:") }),
         ...links.map((l) => h("p", { class: "mono selectable", text: l })),
         links.length ? null : h("p", { class: "hint", text: T("Listening at {address}.", { address: res.address }) }),
-        h("p", { text: T("In a video player such as Infuse, Kodi or VLC: a WebDAV share with the name and password of an account.") }),
+        h("p", { text: T("In a video player such as Infuse, Kodi or VLC: a WebDAV share with the name of an account and a streaming password (open the account to make one).") }),
         ...dav.map((l) => h("p", { class: "mono selectable", text: l })),
-        links.length ? h("p", { class: "hint", text: T("In Infuse: Settings > Shares > Add share > WebDAV. Address {host}, port {port}, path /dav, then the name and password of an account.", { host: new URL(links[links.length - 1]).hostname, port: new URL(links[links.length - 1]).port || "80" }) }) : null,
+        links.length ? h("p", { class: "hint", text: T("In Infuse: Settings > Shares > Add share > WebDAV. Address {host}, port {port}, path /dav, then the name of the account and the streaming password.", { host: new URL(links[links.length - 1]).hostname, port: new URL(links[links.length - 1]).port || "80" }) }) : null,
         h("p", { class: "hint", text: T("At home the files travel unlocked, protected by the password only. Switch it on only in your own network, never in a hotel or café, and never open the port on your router.") }));
       firewall(box);
     }
@@ -953,6 +954,16 @@ const Dialogs = (() => {
       role.disabled = true;
       if (!await send("admin", { admin: role.value === "admin" })) { role.disabled = false; role.value = acc.admin ? "admin" : "watch"; }
     });
+    const must = h("input", { type: "checkbox", checked: acc.must || undefined });
+    must.addEventListener("change", async () => {
+      must.disabled = true;
+      if (!await send("must", { must: must.checked })) { must.disabled = false; must.checked = acc.must; }
+    });
+    const stepOff = h("button", { type: "button", class: "ghost danger-text", text: T("Switch off its second step") });
+    stepOff.addEventListener("click", async () => {
+      const yes = await confirmDialog(T("Switch off the second step of {name}?", { name: acc.name }), T("For when the phone with the codes is gone. Its devices are signed out, then the password is enough until it is set up anew."), T("Switch off"), true);
+      if (!yes || await send("stepoff", {})) accountPage(id);
+    });
     const remove = h("button", { type: "button", class: "ghost danger-text", text: T("Remove account") });
     remove.addEventListener("click", async () => {
       if (!await confirmDialog(T("Remove the account {name}?", { name: acc.name }), T("Devices signed in with it are signed out. Its places in films are deleted. The vaults are not touched."), T("Remove"), true)) { accountPage(id); return; }
@@ -966,6 +977,13 @@ const Dialogs = (() => {
       field(T("New password"), h("div", { class: "copyrow" }, pw, savePw), T("At least 8 characters. Devices signed in with the old one are signed out.")),
       field(T("May"), role),
       errBox,
+      h("h3", { text: T("Second step (2FA)") }),
+      h("p", { class: "hint", text: acc.step ? T("It is on: signing in also asks for a code of the app on the phone.") : T("It is off. Whoever uses the account switches it on: Menu > Sign-in and security.") }),
+      h("label", { class: "check" }, must, h("span", { text: T("This account must have a second step") },
+        h("span", { class: "hint", text: T("Until it is set up, the account sees nothing, and video players get in with a streaming password only.") }))),
+      acc.step ? h("div", { class: "row" }, stepOff) : null,
+      h("h3", { text: T("Streaming passwords") }),
+      Second.players(acc.players, acc.id, acc.step || acc.must, () => accountPage(id)),
       acc.admin
         ? h("p", { class: "note", text: T("Administrators see all vaults and everything in them.") })
         : ticks(acc, vaults),

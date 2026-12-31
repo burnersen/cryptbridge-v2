@@ -7,6 +7,7 @@ package server
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/burnersen/cryptbridge-v2/internal/control"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
@@ -22,6 +23,8 @@ func (s *Server) ControlHandler() http.Handler {
 	mux.HandleFunc("POST "+control.PathVault, requireJSON(s.ctlVault))
 	mux.HandleFunc("POST "+control.PathRemove, requireJSON(s.ctlRemove))
 	mux.HandleFunc("POST "+control.PathRemote, requireJSON(s.ctlRemote))
+	mux.HandleFunc("GET "+control.PathSecond, s.ctlSecond)
+	mux.HandleFunc("POST "+control.PathSecond, requireJSON(s.ctlSecondOff))
 	mux.HandleFunc("POST "+control.PathImport, requireJSON(s.ctlImport))
 	mux.HandleFunc("GET "+control.PathReport, s.ctlReport)
 	mux.HandleFunc("POST "+control.PathExport, requireJSON(s.apiExport))
@@ -171,6 +174,58 @@ func (s *Server) ctlRemote(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 	}
 	s.log.Info("access from other devices switched in the menu", "on", req.On)
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// ctlSecond says who has a second step at the sign-in (second.go).
+func (s *Server) ctlSecond(w http.ResponseWriter, r *http.Request) {
+	owner, err := s.app.StepInfo("")
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	list, err := s.app.Accounts()
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := control.Second{Owner: owner.On, Accounts: []control.SecondAccount{}}
+	for _, a := range list {
+		out.Accounts = append(out.Accounts, control.SecondAccount{Name: a.Name, On: a.Step, Must: a.Must})
+	}
+	writeJSON(w, out)
+}
+
+// ctlSecondOff switches a second step off: the way back in on a server
+// without a desktop when the phone with the codes is gone. Whoever reaches
+// this door has the user of the program already.
+func (s *Server) ctlSecondOff(w http.ResponseWriter, r *http.Request) {
+	var req control.SecondOffRequest
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	id := ""
+	if !req.Owner {
+		list, err := s.app.Accounts()
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		for _, a := range list {
+			if strings.EqualFold(a.Name, strings.TrimSpace(req.Name)) {
+				id = a.ID
+			}
+		}
+		if id == "" {
+			s.fail(w, r, userr.New(http.StatusNotFound, "This account does not exist.", ""))
+			return
+		}
+	}
+	if err := s.app.EndStep(id); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 

@@ -749,7 +749,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .viewer-body .message .primary { display: inline-block; margin-top: 8px; text-decoration: none; }
 /* The lock screen covers everything, also a playing film: the film goes on
    behind it (locking the page never stops what plays). */
-.lock-view { position: fixed; inset: 0; z-index: 25; overflow: auto; }
+.lock-view { position: fixed; inset: 0; z-index: 19; overflow: auto; }
 .vault-card .title svg, .continue .kind svg { width: 20px; height: 20px; stroke: var(--navy); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .continue .meta { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lock-card .check { text-align: left; margin: 4px 0 14px; font-size: 13.5px; }
@@ -1141,3 +1141,13 @@ select.chip option { background: var(--card); color: var(--fg); }
   #home-hits-block .section-title { flex-wrap: wrap; }
   #home-hits-info { order: 3; flex: 0 0 100%; margin: 0; }
 }
+
+/* Sign-in and security (second.js, 0.55) */
+.qr { display: block; width: min(240px, 70vw); height: auto; margin: 12px auto; border-radius: 8px; }
+a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
+.center { text-align: center; }
+.codes-box { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.codes { white-space: pre-line; margin: 0; padding: 12px 16px; background: var(--navy-soft); border-radius: var(--radius-s); font-size: 16px; line-height: 1.7; }
+.copyrow p.selectable { margin: 0; align-self: center; flex: 1; }
+.player-password { font-size: clamp(17px, 5vw, 22px); letter-spacing: .03em; }
+.check .hint { font-weight: 400; }

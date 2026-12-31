@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -34,7 +35,26 @@ type Account struct {
 	Admin   bool   `json:"admin"`
 	Rules   []Rule `json:"rules,omitempty"`
 	Created int64  `json:"created"`
+	// Step is the second step of the sign-in, Must the owner's wish that
+	// the account has one: until it is set up the account gets nothing else.
+	Step SecondStep `json:"step,omitzero"`
+	Must bool       `json:"must,omitempty"`
+	// Players are the streaming passwords (player.go).
+	Players []Player `json:"players,omitempty"`
 }
+
+// Clone returns a deep copy.
+func (a Account) Clone() Account {
+	a.Rules, a.Players, a.Step = slices.Clone(a.Rules), slices.Clone(a.Players), a.Step.Clone()
+	return a
+}
+
+// NeedsStep reports whether the password alone is not enough.
+func (a Account) NeedsStep() bool { return a.Must || a.Step.On() }
+
+// Stamp changes when the password or the second step does: every session
+// from before ends.
+func (a Account) Stamp() string { return a.Hash + "|" + a.Step.Secret }
 
 // Rule ticks (Allow) or leaves out a folder or file of a vault. Path is
 // relative to the top of the vault, "" for the whole vault.
@@ -119,13 +139,21 @@ var dummyHash, _ = HashPassword("not a password of anyone")
 
 // Find returns the account of name (case-insensitive) if pw fits.
 func Find(accounts []Account, name, pw string) (Account, bool) {
+	if a, ok := ByName(accounts, name); ok {
+		return a, CheckPassword(a.Hash, pw)
+	}
+	CheckPassword(dummyHash, pw)
+	return Account{}, false
+}
+
+// ByName returns the account of name (case-insensitive).
+func ByName(accounts []Account, name string) (Account, bool) {
 	name = strings.TrimSpace(name)
 	for _, a := range accounts {
 		if strings.EqualFold(a.Name, name) {
-			return a, CheckPassword(a.Hash, pw)
+			return a, true
 		}
 	}
-	CheckPassword(dummyHash, pw)
 	return Account{}, false
 }
 

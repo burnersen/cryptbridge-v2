@@ -26,6 +26,7 @@
   <script src="/assets/picture.js" defer></script>
   <script src="/assets/player.js" defer></script>
   <script src="/assets/cloudapps.js" defer></script>
+  <script src="/assets/second.js" defer></script>
   <script src="/assets/dialogs.js" defer></script>
   <script src="/assets/firststeps.js" defer></script>
   <script src="/assets/drives.js" defer></script>
@@ -56,6 +57,8 @@
       <input type="text" name="username" value="CryptBridge-v2" autocomplete="username" hidden id="lock-user">
       <label class="field" id="lock-name-field" hidden><span data-t>Name</span><input type="text" id="lock-name" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
       <label class="field"><span id="lock-password-label" data-t>Master password</span><input type="password" id="lock-password" autocomplete="current-password" required></label>
+      <label class="field" id="lock-code-field" hidden><span data-t>Code of the app, or a spare code</span><input type="text" id="lock-code" class="mono" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></label>
+      <label class="check" id="lock-trust-field" hidden><input type="checkbox" id="lock-trust"><span data-t>Do not ask this device for a code for 30 days</span></label>
       <label class="field" id="lock-repeat-field" hidden><span data-t>Repeat the master password</span><input type="password" id="lock-repeat" autocomplete="new-password"></label>
       <label class="check" id="lock-autostart-field" hidden><input type="checkbox" id="lock-autostart" checked><span data-t>Start with the computer (waits in the tray)</span></label>
       <div id="lock-error" class="error-box" hidden></div>
@@ -172,6 +175,7 @@
     <button type="button" role="menuitem" id="menu-clouds" data-owner data-t>Cloud connections</button>
     <button type="button" role="menuitem" id="menu-transfer" data-owner data-t>Export and import vaults</button>
     <button type="button" role="menuitem" id="menu-accounts" data-owner data-t>Accounts for other devices</button>
+    <button type="button" role="menuitem" id="menu-second" data-t>Sign-in and security</button>
     <button type="button" role="menuitem" id="menu-logins" data-change data-t>Portal logins</button>
     <button type="button" role="menuitem" id="menu-servers" data-owner data-t>Other servers</button>
     <button type="button" role="menuitem" id="menu-tasks" data-change data-t>Running tasks</button>

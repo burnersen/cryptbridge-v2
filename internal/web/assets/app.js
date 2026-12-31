@@ -70,7 +70,7 @@
   }
 
   const remote = () => !!(state && state.remote);
-  const pageOpen = () => (remote() ? state.running && state.signedIn : state.unlocked);
+  const pageOpen = () => (remote() ? state.running && state.signedIn && !state.mustStep : state.unlocked);
 
   // applyMode shows what this page may do: everything on this computer;
   // on another device an account, and only an administrator changes files.
@@ -115,6 +115,7 @@
     el("menu").hidden = true;
     if (UI.dialogOpen()) UI.closeDialog();
     if (!state.owner) asOwner = false;
+    askCode(false);
     el("lock-lead").textContent = asOwner
       ? T("Sign in as the owner with the master password.")
       : state.running
@@ -133,6 +134,25 @@
     el("lock-submit").textContent = T("Sign in");
     el("lock-password").value = "";
     (asOwner || el("lock-name").value ? el("lock-password") : el("lock-name")).focus();
+    if (state.running && state.signedIn && state.mustStep) mustStep();
+  }
+
+  // askCode shows the field for the second step (second.js), once the
+  // program asked for it.
+  function askCode(on) {
+    el("lock-code-field").hidden = !on;
+    el("lock-trust-field").hidden = !on;
+    el("lock-code").required = on;
+    el("lock-code").value = "";
+    if (!on) el("lock-trust").checked = false;
+    else el("lock-code").focus();
+  }
+
+  // mustStep: the owner wants a second step for this account; nothing else
+  // opens before it is set up. Closing the dialog signs out.
+  function mustStep() {
+    Second.must(async () => { UI.closeDialog(); await restate(); if (pageOpen()) showMain(); else showLock(); },
+      () => { UI.closeDialog(); signOut(); });
   }
 
   async function submitSignIn() {
@@ -140,16 +160,21 @@
     showError(box, null);
     await UI.busy(el("lock-submit"), T("Checking …"), async () => {
       try {
-        if (asOwner) await post("/api/owner/unlock", { password: el("lock-password").value });
-        else await post("/api/account/signin", { name: el("lock-name").value.trim(), password: el("lock-password").value });
+        const step = { code: el("lock-code").value, trust: el("lock-trust").checked };
+        const res = asOwner
+          ? await post("/api/owner/unlock", Object.assign({ password: el("lock-password").value }, step))
+          : await post("/api/account/signin", Object.assign({ name: el("lock-name").value.trim(), password: el("lock-password").value }, step));
+        if (res.needsCode) { askCode(true); return; }
         state = await get("/api/state");
         el("lock-password").value = "";
+        askCode(false);
         vaults = [];
         applyMode();
+        if (!pageOpen()) { showLock(); return; }
         showMain();
       } catch (err) {
         showError(box, err);
-        el("lock-password").select();
+        el(el("lock-code-field").hidden ? "lock-password" : "lock-code").select();
       }
     });
   }
@@ -214,7 +239,7 @@
     if (el("lock-view").hidden === false || document.visibilityState !== "visible") return;
     try {
       const s = await get("/api/state");
-      if (remote() ? !(s.running && s.signedIn) : !s.unlocked) { state = s; locked(); }
+      if (remote() ? !(s.running && s.signedIn && !s.mustStep) : !s.unlocked) { state = s; locked(); }
     } catch (err) { /* the program is gone; the next click says so */ }
   }
 
@@ -946,6 +971,7 @@
     menu("menu-look", Look.open);
     menu("menu-settings", Dialogs.settings);
     menu("menu-accounts", Dialogs.accounts);
+    menu("menu-second", Second.open);
     menu("menu-logins", Fetch.logins);
     menu("menu-servers", Servers.manage);
     menu("menu-update", Update.open);
