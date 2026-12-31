@@ -159,6 +159,8 @@ type prefs struct {
 	FirefoxLogins bool `json:"firefoxLogins,omitempty"`
 	// Looks are the looks of the page, by account ("owner": the owner).
 	Looks map[string]look `json:"looks,omitempty"`
+	// Searches are the saved searches, by account as the looks (search.go).
+	Searches map[string][]keptSearch `json:"searches,omitempty"`
 	// FirstSteps is the state of the card "First steps" (firststeps.go).
 	FirstSteps firstSteps `json:"firstSteps"`
 	// Shrink are the settings of converting (shrink.go); nil: CloudForge's.
@@ -313,6 +315,7 @@ func (s *Server) loadPrefs() prefs {
 		p.Servers = list
 	}
 	p.Looks = cleanLooks(p.Looks)
+	p.Searches = cleanSearches(p.Searches)
 	if p.HomePort != 0 && (p.HomePort < 1024 || p.HomePort > 65535) {
 		s.log.Warn("settings.json: homePort is invalid, using the default", "value", p.HomePort)
 		p.HomePort = 0
@@ -392,6 +395,8 @@ func (s *Server) ownerMux() http.Handler {
 		"GET /api/list":                s.apiList,
 		"GET /api/changes":             s.apiChanges,
 		"GET /api/search":              s.apiSearch,
+		"GET /api/searches":            s.apiSearches,
+		"POST /api/searches":           requireJSON(s.apiSetSearches),
 		"POST /api/refresh":            requireJSON(s.apiRefresh),
 		"POST /api/open":               requireJSON(s.apiOpen),
 		"POST /api/link":               requireJSON(s.apiLink),

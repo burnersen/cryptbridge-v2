@@ -17,6 +17,13 @@ package drive
 //	                 folder, file; German words too)
 //	ext:ts           also endung: (several with commas: ext:mp4,mkv)
 //	size>1gb         also größe>, groesse>; < > <= >= =, B KB MB GB TB
+//	size:1gb..5gb    from, to; size:1gb is about that much
+//	date:today       also datum: (heute, gestern, woche, monat, jahr; 7d;
+//	                 2025, 2025-03, 03.2025, 14.03.2025; a..b), date>2025
+//	folder:series    also ordner:, in: - a folder on the way has this in its
+//	                 name
+//	type:empty       empty folders (also leer:, empty:)
+//	film|series      one or the other
 //
 // Letters and digits are compared without case and accents; space, dot,
 // underscore and dash all count as one separator, so "breaking bad" still
@@ -25,10 +32,13 @@ package drive
 // filter is searched as text.
 
 import (
+	"math"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
@@ -42,12 +52,19 @@ type Query struct {
 	kinds   map[string]bool // "folder", "file" or a kind of KindOf
 	exts    map[string]bool // endings without the dot, lower case
 	sizes   []func(int64) bool
+	dates   []func(time.Time) bool
+	folders []func(dir string) bool // on the path of the folder the entry is in
+	empty   bool
 }
+
+// NeedsTree reports whether the query asks for what only the index knows.
+func (q *Query) NeedsTree() bool { return q.empty }
 
 // Empty reports whether the query asks for nothing at all.
 func (q *Query) Empty() bool {
 	return len(q.words) == 0 && len(q.phrases) == 0 && len(q.not) == 0 &&
-		len(q.kinds) == 0 && len(q.exts) == 0 && len(q.sizes) == 0
+		len(q.kinds) == 0 && len(q.exts) == 0 && len(q.sizes) == 0 &&
+		len(q.dates) == 0 && len(q.folders) == 0 && !q.empty
 }
 
 // fold makes a name comparable: lower case, accents removed, every run of
@@ -111,7 +128,16 @@ func tokens(q string) []string {
 		}
 	}
 	flush()
-	return out
+	// "a | b", "a| b" and "a"|"b" are one word.
+	joined := out[:0]
+	for _, t := range out {
+		if n := len(joined); n > 0 && (strings.HasPrefix(t, "|") || strings.HasSuffix(joined[n-1], "|")) {
+			joined[n-1] += t
+			continue
+		}
+		joined = append(joined, t)
+	}
+	return joined
 }
 
 // ParseQuery reads a search query.
@@ -124,6 +150,14 @@ func ParseQuery(text string) *Query {
 		}
 		if !neg && q.filter(t) {
 			continue
+		}
+		if strings.Contains(t, "|") {
+			if either(t, neg, q) {
+				continue
+			}
+			if t = strings.Trim(t, "|"); t == "" {
+				continue
+			}
 		}
 		var test func(string) bool
 		if strings.HasPrefix(t, `"`) {
@@ -150,6 +184,34 @@ func ParseQuery(text string) *Query {
 		q.not = append(q.not, test)
 	}
 	return q
+}
+
+// either takes a word with "|" in it: one of its parts must be there. false:
+// there are no two parts.
+func either(t string, neg bool, q *Query) bool {
+	var words []string
+	var tests []func(string) bool
+	for _, part := range strings.Split(t, "|") {
+		if strings.HasPrefix(part, `"`) {
+			if p := plain(strings.Trim(part, `"`)); strings.TrimSpace(p) != "" {
+				tests = append(tests, func(name string) bool { return strings.Contains(plain(name), p) })
+			}
+		} else if re := wordPattern(part); re != nil {
+			words = append(words, re.String())
+			tests = append(tests, func(name string) bool { return re.MatchString(fold(name)) })
+		}
+	}
+	if len(tests) < 2 {
+		return false
+	}
+	if !neg && len(words) == len(tests) { // in the order of the other words
+		q.words = append(q.words, regexp.MustCompile("(?:"+strings.Join(words, "|")+")"))
+		return true
+	}
+	q.not = append(q.not, func(name string) bool {
+		return slices.ContainsFunc(tests, func(test func(string) bool) bool { return test(name) }) == neg
+	})
+	return true
 }
 
 // wordPattern turns a word into a pattern on the folded name: * any
@@ -193,6 +255,14 @@ var (
 		"folder": "folder", "ordner": "folder", "dir": "folder",
 		"file": "file", "datei": "file", "dateien": "file", "files": "file",
 	}
+	dateKeys   = map[string]bool{"date": true, "datum": true}
+	folderKeys = map[string]bool{"folder": true, "ordner": true, "in": true}
+	emptyWords = map[string]bool{"empty": true, "leer": true}
+	dateFilter = regexp.MustCompile(`^(.+?)(<=|>=|<|>|=)(.+)$`)
+	oneSize    = regexp.MustCompile(`^([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]*)$`)
+	lastDays   = regexp.MustCompile(`^([0-9]{1,4})[dt]$`)
+	yearFirst  = regexp.MustCompile(`^([0-9]{4})(?:-([0-9]{1,2})(?:-([0-9]{1,2}))?)?$`)
+	yearLast   = regexp.MustCompile(`^(?:(?:([0-9]{1,2})\.)?([0-9]{1,2})\.)([0-9]{4})$`)
 	sizeFilter = regexp.MustCompile(`^(.+?)(<=|>=|<|>|=)([0-9]+(?:[.,][0-9]+)?)\s*([a-zA-Z]*)$`)
 	sizeUnits  = map[string]float64{"": 1, "b": 1, "k": 1e3, "kb": 1e3, "m": 1e6, "mb": 1e6, "g": 1e9, "gb": 1e9, "t": 1e12, "tb": 1e12}
 )
@@ -222,12 +292,42 @@ func (q *Query) filter(t string) bool {
 		q.sizes = append(q.sizes, test)
 		return true
 	}
+	if m := dateFilter.FindStringSubmatch(t); m != nil && dateKeys[strings.ToLower(m[1])] {
+		return q.date(m[2], m[3])
+	}
 	key, value, ok := strings.Cut(t, ":")
+	key = strings.ToLower(key)
+	if ok && value == "" && emptyWords[key] {
+		q.empty = true
+		return true
+	}
 	if !ok || value == "" {
 		return false
 	}
-	key = strings.ToLower(key)
 	switch {
+	case typeKeys[key] && emptyWords[strings.ToLower(value)]:
+		q.empty = true
+		return true
+	case sizeKeys[key]:
+		if m := sizeFilter.FindStringSubmatch("size" + value); m != nil { // size:>1gb
+			return q.filter("size" + value)
+		}
+		return q.sizeRange(value)
+	case dateKeys[key]:
+		if m := dateFilter.FindStringSubmatch("date" + value); m != nil && m[1] == "date" {
+			return q.date(m[2], m[3])
+		}
+		return q.date("", value)
+	case folderKeys[key]:
+		value = strings.Trim(value, `"`)
+		re := wordPattern(value)
+		if re == nil {
+			return false
+		}
+		q.folders = append(q.folders, func(dir string) bool {
+			return dir != "" && slices.ContainsFunc(strings.Split(dir, "/"), func(name string) bool { return re.MatchString(fold(name)) })
+		})
+		return true
 	case typeKeys[key]:
 		set := map[string]bool{}
 		for _, v := range strings.Split(strings.ToLower(value), ",") {
@@ -264,9 +364,147 @@ func (q *Query) filter(t string) bool {
 	return false
 }
 
+// sizeOf reads "1.5gb"; false: it is no size.
+func sizeOf(s string) (int64, bool) {
+	m := oneSize.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return 0, false
+	}
+	unit, ok := sizeUnits[strings.ToLower(m[2])]
+	n, err := strconv.ParseFloat(strings.ReplaceAll(m[1], ",", "."), 64)
+	return int64(n * unit), ok && err == nil
+}
+
+// sizeRange takes "1gb..5gb", "1gb..", "..5gb" and "1gb" (about that much).
+func (q *Query) sizeRange(value string) bool {
+	from, to := int64(0), int64(math.MaxInt64)
+	a, b, both := strings.Cut(value, "..")
+	if !both {
+		n, ok := sizeOf(value)
+		if !ok {
+			return false
+		}
+		from, to = n-n/20, n+n/20
+	} else {
+		var ok bool
+		if a != "" {
+			if from, ok = sizeOf(a); !ok {
+				return false
+			}
+		}
+		if b != "" {
+			if to, ok = sizeOf(b); !ok {
+				return false
+			}
+		}
+		if a == "" && b == "" {
+			return false
+		}
+	}
+	q.sizes = append(q.sizes, func(s int64) bool { return s >= from && s <= to })
+	return true
+}
+
+// now is the time a query is asked at; tests set it.
+var now = time.Now
+
+// span is the time a word for a date means: from from up to, not with, to.
+func span(word string) (from, to time.Time, ok bool) {
+	at := now()
+	day := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, at.Location())
+	next := day.AddDate(0, 0, 1)
+	word = strings.ToLower(strings.TrimSpace(word))
+	switch word {
+	case "today", "heute":
+		return day, next, true
+	case "yesterday", "gestern":
+		return day.AddDate(0, 0, -1), day, true
+	case "week", "woche":
+		return day.AddDate(0, 0, -6), next, true
+	case "month", "monat":
+		return day.AddDate(0, -1, 0), next, true
+	case "year", "jahr":
+		return day.AddDate(-1, 0, 0), next, true
+	}
+	if m := lastDays.FindStringSubmatch(word); m != nil {
+		n, err := strconv.Atoi(m[1])
+		return day.AddDate(0, 0, 1-n), next, err == nil && n > 0
+	}
+	y, mo, d := "", "", ""
+	if m := yearFirst.FindStringSubmatch(word); m != nil {
+		y, mo, d = m[1], m[2], m[3]
+	} else if m := yearLast.FindStringSubmatch(word); m != nil {
+		y, mo, d = m[3], m[2], m[1]
+	} else {
+		return from, to, false
+	}
+	year, _ := strconv.Atoi(y) // ignore the errors: digits
+	month, _ := strconv.Atoi(mo)
+	dom, _ := strconv.Atoi(d)
+	switch {
+	case mo == "":
+		from = time.Date(year, 1, 1, 0, 0, 0, 0, at.Location())
+		return from, from.AddDate(1, 0, 0), true
+	case month < 1 || month > 12:
+		return from, to, false
+	case d == "":
+		from = time.Date(year, time.Month(month), 1, 0, 0, 0, 0, at.Location())
+		return from, from.AddDate(0, 1, 0), true
+	}
+	from = time.Date(year, time.Month(month), dom, 0, 0, 0, 0, at.Location())
+	return from, from.AddDate(0, 0, 1), from.Day() == dom
+}
+
+// date takes a filter of the date; op is "" for a word or a range.
+func (q *Query) date(op, value string) bool {
+	if a, b, both := strings.Cut(value, ".."); both && op == "" {
+		var from, to time.Time
+		ok := a != "" || b != ""
+		if a != "" {
+			var fine bool
+			from, _, fine = span(a)
+			ok = ok && fine
+		}
+		if b != "" {
+			var fine bool
+			_, to, fine = span(b)
+			ok = ok && fine
+		}
+		if ok {
+			q.dates = append(q.dates, func(t time.Time) bool { return !t.Before(from) && (to.IsZero() || t.Before(to)) })
+		}
+		return ok
+	}
+	from, to, ok := span(value)
+	if !ok {
+		return false
+	}
+	var test func(time.Time) bool
+	switch op {
+	case "<":
+		test = func(t time.Time) bool { return t.Before(from) }
+	case "<=":
+		test = func(t time.Time) bool { return t.Before(to) }
+	case ">":
+		test = func(t time.Time) bool { return !t.Before(to) }
+	case ">=":
+		test = func(t time.Time) bool { return !t.Before(from) }
+	default:
+		test = func(t time.Time) bool { return !t.Before(from) && t.Before(to) }
+	}
+	q.dates = append(q.dates, test)
+	return true
+}
+
 // Match reports whether an entry fits the query.
 func (q *Query) Match(e Entry) bool {
-	if q.Empty() {
+	return q.match(e, parentOf(e.Path), fold(e.Name), false)
+}
+
+// match is Match for an entry of the index: dir is its folder, folded its
+// name as the search compares it, empty whether it is an empty folder.
+func (q *Query) match(e Entry, dir, folded string, empty bool) bool {
+	if q.Empty() || (q.empty && !empty) {
 		return false
 	}
 	if len(q.kinds) > 0 {
@@ -293,8 +531,18 @@ func (q *Query) Match(e Entry) bool {
 			}
 		}
 	}
+	for _, test := range q.dates {
+		if e.Modified.IsZero() || !test(e.Modified) {
+			return false
+		}
+	}
+	for _, test := range q.folders {
+		if !test(dir) {
+			return false
+		}
+	}
 	if len(q.words) > 0 {
-		n := fold(e.Name)
+		n := folded
 		at := 0
 		for _, re := range q.words {
 			loc := re.FindStringIndex(n[at:])

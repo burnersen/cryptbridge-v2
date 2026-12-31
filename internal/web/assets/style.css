@@ -1114,3 +1114,30 @@ html { touch-action: pan-x pan-y; }
 .repair-name { font-weight: 600; }
 .repair-facts { display: flex; flex-direction: column; gap: 1px; }
 .repair-yes { color: var(--navy); font-weight: 600; }
+
+/* The buttons of the search (0.54, search.js): one row under the field, in
+   the bar at the top, so they are in view in every list; it scrolls sideways
+   where there is no room. */
+.search-bar { order: 9; flex: 0 0 100%; min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 2px 0; scrollbar-width: none; overscroll-behavior-x: contain; }
+.search-bar::-webkit-scrollbar { display: none; }
+.chip { flex: none; width: auto; min-height: 32px; padding: 4px 13px; border: 1px solid rgba(255, 255, 255, .28); border-radius: 999px; background: transparent; color: #fff; font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; touch-action: pan-x; }
+.chip:hover { background: rgba(255, 255, 255, .14); }
+.chip.on { background: var(--amber); border-color: var(--amber); color: #1c3f78; }
+select.chip option { background: var(--card); color: var(--fg); }
+/* The × is there for the buttons too, not only for a text. */
+.search input:not([hidden]):placeholder-shown + .search-clear:not([hidden]) { display: block; }
+@media (pointer: coarse) { .chip { min-height: 44px; padding: 4px 16px; font-size: 14px; } }
+@media (pointer: coarse) and (max-height: 500px) { .chip { min-height: 38px; } }
+/* While one searches on the start page: only what was found. */
+#home-view:has(#home-hits-block:not([hidden])) #first-steps { display: none; }
+#home-hits-info { margin: 0 auto 0 12px; }
+.entry > .in { padding-left: 6px; }
+/* A phone has little room: while one searches, the bar at the top keeps only
+   the name and the menu beside the field and its buttons. */
+@media (max-width: 700px), (max-height: 500px) {
+  .topbar:has(.search-bar:not([hidden])) :is(#add-vault-button, #theme-button, .lang) { display: none; }
+}
+@media (max-width: 700px) {
+  #home-hits-block .section-title { flex-wrap: wrap; }
+  #home-hits-info { order: 3; flex: 0 0 100%; margin: 0; }
+}

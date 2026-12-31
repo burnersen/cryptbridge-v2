@@ -356,39 +356,6 @@ func (s *Server) apiChanges(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"gen": strconv.FormatUint(gen, 10), "reports": d.Reports()})
 }
 
-func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
-	d, id, p, err := s.vaultAndPath(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	who := whoOf(r)
-	if !who.reaches(id, p) {
-		s.fail(w, r, errNotShared())
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), searchTimeout)
-	defer cancel()
-	res, err := d.Search(ctx, p, r.URL.Query().Get("q"), r.URL.Query().Get("deep") == "1")
-	if err != nil {
-		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This folder could not be read.", "It may have been moved or deleted. Go one folder up or read afresh."))
-		return
-	}
-	if !who.owner {
-		kept := []drive.Entry{}
-		for _, e := range res.Hits {
-			if who.reaches(id, e.Path) {
-				kept = append(kept, e)
-			}
-		}
-		res.Hits = kept
-	}
-	if res.Hits == nil {
-		res.Hits = []drive.Entry{}
-	}
-	writeJSON(w, res)
-}
-
 func (s *Server) apiRefresh(w http.ResponseWriter, r *http.Request) {
 	var req idRequest
 	if err := readJSON(r, &req); err != nil {

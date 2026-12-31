@@ -7,27 +7,40 @@ package drive
 import (
 	"context"
 	"path"
-	"sort"
+	"slices"
 	"strings"
+
+	"github.com/rclone/rclone/fs"
 )
 
-// Limits of a search through all subfolders. A vault in a cloud lists every
-// folder over the network; these keep a search from running for minutes.
+// Limits of a search. The page shows at most SearchMaxHits of what was
+// found; searchMaxEntries is for walkSearch, which asks folder by folder.
 const (
 	SearchMaxHits    = 500
 	searchMaxEntries = 100000
 )
 
+// SearchHow is how a search is done.
+type SearchHow struct {
+	Deep  bool                // also in all folders below
+	Sort  string              // as the page names its orders ("size-desc"); decides what is shown when there is too much
+	Mixed bool                // folders among the files, not before them
+	May   func(p string) bool // nil: everything may be seen
+}
+
 // SearchResult are the hits of a search.
 type SearchResult struct {
 	Hits      []Entry `json:"hits"`
-	Truncated bool    `json:"truncated"` // stopped at a limit; there may be more
+	Found     int     `json:"found"`     // how many there are
+	Truncated bool    `json:"truncated"` // not all are in Hits, or not all of the vault was looked at
+	Updating  bool    `json:"updating"`  // the index is being read: ask again in a moment
+	Files     int     `json:"files"`     // how many entries the index knows
 }
 
-// Search looks for names in dir and, with deep, in all folders below it;
-// the query is read by ParseQuery (query.go).
-// Folders come first, then files, each sorted by path.
-func (d *Drive) Search(ctx context.Context, dir, query string, deep bool) (SearchResult, error) {
+// Search looks for names in dir and, with Deep, in all folders below it;
+// the query is read by ParseQuery (query.go). It looks into the index
+// (index.go) and never waits long.
+func (d *Drive) Search(ctx context.Context, dir, query string, how SearchHow) (SearchResult, error) {
 	var res SearchResult
 	dir, err := Clean(dir)
 	if err != nil {
@@ -37,10 +50,58 @@ func (d *Drive) Search(ctx context.Context, dir, query string, deep bool) (Searc
 	if q.Empty() {
 		return res, nil
 	}
+	if !how.Deep && !q.NeedsTree() {
+		entries, err := d.List(dir)
+		if err != nil {
+			return res, err
+		}
+		for _, e := range entries {
+			if q.Match(e) && (how.May == nil || how.May(e.Path)) {
+				res.Hits = append(res.Hits, e)
+			}
+		}
+		how.cut(&res)
+		return res, nil
+	}
+	if res.Updating, err = d.index.ready(ctx); err != nil {
+		fs.Logf(nil, "search: the vault could not be read in one go, looking folder by folder: %v", err)
+		return d.walkSearch(ctx, dir, q, how)
+	}
+	if dir != "" && !d.index.knows(dir) {
+		if _, err := d.List(dir); err != nil {
+			return res, err
+		}
+		return d.walkSearch(ctx, dir, q, how) // new, and not read yet
+	}
+	d.index.each(dir, func(in string, x indexed, empty bool) {
+		if !how.Deep && in != dir {
+			return
+		}
+		e := x.entry(in)
+		if q.match(e, in, x.fold, empty) && (how.May == nil || how.May(e.Path)) {
+			res.Hits = append(res.Hits, e)
+		}
+	})
+	d.index.mu.RLock()
+	res.Files, res.Truncated = d.index.count, d.index.partial
+	d.index.mu.RUnlock()
+	how.cut(&res)
+	return res, nil
+}
+
+// WarmSearch gets the index ready, so the first search has it.
+func (d *Drive) WarmSearch() {
+	go func() { _, _ = d.index.ready(d.index.ctx) }() // ignore: the search says it
+}
+
+// walkSearch looks folder by folder, for a vault that does not let itself be
+// read in one go.
+func (d *Drive) walkSearch(ctx context.Context, dir string, q *Query, how SearchHow) (SearchResult, error) {
+	var res SearchResult
 	seen := 0
 	queue := []string{dir}
 	for len(queue) > 0 {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || len(res.Hits) >= SearchMaxHits || seen >= searchMaxEntries {
 			res.Truncated = true
 			break
 		}
@@ -55,26 +116,51 @@ func (d *Drive) Search(ctx context.Context, dir, query string, deep bool) (Searc
 		}
 		for _, e := range entries {
 			seen++
-			if q.Match(e) {
+			if q.Match(e) && (how.May == nil || how.May(e.Path)) {
 				res.Hits = append(res.Hits, e)
 			}
-			if e.Dir && deep {
+			if e.Dir && how.Deep {
 				queue = append(queue, path.Join(current, e.Name))
 			}
 		}
-		if len(res.Hits) >= SearchMaxHits || seen >= searchMaxEntries {
-			res.Truncated = len(queue) > 0 || len(res.Hits) > SearchMaxHits
-			break
-		}
 	}
-	if len(res.Hits) > SearchMaxHits {
-		res.Hits = res.Hits[:SearchMaxHits]
-	}
-	sort.SliceStable(res.Hits, func(i, j int) bool {
-		if res.Hits[i].Dir != res.Hits[j].Dir {
-			return res.Hits[i].Dir
-		}
-		return strings.ToLower(res.Hits[i].Path) < strings.ToLower(res.Hits[j].Path)
-	})
+	how.cut(&res)
 	return res, nil
+}
+
+// cut sorts the hits as the page does and keeps the first of them.
+func (how SearchHow) cut(res *SearchResult) {
+	res.Found = len(res.Hits)
+	by, down := strings.CutSuffix(how.Sort, "-desc")
+	by = strings.TrimSuffix(by, "-asc")
+	name := func(a, b Entry) int { return strings.Compare(strings.ToLower(a.Path), strings.ToLower(b.Path)) }
+	slices.SortStableFunc(res.Hits, func(a, b Entry) int {
+		if a.Dir != b.Dir && !how.Mixed {
+			if a.Dir {
+				return -1
+			}
+			return 1
+		}
+		c := 0
+		switch by {
+		case "size":
+			c = int(max(-1, min(1, a.Size-b.Size)))
+		case "date":
+			c = a.Modified.Compare(b.Modified)
+		case "type":
+			c = strings.Compare(a.Kind+path.Ext(a.Name), b.Kind+path.Ext(b.Name))
+		case "name":
+			c = strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		}
+		if down {
+			c = -c
+		}
+		if c == 0 {
+			c = name(a, b)
+		}
+		return c
+	})
+	if len(res.Hits) > SearchMaxHits {
+		res.Hits, res.Truncated = res.Hits[:SearchMaxHits:SearchMaxHits], true
+	}
 }

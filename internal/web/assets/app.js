@@ -18,13 +18,15 @@
   let vaults = [];
   let entries = [];        // entries of the open folder
   let hits = null;         // hits of the search in the open folder, null without one
+  let hitsAre = null;      // ... what else is known of them: { found, updating }
+  let folderSearch = { at: "", q: "" }; // the newest search in a folder, for "Back" of the browser
   let route = { vault: "", path: "" };
-  let home = { q: "", hits: [], truncated: false, done: true }; // the search through all vaults
+  const NO_SEARCH = { q: "", hits: [], per: new Map(), done: true };
+  let home = NO_SEARCH;    // the search through all vaults: per vault what it answered
   let cameFrom = "";       // after going up: the row to put the focus on
   let cameCenter = false;  // ... in the middle of the view (a hit of a search, 0.33)
   let searchTimer = 0;
   let searchRun = 0;
-  let homeRun = 0;         // the run of the newest search through all vaults
   let installPrompt = null;
   let asOwner = false;     // on another device: the owner signs in with the master password
 
@@ -184,6 +186,7 @@
     el("main-view").hidden = false;
     el("brand-tag").textContent = brandTag();
     Look.load(); // the look kept with this sign-in
+    Search.forget(); // so are the saved searches
     route = readRoute();
     render();
     if (UI.mode.change) Files.watchJobs(); // jobs that run on from before the lock or a reload
@@ -220,6 +223,8 @@
     state = Object.assign({}, state, { signedIn: false });
     Look.signedOut();
     vaults = [];
+    home = NO_SEARCH;
+    folderSearch = { at: "", q: "" };
     showLock();
   }
 
@@ -241,14 +246,18 @@
     if (vault) q.set("v", vault);
     if (vault && path) q.set("p", path);
     const hash = q.toString() ? "#" + q.toString() : "";
-    if (location.hash !== hash) location.hash = hash; // hashchange renders
+    if (location.hash !== hash) { stepped = true; location.hash = hash; } // hashchange renders
     else render();
     if (!hash) history.replaceState(null, "", location.pathname);
   }
+  let stepped = false; // the page itself went to the address, not "Back" of the browser
   function render() {
     if (el("main-view").hidden) return;
-    // Back on the start page the search through all vaults is still there.
-    el("search").value = route.vault ? "" : home.q;
+    // Back on the start page the search through all vaults is still there,
+    // back in a folder the one in it.
+    const back = !stepped && folderSearch.q && folderSearch.at === route.vault + "/" + route.path;
+    stepped = false;
+    Search.set(route.vault ? (back ? folderSearch.q : "") : home.q);
     el("search").placeholder = route.vault ? T("Search in this folder") : T("Search in all vaults");
     hits = null;
     if (route.vault) showFolder(); else showHome();
@@ -257,7 +266,7 @@
   // The start page anew, without the search of before.
   function goHome() {
     if (Player.isOpen()) Player.close();
-    home = { q: "", hits: [], truncated: false, done: true };
+    home = NO_SEARCH;
     go("", "");
   }
 
@@ -270,10 +279,13 @@
     document.title = "CryptBridge-v2";
     await loadVaults();
     el("search").hidden = vaults.length === 0;
+    Search.draw();
     drawCards();
     window.scrollTo(0, 0);
     // A search through all vaults that was cut short by another search runs again.
-    if (home.q && !home.done && homeRun !== searchRun) searchAll(home.q); else showHomeHits();
+    // What was found may have changed meanwhile: looked up again quietly.
+    showHomeHits();
+    if (home.q) searchAll(home.q, true);
     focusCameFrom(el("vaults-block"));
     if (remote() && UI.mode.change) Status.look(); // an administrator: the space at once
     else Status.paint();
@@ -389,6 +401,7 @@
     el("home-view").hidden = true;
     el("folder-view").hidden = false;
     el("search").hidden = false;
+    Search.draw();
     if (!vaults.length) await loadVaults();
     const name = vaultName(route.vault);
     if (!name) { go("", ""); return; }
@@ -396,6 +409,7 @@
     crumbs(name);
     upRow(name);
     await loadFolder();
+    if (Search.query() && !hits) search();
     watchFolder();
   }
 
@@ -456,17 +470,23 @@
     const sig = (list) => JSON.stringify(list.map((e) => [e.path, e.dir, e.size, e.modified, e.watched || null]));
     if (sig(res.entries) === sig(entries)) return true;
     entries = res.entries;
-    if (hits) return true; // the hits of a search stay; the folder shows anew when the search ends
+    if (hits) { search(1); return true; } // the hits follow quietly; the folder shows anew when the search ends
+    inPlace(() => showEntries(Browse.sorted(entries), false));
+    return true;
+  }
+
+  // inPlace shows a list anew without losing the place in it: how far it is
+  // scrolled and the row with the focus stay.
+  function inPlace(show) {
     const y = window.scrollY;
-    const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest("#entries [data-path]");
+    const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest(".entries [data-path]");
     const focusPath = focused ? focused.dataset.path : "";
-    showEntries(Browse.sorted(entries), false);
+    show();
     window.scrollTo(0, y);
     if (focusPath) {
-      const row = [...el("entries").querySelectorAll("[data-path]")].find((x) => x.dataset.path === focusPath);
+      const row = rows().find((x) => x.dataset.path === focusPath);
       if (row) row.focus({ preventScroll: true });
     }
-    return true;
   }
 
   // ---------- one folder up, like a file manager ----------
@@ -542,7 +562,7 @@
     const dirs = list.filter((e) => e.dir).length;
     const files = list.length - dirs;
     el("folder-info").textContent = found
-      ? T("{n} found", { n: list.length })
+      ? foundText(list.length, hitsAre || {})
       : T("{dirs} folders, {files} files", { dirs, files });
     const ul = el("entries");
     ul.replaceChildren(...list.map((e) => entryRow(e, list, found)));
@@ -557,11 +577,12 @@
   // openEntry opens a folder or shows a file. A hit of a search from
   // another folder gets "Open the folder" in the viewer.
   function openEntry(e, list) {
-    if (e.dir) { go(route.vault, e.path); return; }
-    const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
-    const vault = route.vault;
-    Player.open(vault, e, list, parent !== route.path ? { folder: () => openAt(vault, parent, e.path) } : {});
+    const vault = vaultOf(e);
+    if (e.dir) { go(vault, e.path); return; }
+    Player.open(vault, e, list.filter((x) => vaultOf(x) === vault), e.vault || parentOf(e) !== route.path ? { folder: () => openAt(vault, parentOf(e), e.path) } : {});
   }
+  const vaultOf = (e) => e.vault || route.vault; // a hit of the start page carries its vault
+  const parentOf = (e) => (e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "");
 
   // searchHelp explains what the search understands (0.33, the query of
   // internal/drive/query.go).
@@ -575,11 +596,16 @@
       ["type:video", T("Only videos. Also audio, image, text, pdf, subtitle, folder, file.")],
       ["ext:ts", T("Only this ending, several with commas: ext:mp4,mkv")],
       ["size>1gb", T("Larger than 1 GB. Also <, >=, <= with KB, MB, GB, TB.")],
+      ["size:1gb..5gb", T("From 1 to 5 GB. size:1gb is about 1 GB.")],
+      ["date:today", T("Changed today. Also yesterday, week, month, year, 7d, 2025, 2025-03, 14.03.2025, 2024..2025, date>2025.")],
+      ["folder:series", T("Only what lies in a folder with this in its name.")],
+      ["film|series", T("One or the other.")],
+      ["type:empty", T("Empty folders.")],
     ];
     UI.openDialog([
       h("h2", { text: T("How to search") }),
       h("div", { class: "search-rules" }, ...rows.flatMap(([ex, text]) => [h("code", { text: ex }), h("span", { text })])),
-      h("p", { class: "hint", text: T("Upper and lower case and accents do not count. German words work too: typ:bild, endung:ts, größe>1gb.") }),
+      h("p", { class: "hint", text: T("Upper and lower case and accents do not count. German words work too: typ:bild, endung:ts, größe>1gb, datum:heute, ordner:serien, leer:.") }),
       h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", text: T("Close"), onclick: () => UI.closeDialog() })),
     ], () => el("search").focus());
   }
@@ -595,16 +621,23 @@
   // redraw shows the open folder or the hits of its search again, in the
   // order and the view chosen now.
   function redraw() {
-    if (!route.vault) { showHomeHits(); return; }
-    if (hits) showEntries(Browse.sorted(hits), true);
+    if (!route.vault) {
+      showHomeHits();
+      if (home.q && [...home.per.values()].some((x) => x.found > x.hits.length)) searchAll(home.q, true);
+      return;
+    }
+    if (hits) {
+      showEntries(Browse.sorted(hits), true);
+      if (hitsAre.found > hits.length) search(1);
+    }
     else showEntries(Browse.sorted(entries), false);
   }
 
   // The columns of a row beside its name (0.30, the one view): type, day
   // and time, size (of a folder once counted).
-  function metaOf(e, sizes) {
+  function metaOf(e) {
     const sz = h("span", { class: "size", text: e.dir ? "" : size(e.size) });
-    if (e.dir && sizes !== false) folderSize(e, sz, (text) => { sz.textContent = text; });
+    if (e.dir) folderSize(e, sz, (text) => { sz.textContent = text; });
     return [h("span", { class: "type", text: Browse.typeOf(e) }), h("span", { class: "date", text: dateTime(e.modified) }), sz];
   }
 
@@ -618,13 +651,15 @@
     if (!UI.mode.change) return;
     if (e.dirSize !== undefined) { show(size(e.dirSize)); return; } // known: drawn anew after sorting
     if (!sizeWant.length) setTimeout(askSizes, 0); // after the list is on the page
-    sizeWant.push({ vault: route.vault, path: e.path, e, node, show });
+    sizeWant.push({ vault: vaultOf(e), path: e.path, e, node, show });
   }
   async function askSizes() {
-    const want = sizeWant.filter((w) => w.node.isConnected && w.vault === route.vault);
+    const want = sizeWant.filter((w) => w.node.isConnected && w.vault === vaultOf(w.e));
     sizeWant = [];
-    for (let k = 0; k < want.length; k += 500) {
-      const part = want.slice(k, k + 500);
+    want.sort((a, b) => (a.vault < b.vault ? -1 : a.vault > b.vault ? 1 : 0)); // one request is for one vault
+    for (let k = 0; k < want.length;) {
+      const part = want.slice(k, k + 500).filter((w) => w.vault === want[k].vault);
+      k += part.length;
       try {
         const res = await post("/api/files/sizes", { vault: part[0].vault, paths: part.map((w) => w.path) });
         for (const w of part) { const c = res.sizes[w.path]; if (c) { w.e.dirSize = c.bytes; if (w.node.isConnected) w.show(size(c.bytes)); } }
@@ -657,7 +692,7 @@
   const nameCell = (e) => h("span", { class: "name" }, h("span", { class: "name-text", text: e.name }), ...watchedMark(e));
 
   function entryRow(e, list, found) {
-    const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
+    const parent = parentOf(e);
     const li = h("li", { class: "entry" + (e.watched && e.watched.seen ? " seen" : ""), tabindex: "0", title: e.name,
       onclick: (ev) => { if (!Files.rowClick(ev, e)) openEntry(e, list); },
       onkeydown: (k) => {
@@ -671,59 +706,102 @@
           Files.rowClick({ shiftKey: k.shiftKey, ctrlKey: true }, e);
         }
       } },
-      Thumbs.cell(route.vault, e, icon(e.dir ? "dir" : e.kind)),
+      Thumbs.cell(vaultOf(e), e, icon(e.dir ? "dir" : e.kind)),
       nameCell(e),
       metaOf(e),
-      found && parent !== route.path ? h("span", { class: "in", text: T("in {folder}", { folder: parent || vaultName(route.vault) }) }) : null);
+      e.vault ? h("span", { class: "in", text: T("in {folder}", { folder: vaultName(e.vault) + (parent ? " › " + parent.split("/").join(" › ") : "") }) })
+        : found && parent !== route.path ? h("span", { class: "in", text: T("in {folder}", { folder: parent || vaultName(route.vault) }) }) : null);
     Files.decorate(li, e);
     return li;
   }
 
-  // Search: in this folder by default, the whole vault on request. Waits
-  // a moment after typing, and only the newest search shows its hits.
+  // Search (0.54: in the index of the program, so it may follow the typing):
+  // in this folder with all below it, unless switched off. Only the newest
+  // search shows its hits. While the program still reads the vault it says
+  // "updating": then the page asks again, quietly.
+  const AGAIN = [1000, 1500, 2000, 3000]; // ms, the last one from then on
+  let againTimer = 0;
   function searchSoon() {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(search, route.vault ? 300 : 600); // all vaults: wait a little longer, it reads a lot
+    searchTimer = setTimeout(search, 150);
   }
-  async function search() {
-    const q = el("search").value.trim();
+  function askAgain(run, tries, ask) {
+    clearTimeout(againTimer);
+    againTimer = setTimeout(() => {
+      if (run !== searchRun) return;
+      if (document.visibilityState !== "visible" || Player.isOpen()) askAgain(run, tries, ask); else ask(tries + 1);
+    }, AGAIN[Math.min(tries, AGAIN.length - 1)]);
+  }
+  const searchFor = (vault, path, q, deep) => get("/api/search", { vault, path, q, deep: deep ? "1" : "0", sort: Browse.sort(),
+    mixed: document.documentElement.dataset.folders === "mixed" ? "1" : "0" });
+  const same = (a, b) => JSON.stringify(a.map((e) => [e.vault, e.path, e.size, e.modified])) === JSON.stringify(b.map((e) => [e.vault, e.path, e.size, e.modified]));
+
+  // foundText: how many there are, and what is not to be seen of them.
+  function foundText(shown, are) {
+    return (are.found > shown ? T("{n} found, the first {shown} are shown", { n: are.found.toLocaleString(I18N.lang()), shown }) : T("{n} found", { n: shown })) +
+      (are.cut ? " · " + T("there may be more") : "") + (are.updating ? " · " + T("still reading …") : "");
+  }
+
+  async function search(tries) {
+    const quiet = tries > 0; // the same question again
+    const q = Search.query();
     if (!route.vault) { searchAll(q); return; }
     const run = ++searchRun;
-    if (!q) { hits = null; showEntries(Browse.sorted(entries), false); return; }
-    el("folder-info").textContent = T("Searching …");
+    folderSearch = { at: route.vault + "/" + route.path, q };
+    if (!q) {
+      if (hits) { hits = null; showEntries(Browse.sorted(entries), false); }
+      return;
+    }
+    if (!hits) el("folder-info").textContent = T("Searching …");
     try {
-      const res = await get("/api/search", { vault: route.vault, path: route.path, q, deep: el("deep-search").checked ? "1" : "0" });
+      const res = await searchFor(route.vault, route.path, q, el("deep-search").checked);
       if (run !== searchRun) return;
+      showError(el("folder-error"), null);
+      const old = hits;
       hits = res.hits;
-      showEntries(Browse.sorted(hits), true);
-      if (res.truncated) toast(T("Stopped early: there may be more. Make the search more exact."));
+      hitsAre = { found: res.found, updating: res.updating, cut: res.truncated && res.found <= res.hits.length };
+      if (quiet && old && same(old, hits)) { hits = old; el("folder-info").textContent = foundText(old.length, hitsAre); }
+      else if (quiet) inPlace(() => showEntries(Browse.sorted(hits), true));
+      else showEntries(Browse.sorted(hits), true);
+      if (res.updating) askAgain(run, tries || 0, search);
     } catch (err) {
       if (run === searchRun) showError(el("folder-error"), err);
     }
   }
 
   // searchAll looks through every vault at once, from the start page; each
-  // vault's hits show as soon as they come.
-  async function searchAll(q) {
+  // vault's hits show as soon as they come. quiet: the same search again,
+  // what was found stays until the new answer is there.
+  async function searchAll(q, quiet, tries) {
     const run = ++searchRun;
-    homeRun = run;
-    home = { q, hits: [], truncated: false, done: !q };
-    showHomeHits();
+    home = { q, hits: quiet ? home.hits : [], per: quiet ? home.per : new Map(), done: !q };
+    const mine = home;
+    if (!quiet) showHomeHits();
     if (!q) return;
     let left = vaults.length;
     await Promise.all(vaults.map(async (v) => {
       let res = null;
-      try { res = await get("/api/search", { vault: v.id, path: "", q, deep: "1" }); } catch (err) { res = null; } // a vault that cannot be read now: the others still count
+      try { res = await searchFor(v.id, "", q, true); } catch (err) { res = null; } // a vault that cannot be read now: the others still count
       if (run !== searchRun) return;
       left--;
-      if (res) {
-        home.hits.push(...res.hits.map((e) => Object.assign({}, e, { vault: v.id })));
-        home.truncated = home.truncated || res.truncated;
-      }
-      home.done = left === 0;
-      showHomeHits();
+      if (res) mine.per.set(v.id, Object.assign(res, { hits: res.hits.map((e) => Object.assign({}, e, { vault: v.id })) }));
+      else mine.per.delete(v.id);
+      mine.done = left === 0;
+      if (quiet && !mine.done) return;
+      const old = mine.hits;
+      mine.hits = [...mine.per.values()].flatMap((x) => x.hits);
+      if (route.vault) return; // the user went into a folder meanwhile
+      if (!quiet) { showHomeHits(); return; }
+      if (same(old, mine.hits)) { mine.hits = old; homeInfo(); } else inPlace(showHomeHits);
     }));
-    if (run === searchRun && home.truncated) toast(T("Stopped early: there may be more. Make the search more exact."));
+    if (run !== searchRun || route.vault) return;
+    if ([...mine.per.values()].some((x) => x.updating)) askAgain(run, tries || 0, (n) => searchAll(q, true, n));
+  }
+
+  function homeInfo() {
+    const all = [...home.per.values()];
+    el("home-hits-info").textContent = home.done ? foundText(home.hits.length, {
+      found: all.reduce((n, x) => n + x.found, 0), updating: all.some((x) => x.updating), cut: all.some((x) => x.truncated && x.found <= x.hits.length) }) : T("Searching …");
   }
 
   // The start page shows either the vaults or the hits of the search.
@@ -732,25 +810,16 @@
     el("home-hits-block").hidden = !on;
     el("vaults-block").hidden = on;
     el("continue-block").hidden = on || el("continue-list").children.length === 0;
-    if (!on) return;
+    if (route.vault) return;
+    if (!on) { el("home-hits").replaceChildren(); Files.setShown([]); return; }
     const list = Browse.sorted(home.hits);
-    el("home-hits-info").textContent = home.done ? T("{n} found", { n: list.length }) : T("Searching …");
-    el("home-hits").replaceChildren(...list.map((e) => hitRow(e, list)));
-    if (list.length) el("home-hits-head").replaceChildren(Browse.head(showHomeHits)); else el("home-hits-head").replaceChildren();
+    homeInfo();
+    el("home-hits").replaceChildren(...list.map((e) => entryRow(e, list, true)));
+    // The order decides which of too many are shown: then ask anew.
+    if (list.length) el("home-hits-head").replaceChildren(Browse.head(redraw)); else el("home-hits-head").replaceChildren();
     el("home-hits-empty").hidden = !home.done || list.length > 0;
-  }
-
-  function hitRow(e, list) {
-    const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
-    const open = () => {
-      if (e.dir) { go(e.vault, e.path); return; }
-      Player.open(e.vault, e, list.filter((x) => x.vault === e.vault), { folder: () => openAt(e.vault, parent, e.path) });
-    };
-    return h("li", { class: "entry", tabindex: "0", title: e.name, onclick: open, onkeydown: (k) => { if (k.key === "Enter") open(); } },
-      Thumbs.cell(e.vault, e, icon(e.dir ? "dir" : e.kind)),
-      nameCell(e),
-      metaOf(e, false),
-      h("span", { class: "in", text: T("in {folder}", { folder: vaultName(e.vault) + (parent ? " › " + parent.split("/").join(" › ") : "") }) }));
+    el("home-select").hidden = list.length === 0;
+    Files.setShown(list);
   }
 
   async function refresh() {
@@ -795,10 +864,11 @@
     }
     if (Player.isOpen()) { if (Player.key(e)) e.preventDefault(); return; }
     const typing = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT");
-    if (e.key === "Escape" && typing && e.target.id === "search") { e.target.value = ""; search(); return; }
+    if (e.key === "Escape" && typing && e.target.id === "search") { Search.set(""); search(); return; }
     if (e.key === "ArrowDown" && typing && e.target.id === "search" && rows()[0]) { e.preventDefault(); rows()[0].focus(); return; }
-    if (typing) return;
-    if (route.vault && !el("folder-view").hidden && Files.key(e)) { e.preventDefault(); return; }
+    if (typing && !e.target.classList.contains("pick-box")) return;
+    if ((route.vault ? !el("folder-view").hidden : home.q) && Files.key(e)) { e.preventDefault(); return; }
+    if (typing) return; // the box of a row: Del, F2 and Esc work after a tick, too
     if (e.key === "/" && !el("search").hidden) { e.preventDefault(); el("search").focus(); return; }
     if ((e.key === "Backspace" && !e.altKey && !e.ctrlKey && !e.metaKey) || (e.key === "ArrowUp" && e.altKey && !e.ctrlKey && !e.metaKey)) {
       if (route.vault) { e.preventDefault(); goUp(); }
@@ -810,7 +880,7 @@
     e.preventDefault();
     // Shift with an arrow key selects from where the focus was, as in a
     // file manager.
-    if (e.shiftKey && route.vault && to.dataset.path) Files.shiftTo(before && before.dataset ? before.dataset.path : "", to.dataset.path);
+    if (e.shiftKey && to.dataset.path) Files.shiftTo(before && before.dataset ? before.dataset.path : "", to.dataset.path);
   }
 
   // The rows the arrow keys go through: the entries of the folder, on the
@@ -824,6 +894,7 @@
     I18N.set(lang);
     UI.setCollatorLang(lang);
     UI.showTheme();
+    Search.draw();
     Files.relabel();
     if (!el("lock-view").hidden) showLock();
     else { el("brand-tag").textContent = brandTag(); render(); }
@@ -841,11 +912,13 @@
     document.addEventListener("program-ended", ended);
     Files.init({
       route: () => route,
-      reload: () => { if (route.vault) { if (el("search").value.trim()) search(); else stayReload(); } },
+      reload: () => { if (route.vault) { if (Search.query()) search(1); else stayReload(); } else if (home.q) searchAll(home.q, true); },
       vaults: () => vaults,
       vaultName,
       open: openEntry,
+      openAt: (e) => openAt(vaultOf(e), parentOf(e), e.path),
     });
+    Search.init({ search: () => search() });
 
     Doubles.init({ vaults: () => vaults });
 
@@ -887,11 +960,15 @@
     });
     el("overlay").addEventListener("click", (e) => { if (e.target === el("overlay")) UI.closeDialog(); });
     el("search").addEventListener("input", searchSoon);
-    el("search-clear").addEventListener("click", () => { el("search").value = ""; search(); el("search").focus(); });
+    // The index of the search gets ready while one still types (api: no text).
+    el("search").addEventListener("focus", () => {
+      for (const v of route.vault ? [route.vault] : vaults.map((x) => x.id)) get("/api/search", { vault: v, path: "", q: "", deep: "1" }).catch(() => { /* the search says it */ });
+    });
+    el("search-clear").addEventListener("click", () => { Search.set(""); search(); el("search").focus(); });
     el("search-help").addEventListener("click", searchHelp);
     // The search of a folder looks into its subfolders too, unless switched off (kept on this device).
     el("deep-search").checked = UI.recall("deep", ["1", "0"], "1") === "1";
-    el("deep-search").addEventListener("change", () => { UI.remember("deep", el("deep-search").checked ? "1" : "0"); search(); });
+    el("deep-search").addEventListener("change", () => { UI.remember("deep", el("deep-search").checked ? "1" : "0"); if (Search.query()) search(); });
     el("up-row").addEventListener("click", goUp);
     Files.dropTarget(el("up-row"), () => (route.vault && route.path ? upPath() : null)); // drop entries here to move them up
     // The path, the tools, the row "Up to …" and the head of the table stay
@@ -906,8 +983,8 @@
     document.addEventListener("keydown", keys);
     document.addEventListener("vaults-changed", () => { vaults = []; render(); });
     document.addEventListener("viewer-closed", (e) => {
-      if (!route.vault) loadContinue();
-      else if (e.detail && e.detail.changed && !el("folder-view").hidden) { if (el("search").value.trim()) search(); else stayReload(); }
+      if (!route.vault) { loadContinue(); if (home.q && e.detail && e.detail.changed) searchAll(home.q, true); }
+      else if (e.detail && e.detail.changed && !el("folder-view").hidden) { if (Search.query()) search(1); else stayReload(); }
       else if (e.detail && e.detail.watched && !el("folder-view").hidden) {
         // A film was watched: its bar in the row follows at once (0.30.1).
         const here = route.vault + "/" + route.path;

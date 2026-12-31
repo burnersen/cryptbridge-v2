@@ -35,7 +35,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Folders without encryption, trash of the computer | `internal/app/folders.go`, `internal/drive/plain.go`, `internal/recycle/*` | `dialogs.js` (`addFolder`), `files.js` (`toTrash`), `app.js` (`drawCards`) | `folders_test.go`, `plain_test.go`, `internal/recycle/*_test.go` |
 | Cloud connections, own apps, sign in | `internal/rcloneconf/*` (`services.go` the app table, `mega.go`, `signinlink.go`), `internal/app/remotes.go`, `cloudapps.go`, `asks.go`, `mega.go`, `remotespace.go`, `internal/server/signinaway.go` | `dialogs.js`, `cloudapps.js` | `asks_test.go`, `signinaway_test.go`, `docs/own-apps.md` |
 | Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `partial.go`, `trash.go`, `openonce.go`, `plain.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
-| Search | `internal/drive/query.go`, `search.go`, `internal/server/api.go` (`apiSearch`) | `app.js` (`searchHelp`) | `query_test.go` |
+| Search | `internal/drive/query.go` (what can be typed), `index.go` (names, sizes and dates of the vault in memory), `search.go`, `internal/server/search.go`, `internal/app/app.go` (`indexStore`) | `search.js` (field and buttons), `app.js` (`search`, `searchAll`, `searchHelp`) | `query_test.go`, `index_test.go`, `search_test.go`, `search_check.js` |
 | Changes made elsewhere (live list) | `internal/drive/notify.go`, `internal/server/api.go` (`apiChanges`) | `app.js` (`watchFolder`, `quietReload`) | `notify_test.go`, `changes_test.go`, `waiting_test.go` |
 | **Streaming films and music** | `internal/server/stream.go` (`/stream/`), `prefetch.go` (reading ahead by playing time for Safari and WebDAV players), `live.go` (FFmpeg live, subtitles), `internal/ffmpeg/live.go`, `internal/drive/drive.go` (`OpenFile`), `internal/drive/reading.go` (what the VFS loads from a cloud: connections, stop after a jump, a player that waits goes first), `internal/tuning/tuning.go` (VFS values per profile), `internal/yield/yield.go` (background work gives way) | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js` | `prefetch_test.go`, `internal/drive/reading_test.go`; Caddy in front on a server: `write_caddy`, network: `tune_network` in `linux/setup.sh` |
 | Player: bar, keys, subtitles, sound tracks | | `player.js`, `playerbar.js`, `tracks.js`, `picture.js` | |
@@ -140,6 +140,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `app.js` | lock screen, start page, folder loading, search, watched marks |
 | `ui.js` | building elements, dialogs, `T()` |
 | `i18n.js` | German texts for every English source text |
+| `search.js` | the search field, its buttons, the saved searches |
 | `browse.js`, `files.js` | the table view, the file manager (select, bar, keys, uploads) |
 | `dialogs.js` | vaults, connections, accounts, settings, export |
 | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js`, `picture.js` | the viewer |
@@ -165,7 +166,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 
 | Prefix | File |
 |---|---|
-| `/api/state`, `/api/setup`, `/api/unlock`, `/api/lock`, `/api/reset`, `/api/vaults` (add, create, update, remove, sheet, inspect), `/api/profiles`, `/api/list`, `/api/changes`, `/api/search`, `/api/refresh`, `/api/open`, `/api/link`, `/api/probe`, `/api/text`, `/api/position`, `/api/continue*`, `/api/remotes*`, `/api/backends`, `/api/browse`, `/api/settings`, `/api/browsers`, `/api/master/change`, `/api/autostart` | `api.go` |
+| `/api/state`, `/api/setup`, `/api/unlock`, `/api/lock`, `/api/reset`, `/api/vaults` (add, create, update, remove, sheet, inspect), `/api/profiles`, `/api/list`, `/api/changes`, `/api/refresh`, `/api/open`, `/api/link`, `/api/probe`, `/api/text`, `/api/position`, `/api/continue*`, `/api/remotes*`, `/api/backends`, `/api/browse`, `/api/settings`, `/api/browsers`, `/api/master/change`, `/api/autostart` | `api.go` |
 | `/stream/` | `stream.go` (with `live.go` for `?live=1` and `?sub=N`) |
 | `/api/status`, `/api/vaults/count*`, `/api/quit` | `status.go` |
 | `/api/files/*` (mkdir, rename, transfer, delete, zip, info, sizes), `/api/upload`, `/api/jobs*` | `files.go` |
@@ -184,6 +185,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | `/api/accounts*` | `accounts.go` |
 | `/api/network`, `/api/firewall*` | `network.go` |
 | `/api/look` | `look.go` |
+| `/api/search`, `/api/searches` | `search.go` |
 | `/api/servers`, `/api/rescue` | `servers.go` |
 | `/api/firststeps` | `firststeps.go` |
 | `/api/update*` | `update.go` |

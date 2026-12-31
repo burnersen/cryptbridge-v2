@@ -1,0 +1,143 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package server
+
+// The search of the page (internal/drive: search.go, index.go, query.go) and
+// the searches a person keeps (0.54), by account as the look is (look.go).
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/userr"
+)
+
+func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
+	d, id, p, err := s.vaultAndPath(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	who := whoOf(r)
+	if !who.reaches(id, p) {
+		s.fail(w, r, errNotShared())
+		return
+	}
+	v := r.URL.Query()
+	how := drive.SearchHow{Deep: v.Get("deep") == "1", Sort: v.Get("sort"), Mixed: v.Get("mixed") == "1"}
+	if !who.owner {
+		how.May = func(p string) bool { return who.reaches(id, p) }
+	}
+	if strings.TrimSpace(v.Get("q")) == "" { // the field was opened: get ready
+		d.WarmSearch()
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), searchTimeout)
+	defer cancel()
+	res, err := d.Search(ctx, p, v.Get("q"), how)
+	if err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This folder could not be read.", "It may have been moved or deleted. Go one folder up or read afresh."))
+		return
+	}
+	if res.Hits == nil {
+		res.Hits = []drive.Entry{}
+	}
+	if !who.owner {
+		res.Files = 0 // how much is in the vault is not theirs to know
+	}
+	writeJSON(w, res)
+}
+
+// keptSearch is a search with a name; the query as typed, the buttons of
+// the page as words of it.
+type keptSearch struct {
+	Name  string `json:"name"`
+	Query string `json:"q"`
+}
+
+const (
+	maxKeptSearches = 30
+	maxSearchName   = 40
+	maxSearchQuery  = 300
+)
+
+func (k keptSearch) valid() bool {
+	return strings.TrimSpace(k.Name) != "" && utf8.RuneCountInString(k.Name) <= maxSearchName &&
+		strings.TrimSpace(k.Query) != "" && utf8.RuneCountInString(k.Query) <= maxSearchQuery
+}
+
+// cleanSearches drops what a damaged settings file may hold.
+func cleanSearches(m map[string][]keptSearch) map[string][]keptSearch {
+	out := map[string][]keptSearch{}
+	for id, list := range m {
+		for _, k := range list {
+			if id != "" && k.valid() && len(out[id]) < maxKeptSearches {
+				out[id] = append(out[id], k)
+			}
+		}
+	}
+	return out
+}
+
+// apiSearches: GET /api/searches, those of who asks.
+func (s *Server) apiSearches(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	list := s.prefs.Searches[lookKey(r)]
+	s.mu.Unlock()
+	if list == nil {
+		list = []keptSearch{}
+	}
+	writeJSON(w, map[string]any{"searches": list})
+}
+
+// apiSetSearches: POST /api/searches {searches}, the whole list of who asks.
+func (s *Server) apiSetSearches(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Searches []keptSearch `json:"searches"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(req.Searches) > maxKeptSearches {
+		s.fail(w, r, userr.New(http.StatusBadRequest, "There are too many saved searches.", "Remove one you no longer need."))
+		return
+	}
+	for _, k := range req.Searches {
+		if !k.valid() {
+			s.fail(w, r, userr.New(http.StatusBadRequest, "This search can not be saved.", "Give it a short name."))
+			return
+		}
+	}
+	if err := s.keepSearches(lookKey(r), req.Searches); err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The settings could not be saved.", "The log has the details."))
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// keepSearches writes the searches of one person; none: they are forgotten.
+func (s *Server) keepSearches(id string, list []keptSearch) error {
+	s.mu.Lock()
+	p := s.prefs
+	// A map of its own: the one in s.prefs is read by other requests.
+	all := map[string][]keptSearch{}
+	for k, l := range p.Searches {
+		if k != id {
+			all[k] = l
+		}
+	}
+	_, had := p.Searches[id]
+	s.mu.Unlock()
+	if len(list) > 0 {
+		all[id] = list
+	} else if !had {
+		return nil
+	}
+	p.Searches = all
+	return s.savePrefs(p)
+}

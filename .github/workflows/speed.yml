@@ -49,3 +49,6 @@ jobs:
 
       - name: finding duplicates in the browser
         run: node internal/web/test/doubles.browser.js
+
+      - name: the search in the browser
+        run: node internal/web/test/search.browser.js

@@ -225,7 +225,9 @@ func TestGoOnWithRealYtDlp(t *testing.T) {
 	page := Page{URL: srv.URL + "/page.html", Exe: exe, FFmpeg: ff, Plugins: plug, Subs: "de"}
 	for _, at := range []int{20, 90} { // in the picture, in the sound
 		dir := t.TempDir()
+		mu.Lock()
 		clear(asked)
+		mu.Unlock()
 		ctx, cancel := context.WithCancel(context.Background())
 		if _, err := Portal(ctx, page, dir, func(Report) {
 			mu.Lock()
@@ -246,10 +248,12 @@ func TestGoOnWithRealYtDlp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		again := 0
+		mu.Lock() // the site may still count
+		again, all := 0, len(asked)
 		for _, n := range asked {
 			again += n - 1
 		}
+		mu.Unlock()
 		got := length(file)
 		if !strings.HasPrefix(filepath.Base(file), "Dr. Who 1.5： Teil ＂Eins＂") || !strings.HasSuffix(file, ".mp4") || !strings.Contains(got, "h264,1500") || !strings.Contains(got, "\n60.") || again > 8 || before <= at {
 			t.Errorf("at %v: %q %q %s, %d parts before, %d again", at, title, file, got, before, again)
@@ -257,7 +261,7 @@ func TestGoOnWithRealYtDlp(t *testing.T) {
 		if subs := SubsOf(file); len(subs) != 1 || !strings.HasSuffix(subs[0], ".de.srt") || !strings.Contains(content(t, subs[0]), "Grüße") {
 			t.Errorf("subtitles: %q", subs)
 		}
-		t.Logf("at %v: %d parts before, %d again of %d", at, before, again, len(asked))
+		t.Logf("at %v: %d parts before, %d again of %d", at, before, again, all)
 	}
 	for q, want := range map[string]string{Sound: "aac", SoundMP3: "mp3"} {
 		page.Quality, page.Subs = q, ""
