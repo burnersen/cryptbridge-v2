@@ -217,7 +217,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: shellcheck -x -S warning linux/setup.sh linux/tests/setup_test.sh .github/ci/*.sh
-      - run: sudo apt-get install -y caddy fail2ban
+      - uses: ./.github/actions/packages
+        with:
+          packages: caddy fail2ban
       - run: bash linux/tests/setup_test.sh
 
   # The real program in a real browser, against the last release: an update
