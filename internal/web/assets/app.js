@@ -1126,8 +1126,6 @@
     if (e.shiftKey && to.dataset.path) Files.shiftTo(before && before.dataset ? before.dataset.path : "", to.dataset.path);
   }
 
-  // The rows the arrow keys go through: the entries of the folder, on the
-  // start page the films to continue and the vaults, or the hits.
   // headroom: on a phone held sideways the bar and the head of the list take
   // most of the screen, so they go while one scrolls down and come back with
   // the first bit upwards (0.63, the user's choice). Only a finger does that,
@@ -1153,6 +1151,8 @@
 
   let reloadShown = () => {}; // reads anew what is on the page (init)
 
+  // The rows the arrow keys go through: the entries of the folder, on the
+  // start page the films to continue and the vaults, or the hits.
   function rows() {
     if (route.vault) return [...el("entries").querySelectorAll(".entry")];
     return [...el(route.computer ? "computer-view" : "home-view").querySelectorAll("li[tabindex]")].filter((x) => x.offsetParent !== null);

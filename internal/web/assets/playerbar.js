@@ -163,8 +163,9 @@ const PlayerBar = (() => {
     document.addEventListener("webkitfullscreenchange", wake);
   }
 
-  // bare shows the film alone, without the bars above and below it.
-  const sideways = window.matchMedia("(orientation: landscape)");
+  // bare shows the film alone, without the bars above and below it. Only on a
+  // phone or tablet: a computer with a touch screen is always "landscape".
+  const sideways = window.matchMedia("(orientation: landscape) and (pointer: coarse)");
   function bare(on) { viewerEl().classList.toggle("bare", on); }
   window.addEventListener("resize", () => { if (!sideways.matches) bare(false); });
 
