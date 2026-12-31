@@ -64,7 +64,8 @@ func startIn(t *testing.T, dir string, auto Autostart) *page {
 	port := l.Addr().(*net.TCPAddr).Port
 	log := slog.New(slog.DiscardHandler)
 	ctx, cancel := context.WithCancel(context.Background())
-	a := app.New(ctx, app.Options{DataDir: dir, CacheMax: 1 << 30, MountDir: filepath.Join(dir, "drives")}, log)
+	// The disk of the tests is the folder of this one test.
+	a := app.New(ctx, app.Options{DataDir: dir, CacheMax: 1 << 30, MountDir: filepath.Join(dir, "drives"), DiskRoot: filepath.Dir(t.TempDir())}, log)
 	s, err := New(Options{Port: port, DataDir: dir, Version: "test", Autostart: auto}, a, log)
 	if err != nil {
 		t.Fatal(err)

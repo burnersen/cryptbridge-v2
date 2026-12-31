@@ -6,9 +6,11 @@ package server
 
 import (
 	"context"
+	"errors"
 
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -128,6 +130,17 @@ func (s *Server) apiVaults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"vaults": list})
+}
+
+// apiDisks: GET /api/disks: the drives and folders of "This computer", for
+// the owner and administrators. Without files: looking is /api/list.
+func (s *Server) apiDisks(w http.ResponseWriter, _ *http.Request) {
+	list := s.app.Disks()
+	host, err := os.Hostname()
+	if err != nil {
+		host = "" // only a name to show
+	}
+	writeJSON(w, map[string]any{"disks": list, "host": host, "server": s.opt.Service})
 }
 
 func (s *Server) apiProfiles(w http.ResponseWriter, r *http.Request) {
@@ -281,6 +294,10 @@ func (s *Server) apiList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list, err := d.List(p)
+	if errors.Is(err, os.ErrPermission) {
+		s.fail(w, r, userr.Wrap(err, http.StatusForbidden, "The computer does not let you into this folder.", "It belongs to the system or to another user."))
+		return
+	}
 	if err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This folder could not be read.", "It may have been moved or deleted. Go one folder up or read afresh."))
 		return
@@ -568,6 +585,9 @@ func (s *Server) apiPosition(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) vaultKnown(id string) bool {
+	if app.IsDisk(id) {
+		return s.app.DiskName(id) != ""
+	}
 	list, err := s.app.Vaults()
 	if err != nil {
 		return false

@@ -43,6 +43,9 @@ type Options struct {
 	DataDir  string // keyring, list of positions, cache
 	CacheMax int64  // bytes the cache may use
 	MountDir string // Linux: drives go into folders below it
+	// DiskRoot is for tests only: this folder is the one disk of "This
+	// computer", so none of them ever deletes on a real one.
+	DiskRoot string
 }
 
 // App is the program's state.
@@ -358,6 +361,9 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 		return d, nil
 	}
 	v, ok := findVault(k.Data(), id)
+	if IsDisk(id) {
+		v, ok = a.diskOf(id)
+	}
 	if !ok {
 		return nil, errNoVault()
 	}
@@ -365,7 +371,11 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := openVaultFs(a.ctx, v)
+	open := openVaultFs
+	if IsDisk(id) {
+		open = a.openDisk
+	}
+	f, err := open(a.ctx, v)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +385,9 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 	if err != nil {
 		return nil, userr.Wrap(err, http.StatusInternalServerError, "The vault could not be opened.", "The log has the details.")
 	}
-	d.KeepIndex(a.indexStore(k, id))
+	if !IsDisk(id) {
+		d.KeepIndex(a.indexStore(k, id))
+	}
 	a.mu.Lock()
 	if existing, ok := a.open[id]; ok {
 		a.mu.Unlock()

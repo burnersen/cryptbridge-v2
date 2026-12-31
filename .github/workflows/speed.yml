@@ -53,5 +53,8 @@ jobs:
       - name: the search in the browser
         run: node internal/web/test/search.browser.js
 
+      - name: this computer in the browser
+        run: node internal/web/test/computer.browser.js
+
       - name: the second step of the sign-in in the browser
         run: node internal/web/test/second.browser.js

@@ -367,8 +367,23 @@ const Files = (() => {
 
   // toTrash: what is deleted there goes into the trash of the computer the
   // program runs on (a folder without encryption); in a vault it is for good.
-  const vaultOf = (id) => app.vaults().find((v) => v.id === id) || {};
+  const vaultOf = (id) => app.place(id);
   const toTrash = (id) => !!vaultOf(id).trash;
+
+  // removeFiles deletes with how (startJob, runNow) after the user was
+  // asked. Below "/" every disk has a trash of its own, or none: where one
+  // was promised and is not there, the user is asked once more.
+  async function removeFiles(how, vault, paths, name) {
+    const forGood = !toTrash(vault);
+    try {
+      return await how("/api/files/delete", { vault, paths, forGood });
+    } catch (err) {
+      if (forGood || err.msg !== "This disk has no trash.") throw err;
+      const ok = await confirmDialog(T("Delete {name} for good?", { name }), T("This can not be undone: the disk of this folder has no trash."), T("Delete for good"), true);
+      if (!ok) throw new UI.ApiError(409, { error: { msg: "Nothing was deleted." } });
+      return how("/api/files/delete", { vault, paths, forGood: true });
+    }
+  }
 
   // remove deletes for good, after a question (the same on every cloud:
   // nothing goes into the trash of the vault any more, since 0.27), or
@@ -387,14 +402,15 @@ const Files = (() => {
     if (!ok) return;
     const paths = list.map((e) => e.path);
     try {
-      await startJob("/api/files/delete", { vault, paths, forGood: !trash });
+      await removeFiles(startJob, vault, paths, what);
       clear();
     } catch (err) { toast(err2text(err), true); }
   }
 
-  function moveOrCopy(moving) {
+  async function moveOrCopy(moving) {
     const list = targets();
     if (!list.length) return;
+    await Computer.ready(); // the drives are targets too
     const from = inVault(list[0]);
     pickTarget(moving, list, from, route().vault ? route().path : parent(list[0].path), (vault, dir) => transfer(from, list.map((e) => e.path), vault, dir, moving));
   }
@@ -409,7 +425,11 @@ const Files = (() => {
   // pickTarget lets the user choose a folder, in this or another vault.
   function pickTarget(moving, list, vault, dir, done) {
     let curVault = vault, cur = dir;
-    const vaultSel = h("select", { "aria-label": T("Vault") }, app.vaults().map((v) => h("option", { value: v.id, selected: v.id === vault || undefined, text: v.name })));
+    // The vaults and folders of the list, then the drives of the computer.
+    // Of a drive the entry closest to the folder open now is the one chosen.
+    const places = [...app.vaults().map((v) => ({ vault: v.id, path: "", name: v.name })), ...Computer.targets()];
+    const near = places.filter((p) => p.vault === vault && (!p.path || dir === p.path || dir.startsWith(p.path + "/"))).sort((a, b) => b.path.length - a.path.length)[0];
+    const vaultSel = h("select", { "aria-label": T("Where") }, places.map((p, i) => h("option", { value: String(i), selected: p === near || undefined, text: p.name })));
     const crumbs = h("nav", { class: "crumbs" });
     const folders = h("ul", { class: "list" });
     const errBox = h("div", { class: "error-box", hidden: true });
@@ -421,7 +441,7 @@ const Files = (() => {
     async function load(v, p) {
       curVault = v; cur = p;
       const parts = p ? p.split("/") : [];
-      const name = (app.vaults().find((x) => x.id === v) || {}).name || "";
+      const name = app.vaultName(v);
       crumbs.replaceChildren(h("button", { type: "button", text: name, onclick: () => load(v, "") }),
         ...parts.flatMap((part, i) => [h("span", { class: "sep", text: "›" }),
           h("button", { type: "button", text: part, onclick: () => load(v, parts.slice(0, i + 1).join("/")) })]));
@@ -441,7 +461,7 @@ const Files = (() => {
       ok.disabled = inside;
       if (inside) showError(errBox, { msg: "A folder can not go into itself.", hint: "Choose another target folder." });
     }
-    vaultSel.addEventListener("change", () => load(vaultSel.value, ""));
+    vaultSel.addEventListener("change", () => { const p = places[Number(vaultSel.value)]; load(p.vault, p.path); });
     mk.addEventListener("click", () => {
       const back = { v: curVault, p: cur };
       nameDialog(T("New folder"), "", T("Make"), async (name) => {
@@ -452,7 +472,7 @@ const Files = (() => {
     ok.addEventListener("click", () => { closeDialog(); done(curVault, cur); });
     openDialog([
       h("h2", { text: moving ? T("Move {name}", { name: what }) : T("Copy {name}", { name: what }) }),
-      app.vaults().length > 1 ? h("label", { class: "field" }, h("span", { text: T("Vault") }), vaultSel) : null,
+      places.length > 1 ? h("label", { class: "field" }, h("span", { text: T("Where") }), vaultSel) : null,
       crumbs, errBox, folders,
       h("div", { class: "dialog-buttons" }, mk, h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Cancel") }), ok),
     ].filter(Boolean));
@@ -1168,5 +1188,5 @@ const Files = (() => {
   // uploading: this page is handing files over just now.
   const uploading = () => uploads.some((u) => u.state === "running");
 
-  return { init, uploading, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, showPanel, nameDialog, relabel: renderPanel };
+  return { init, uploading, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, removeFiles, showPanel, nameDialog, relabel: renderPanel };
 })();

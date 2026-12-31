@@ -20,6 +20,7 @@ import (
 
 	"github.com/rclone/rclone/fs"
 
+	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/recycle"
@@ -41,6 +42,8 @@ func fileErr(err error) error {
 		return userr.Wrap(err, http.StatusConflict, "This name is taken in this folder.", "Choose another name.")
 	case errors.Is(err, drive.ErrProtected):
 		return userr.Wrap(err, http.StatusForbidden, "This part of the vault can not be changed.", "The top of the vault and its check file stay as they are.")
+	case errors.Is(err, drive.ErrDiskProtected):
+		return userr.Wrap(err, http.StatusForbidden, "This place of the computer is not changed here.", "It is the top of a disk, a hidden folder, or it holds a vault or the files of this program.")
 	case errors.Is(err, drive.ErrIntoItself):
 		return userr.Wrap(err, http.StatusBadRequest, "A folder can not go into itself.", "Choose another target folder.")
 	case errors.Is(err, drive.ErrBadPath):
@@ -60,6 +63,9 @@ func fileErr(err error) error {
 
 // vaultLabel is the name of a vault, for the notes of the trash.
 func (s *Server) vaultLabel(id string) string {
+	if app.IsDisk(id) {
+		return s.app.DiskName(id)
+	}
 	list, err := s.app.Vaults()
 	if err != nil {
 		return ""
@@ -274,7 +280,7 @@ func (s *Server) apiDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if d.Plain() && !req.ForGood && !d.HasTrash() {
+	if d.Plain() && !req.ForGood && !d.TrashFor(req.Paths) {
 		// The page promised the trash, but there is none (any more).
 		s.fail(w, r, userr.New(http.StatusConflict, "This disk has no trash.", "Nothing was deleted. Reload the page and delete again: it then asks whether to delete for good."))
 		return

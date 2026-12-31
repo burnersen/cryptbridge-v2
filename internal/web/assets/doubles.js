@@ -14,7 +14,7 @@
 const Doubles = (() => {
   const { h, el, post, toast, openDialog, closeDialog, confirmDialog, size, date, clock, showError } = UI;
   const LOOKERS = 3; // films looked into at once
-  let app = { vaults: () => [] };
+  let app = { vaults: () => [], vaultName: () => "" };
 
   const dirOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 
@@ -42,7 +42,8 @@ const Doubles = (() => {
   // folder in it), without one the user chooses first, if there is a choice.
   function start(vault, path) {
     const vaults = app.vaults().filter((v) => !v.error);
-    if (!vaults.length) { toast(T("There is no vault yet."), true); return; }
+    const disk = vault && !vaults.some((v) => v.id === vault); // of "This computer": in no list
+    if (!vaults.length && !disk) { toast(T("There is no vault yet."), true); return; }
     const chosen = vault || (vaults.length === 1 ? vaults[0].id : "");
     let groups = [];   // { title, video, files: [{ ...entry, look, box }], node }
     let where = null;  // { vault, path } of what is shown
@@ -51,6 +52,7 @@ const Doubles = (() => {
 
     const places = [];
     if (chosen && path) places.push({ vault: chosen, path, name: T("Folder {name}", { name: path }) });
+    if (disk && !path) places.push({ vault, path: "", name: app.vaultName(vault) });
     for (const v of vaults) places.push({ vault: v.id, path: "", name: v.name });
     const place = h("select", { "aria-label": T("Where") }, places.map((p, i) => h("option", { value: String(i), text: p.name })));
     if (chosen && !path) place.value = String(places.findIndex((p) => p.vault === chosen));
@@ -214,7 +216,7 @@ const Doubles = (() => {
       show();
       if (!ok) return;
       try {
-        await Files.startJob("/api/files/delete", { vault: where.vault, paths: t.map((f) => f.path), forGood: !trash });
+        await Files.removeFiles(Files.startJob, where.vault, t.map((f) => f.path), T("{n} items", { n: t.length }));
         drop(new Set(t.map((f) => f.path)));
       } catch (err) { showError(errBox, err); }
     }

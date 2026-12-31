@@ -29,7 +29,7 @@ func (d *Drive) WriteZip(ctx context.Context, w io.Writer, paths []string) error
 			return err
 		}
 		if d.Internal(p) {
-			return ErrProtected
+			return d.refused()
 		}
 		obj, isDir, err := stat(ctx, f, p)
 		if err != nil {

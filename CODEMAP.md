@@ -33,8 +33,9 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Key cookie, door for other browsers | `internal/server/guard.go`, `door.go`, `page.go`, `icons.go` | `index.html`, `sw.js` | `door_test.go`, `icons_test.go` |
 | Vaults: add, create, check, profiles | `internal/vault/*`, `internal/app/vaults.go`, `internal/tuning/tuning.go`, `internal/server/api.go` | `dialogs.js` | `internal/vault/*_test.go` |
 | Folders without encryption, trash of the computer | `internal/app/folders.go`, `internal/drive/plain.go`, `internal/recycle/*` | `dialogs.js` (`addFolder`), `files.js` (`toTrash`), `app.js` (`drawCards`) | `folders_test.go`, `plain_test.go`, `internal/recycle/*_test.go` |
+| This computer: all disks, without setting anything up | `internal/disks/*` (which there are), `internal/app/disks.go` (opens them, `IsDisk`), `internal/drive/disk.go` (what is hidden and guarded), `internal/server/api.go` (`apiDisks`) | `computer.js`, `files.js` (`pickTarget`, `removeFiles`) | `internal/disks/*_test.go`, `internal/server/disks_test.go`, in a browser: `internal/web/test/computer.browser.js` |
 | Cloud connections, own apps, sign in | `internal/rcloneconf/*` (`services.go` the app table, `mega.go`, `signinlink.go`), `internal/app/remotes.go`, `cloudapps.go`, `asks.go`, `mega.go`, `remotespace.go`, `internal/server/signinaway.go` | `dialogs.js`, `cloudapps.js` | `asks_test.go`, `signinaway_test.go`, `docs/own-apps.md` |
-| Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `partial.go`, `trash.go`, `openonce.go`, `plain.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
+| Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `partial.go`, `trash.go`, `openonce.go`, `plain.go`, `disk.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
 | Search | `internal/drive/query.go` (what can be typed), `index.go` (names, sizes and dates of the vault in memory), `search.go`, `internal/server/search.go`, `internal/app/app.go` (`indexStore`) | `search.js` (field and buttons), `app.js` (`search`, `searchAll`, `searchHelp`) | `query_test.go`, `index_test.go`, `search_test.go`, `search_check.js` |
 | Changes made elsewhere (live list) | `internal/drive/notify.go`, `internal/server/api.go` (`apiChanges`) | `app.js` (`watchFolder`, `quietReload`) | `notify_test.go`, `changes_test.go`, `waiting_test.go` |
 | **Streaming films and music** | `internal/server/stream.go` (`/stream/`), `prefetch.go` (reading ahead by playing time for Safari and WebDAV players), `live.go` (FFmpeg live, subtitles), `internal/ffmpeg/live.go`, `internal/drive/drive.go` (`OpenFile`), `internal/drive/reading.go` (what the VFS loads from a cloud: connections, stop after a jump, a player that waits goes first), `internal/tuning/tuning.go` (VFS values per profile), `internal/yield/yield.go` (background work gives way) | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js` | `prefetch_test.go`, `internal/drive/reading_test.go`; Caddy in front on a server: `write_caddy`, network: `tune_network` in `linux/setup.sh` |
@@ -91,6 +92,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `browsers` | the browsers of this computer |
 | `cleanname` | clean names (rules from ShrinkForge's `namen`) |
 | `control` | Unix socket for the terminal commands |
+| `disks` | the disks of this computer: drive letters (Windows), the file system and what is mounted (Linux) |
 | `drive` | an opened vault: VFS, files, search, sizes, notify |
 | `ffmpeg` | FFmpeg pinned, child processes, remux, cut, live, frame, looking at and repairing a film |
 | `firewall` | the Windows firewall rule |
@@ -152,6 +154,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `thumbs.js`, `status.js`, `drives.js`, `look.js`, `servers.js`, `update.js`, `firststeps.js`, `cloudapps.js` | one feature each |
 | `convert.js`, `cut.js`, `shrink.js`, `repair.js`, `cleanname.js`, `fetch.js` | the FFmpeg and yt-dlp features |
 | `doubles.js` | finding duplicates |
+| `computer.js` | "This computer": its card, the view of the drives |
 
 ### Other folders
 
@@ -179,6 +182,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | `/api/files/names/*` | `cleanname.go` |
 | `/api/files/mp4`, `/api/ffmpeg` | `convert.go`; `/api/ffmpeg/install` in `live.go` |
 | `/api/files/cut` | `cut.go` |
+| `/api/disks` | `api.go` (`apiDisks`) |
 | `/api/doubles` (`/look`) | `doubles.go` |
 | `/api/shrink/*` | `shrink.go` |
 | `/api/repair/*` | `repair.go` |

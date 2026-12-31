@@ -166,7 +166,7 @@ func TestVaultAsDrive(t *testing.T) {
 	// Connect on start: a new program on the same keyring.
 	p.mustPost("/api/drives/auto", map[string]any{"id": id, "on": true})
 	p.app.Close()
-	a2 := app.New(ctx, app.Options{DataDir: p.dir, CacheMax: 1 << 30, MountDir: filepath.Join(p.dir, "drives")}, slog.New(slog.DiscardHandler))
+	a2 := app.New(ctx, app.Options{DataDir: p.dir, CacheMax: 1 << 30, MountDir: filepath.Join(p.dir, "drives"), DiskRoot: filepath.Dir(p.dir)}, slog.New(slog.DiscardHandler))
 	t.Cleanup(a2.Close)
 	if err := a2.Unlock(master); err != nil {
 		t.Fatal(err)

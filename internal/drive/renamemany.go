@@ -210,7 +210,7 @@ func (f *renameFolder) one(ctx context.Context, it renameItem) {
 	case !ValidName(it.Name):
 		err = ErrBadName
 	case f.d.protected(from) || f.d.protected(to):
-		err = ErrProtected
+		err = f.d.refused()
 	}
 	if err != nil {
 		o.Err = err
