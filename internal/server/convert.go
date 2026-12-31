@@ -180,6 +180,11 @@ func (s *Server) saveWorkAs(ctx context.Context, d *drive.Drive, file, target st
 	if s.beforeSave != nil {
 		s.beforeSave()
 	}
+	if s.saving != nil {
+		if err := s.saving(); err != nil {
+			return "", err
+		}
+	}
 	f, err := os.Open(file)
 	if err != nil {
 		return "", err

@@ -45,15 +45,16 @@ type Options struct {
 
 // App is the program's state.
 type App struct {
-	ctx  context.Context
-	opt  Options
-	log  *slog.Logger
-	now  func() time.Time
-	mu   sync.Mutex
-	ring *keyring.Keyring
-	conf *rcloneconf.Store
-	lib  *library.Library
-	open map[string]*drive.Drive
+	ctx      context.Context
+	opt      Options
+	log      *slog.Logger
+	now      func() time.Time
+	mu       sync.Mutex
+	ring     *keyring.Keyring
+	conf     *rcloneconf.Store
+	lib      *library.Library
+	open     map[string]*drive.Drive
+	whenOpen func() // WhenOpen
 
 	// Drives (drives.go). mountMu keeps connecting and disconnecting one
 	// at a time; the maps are under mu.
@@ -177,7 +178,25 @@ func (a *App) opened(k *keyring.Keyring) error {
 	a.log.Info("keyring opened", "vaults", len(k.Data().Vaults), "remotes", len(k.Data().Remotes))
 	a.watching.Do(func() { go a.watch() })
 	go a.autoConnect(k.Data())
+	a.mu.Lock()
+	then := a.whenOpen
+	a.mu.Unlock()
+	if then != nil {
+		go then()
+	}
 	return nil
+}
+
+// WhenOpen sets what is called (beside everything else) once the keyring is
+// open; at once when it is open already.
+func (a *App) WhenOpen(fn func()) {
+	a.mu.Lock()
+	a.whenOpen = fn
+	open := a.ring != nil
+	a.mu.Unlock()
+	if open {
+		go fn()
+	}
 }
 
 // keyringOrErr returns the open keyring or the error for a locked app.

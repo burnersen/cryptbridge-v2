@@ -103,6 +103,8 @@ type Server struct {
 	faults   kept[repairSeen]      // what was wrong with videos (repair.go)
 	// beforeSave, only in tests, runs when a job of FFmpeg starts saving.
 	beforeSave func()
+	// saving, only in tests, makes the way into a vault fail.
+	saving func() error
 	// ytdlp loads videos of portals (fetch.go), with deno for YouTube;
 	// fetchSlot lets two load at a time, lookSlot two looks at an address,
 	// checkSlot one check whether a video loads. After trouble with the
@@ -152,6 +154,9 @@ type prefs struct {
 	// Servers are the other places CryptBridge-v2 runs, for the switcher
 	// in the menu (servers.go).
 	Servers []otherServer `json:"servers,omitempty"`
+	// FirefoxLogins: the downloader may use the logins of the Firefox of this
+	// computer (apiFirefoxLogins).
+	FirefoxLogins bool `json:"firefoxLogins,omitempty"`
 	// Looks are the looks of the page, by account ("owner": the owner).
 	Looks map[string]look `json:"looks,omitempty"`
 	// FirstSteps is the state of the card "First steps" (firststeps.go).
@@ -207,6 +212,8 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 		defer s.mu.Unlock()
 		return time.Duration(s.prefs.LockMinutes) * time.Minute
 	})
+	left, _ := os.ReadDir(s.downloadsDir()) // ignore: none yet
+	a.WhenOpen(sync.OnceFunc(func() { s.resumeDownloads(left) }))
 	return s, nil
 }
 
@@ -460,6 +467,7 @@ func (s *Server) ownerMux() http.Handler {
 		"GET /api/logins":              s.apiLogins,
 		"POST /api/logins":             requireJSON(s.apiSaveLogins),
 		"POST /api/logins/delete":      requireJSON(s.apiDeleteLogin),
+		"POST /api/logins/firefox":     requireJSON(s.apiFirefoxLogins),
 		"PUT /api/upload":              s.apiUpload,
 		"GET /api/upload/part":         s.apiPartState,
 		"PUT /api/upload/part":         s.apiPartPut,
@@ -477,6 +485,7 @@ func (s *Server) ownerMux() http.Handler {
 		"GET /api/jobs":                s.apiJobs,
 		"POST /api/jobs/cancel":        requireJSON(s.apiCancelJob),
 		"POST /api/jobs/finish":        requireJSON(s.apiFinishJob),
+		"POST /api/jobs/pause":         requireJSON(s.apiPauseJob),
 		"POST /api/jobs/clear":         requireJSON(s.apiClearJobs),
 	} {
 		mux.HandleFunc(pattern, s.needSession(h))
@@ -490,7 +499,8 @@ func (s *Server) needSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Saving the position while a film plays counts as use: whoever
 		// watches is there.
-		if !s.app.Unlocked() || !s.sessions.valid(r, true) {
+		// A page that only waits for a paused download does not (files.js).
+		if !s.app.Unlocked() || !s.sessions.valid(r, r.URL.Path != "/api/jobs" || r.URL.Query().Get("quiet") == "") {
 			s.fail(w, r, userr.New(http.StatusUnauthorized, "The program is locked.", "Unlock it with the master password."))
 			return
 		}

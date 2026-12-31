@@ -51,14 +51,17 @@ func (f *fakeAutostart) Set(on bool) error      { f.on = on; return nil }
 
 func start(t *testing.T) *page { return startWith(t, nil) }
 
-func startWith(t *testing.T, auto Autostart) *page {
+func startWith(t *testing.T, auto Autostart) *page { return startIn(t, t.TempDir(), auto) }
+
+// startIn starts the program on the data folder dir; with the folder of an
+// earlier one it is a restart.
+func startIn(t *testing.T, dir string, auto Autostart) *page {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	port := l.Addr().(*net.TCPAddr).Port
-	dir := t.TempDir()
 	log := slog.New(slog.DiscardHandler)
 	ctx, cancel := context.WithCancel(context.Background())
 	a := app.New(ctx, app.Options{DataDir: dir, CacheMax: 1 << 30, MountDir: filepath.Join(dir, "drives")}, log)

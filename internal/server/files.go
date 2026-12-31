@@ -382,6 +382,21 @@ func (s *Server) apiFinishJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"finishing": ok && s.mayJob(whoOf(r), j) && s.jobs.Finish(req.ID)})
 }
 
+// apiPauseJob: POST /api/jobs/pause {id, on}: a download takes a break, or
+// goes on; one that waits for its next try begins at once.
+func (s *Server) apiPauseJob(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID string `json:"id"`
+		On bool   `json:"on"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	j, ok := s.jobs.Get(req.ID)
+	writeJSON(w, map[string]bool{"ok": ok && s.mayJob(whoOf(r), j) && s.jobs.Pause(req.ID, req.On)})
+}
+
 func (s *Server) apiClearJobs(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"` // only this one; "" clears all that ended

@@ -77,7 +77,7 @@ func TestFetchAVideoFile(t *testing.T) {
 	// Too small: it did not work, and nothing stays.
 	out = p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "url": site + "/small.mp4"})
 	j := p.waitJob(out["job"].(string))
-	if e, _ := j["error"].(map[string]any); j["state"] != "failed" || e == nil || e["msg"] != "The download is smaller than 5 MB, so it did not work." {
+	if e, _ := j["error"].(map[string]any); j["state"] != "failed" || e == nil || e["msg"] != "The download is so small that it cannot be the video." {
 		t.Fatalf("job %v", j)
 	}
 	out = p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "url": site + "/gone"})

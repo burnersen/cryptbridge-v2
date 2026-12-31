@@ -32,19 +32,25 @@ func errKeyringSave(err error) error {
 	return userr.Wrap(err, http.StatusInternalServerError, "The keyring could not be saved.", "The log has the details.")
 }
 
-// SaveLogins reads the text of a cookies.txt and keeps its cookies; the
-// cookies of a site replace the ones kept for it. It gives the sites.
-func (a *App) SaveLogins(text string) ([]string, error) {
+// SaveLogins reads the text of a cookies.txt, or of another form cookies are
+// saved in (ytdlp.ToNetscape), and keeps its cookies; the cookies of a site
+// replace the ones kept for it. It gives the sites. needSite: the text does
+// not say which site it is of, and site does not either.
+func (a *App) SaveLogins(text, site string) (names []string, needSite bool, err error) {
 	k, err := a.keyringOrErr()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if len(text) > ytdlp.CookiesMax {
-		return nil, userr.New(http.StatusRequestEntityTooLarge, "This file is too large for a cookies.txt.", "Export only the cookies of the video portal.")
+		return nil, false, userr.New(http.StatusRequestEntityTooLarge, "This file is too large for a cookies.txt.", "Export only the cookies of the video portal.")
+	}
+	text, needSite = ytdlp.ToNetscape(text, site)
+	if needSite {
+		return nil, true, nil
 	}
 	sites := ytdlp.ParseCookies(text)
 	if len(sites) == 0 {
-		return nil, userr.New(http.StatusUnprocessableEntity, "No cookies found.", "Export them as cookies.txt (Netscape format), for example with the browser extension of CryptBridge-v2.")
+		return nil, false, userr.New(http.StatusUnprocessableEntity, "No cookies found.", "Copy them again, for example with the browser extension of CryptBridge-v2 or with Cookie-Editor (JSON, Netscape or header string).")
 	}
 	now, agent := time.Now().Unix(), ytdlp.CookieAgent(text)
 	err = k.Update(func(d *keyring.Data) error {
@@ -64,14 +70,13 @@ func (a *App) SaveLogins(text string) ([]string, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, errKeyringSave(err)
+		return nil, false, errKeyringSave(err)
 	}
-	names := make([]string, 0, len(sites))
 	for site := range sites {
 		names = append(names, site)
 	}
 	sort.Strings(names)
-	return names, nil
+	return names, false, nil
 }
 
 // Logins lists the sites with kept cookies.
@@ -127,6 +132,12 @@ func (a *App) CookieFile() string {
 		sites[site] = l.Cookies
 	}
 	return ytdlp.CookieFile(sites)
+}
+
+// HasLogin says whether there are kept cookies of the site of host.
+func (a *App) HasLogin(host string) bool {
+	k, err := a.keyringOrErr()
+	return err == nil && k.Data().Logins[ytdlp.SiteOf(host)].Cookies != ""
 }
 
 // LoginAgent is the User-Agent of the browser the kept cookies of the site

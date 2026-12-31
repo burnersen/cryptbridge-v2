@@ -575,6 +575,11 @@ const Files = (() => {
       if (!await askStop(id)) return;
       try { await post("/api/jobs/cancel", { id }); } catch (err) { toast(err2text(err), true); }
       watchJobs();
+    } else if (b.dataset.act === "job-pause" || b.dataset.act === "job-go") {
+      try { await post("/api/jobs/pause", { id, on: b.dataset.act === "job-pause" }); } catch (err) { toast(err2text(err), true); }
+      watchJobs();
+    } else if (b.dataset.act === "fetch-login") {
+      Fetch.logins(b.dataset.site);
     } else if (b.dataset.act === "finish-job") {
       if (!await confirmDialog(T("End the recording now?"), T("What was recorded until now is kept. It cannot go on afterwards."), T("End and keep"), false, T("Keep recording"))) return;
       b.disabled = true;
@@ -610,7 +615,11 @@ const Files = (() => {
     let title = now ? jobTitle(Object.assign({}, j, { title: now })) : jobTitle(j);
     if (!now && j.count > 1) title += " " + T("and {n} more", { n: j.count - 1 });
     const li = h("li", { class: "transfer " + j.state + (now && j.kind === "shrink" ? " now" : ""), "data-k": "j" + j.id }, h("span", { class: "name", text: title }));
-    if (j.state === "running") li.append(stopRow("stop-job", j.id));
+    // A live stream knows no break: it would lose what comes meanwhile.
+    if (j.state === "running" && j.pauses && !(j.live && j.live.live)) {
+      li.append(h("div", { class: "transfer-acts", "data-k": "acts" }, j.paused ? h("button", { type: "button", class: "ghost", "data-k": "go", "data-act": "job-go", "data-id": j.id, text: T("Go on") }) :
+        h("button", { type: "button", class: "ghost", "data-k": "pause", "data-act": "job-pause", "data-id": j.id, text: T("Pause") }), stopRow("stop-job", j.id)));
+    } else if (j.state === "running") li.append(stopRow("stop-job", j.id));
     if (j.by) li.append(h("small", { class: "muted", "data-k": "by", text: T("Started by {name}", { name: j.by }) }));
     if (j.kind === "shrink" && j.live) {
       li.append(...Shrink.live(j)); // the live state of converting (shrink.js)
@@ -660,8 +669,9 @@ const Files = (() => {
     const what = { download: T("Downloading FFmpeg"), wait: T("Waiting for the conversion before it"), convert: T("Converting"), cut: T("Cutting"), join: T("Joining the parts"),
       queue: T("Waiting for the downloads before it"), turn: T("Waiting for the upload before it"), tool: T("Getting the newest yt-dlp"), load: j.live && j.live.live ? T("Recording the live stream") : T("Loading the video"),
       source: T("Waiting until the running task no longer needs the file"),
-      again: T("The connection failed, a new try follows by itself"),
+      again: T("The connection failed, a new try follows by itself"), saveagain: T("It did not get into the vault, a new try follows by itself"), paused: T("Paused"),
       look: T("Looking into the video"), repair: T("Repairing the video"), save: T("Saving into the vault"), trash: T("Deleting the original"), delete: T("Deleting the original") }[j.step] || T("Working");
+    if (j.step === "paused" || j.step === "saveagain") return [h("small", { class: "muted", text: what })];
     const bar = h("progress", { max: "1", value: String(Math.max(0, Math.min(j.share, 1))) });
     if (j.share < 0) bar.removeAttribute("value");
     return [bar, h("small", { class: "muted", text: what + (j.share >= 0 ? " · " + Math.floor(j.share * 100) + " %" : "") + (j.kind === "fetch" ? Fetch.pace(j) : "") })];
@@ -690,7 +700,7 @@ const Files = (() => {
   // rows: what runs first (converting on top), then what waits, the next one
   // first, then what has ended.
   function panelRows() {
-    const waits = (j) => ["wait", "queue", "turn", "source"].includes(j.step);
+    const waits = (j) => ["wait", "queue", "turn", "source"].includes(j.step) || rests(j);
     const running = lastJobs.filter((j) => j.state === "running");
     const active = running.filter((j) => !waits(j));
     return [
@@ -702,6 +712,9 @@ const Files = (() => {
       ...lastJobs.filter((j) => j.state !== "running").map(jobRow),
     ];
   }
+
+  // rests: nothing happens at this job before the user or the clock says so.
+  const rests = (j) => ["paused", "saveagain"].includes(j.step);
 
   let lastJobs = [];
   let hideTimer = 0;
@@ -735,12 +748,13 @@ const Files = (() => {
   // bring back an old state, and one that never comes (a phone that changed
   // its network) must not stop the watching.
   let look = 0;
+  let resting = false; // all that runs rests: look seldom, and it does not count as using the page
   async function watchJobs() {
     clearTimeout(jobsTimer);
     const mine = ++look;
     let list;
     try {
-      list = (await Promise.race([get("/api/jobs"), wait(JOBS_WAIT).then(() => { throw new Error("no answer"); })])).jobs || [];
+      list = (await Promise.race([get("/api/jobs" + (resting ? "?quiet=1" : "")), wait(JOBS_WAIT).then(() => { throw new Error("no answer"); })])).jobs || [];
     } catch (err) {
       if (mine === look) jobsTimer = setTimeout(watchJobs, JOBS_EVERY * 4);
       return;
@@ -765,10 +779,12 @@ const Files = (() => {
       }
       knownJobs.set(j.id, j.state);
     }
-    if (!dismissed && list.some((j) => j.state === "running")) el("transfers").hidden = false;
+    const running = list.filter((j) => j.state === "running");
+    resting = running.length > 0 && running.every(rests);
+    if (!dismissed && running.length && !resting) el("transfers").hidden = false;
     renderPanel();
     if (changed) app.reload();
-    if (list.some((j) => j.state === "running")) jobsTimer = setTimeout(watchJobs, JOBS_EVERY);
+    if (running.length) jobsTimer = setTimeout(watchJobs, resting ? JOBS_EVERY * 10 : JOBS_EVERY);
   }
 
   // ---------- upload ----------
