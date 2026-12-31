@@ -158,6 +158,7 @@ type fetchHow struct {
 	Clean    bool   `json:"clean,omitempty"` // give them clean names (package cleanname)
 	Subs     string `json:"subs,omitempty"`  // ytdlp.Page.Subs
 	AutoSubs bool   `json:"autoSubs,omitempty"`
+	Overview bool   `json:"overview,omitempty"` // make the overview of each film (overview.go)
 }
 
 // fetchWait is why a job waits, and until when.

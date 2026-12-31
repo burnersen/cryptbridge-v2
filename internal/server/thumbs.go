@@ -497,18 +497,23 @@ func (s *Server) apiThumbsClear(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Vault string `json:"vault"`
 		Path  string `json:"path"`
+		// Sheets: the overviews of films instead (overview.go), all of them.
+		// They took longer to make, so they never go with the small pictures.
+		Sheets bool `json:"sheets"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if req.Vault == "" && !whoOf(r).owner {
+	if (req.Vault == "" || req.Sheets) && !whoOf(r).owner {
 		s.fail(w, r, errNotShared())
 		return
 	}
 	t := s.thumbWork()
 	var err error
-	if req.Vault == "" {
+	if req.Sheets {
+		err = s.sheetCache().DropAll()
+	} else if req.Vault == "" {
 		err = t.cache.DropAll()
 	} else {
 		k, kerr := s.app.Keyring()
@@ -549,13 +554,14 @@ func (s *Server) apiThumbsClear(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The preview pictures could not be removed.", "The log has the details."))
 		return
 	}
-	s.log.Info("preview pictures removed", "all", req.Vault == "")
+	s.log.Info("preview pictures removed", "all", req.Vault == "", "overviews", req.Sheets)
 	writeJSON(w, map[string]any{"ok": true, "used": t.cache.Used()})
 }
 
-// apiThumbsUsed: GET /api/thumbs gives the size of the cache.
+// apiThumbsUsed: GET /api/thumbs gives the size of the cache, and of the
+// one of the overviews.
 func (s *Server) apiThumbsUsed(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]any{"used": s.thumbWork().cache.Used()})
+	writeJSON(w, map[string]any{"used": s.thumbWork().cache.Used(), "sheets": s.sheetCache().Used()})
 }
 
 // apiThumbPick: POST /api/thumbs/pick {vault, path, at} makes the picture

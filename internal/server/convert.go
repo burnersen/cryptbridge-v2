@@ -97,21 +97,29 @@ func (s *Server) apiMP4(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"job": id})
 }
 
+// ffmpegThere downloads FFmpeg when it is not there yet.
+func (s *Server) ffmpegThere(ctx context.Context, steps jobs.Steps) error {
+	if _, ok := s.ffmpeg.Path(); ok {
+		return nil
+	}
+	steps("download", 0)
+	if _, err := s.ffmpeg.Install(ctx, func(done, total int64) { steps("download", float64(done)/float64(total)) }); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return userr.Wrap(err, http.StatusBadGateway, "FFmpeg could not be downloaded.", "Check the internet connection and try again. The log has the details.")
+	}
+	return nil
+}
+
 // ffmpegReady downloads FFmpeg when it is not there yet and waits for its
 // turn: one FFmpeg at a time, a second job waits. The caller calls done
 // as soon as FFmpeg has ended, before saving into the vault, so that the
 // next job's FFmpeg runs while this one uploads; done may be called again
 // (deferred for the ways out by an error).
 func (s *Server) ffmpegReady(ctx context.Context, steps jobs.Steps) (done func(), err error) {
-	if _, ok := s.ffmpeg.Path(); !ok {
-		steps("download", 0)
-		_, err := s.ffmpeg.Install(ctx, func(done, total int64) { steps("download", float64(done)/float64(total)) })
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			return nil, userr.Wrap(err, http.StatusBadGateway, "FFmpeg could not be downloaded.", "Check the internet connection and try again. The log has the details.")
-		}
+	if err := s.ffmpegThere(ctx, steps); err != nil {
+		return nil, err
 	}
 	steps("wait", -1)
 	select {

@@ -34,6 +34,7 @@
   <script src="/assets/browse.js" defer></script>
   <script src="/assets/search.js" defer></script>
   <script src="/assets/thumbs.js" defer></script>
+  <script src="/assets/overview.js" defer></script>
   <script src="/assets/files.js" defer></script>
   <script src="/assets/convert.js" defer></script>
   <script src="/assets/cleanname.js" defer></script>
@@ -163,6 +164,7 @@
         <button type="button" class="ghost" id="viewer-folder" data-t hidden>Open the folder</button>
         <button type="button" class="ghost" id="viewer-cut" data-change data-t hidden>Cut</button>
         <button type="button" class="ghost" id="viewer-thumb" data-change data-t data-t-title="Use this moment as the preview picture" title="Use this moment as the preview picture" hidden>Preview picture</button>
+        <button type="button" class="ghost" id="viewer-overview" data-t data-t-title="Pictures of the whole film, a tap starts it there" title="Pictures of the whole film, a tap starts it there" hidden>Overview</button>
         <button type="button" class="ghost" id="viewer-slides" data-t-title="Slideshow (S)" title="Slideshow (S)" hidden data-t>Slideshow</button>
         <button type="button" class="ghost" id="viewer-full" data-t-title="Full screen (F, double click)" title="Full screen (F, double click)" hidden data-t>Full screen</button>
         <a class="ghost" id="viewer-download" href="#" data-t>Download</a>
@@ -204,6 +206,7 @@
     <button type="button" role="menuitem" id="row-folder" data-t hidden>Open the folder</button>
     <button type="button" role="menuitem" id="row-link" data-t>Copy link</button>
     <button type="button" role="menuitem" id="row-download" data-t>Download</button>
+    <button type="button" role="menuitem" id="row-overview" data-t hidden>Overview</button>
     <button type="button" role="menuitem" id="row-mp4" data-t hidden>Convert to MP4</button>
     <button type="button" role="menuitem" id="row-mkv" data-t hidden>Convert to MKV</button>
     <button type="button" role="menuitem" id="row-shrink" data-t hidden>Convert to H.265 or AV1</button>
@@ -226,6 +229,7 @@
       <button type="button" class="ghost" id="select-download" data-t>Download</button>
       <button type="button" class="ghost" id="select-rename" data-t>Rename</button>
       <button type="button" class="ghost" id="select-clean" data-t>Clean up names</button>
+      <button type="button" class="ghost" id="select-overview" data-t>Overview</button>
       <button type="button" class="ghost" id="select-shrink" data-t>Convert</button>
       <button type="button" class="ghost" id="select-repair" data-t>Repair</button>
       <button type="button" class="ghost" id="select-move" data-t>Move</button>

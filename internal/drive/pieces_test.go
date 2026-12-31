@@ -11,6 +11,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/rclone/rclone/vfs/vfscommon"
@@ -51,6 +52,49 @@ func TestPieces(t *testing.T) {
 		}
 		if err := p.Close(); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// Several readings of one film at once: each gives the right bytes, and
+// what is held (header and index) is not fetched again by any of them.
+func TestPiecesAtOnce(t *testing.T) {
+	content := make([]byte, 12*pieceSize+777)
+	for i := range content {
+		content[i] = byte(rand.Uint32())
+	}
+	for _, mode := range []vfscommon.CacheMode{vfscommon.CacheModeFull, vfscommon.CacheModeWrites} {
+		d := testDriveWith(t, map[string][]byte{"film.mkv": content}, func(o *vfscommon.Options) { o.CacheMode = mode })
+		p, _, err := d.OpenPieces(context.Background(), "film.mkv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.ReadAt(make([]byte, 100), 0); err != nil {
+			t.Fatal(err)
+		}
+		p.Hold()
+		all := []*Pieces{p, p.Another(), p.Another()}
+		var wg sync.WaitGroup
+		for _, one := range all {
+			wg.Go(func() {
+				for range 40 {
+					off := rand.IntN(len(content))
+					b := make([]byte, 1+rand.IntN(2*pieceSize))
+					n, err := one.ReadAt(b, int64(off))
+					if err != nil && err != io.EOF || !bytes.Equal(b[:n], content[off:min(off+len(b), len(content))]) {
+						t.Errorf("mode %v: %d bytes at %d: %d, %v", mode, len(b), off, n, err)
+					}
+				}
+			})
+		}
+		wg.Wait()
+		for i := len(all) - 1; i >= 0; i-- {
+			if _, ok := all[i].known(0); !ok && p.obj != nil {
+				t.Errorf("mode %v: the header went", mode)
+			}
+			if err := all[i].Close(); err != nil {
+				t.Error(err)
+			}
 		}
 	}
 }

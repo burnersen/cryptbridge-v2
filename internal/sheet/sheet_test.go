@@ -1,0 +1,196 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package sheet
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
+	"image/png"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/burnersen/cryptbridge-v2/internal/probe"
+)
+
+func picture(t *testing.T, w, h int, c color.Color) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func film() Film {
+	return Film{Path: "Films/Some Film.mkv", Size: 513_000_000, Modified: time.Date(2026, 12, 31, 15, 0, 0, 0, time.Local), Info: probe.Info{
+		Known: true, Container: "matroska", Duration: 888, Size: 513_000_000,
+		Streams: []probe.Stream{
+			{Type: "video", Codec: "hevc", Width: 1920, Height: 1080, FPS: 23.976, HDR: "HDR10", BitDepth: 10},
+			{Type: "audio", Codec: "eac3", Channels: 6, Lang: "ger"},
+			{Type: "audio", Codec: "aac", Channels: 2, Lang: "eng"},
+			{Type: "subtitle", Codec: "subrip", Lang: "ger"},
+		},
+	}}
+}
+
+// Settings from outside stay in their limits.
+func TestClean(t *testing.T) {
+	got := Settings{Cols: 99, Rows: 99, Every: -3, Show: []string{"fps", "nonsense", "name", "fps"}, Save: "/etc", Lang: "xx"}.Clean()
+	want := Settings{Cols: MaxCols, Rows: MaxCells / MaxCols, Show: []string{"name", "fps"}, Lang: "en"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	if one := (Settings{}).Clean(); one.Cols != 1 || one.Rows != 1 || one.Show == nil {
+		t.Errorf("empty: %+v", one)
+	}
+	if d := Defaults(); !reflect.DeepEqual(d, d.Clean()) {
+		t.Error("the standard is not clean")
+	}
+}
+
+func TestTimesOf(t *testing.T) {
+	grid := Settings{Cols: 2, Rows: 2}
+	if got := grid.TimesOf(100); !reflect.DeepEqual(got, []float64{20, 40, 60, 80}) {
+		t.Error(got)
+	}
+	every := Settings{Cols: 4, Every: 30}
+	if got := every.TimesOf(100); !reflect.DeepEqual(got, []float64{30, 60, 90}) {
+		t.Error(got)
+	}
+	if got := every.TimesOf(20); !reflect.DeepEqual(got, []float64{10}) {
+		t.Error("shorter than a step:", got)
+	}
+	long := Settings{Cols: 4, Every: 1}.TimesOf(7200)
+	if len(long) > MaxCells || long[len(long)-1] < 7000 {
+		t.Error("too many, or not to the end:", len(long), long[len(long)-1])
+	}
+	if grid.TimesOf(0) != nil {
+		t.Error("a length nobody knows")
+	}
+}
+
+// What stands above the pictures, only what was chosen, in both languages.
+func TestLines(t *testing.T) {
+	text := func(s Settings) string {
+		var b strings.Builder
+		for _, l := range s.Lines(film()) {
+			b.WriteString(l.Head + ": " + strings.Join(l.Items, " | ") + "\n")
+		}
+		return b.String()
+	}
+	set := Defaults()
+	set.Lang = "de"
+	de := text(set)
+	for _, w := range []string{"14:48", "513 MB", "MKV", "H.265", "1920", "23,976", "HDR10", "Ton", "Dolby Digital Plus", "5.1", "Deutsch", "Untertitel"} {
+		if !strings.Contains(de, w) {
+			t.Errorf("%q is missing in\n%s", w, de)
+		}
+	}
+	set.Lang, set.Show = "en", []string{"codec", "folder"}
+	en := text(set)
+	if !strings.Contains(en, "H.265") || !strings.Contains(en, "Films") || strings.Contains(en, "MKV") || strings.Contains(en, "14:48") {
+		t.Errorf("only codec and folder:\n%s", en)
+	}
+	// A film nobody could read has at least its name and size.
+	bare := Defaults().Lines(Film{Path: "a.avi", Size: 1000})
+	if len(bare) == 0 {
+		t.Error("nothing at all")
+	}
+}
+
+// Every picture lies where the cell says, so a tap finds the right moment.
+func TestDraw(t *testing.T) {
+	colours := []color.RGBA{{220, 30, 30, 255}, {30, 200, 30, 255}, {30, 30, 220, 255}, {200, 200, 30, 255}, {200, 30, 200, 255}}
+	var shots []Shot
+	for i, c := range colours {
+		w, h := 640, 360
+		if i == 3 {
+			w, h = 200, 400 // another shape in the middle
+		}
+		shots = append(shots, Shot{At: float64(i * 100), JPEG: picture(t, w, h, c)})
+	}
+	for _, set := range []Settings{{Cols: 2, Rows: 3, Times: true, Show: Facts}, {Cols: 10, Rows: 1, Light: true, Times: true}, {Cols: 1, Rows: 5}} {
+		out, raw, err := Draw(set, film(), shots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b := img.Bounds(); b.Dx() != out.W || b.Dy() != out.H || len(out.Cells) != len(shots) {
+			t.Fatalf("%v, said %d × %d, %d cells", b, out.W, out.H, len(out.Cells))
+		}
+		for i, c := range out.Cells {
+			r, g, b, _ := img.At(c.X+c.W/2, c.Y+c.H/2).RGBA()
+			far := func(have uint32, want uint8) bool { d := int(have>>8) - int(want); return d > 12 || d < -12 }
+			if far(r, colours[i].R) || far(g, colours[i].G) || far(b, colours[i].B) || c.At != shots[i].At {
+				t.Errorf("%d columns, cell %d: %d %d %d at %v", set.Cols, i, r>>8, g>>8, b>>8, c.At)
+			}
+			if !image.Rect(c.X, c.Y, c.X+c.W, c.Y+c.H).In(img.Bounds()) {
+				t.Errorf("cell %d outside", i)
+			}
+		}
+		out.Image = raw
+		packed, err := out.Pack()
+		if err != nil {
+			t.Fatal(err)
+		}
+		back, err := Unpack(packed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again, err := back.Pack(); err != nil || !bytes.Equal(again, packed) || !reflect.DeepEqual(back.Cells, out.Cells) {
+			t.Errorf("not the same after unpacking: %v", err)
+		}
+	}
+	if _, err := Unpack([]byte("nonsense")); err == nil {
+		t.Error("nonsense was unpacked")
+	}
+	if _, _, err := Draw(Defaults(), film(), nil); err == nil {
+		t.Error("drawn without pictures")
+	}
+}
+
+func TestDark(t *testing.T) {
+	if !Dark(picture(t, 320, 180, color.RGBA{6, 6, 6, 255})) || Dark(picture(t, 320, 180, color.RGBA{90, 90, 90, 255})) {
+		t.Error("dark and bright are not told apart")
+	}
+}
+
+func TestFileOf(t *testing.T) {
+	for _, c := range []struct {
+		save, lang, want string
+	}{
+		{SaveBeside, "en", "Films/Some Film (overview).webp"},
+		{SaveFolder, "de", "Films/Übersichtsbilder/Some Film (Übersicht).webp"},
+	} {
+		if got := (Settings{Save: c.save, Lang: c.lang}).FileOf("Films/Some Film.mkv"); got != c.want {
+			t.Errorf("%q, want %q", got, c.want)
+		}
+	}
+	if got := (Settings{Save: SaveBeside}).FileOf("top.mp4"); got != "top (overview).webp" {
+		t.Error(got)
+	}
+}
+
+// Only what stands in the header makes an overview old.
+func TestStale(t *testing.T) {
+	s := Sheet{Top: 40, Film: film(), Set: Settings{Show: []string{"name"}}}
+	if s.Stale("Films/Some Film.mkv") || s.Stale("Old/Some Film.mkv") || !s.Stale("Films/Other.mkv") {
+		t.Error("only the name counts here")
+	}
+	s.Set.Show = []string{"folder"}
+	if s.Stale("Films/Other.mkv") || !s.Stale("Old/Some Film.mkv") {
+		t.Error("only the folder counts here")
+	}
+}

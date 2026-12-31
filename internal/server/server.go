@@ -29,6 +29,7 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
+	"github.com/burnersen/cryptbridge-v2/internal/sheet"
 	"github.com/burnersen/cryptbridge-v2/internal/shrink"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 	"github.com/burnersen/cryptbridge-v2/internal/yield"
@@ -100,6 +101,7 @@ type Server struct {
 	liveSlot chan struct{}
 	subs     subCache
 	thumbs   thumbWork             // the preview pictures of the rows (thumbs.go)
+	sheets   sheetWork             // the overviews of films (overview.go)
 	facts    kept[cleanname.Facts] // what the headers of videos said (cleanname.go)
 	lengths  kept[filmLook]        // how long videos are (doubles.go)
 	faults   kept[repairSeen]      // what was wrong with videos (repair.go)
@@ -167,6 +169,8 @@ type prefs struct {
 	FirstSteps firstSteps `json:"firstSteps"`
 	// Shrink are the settings of converting (shrink.go); nil: CloudForge's.
 	Shrink *shrink.Settings `json:"shrink,omitempty"`
+	// Sheet are the settings of the overviews (overview.go); nil: the standard.
+	Sheet *sheet.Settings `json:"sheet,omitempty"`
 	// NameFilter are the words clean names leave out behind the title, as
 	// the owner typed them (names.go); nil: CloudForge's list.
 	NameFilter *string `json:"nameFilter,omitempty"`
@@ -384,6 +388,11 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/vaults/export":      requireJSON(s.apiExport),
 		"GET /api/thumb":               s.apiThumb,
 		"GET /api/thumbs":              s.apiThumbsUsed,
+		"POST /api/overview":           requireJSON(s.apiOverview),
+		"GET /api/overview/settings":   s.apiOverviewSettings,
+		"POST /api/overview/settings":  requireJSON(s.apiSetOverviewSettings),
+		"POST /api/overview/preview":   requireJSON(s.apiOverviewPreview),
+		"POST /api/overview/start":     requireJSON(s.apiOverviewStart),
 		"POST /api/thumbs/clear":       requireJSON(s.apiThumbsClear),
 		"POST /api/thumbs/pick":        requireJSON(s.apiThumbPick),
 		"POST /api/vaults/import/peek": requireJSON(s.apiImportPeek),

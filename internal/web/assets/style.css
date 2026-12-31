@@ -1154,3 +1154,58 @@ a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
 .copyrow p.selectable { margin: 0; align-self: center; flex: 1; }
 .player-password { font-size: clamp(17px, 5vw, 22px); letter-spacing: .03em; }
 .check .hint { font-weight: 400; }
+
+/* The overview of a film (overview.js, 0.61): one picture with moments of
+   the whole film. On a phone its pictures two by two, for a finger. */
+.dialog:has(.ov) { width: min(1100px, 100%); }
+.ov h2 { overflow-wrap: anywhere; }
+.ov-wait { display: flex; gap: 10px; align-items: center; justify-content: center; min-height: 160px; margin: 0; }
+.ov-spin { width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--navy); animation: ov-turn .8s linear infinite; }
+@keyframes ov-turn { to { transform: rotate(360deg); } }
+.ov-hint { margin: 0 0 8px; font-size: 13px; }
+/* As a whole on the screen, but never so small that nothing can be seen. */
+.ov-pic { position: relative; margin: 0 auto; width: min(100%, max(620px, calc((100vh / var(--zoom, 1) - 230px) * var(--shape, 1)))); }
+.ov-pic img { display: block; width: 100%; height: auto; border-radius: var(--radius-s); }
+.ov-at { position: absolute; padding: 0; border: 0; border-radius: 3px; background: transparent; cursor: pointer; }
+.ov-at:hover, .ov-at:focus-visible { outline: 3px solid var(--amber); outline-offset: 1px; background: rgba(255, 255, 255, .08); }
+.ov-phone { display: none; }
+.ov-facts p { margin: 0 0 4px; font-size: 13px; }
+.ov-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+.ov-tile { display: flex; flex-direction: column; padding: 0 0 4px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); color: var(--fg); overflow: hidden; font-weight: 600; font-size: 14px; line-height: 26px; }
+.ov-tile-pic { display: block; width: 100%; background-repeat: no-repeat; }
+.ov .dialog-buttons { align-items: center; }
+.ov-more { display: flex; gap: 10px; flex-wrap: wrap; margin-right: auto; }
+.ov-make { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; align-items: start; }
+.ov-make > * { min-width: 0; }
+.ov-view { transition: opacity .15s; position: sticky; top: 0; }
+.ov-view.busy { opacity: .45; }
+.ov-view .ov-pic { width: min(100%, calc((100vh / var(--zoom, 1) - 230px) * var(--shape, 1))); }
+.ov-note { margin: 8px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.ov-set h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
+.ov-set h3:first-child { margin-top: 0; }
+.ov-set .seg { margin-bottom: 4px; }
+.ov-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ov-chip { padding: 5px 12px; border: 1px solid var(--border); border-radius: 99px; background: var(--card); color: var(--muted); font-weight: 600; font-size: 13px; }
+.ov-chip.on { background: var(--navy); border-color: var(--navy); color: var(--on-navy); }
+.ov-steps { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0; }
+.ov-step { display: inline-flex; gap: 8px; align-items: center; font-weight: 600; font-size: 14px; }
+.ov-step > span { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-s); overflow: hidden; }
+.ov-step button { border: 0; background: var(--card); color: var(--navy); font-weight: 700; font-size: 16px; min-width: 36px; min-height: 32px; }
+.ov-step button:disabled { color: var(--muted); opacity: .5; }
+.ov-step b { min-width: 26px; text-align: center; }
+.thumb-pop small { display: block; padding: 4px 4px 0; color: var(--muted); }
+.thumb-pop small:empty { display: none; }
+.thumb-pop.ov img { max-width: none; max-height: none; width: min(680px, calc(60vw / var(--zoom, 1)), calc((100vh / var(--zoom, 1) - 40px) * var(--shape, 1))); }
+@media (max-width: 700px), (max-height: 500px) {
+  .ov-body .ov-pic { display: none; }
+  .ov-phone { display: block; }
+}
+@media (max-width: 700px) {
+  .ov-make { grid-template-columns: 1fr; gap: 14px; }
+  .ov-view { position: static; }
+  .ov-tiles { grid-template-columns: 1fr 1fr; }
+}
+@media (pointer: coarse) {
+  .ov-chip { min-height: 40px; padding: 4px 15px; }
+  .ov-step button { min-width: 44px; min-height: 44px; }
+}

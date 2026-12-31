@@ -43,6 +43,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Film check before playing, details | `internal/probe/*`, `internal/server/api.go` (`apiProbe`) | `playcheck.js` | `internal/probe/*_test.go` |
 | Continue watching, watched marks | `internal/library/library.go`, `internal/server/api.go` (`apiPosition`, `apiContinue`) | `app.js` (`watchedMark`), `browse.js` | `library_test.go` |
 | Preview pictures | `internal/thumbs/*`, `internal/drive/pieces.go`, `internal/ffmpeg/frame.go`, `internal/server/thumbs.go` | `thumbs.js` | `thumbs_test.go`, `thumbgate_test.go` |
+| Overviews of films (a grid of pictures, the times, the facts above) | `internal/sheet/*` (settings, facts, drawing), `internal/ffmpeg/stills.go`, `internal/drive/pieces.go` (`Hold`, `Another`), `internal/server/overview.go`; after a download: `internal/server/downloads.go` | `overview.js`, `thumbs.js` (`hover`), `player.js` (`playAt`) | `internal/sheet/sheet_test.go`, `internal/ffmpeg/stills_test.go`, `internal/server/overview_test.go`, `internal/web/test/overview.browser.js` |
 | Uploads (also in parts) | `internal/server/files.go` (`apiUpload`), `parts.go` (`savePart`: the job `upload`) | `files.js` (`putParts`) | `parts_test.go` |
 | Status, space, upload limits, tray dot | `internal/app/status.go`, `internal/server/status.go`, `internal/tray/badge.go` | `status.js` | `status_test.go`, `transfers_test.go` |
 | Background jobs (move, copy, delete, convert) | `internal/jobs/jobs.go`, `internal/server/files.go` (`apiJobs`, `mayJob`: who sees whose) | `files.js` (`showPanel`, `panelRows`), `ui.js` (`patchChildren`) | `ownjobs_test.go` |
@@ -109,6 +110,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `report` | the problem report, cleaned |
 | `rescue` | the embedded rescue file |
 | `server` | the web page, guard, API, streams, WebDAV, jobs (see below) |
+| `sheet` | draws the overview of a film |
 | `shrink` | converting with ShrinkForge's core |
 | `thumbs` | preview pictures, sealed cache |
 | `tray` | tray icon and its coloured dot |
@@ -134,6 +136,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `second.go` | the second step of the sign-in, streaming passwords |
 | `dav.go` | WebDAV |
 | `thumbs.go` | preview pictures |
+| `overview.go` | the overviews of films |
 | `convert.go`, `cut.go`, `shrink.go`, `repair.go`, `cleanname.go`, `names.go`, `doubles.go`, `sources.go`, `fetch.go`, `downloads.go`, `versions.go` | MP4, cutting, converting, checking and repairing, clean names, the owner's word list, finding duplicates, films running jobs still need (deleting waits), videos from the internet, films that are there in another version |
 | `drives.go`, `status.go`, `control.go` | drives, status, the control socket |
 | `export.go`, `firstcb.go`, `firststeps.go`, `look.go`, `servers.go`, `signinaway.go`, `update.go`, `report.go` | one feature each, as named |
@@ -152,7 +155,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `dialogs.js` | vaults, connections, accounts, settings, export |
 | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js`, `picture.js` | the viewer |
 | `thumbs.js`, `status.js`, `drives.js`, `look.js`, `servers.js`, `update.js`, `firststeps.js`, `cloudapps.js` | one feature each |
-| `convert.js`, `cut.js`, `shrink.js`, `repair.js`, `cleanname.js`, `fetch.js` | the FFmpeg and yt-dlp features |
+| `convert.js`, `cut.js`, `shrink.js`, `repair.js`, `overview.js`, `cleanname.js`, `fetch.js` | the FFmpeg and yt-dlp features |
 | `doubles.js` | finding duplicates |
 | `computer.js` | "This computer": its card, the view of the drives |
 
@@ -188,6 +191,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | `/api/repair/*` | `repair.go` |
 | `/api/files/fetch` (`/look`, `/check`), `/api/ytdlp`, `/api/logins*` | `fetch.go` |
 | `/api/thumb`, `/api/thumbs*` | `thumbs.go` |
+| `/api/overview*` | `overview.go` |
 | `/api/drives*`, `/api/vaults/usefolder` | `drives.go` |
 | `/api/vaults/export`, `/api/vaults/import*` | `export.go` |
 | `/api/import/first` | `firstcb.go` |
@@ -218,5 +222,6 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | Background work while streaming | `internal/yield/yield.go` (`Linger`, `Crawl`) |
 | Listings kept, cloud asked every n seconds | `internal/tuning/tuning.go` (`notifiedDirCacheTime`, `pollInterval`), `internal/drive/notify.go` |
 | Preview pictures at once, cache size | `internal/server/thumbs.go` (`thumbCacheMax`, the gate) |
+| Pictures of an overview at once, cache size | `internal/server/overview.go` (`shotsAtOnce`, `sheetsAtOnce`, `sheetCacheMax`) |
 | Proxy in front on a server | `write_caddy` in `linux/setup.sh` (`flush_interval -1`, no HTTP/3) |
 | TCP of a server (BBR, no slow start after a pause) | `tune_network` in `linux/setup.sh` |

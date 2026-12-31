@@ -1,0 +1,392 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"image/color"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/fs/operations"
+	"golang.org/x/image/webp"
+
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
+	"github.com/burnersen/cryptbridge-v2/internal/sheet"
+	"github.com/burnersen/cryptbridge-v2/internal/tuning"
+	"github.com/burnersen/cryptbridge-v2/internal/vault"
+)
+
+// overviewFilm is a film that begins black and then shows moving pictures,
+// with a key frame every second.
+func overviewFilm(t *testing.T, exe, name string, args ...string) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), name)
+	all := append([]string{"-hide_banner", "-v", "error", "-y",
+		"-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=20,fade=in:0:25"}, args...)
+	out, err := exec.Command(exe, append(all, "-g", "25", file)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func overviewCells(t *testing.T, out map[string]any) []sheet.Cell {
+	t.Helper()
+	var cells []sheet.Cell
+	list, _ := out["cells"].([]any)
+	for _, c := range list {
+		m := c.(map[string]any)
+		cells = append(cells, sheet.Cell{X: int(m["x"].(float64)), Y: int(m["y"].(float64)), W: int(m["w"].(float64)), H: int(m["h"].(float64)), At: m["at"].(float64)})
+	}
+	raw, err := base64.StdEncoding.DecodeString(out["image"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := webp.Decode(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if float64(img.Bounds().Dx()) != out["w"].(float64) || float64(img.Bounds().Dy()) != out["h"].(float64) {
+		t.Fatalf("the picture is %v, said %v × %v", img.Bounds(), out["w"], out["h"])
+	}
+	for i, c := range cells {
+		if y := color.GrayModel.Convert(img.At(c.X+c.W/4, c.Y+c.H/4)).(color.Gray).Y; y < 5 {
+			t.Errorf("cell %d is black", i)
+		}
+	}
+	return cells
+}
+
+// TestOverview: made once, kept sealed, shown again without making it, also
+// after the film was moved; a job makes those that are missing, on request
+// as files in the vault.
+func TestOverview(t *testing.T) {
+	exe := realFFmpeg(t)
+	p, id := vaultPage(t)
+	p.srv.ffmpeg = ffmpeg.Fixed(exe)
+	p.upload(id, "Films/a.mkv", overviewFilm(t, exe, "a.mkv"), "")
+	p.upload(id, "Films/b.mp4", overviewFilm(t, exe, "b.mp4", "-pix_fmt", "yuv420p"), "")
+	p.upload(id, "Films/c.avi", overviewFilm(t, exe, "c.avi", "-c:v", "mpeg4", "-q:v", "4"), "")
+	p.upload(id, "Films/broken.mkv", "this is no film at all", "")
+	p.upload(id, "Films/note.txt", "text", "")
+
+	ask := func(path string, more map[string]any) (int, map[string]any) {
+		body := map[string]any{"vault": id, "path": path}
+		for k, v := range more {
+			body[k] = v
+		}
+		return p.post("/api/overview", body)
+	}
+	if code, out := ask("Films/a.mkv", nil); code != http.StatusOK || out["none"] != true {
+		t.Fatalf("before it is made: %d %v", code, out)
+	}
+	for _, name := range []string{"a.mkv", "b.mp4", "c.avi"} {
+		code, out := ask("Films/"+name, map[string]any{"make": true, "lang": "de"})
+		if code != http.StatusOK {
+			t.Fatalf("%s: %d %v", name, code, out)
+		}
+		cells := overviewCells(t, out)
+		if len(cells) != 20 {
+			t.Errorf("%s: %d pictures", name, len(cells))
+		}
+		for i := 1; i < len(cells); i++ {
+			if cells[i].At <= cells[i-1].At && name != "c.avi" {
+				t.Errorf("%s: %v after %v", name, cells[i].At, cells[i-1].At)
+			}
+		}
+		if len(out["lines"].([]any)) == 0 {
+			t.Errorf("%s: no facts", name)
+		}
+	}
+	if code, _ := ask("Films/broken.mkv", map[string]any{"make": true}); code != http.StatusUnprocessableEntity {
+		t.Errorf("a broken film: %d", code)
+	}
+	if code, _ := ask("Films/note.txt", map[string]any{"make": true}); code != http.StatusBadRequest {
+		t.Errorf("a text: %d", code)
+	}
+
+	// Sealed on the disk, and still there after the film got another place.
+	files, _ := filepath.Glob(filepath.Join(p.dir, "sheets", "*", "*"))
+	more, _ := filepath.Glob(filepath.Join(p.dir, "sheets", "*", "*", "*"))
+	n := 0
+	for _, f := range append(files, more...) {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		n++
+		if bytes.Contains(b, []byte("WEBP")) || bytes.Contains(b, []byte("a.mkv")) {
+			t.Errorf("%s lies in the clear", f)
+		}
+	}
+	if n == 0 {
+		t.Error("nothing was kept")
+	}
+	p.mustPost("/api/files/rename", map[string]string{"vault": id, "path": "Films/a.mkv", "name": "z.mkv"})
+	// Another name, a much longer one: the header has it, the grid moved down.
+	longer := strings.Repeat("a very long name of a film ", 5) + ".mkv"
+	_, before := ask("Films/z.mkv", nil)
+	p.mustPost("/api/files/rename", map[string]string{"vault": id, "path": "Films/z.mkv", "name": longer})
+	code, after := ask("Films/"+longer, nil)
+	if code != http.StatusOK || after["none"] == true || before["none"] == true {
+		t.Fatalf("after a rename: %d %v", code, after["none"])
+	}
+	if a, b := overviewCells(t, before), overviewCells(t, after); len(a) != len(b) || b[0].Y <= a[0].Y || b[7].At != a[7].At {
+		t.Errorf("the header did not follow the name: %v, %v", a[0], b[0])
+	}
+	p.mustPost("/api/files/rename", map[string]string{"vault": id, "path": "Films/" + longer, "name": "z.mkv"})
+
+	// Trying settings out keeps nothing; the job keeps, saves and skips.
+	set := map[string]any{"cols": 2, "rows": 2, "show": []string{"name"}, "times": true, "lang": "en", "save": "folder"}
+	code, out := p.post("/api/overview/preview", map[string]any{"vault": id, "path": "Films/b.mp4", "settings": set})
+	if code != http.StatusOK || len(overviewCells(t, out)) != 4 {
+		t.Fatalf("preview: %d %v", code, out["msg"])
+	}
+	if _, out := ask("Films/b.mp4", nil); len(out["cells"].([]any)) != 20 {
+		t.Error("trying out changed the overview")
+	}
+	start := func(again bool) map[string]any {
+		out := p.mustPost("/api/overview/start", map[string]any{"vault": id, "paths": []string{"Films/z.mkv", "Films/b.mp4", "Films/broken.mkv"}, "settings": set, "again": again})
+		return p.waitJob(out["job"].(string))
+	}
+	live := func(j map[string]any) string {
+		l, _ := j["live"].(map[string]any)
+		num := func(k string) string { f, _ := l[k].(float64); return strconv.Itoa(int(f)) }
+		return num("made") + " " + num("skipped") + " " + num("bad")
+	}
+	if got := live(start(false)); got != "2 0 1" {
+		t.Errorf("first round: made, skipped, bad = %s", got)
+	}
+	if got := live(start(false)); got != "0 2 1" {
+		t.Errorf("second round: %s", got)
+	}
+	if got := live(start(true)); got != "2 0 1" {
+		t.Errorf("once more: %s", got)
+	}
+	if _, out := ask("Films/b.mp4", nil); len(out["cells"].([]any)) != 4 {
+		t.Error("the new one did not take the place of the old one")
+	}
+	if got := p.list(id, "Films/Overviews"); got != "b (overview).webp z (overview).webp" {
+		t.Errorf("saved: %s", got)
+	}
+}
+
+// Everyone sees the overview of the films shared with them; settings, trying
+// out and whole folders are for administrators, deleting all for the owner.
+func TestOverviewWho(t *testing.T) {
+	p, id := vaultPage(t)
+	p.upload(id, "Films/a.mkv", "a film", "")
+	p.upload(id, "Secret/b.mkv", "another film", "")
+	signedIn := func(name string, admin bool) *device {
+		acc, err := p.app.AddAccount(name, "four short easy words", admin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.mustPost("/api/accounts/tick", map[string]any{"account": acc.ID, "vault": id, "path": "Films", "allow": true})
+		d := newDevice(t, p, RemoteOptions{})
+		if code, _ := d.post("/api/account/signin", map[string]string{"name": name, "password": "four short easy words"}); code != http.StatusOK {
+			t.Fatal("sign in " + name)
+		}
+		return d
+	}
+	user, admin := signedIn("Anna", false), signedIn("Admin", true)
+	one := func(path string) map[string]any { return map[string]any{"vault": id, "path": path} }
+	for d, secret := range map[*device]int{user: http.StatusNotFound, admin: http.StatusOK} { // administrators see all
+		if code, body := d.post("/api/overview", one("Films/a.mkv")); code != http.StatusOK || !strings.Contains(string(body), `"none":true`) {
+			t.Errorf("a shared film: %d %s", code, body)
+		}
+		if code, _ := d.post("/api/overview", one("Secret/b.mkv")); code != secret {
+			t.Errorf("a film not shared: %d", code)
+		}
+		if code, _ := d.post("/api/thumbs/clear", map[string]any{"vault": id, "sheets": true}); code == http.StatusOK {
+			t.Error("deleted all overviews")
+		}
+	}
+	set := map[string]any{"settings": map[string]any{"cols": 2, "rows": 2}}
+	many := map[string]any{"vault": id, "paths": []string{"Films/a.mkv"}, "settings": map[string]any{"cols": 2, "rows": 2}}
+	for route, body := range map[string]any{"/api/overview/settings": set, "/api/overview/preview": one("Films/a.mkv"), "/api/overview/start": many} {
+		if code, _ := user.post(route, body); code != http.StatusForbidden {
+			t.Errorf("%s as user: %d", route, code)
+		}
+	}
+	if code, body := admin.post("/api/overview/settings", set); code != http.StatusOK || !strings.Contains(string(body), `"cols":2`) {
+		t.Errorf("settings as admin: %d %s", code, body)
+	}
+	if code, body := admin.get("/api/overview/settings"); code != http.StatusOK || !strings.Contains(string(body), `"cols":2`) {
+		t.Errorf("settings read as admin: %d %s", code, body)
+	}
+}
+
+// A download with the tick gets its overview from the file that is there
+// already, and "Delete all overviews" takes it away again.
+func TestOverviewOfADownload(t *testing.T) {
+	exe := realFFmpeg(t)
+	p, id := vaultPage(t)
+	p.srv.ffmpeg = ffmpeg.Fixed(exe)
+	file := filepath.Join(t.TempDir(), "film.mkv")
+	if err := os.WriteFile(file, []byte(overviewFilm(t, exe, "a.mkv", "-c:v", "mpeg4", "-b:v", "3M")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	site := videoSite(t)
+	fakeYtDlp(t, p, `echo 'CBN "dl/0-1.mkv" A film'; cp '`+file+`' dl/0-1.mkv
+`)
+	j := p.waitJob(p.mustPost("/api/files/fetch", map[string]any{"vault": id, "path": "", "overview": true, "url": site + "/watch"})["job"].(string))
+	if j["state"] != "done" {
+		t.Fatalf("job %v", j)
+	}
+	_, out := p.post("/api/overview", map[string]any{"vault": id, "path": "A film.mkv"})
+	if out["none"] == true || len(overviewCells(t, out)) != 20 {
+		t.Fatalf("no overview of %s", p.list(id, ""))
+	}
+	p.mustPost("/api/thumbs/clear", map[string]any{"sheets": true})
+	if _, out := p.post("/api/overview", map[string]any{"vault": id, "path": "A film.mkv"}); out["none"] != true {
+		t.Error("still there after deleting all")
+	}
+}
+
+// countingCloud counts what is asked of it.
+type countingCloud struct {
+	fs.Fs
+	asked, bytes atomic.Int64
+}
+
+type countedObject struct {
+	fs.Object
+	c *countingCloud
+}
+
+type countedReader struct {
+	io.ReadCloser
+	c *countingCloud
+}
+
+func (c *countingCloud) List(ctx context.Context, dir string) (fs.DirEntries, error) {
+	entries, err := c.Fs.List(ctx, dir)
+	for i, e := range entries {
+		if o, ok := e.(fs.Object); ok {
+			entries[i] = &countedObject{o, c}
+		}
+	}
+	return entries, err
+}
+
+func (c *countingCloud) Features() *fs.Features {
+	ft := *c.Fs.Features()
+	ft.ListP = nil
+	return &ft
+}
+
+func (o *countedObject) Open(ctx context.Context, options ...fs.OpenOption) (io.ReadCloser, error) {
+	o.c.asked.Add(1)
+	rc, err := o.Object.Open(ctx, options...)
+	return countedReader{rc, o.c}, err
+}
+
+func (r countedReader) Read(b []byte) (int, error) {
+	n, err := r.ReadCloser.Read(b)
+	r.c.bytes.Add(int64(n))
+	return n, err
+}
+
+// An overview may only get faster: waiting for the cloud is what it costs,
+// so the requests are counted (measured on a film of 540 MB: 29 for 20
+// pictures, 2 s at a server, 4 s on a line of 250 Mbit).
+func TestOverviewReadsLittle(t *testing.T) {
+	exe := realFFmpeg(t)
+	p, _ := vaultPage(t)
+	p.srv.ffmpeg = ffmpeg.Fixed(exe)
+	dir := t.TempDir()
+	run := func(args ...string) {
+		if out, err := exec.Command(exe, append([]string{"-hide_banner", "-v", "error", "-y"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	one, long := filepath.Join(dir, "one.mkv"), filepath.Join(dir, "long.mkv")
+	run("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=8,noise=alls=20:allf=t", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-b:v", "12M", "-maxrate", "12M", "-bufsize", "12M", "-g", "50", one)
+	run("-stream_loop", "14", "-i", one, "-c", "copy", long)
+
+	loc := vault.Location{Path: filepath.Join(dir, "V")}
+	keys := vault.Keys{Password: "vault password", Salt: "vault salt"}
+	if err := vault.Create(t.Context(), loc, vault.DefaultCrypt(), keys); err != nil {
+		t.Fatal(err)
+	}
+	f, err := vault.Open(t.Context(), "counted", loc, vault.DefaultCrypt(), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := os.Open(long)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := operations.Rcat(t.Context(), f, "long.mkv", in, time.Now(), nil); err != nil { // closes in
+		t.Fatal(err)
+	}
+	cloud := &countingCloud{Fs: f}
+	d, err := drive.Open(t.Context(), cloud, tuning.Of(tuning.Films, nil).VFS(true, false, 1<<30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	e, err := d.Stat("long.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := p.srv.vaultSheet(t.Context(), d, "counted", e, sheet.Defaults(), false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked, mb := cloud.asked.Load(), cloud.bytes.Load()>>20
+	t.Logf("%d pictures of a film of %d MB: %d requests, %d MB", len(made.Cells), e.Size>>20, asked, mb)
+	if len(made.Cells) != 20 || asked > 40 || mb > 60 {
+		t.Errorf("%d pictures, %d requests, %d MB of %d", len(made.Cells), asked, mb, e.Size>>20)
+	}
+}
+
+// A film on a drive of this computer (0.60) has its overview too, for the
+// owner and administrators, not for accounts that only watch.
+func TestOverviewOnThisComputer(t *testing.T) {
+	exe := realFFmpeg(t)
+	p, _ := vaultPage(t)
+	p.srv.ffmpeg = ffmpeg.Fixed(exe)
+	dir := t.TempDir()
+	putFile(t, dir, "film.mkv", overviewFilm(t, exe, "a.mkv"))
+	film := map[string]any{"vault": testDisk, "path": onDisk(dir) + "/film.mkv", "make": true}
+	code, out := p.post("/api/overview", film)
+	if code != http.StatusOK || len(overviewCells(t, out)) != 20 {
+		t.Fatalf("%d %v", code, out["error"])
+	}
+	for name, want := range map[string]int{"Anna": http.StatusNotFound, "Admin": http.StatusOK} {
+		if _, err := p.app.AddAccount(name, "four short easy words", name == "Admin"); err != nil {
+			t.Fatal(err)
+		}
+		d := newDevice(t, p, RemoteOptions{})
+		if code, _ := d.post("/api/account/signin", map[string]string{"name": name, "password": "four short easy words"}); code != http.StatusOK {
+			t.Fatal("sign in " + name)
+		}
+		if code, body := d.post("/api/overview", film); code != want {
+			t.Errorf("%s: %d %.200s", name, code, body)
+		}
+	}
+	if !isThere(dir, "film.mkv") || len(p.list(testDisk, onDisk(dir))) != len("film.mkv") {
+		t.Error("something else lies beside the film")
+	}
+}
