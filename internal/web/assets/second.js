@@ -73,6 +73,8 @@ const Second = (() => {
       h("h2", { text: T("Sign-in and security") }),
       h("h3", { text: T("Second step (2FA)") }),
       ...more,
+      h("h3", { text: T("Passkeys") }),
+      passkeys(res),
       h("h3", { text: T("Streaming passwords") }),
       res.owner
         ? h("p", { class: "muted", text: T("For Infuse and other video players. They belong to an account: open it under Accounts for other devices.") })
@@ -200,6 +202,98 @@ const Second = (() => {
   // leaving means signing out.
   function must(done, quit) { begin({}, done, quit); }
 
+  // ---------- passkeys (0.59) ----------
+
+  const canPasskey = () => !!(window.PublicKeyCredential && navigator.credentials);
+  const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const base64 = (buffer) => btoa(Array.from(new Uint8Array(buffer), (b) => String.fromCharCode(b)).join(""));
+
+  // ask lets the device do its part; null when the user closed its window.
+  async function ask(what) {
+    try { return await what(); } catch (err) {
+      if (err.name === "NotAllowedError" || err.name === "AbortError") return null;
+      if (err.name === "InvalidStateError") throw { msg: "This device has a passkey for this already.", hint: "It is in the list." };
+      throw { msg: "The device could not do that.", hint: "Check that Face ID, the fingerprint or a screen lock is set up on it, then try again." };
+    }
+  }
+
+  // passkeySignIn says whether somebody came in.
+  async function passkeySignIn() {
+    const q = await post("/api/passkey", {});
+    const c = await ask(() => navigator.credentials.get({ publicKey: { challenge: bytes(q.challenge), rpId: q.host, userVerification: "required", timeout: q.timeout } }));
+    if (!c) return false;
+    const a = c.response;
+    await post("/api/passkey", { challenge: q.challenge, answer: { id: c.id, client: base64(a.clientDataJSON), data: base64(a.authenticatorData), signature: base64(a.signature) } });
+    return true;
+  }
+
+  function thisDevice() {
+    const ua = navigator.userAgent;
+    const known = [[/iPhone/, "iPhone"], [/iPad/, "iPad"], [/Android/, "Android"], [/Windows/, "Windows"], [/Mac/, navigator.maxTouchPoints > 1 ? "iPad" : "Mac"], [/Linux/, "Linux"]].find(([re]) => re.test(ua));
+    return known ? known[1] : "";
+  }
+
+  // passkeys is the part of the dialog about them.
+  function passkeys(res) {
+    const box = h("div", { class: "passkeys" });
+    box.append(h("p", { class: "muted", text: T("Sign in with Face ID, your fingerprint or Windows Hello, without a password and a code. A fake page gets nothing it could use. The password stays as the other way in.") }));
+    if (res.passkeys.length) box.append(h("ul", { class: "list" }, res.passkeys.map((p) => h("li", {},
+      h("span", { class: "grow" }, h("span", { text: p.name }), h("span", { class: "hint", text: [
+        T("for {host}", { host: p.host }), p.used ? T("last used on {day}", { day: day(p.used) }) : T("not used yet")].join(", ") })),
+      ghost(T("Delete"), async () => {
+        const yes = await confirmDialog(T("Delete the passkey {name}?", { name: p.name }), T("Nobody signs in with it any more, and every other device has to sign in again. Then delete it on the device too, among its passwords."), T("Delete"), true);
+        if (yes) {
+          try { await post("/api/passkeys", { what: "remove", id: p.id }); toast(T("Deleted.")); } catch (err) { toast(T(err.msg, err.args), true); }
+        }
+        open();
+      }, "danger-text")))));
+    if (!res.host) box.append(h("p", { class: "note", text: T("Passkeys are made on the device that will use them, at the address of the server with https://, not on this page.") }));
+    else if (!canPasskey()) box.append(h("p", { class: "note", text: T("This browser knows no passkeys.") }));
+    else box.append(h("div", { class: "row" }, ghost(T("Set up a passkey on this device"), () => newPasskey(res))));
+    return box;
+  }
+
+  // newPasskey asks for the password (and the code) once more, then for the
+  // face or finger: a passkey opens the door without them from then on.
+  function newPasskey(res) {
+    const name = h("input", { type: "text", autocomplete: "off", spellcheck: "false", maxlength: "60", required: true, value: thisDevice() });
+    const pw = password(), code = codeField();
+    const ok = h("button", { type: "submit", class: "primary", text: T("Next") });
+    openDialog(form(ok, async () => {
+      const q = await post("/api/passkeys", { what: "begin", password: pw.value, code: code.value });
+      ready(q, name.value.trim());
+    },
+      h("h2", { text: T("Set up a passkey") }),
+      field(T("Name of the device"), name),
+      field(res.owner ? T("Master password") : T("Password"), pw),
+      res.step.on ? field(T("Code of the app, or a spare code"), code) : null,
+      buttons(ghost(T("Back"), open), ok)));
+  }
+
+  // ready waits for one more tap: Safari shows Face ID only right after one.
+  function ready(q, name) {
+    const ok = h("button", { type: "submit", class: "primary", text: T("Continue with Face ID, fingerprint or Hello") });
+    openDialog(form(ok, async () => {
+      const c = await ask(() => navigator.credentials.create({ publicKey: {
+        challenge: bytes(q.challenge), rp: { id: q.host, name: "CryptBridge-v2" },
+        user: { id: bytes(q.user), name: q.name, displayName: q.name },
+        pubKeyCredParams: q.algorithms.map((alg) => ({ type: "public-key", alg })),
+        excludeCredentials: q.exclude.map((id) => ({ type: "public-key", id: bytes(id) })),
+        authenticatorSelection: { residentKey: "required", requireResidentKey: true, userVerification: "required" },
+        attestation: "none", timeout: q.timeout,
+      } }));
+      if (!c) return;
+      const a = c.response, key = a.getPublicKey && a.getPublicKey();
+      if (!key) throw { msg: "This browser knows no passkeys.", hint: "Update it, or take another one." };
+      await post("/api/passkeys", { what: "add", challenge: q.challenge, name, answer: { id: c.id, client: base64(a.clientDataJSON), data: base64(a.getAuthenticatorData()), key: base64(key) } });
+      toast(T("Done. Next time tap \"Sign in with a passkey\"."));
+      open();
+    },
+      h("h2", { text: T("Set up a passkey") }),
+      h("p", { text: T("Your device now asks for your face, your finger or its code. That stays on the device, the server only gets a key to check it with.") }),
+      buttons(ghost(T("Back"), open), ok)));
+  }
+
   // ---------- streaming passwords ----------
 
   // players is the list with what can be done; account names it for the
@@ -247,5 +341,5 @@ const Second = (() => {
       buttons(ghost(T("Back"), again), ok)));
   }
 
-  return { open, must, players };
+  return { open, must, players, canPasskey, passkeySignIn };
 })();

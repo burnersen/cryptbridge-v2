@@ -25,6 +25,7 @@ const Update = (() => {
     const install = h("button", { type: "button", hidden: true });
     const back = h("button", { type: "button", class: "link", hidden: true, text: T("Bring back the version before") });
     const have = h("p", { class: "muted" });
+    const go = h("button", { type: "button", class: "ghost danger-text", hidden: true, text: T("Go on anyway") });
     let way = "hand";
     let started = ""; // tells this run of the program from the next
 
@@ -49,8 +50,9 @@ const Update = (() => {
       }, 2000);
     }
 
-    async function change(button, path, working, done) {
+    async function change(button, path, working, done, anyway) {
       showError(errBox, null);
+      go.hidden = true;
       let timer = null;
       try {
         await busy(button, working, async () => {
@@ -60,11 +62,17 @@ const Update = (() => {
               if (st.busy && st.share > 0) button.textContent = working + " " + Math.round(st.share * 100) + " %";
             } catch (err) { /* the next round asks again */ }
           }, 1000);
-          await post(path, {});
+          await post(path, { anyway: !!anyway });
         });
         say(done);
         comeBack();
-      } catch (err) { showError(errBox, err); } finally { clearInterval(timer); }
+      } catch (err) {
+        showError(errBox, err);
+        if (err.args && err.args.anyway) { // something runs: the user decides
+          go.hidden = false;
+          go.onclick = () => change(button, path, working, done, true);
+        }
+      } finally { clearInterval(timer); }
     }
 
     install.addEventListener("click", () => change(install, "/api/update/install", T("Loading the new version…"),
@@ -85,7 +93,7 @@ const Update = (() => {
         if (way === "self" || way === "helper") {
           install.textContent = T("Install version {version}", { version: r.latest });
           install.hidden = false;
-          how.textContent = T("The download is checked against the checksums of the release, the old version is kept. Vaults close for the restart; nothing may be running.");
+          how.textContent = T("The download is checked against the checksums of the release, the old version is kept. Vaults close for the restart; files from a drive go on uploading afterwards.");
         } else if (way === "setup") {
           how.textContent = T("This server was set up before updates from the page. Once, in its terminal: {command}. After that, this window installs them.", { command: setupCommand });
         } else {
@@ -98,7 +106,7 @@ const Update = (() => {
     h("h2", { text: T("Updates") }),
     have,
     h("p", { class: "muted", text: T("The program never looks for updates by itself. It asks only when you click here.") }),
-    result, how, errBox,
+    result, how, errBox, go,
     h("h3", { text: T("Something does not work?") }),
     h("p", { class: "muted", text: T("A problem report shows the developer what the program was doing: the version, the end of the log and what each of its parts waits for. Names of files, folders, clouds and accounts, addresses and paths are taken out. Read it, then attach it to an issue on GitHub. The program sends nothing by itself.") }),
     h("p", {}, h("a", { class: "ghost", href: "/api/report", download: "", text: T("Save a problem report") })),

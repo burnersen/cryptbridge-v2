@@ -134,6 +134,37 @@ const dav = (user, words, method = "PROPFIND") => new Promise((ok, no) => {
   r.end();
 });
 
+// addPasskey sets one up in the dialog that is open, on a device Chromium
+// plays (its answers are real ones); off makes the device refuse.
+async function addPasskey(page, words, spare, name) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  const { authenticatorId } = await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  const verified = (isUserVerified) => cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified });
+  await page.getByRole("button", { name: "Passkey auf diesem Gerät einrichten" }).click();
+  await dialog(page, "Passkey einrichten");
+  await fits(page, name + ", new passkey");
+  await shot(page, name + "-new");
+  await page.fill("#dialog input[type=text]", "Mein Gerät");
+  await page.fill("#dialog input[type=password]", words);
+  await page.fill("#dialog input[inputmode=numeric]", "000000");
+  await submit(page);
+  await page.waitForSelector("#dialog .error-box:not([hidden])");
+  await page.fill("#dialog input[inputmode=numeric]", spare);
+  await submit(page);
+  await page.getByRole("button", { name: "Weiter mit Face ID" }).waitFor();
+  await fits(page, name + ", Face ID");
+  await shot(page, name + "-face");
+  await submit(page);
+  await dialog(page, "Anmeldung und Sicherheit");
+  assert.match(await page.textContent("#dialog .passkeys .list"), /Mein Gerät.*für localhost, noch nicht benutzt/);
+  await page.locator("#dialog .passkeys").scrollIntoViewIfNeeded();
+  await fits(page, name + ", the list");
+  await shot(page, name + "-list");
+  await page.keyboard.press("Escape");
+  return { verified };
+}
+
 async function owner(browser) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "de-DE", ignoreHTTPSErrors: true, deviceScaleFactor: pictures ? 2 : 1 });
   const page = await context.newPage();
@@ -167,6 +198,16 @@ async function owner(browser) {
   await menu(page, "#menu-lock");
   await signIn(page, "", MASTER);
   await page.waitForSelector(".vault-card");
+
+  // With a passkey: no name, no password, no code, and the owner comes in.
+  await menu(page, "#menu-second");
+  await addPasskey(page, MASTER, spare[1], "owner-passkey");
+  await menu(page, "#menu-lock");
+  await page.waitForSelector("#lock-passkey:not([hidden])");
+  await shot(page, "owner-passkey-door");
+  await page.click("#lock-passkey");
+  await page.waitForSelector(".vault-card");
+  assert.ok(await page.isVisible("#menu-button"));
 
   // An account must have one, and gets a password for its TV.
   await menu(page, "#menu-accounts");
@@ -233,7 +274,36 @@ async function phone(browser) {
   await page.fill("#dialog input.mono", spare[0]);
   await submit(page);
   await dialog(page, "Deine Ersatzcodes");
-  assert.ok(!(await page.textContent("#dialog .codes")).includes(spare[1]));
+  const fresh = (await page.textContent("#dialog .codes")).split("\n");
+  assert.ok(!fresh.includes(spare[1]));
+  await page.click("#dialog .primary");
+  await dialog(page, "Anmeldung und Sicherheit");
+
+  // The passkey of an account; not with a face that does not fit, and not
+  // any more once it is deleted.
+  const { verified } = await addPasskey(page, WORDS, fresh[0], "phone-passkey");
+  await menu(page, "#menu-signout");
+  await page.waitForSelector("#lock-passkey:not([hidden])");
+  await fits(page, "phone, door");
+  await shot(page, "phone-passkey-door");
+  await verified(false);
+  await page.click("#lock-passkey");
+  await page.waitForFunction(() => !document.querySelector("#lock-passkey").disabled);
+  assert.ok(await page.isHidden("#main-view"), "in without a face");
+  await verified(true);
+  await page.click("#lock-passkey");
+  await page.waitForSelector("#main-view:not([hidden])");
+  await menu(page, "#menu-second");
+  await dialog(page, "Anmeldung und Sicherheit");
+  assert.match(await page.textContent("#dialog .passkeys .list"), /zuletzt benutzt/);
+  await page.click("#dialog .passkeys .danger-text");
+  await page.click("#dialog .danger-bg");
+  await page.waitForFunction(() => document.querySelector("#dialog .passkeys") && !document.querySelector("#dialog .passkeys .list"));
+  await page.keyboard.press("Escape");
+  await menu(page, "#menu-signout");
+  await page.waitForSelector("#lock-passkey:not([hidden])"); // the owner has one still
+  await page.click("#lock-passkey");
+  await page.waitForFunction(() => /kennt das Programm nicht/.test(document.querySelector("#lock-error").textContent));
   await context.close();
 }
 

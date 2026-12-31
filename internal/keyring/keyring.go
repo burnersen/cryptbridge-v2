@@ -116,6 +116,8 @@ type Data struct {
 	// OwnerStep is the second step of the owner, asked for when signing in
 	// from another device (0.55), never on this computer itself.
 	OwnerStep access.SecondStep `json:"ownerStep,omitzero"`
+	// OwnerPasskeys sign the owner in on other devices.
+	OwnerPasskeys []access.Passkey `json:"ownerPasskeys,omitempty"`
 	// Logins are the cookies of video portals, by site (example.org), for
 	// videos that load only when logged in. Like passwords.
 	Logins map[string]Login `json:"logins,omitempty"`
@@ -132,7 +134,7 @@ type Login struct {
 // Clone returns a deep copy, so callers never change the keyring by
 // accident.
 func (d Data) Clone() Data {
-	out := Data{Remotes: d.Remotes.Clone(), OwnerStep: d.OwnerStep.Clone()}
+	out := Data{Remotes: d.Remotes.Clone(), OwnerStep: d.OwnerStep.Clone(), OwnerPasskeys: access.ClonePasskeys(d.OwnerPasskeys)}
 	if d.Apps != nil {
 		out.Apps = make(map[string]rcloneconf.App, len(d.Apps))
 		for k, v := range d.Apps {

@@ -81,7 +81,7 @@ Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort
 - 🎬 **Player und Betrachter** für Filme, Musik, Bilder, Texte und PDFs, mit Untertiteln und Tonspuren; spielt über FFmpeg, was der Browser nicht kann.
 - ✂️ **MP4 oder MKV mit einem Klick, Filme verlustfrei schneiden, Videos aus dem Internet laden** (yt-dlp).
 - 📂 **Ein Dateimanager** mit einer Suche über alle Tresore, die schon beim Tippen findet (nach Art, Größe, Datum, Ordner), Hochladen, Verschieben, Kopieren und ZIP-Download.
-- 📺 **Andere Geräte:** Konten für Fernseher, Handy und Familie, WebDAV für Infuse, Kodi und VLC, ein zweiter Schritt beim Anmelden (2FA) und Streaming-Passwörter, die nur lesen.
+- 📺 **Andere Geräte:** Konten für Fernseher, Handy und Familie, WebDAV für Infuse, Kodi und VLC, ein zweiter Schritt beim Anmelden (2FA), Passkeys (Face ID, Windows Hello) und Streaming-Passwörter, die nur lesen.
 - 🌍 **Dein eigener Linux-Server** mit HTTPS, eingerichtet mit einem Befehl.
 - 🛟 **Eine Rettungsdatei**, die einen Tresor in jedem Browser öffnet, ohne dieses Programm.
 

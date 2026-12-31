@@ -138,6 +138,11 @@ takes the one you use elsewhere already, as a picture (a photo, a picture of the
 one you made up will do, too). VideoCatcher-v2 takes the same one. Whoever knows it has the numbers of all of
 them, so keep separate ones for mail, bank and clouds. To change it, switch the second step off and on again.
 
+**Quicker, and safer still: a passkey** (0.59). *Menu > Sign-in and security > Passkeys*, on each device you
+use: from then on *Sign in with a passkey* and one look (Face ID, a finger, Windows Hello) opens the page,
+without name, password and code. It works only at the address of your server, so a fake page gets nothing.
+Keep the password and 2FA: they are the way in from a device without a passkey.
+
 Video players cannot ask for a code: give each its own streaming password **before** you switch the second
 step of its account on, the password of the account stops working there. A player that still asks with the
 old one is refused, but does not get your address blocked.

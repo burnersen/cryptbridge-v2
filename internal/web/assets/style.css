@@ -753,6 +753,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .vault-card .title svg, .continue .kind svg { width: 20px; height: 20px; stroke: var(--navy); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .continue .meta { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lock-card .check { text-align: left; margin: 4px 0 14px; font-size: 13.5px; }
+.lock-card #lock-passkey { margin-top: 10px; }
 
 /* ---------- file manager ---------- */
 .file-tools { flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

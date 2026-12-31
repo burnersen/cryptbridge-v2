@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -313,16 +314,18 @@ func (r *Runner) Clear(may func(Job) bool) {
 	}
 }
 
-// Busy says whether a job is running that a restart of the program would end.
-func (r *Runner) Busy() bool {
+// Busy gives the jobs a restart of the program would end, the oldest first.
+func (r *Runner) Busy() []Job {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	var out []Job
 	for _, j := range r.jobs {
 		if j.State == Running && (!j.Lasts || j.hold) {
-			return true
+			out = append(out, j.Job)
 		}
 	}
-	return false
+	slices.SortFunc(out, func(a, b Job) int { return a.Started.Compare(b.Started) })
+	return out
 }
 
 // Wait waits until every job has ended (after ctx of New ended).
