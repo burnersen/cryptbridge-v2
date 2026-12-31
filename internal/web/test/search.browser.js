@@ -298,8 +298,16 @@ async function renewed(page, restart) {
   await other.waitForSelector("#lock-view:not([hidden])");
   pages.forEach((p, i) => p.on("load", () => { loads[i]++; }));
   await restart();
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // back on the page
-  await page.waitForFunction(() => document.documentElement.dataset.version === "2.0.0");
+  for (const p of pages) {
+    // Back on the page, and the first question gets no answer: the way to
+    // the program is not there again yet.
+    let lost = 0;
+    await p.route("**/api/state", (r) => (lost++ ? r.continue() : r.abort()));
+    await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await p.waitForFunction(() => document.documentElement.dataset.version === "2.0.0");
+    assert.ok(lost > 1, "asked again");
+    await p.unroute("**/api/state");
+  }
   for (const p of pages) {
     await p.waitForSelector("#lock-view:not([hidden])");
     await p.fill("#lock-password", "only for this test");
