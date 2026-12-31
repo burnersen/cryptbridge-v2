@@ -6,5 +6,10 @@
 
 package drive
 
-// markedHidden: Linux hides by the name (dotted).
-func markedHidden(string) map[string]bool { return nil }
+import (
+	"os"
+	"strings"
+)
+
+// markedHidden: Linux hides by the name.
+func markedHidden(e os.DirEntry) bool { return strings.HasPrefix(e.Name(), ".") }

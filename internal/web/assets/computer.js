@@ -44,6 +44,9 @@ const Computer = (() => {
   const diskName = (id) => { const d = whole(id); return d ? nameOf(d) : ""; };
   // place says about a disk what the list of the vaults says about a vault.
   const place = (id) => { const d = whole(id); return d ? { id, name: nameOf(d), plain: true, trash: d.trash } : null; };
+  // ask is what a list or a search of the disk id is asked with: also for
+  // the hidden files, if they are to be seen (Look, by account).
+  const ask = (id, query) => (is(id) && Look.hidden() ? Object.assign(query, { hidden: "1" }) : query);
   // targets are the places files can be moved and copied to.
   const targets = () => (allowed() ? info.disks.map((d) => ({ vault: d.id, path: d.path, name: title() + ": " + nameOf(d) })) : []);
 
@@ -81,11 +84,18 @@ const Computer = (() => {
       el("computer-title").textContent = title();
       el("computer-host").textContent = info.host ? T("All drives and folders of {host}", { host: info.host }) : "";
       el("computer-list").replaceChildren(...info.disks.map(diskCard));
+      el("computer-hidden").checked = Look.hidden();
       const again = at && [...el("computer-list").children].find((x) => x.dataset.path === at);
       if (again) again.focus({ preventScroll: true });
     }
     timer = setTimeout(() => { if (here()) { if (document.hidden) timer = setTimeout(show, EVERY); else show(); } }, EVERY);
   }
 
-  return { init: (hooks) => { app = hooks; }, is, allowed, title, load, ready, diskName, place, targets, card, show };
+  function init(hooks) {
+    app = hooks;
+    el("computer-hidden").addEventListener("change", (ev) => Look.change({ hidden: ev.target.checked ? "show" : "" }));
+    document.addEventListener("cb2-hidden", () => { el("computer-hidden").checked = Look.hidden(); });
+  }
+
+  return { init, is, allowed, title, load, ready, diskName, place, ask, targets, card, show };
 })();

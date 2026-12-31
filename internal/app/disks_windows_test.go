@@ -33,6 +33,19 @@ func TestDriveC(t *testing.T) {
 	if top := names(""); !top["windows"] || !top["users"] || top["programdata"] || top["$recycle.bin"] || top["system volume information"] {
 		t.Fatalf("the top: %v", top)
 	}
+	hidden := map[string]bool{}
+	all, err := d.ListAll("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range all {
+		if e.Hidden {
+			hidden[strings.ToLower(e.Name)] = true
+		}
+	}
+	if !hidden["programdata"] || hidden["windows"] || hidden["$recycle.bin"] || hidden["system volume information"] {
+		t.Fatalf("hidden at the top: %v", hidden)
+	}
 	if !names("Windows")["system32"] {
 		t.Fatal("no System32 in Windows")
 	}

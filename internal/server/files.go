@@ -43,7 +43,13 @@ func fileErr(err error) error {
 	case errors.Is(err, drive.ErrProtected):
 		return userr.Wrap(err, http.StatusForbidden, "This part of the vault can not be changed.", "The top of the vault and its check file stay as they are.")
 	case errors.Is(err, drive.ErrDiskProtected):
-		return userr.Wrap(err, http.StatusForbidden, "This place of the computer is not changed here.", "It is the top of a disk, a hidden folder, or it holds a vault or the files of this program.")
+		return userr.Wrap(err, http.StatusForbidden, "This place of the computer is not changed here.", "It is the top of a disk, belongs to the running system, or holds a vault or the files of this program.")
+	case errors.Is(err, drive.ErrDiskClosed):
+		return userr.Wrap(err, http.StatusForbidden, "This folder stays closed.", "CryptBridge-v2 keeps its own files here: keys, sign-ins and settings.")
+	case errors.Is(err, drive.ErrLinkStays):
+		return userr.Wrap(err, http.StatusBadRequest, "A link can not be moved there.", "Copy it instead: then what it leads to is copied.")
+	case errors.Is(err, drive.ErrSomeStay):
+		return userr.Wrap(err, http.StatusConflict, "Everything is moved but a few entries, they stayed in the old folder.", "Links can not be moved there, or something in it is open.")
 	case errors.Is(err, drive.ErrIntoItself):
 		return userr.Wrap(err, http.StatusBadRequest, "A folder can not go into itself.", "Choose another target folder.")
 	case errors.Is(err, drive.ErrBadPath):

@@ -35,6 +35,7 @@
   <script src="/assets/search.js" defer></script>
   <script src="/assets/thumbs.js" defer></script>
   <script src="/assets/overview.js" defer></script>
+  <script src="/assets/clipboard.js" defer></script>
   <script src="/assets/files.js" defer></script>
   <script src="/assets/convert.js" defer></script>
   <script src="/assets/cleanname.js" defer></script>
@@ -119,6 +120,7 @@
         <button type="button" class="up-row" id="computer-up"><span class="up-arrow" aria-hidden="true">↑</span><span data-t>Up to the start page</span></button>
         <div class="section-title"><h2 id="computer-title"></h2><span class="muted" id="computer-host"></span></div>
         <ul id="computer-list" class="cards"></ul>
+        <label class="check"><input type="checkbox" id="computer-hidden"><span data-t>Show hidden files and folders</span></label>
       </section>
 
       <section id="folder-view" hidden>
@@ -143,6 +145,7 @@
               <button type="button" class="ghost icon-only" id="refresh-button" data-t-title="Read afresh" title="Read afresh" aria-label="Read afresh">⟳</button>
             </div>
           </div>
+          <div id="clip-bar" class="clip-bar" hidden></div>
           <button type="button" class="up-row" id="up-row" hidden><span class="up-arrow" aria-hidden="true">↑</span><span id="up-name"></span></button>
           <div id="entries-head" class="entries-head"></div>
         </div>
@@ -214,8 +217,10 @@
     <button type="button" role="menuitem" id="row-doubles" data-t hidden>Find duplicates</button>
     <button type="button" role="menuitem" id="row-rename" data-t>Rename</button>
     <button type="button" role="menuitem" id="row-clean" data-t>Clean up names</button>
-    <button type="button" role="menuitem" id="row-move" data-t>Move</button>
-    <button type="button" role="menuitem" id="row-copy" data-t>Copy</button>
+    <button type="button" role="menuitem" id="row-cut" data-t>Cut out</button>
+    <button type="button" role="menuitem" id="row-take" data-t>Copy</button>
+    <button type="button" role="menuitem" id="row-move" data-t>Move to …</button>
+    <button type="button" role="menuitem" id="row-copy" data-t>Copy to …</button>
     <button type="button" role="menuitem" id="row-info" data-t>Info</button>
     <button type="button" role="menuitem" id="row-delete" class="danger" data-t>Delete</button>
   </div>

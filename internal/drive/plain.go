@@ -25,6 +25,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	_ "github.com/rclone/rclone/backend/local" // the folders of this computer
@@ -38,8 +39,9 @@ import (
 // without the folders of the system at its top.
 type localFolder struct {
 	rfs.Fs
-	dir   string
-	guard *Guard // a whole disk (disk.go); nil: a folder
+	dir    string
+	guard  *Guard // a whole disk (disk.go); nil: a folder
+	follow rfs.Fs // of a disk: the same, but links lead where they lead
 }
 
 // LocalFolder opens the folder dir of this computer without encryption.
@@ -63,13 +65,17 @@ func LocalFolder(ctx context.Context, dir string) (rfs.Fs, error) {
 }
 
 func (l localFolder) List(ctx context.Context, dir string) (rfs.DirEntries, error) {
-	list := l.Fs.List
 	if l.guard != nil {
-		list = l.listDisk
+		entries, err := l.listDisk(ctx, dir, false)
+		return l.withoutSystem(dir, entries), err
 	}
-	entries, err := list(ctx, dir)
+	entries, err := l.Fs.List(ctx, dir)
+	return l.withoutSystem(dir, entries), err
+}
+
+func (l localFolder) withoutSystem(dir string, entries rfs.DirEntries) rfs.DirEntries {
 	if dir != "" {
-		return entries, err
+		return entries
 	}
 	kept := entries[:0]
 	for _, e := range entries {
@@ -77,7 +83,7 @@ func (l localFolder) List(ctx context.Context, dir string) (rfs.DirEntries, erro
 			kept = append(kept, e)
 		}
 	}
-	return kept, err
+	return kept
 }
 
 // Features are those of the local backend; listing goes through List.
@@ -121,7 +127,7 @@ func (d *Drive) diskPath(p string) string {
 // of both it will be (recycle.Has).
 func (d *Drive) deletePlain(p string) error {
 	full := d.diskPath(p)
-	_, err := os.Lstat(full)
+	st, err := os.Lstat(full)
 	defer d.forget(parentOf(p), true)
 	defer d.forget(p, true)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -129,6 +135,9 @@ func (d *Drive) deletePlain(p string) error {
 	}
 	if err != nil {
 		return err
+	}
+	if runtime.GOOS == "windows" && isLink(full, st.Mode()) {
+		return os.Remove(full) // the link alone: the shell might follow it
 	}
 	if !recycle.Has(filepath.Dir(full)) {
 		return os.RemoveAll(full) // does not follow links
@@ -139,7 +148,7 @@ func (d *Drive) deletePlain(p string) error {
 // hidden reports whether the entry name of the folder dir is not shown.
 func (d *Drive) hidden(dir, name string) bool {
 	if d.Plain() {
-		return clutter(name) || (dir == "" && systemFolder(name))
+		return (d.guard == nil && clutter(name)) || (dir == "" && systemFolder(name))
 	}
 	return dir == "" && (name == checkFile || name == TrashDir)
 }
@@ -175,7 +184,7 @@ func (d *Drive) closed(p string) bool {
 // mayNotLeave reports whether p is not moved, or not copied, elsewhere.
 func (d *Drive) mayNotLeave(p string, moving bool) bool {
 	if d.guard != nil && !moving {
-		return p == "" || d.Internal(p)
+		return p == "" || d.Internal(p) || d.ofSystem(p)
 	}
 	return d.protected(p)
 }
@@ -211,6 +220,8 @@ func bare(f rfs.Fs) rfs.Fs {
 		switch x := f.(type) {
 		case noTrash:
 			f = x.Fs
+		case diskView:
+			f = x.localFolder
 		case localFolder:
 			f = x.Fs
 		case cloud:

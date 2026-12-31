@@ -141,6 +141,7 @@ const Files = (() => {
     link: "M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7",
     download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
     move: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 13h7M13 10l3 3-3 3",
+    cut: "M8 7.5L20 18M8 16.5L20 6M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
     copy: "M9 9h11v11H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1",
     rename: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
     clean: "M3 21l11-11M15 4V2M15 12v-2M11 7H9M21 7h-2M18.5 3.5l1.4-1.4M18.5 10.5l1.4 1.4M11.5 3.5L10.1 2.1",
@@ -197,6 +198,7 @@ const Files = (() => {
       ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ vault: inVault(e), paths }));
       ev.dataTransfer.effectAllowed = "copyMove";
     });
+    li.classList.toggle("cut", Clip.isCut(inVault(e), e.path));
     if (e.dir && !e.vault) dropTarget(li, () => e.path);
   }
 
@@ -430,7 +432,9 @@ const Files = (() => {
     try {
       await startJob("/api/files/transfer", { vault: fromVault, paths, toVault, toDir, move: moving });
       clear();
+      return true;
     } catch (err) { toast(err2text(err), true); }
+    return false;
   }
 
   // pickTarget lets the user choose a folder, in this or another vault.
@@ -459,7 +463,7 @@ const Files = (() => {
       showError(errBox, null);
       folders.replaceChildren(h("li", {}, h("span", { class: "busy", text: T("Reading …") })));
       try {
-        const res = await get("/api/list", { vault: v, path: p });
+        const res = await get("/api/list", Computer.ask(v, { vault: v, path: p }));
         const dirs = res.entries.filter((e) => e.dir && !(v === vault && moved.has(e.path)));
         folders.replaceChildren(...dirs.map((e) => h("li", { class: "pick", tabindex: "0", onclick: () => load(v, e.path), onkeydown: (k) => { if (k.key === "Enter") load(v, e.path); } },
           h("span", { text: e.name }))));
@@ -1046,7 +1050,6 @@ const Files = (() => {
     if (ev.key === "Delete" && selected.size) { remove(); return true; }
     if (ev.key === "F2" && selected.size === 1) { rename(); return true; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "m" && selected.size) { moveOrCopy(true); return true; }
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "c" && selected.size && !String(window.getSelection())) { moveOrCopy(false); return true; }
     // Nothing marked: the keys work on the row under the mouse (0.33, the
     // user's wish), as on a row of the menu. Delete still asks first.
     const one = !selected.size && !selecting ? underMouse() : null;
@@ -1055,7 +1058,6 @@ const Files = (() => {
       if (ev.key === "Delete") return act(remove);
       if (ev.key === "F2") return act(rename);
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "m") return act(() => moveOrCopy(true));
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "c" && !String(window.getSelection())) return act(() => moveOrCopy(false));
     }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a" && shown.length) {
       add(shown, picked()[0] || shown[0]);
@@ -1104,11 +1106,11 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", folder: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", overview: "overview", doubles: "copy", all: "all" };
+    const icons = { open: "open", folder: "open", link: "link", download: "download", move: "move", copy: "copy", take: "copy", cut: "cut", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", overview: "overview", doubles: "copy", all: "all" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
-    const keys = { "row-delete": T("Del"), "row-rename": "F2", "row-move": T("Ctrl+M"), "row-copy": T("Ctrl+C") };
+    const keys = { "row-delete": T("Del"), "row-rename": "F2", "row-move": T("Ctrl+M"), "row-take": T("Ctrl+C"), "row-cut": T("Ctrl+X") };
     for (const [id, k] of Object.entries(keys)) el(id).append(h("kbd", { class: "menu-key", text: k }));
     el("select-download").addEventListener("click", download);
     el("select-rename").addEventListener("click", rename);
@@ -1133,6 +1135,26 @@ const Files = (() => {
     menu("row-doubles", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Doubles.start(inVault(e), e.path); });
     menu("row-move", () => moveOrCopy(true));
     menu("row-copy", () => moveOrCopy(false));
+    menu("row-take", () => Clip.take(false, targets()));
+    menu("row-cut", () => Clip.take(true, targets()));
+    Clip.init({
+      // The marked entries, else the row under the mouse or with the focus.
+      targets: () => {
+        if (selected.size) return picked();
+        const at = document.activeElement && document.activeElement.closest(".entry");
+        const one = underMouse() || (at && listEl().contains(at) && shown.find((e) => keyOf(e) === at.dataset.path));
+        return one ? [one] : [];
+      },
+      inVault, transfer, done: clear, vaultName: app.vaultName, active: app.active,
+      folder: () => (route().vault ? { vault: route().vault, path: route().path } : null),
+      upload: async (dt) => { const items = await filesOf(dt); if (items.files.length || items.dirs.length) upload(items, route().path); },
+      markCut: () => {
+        for (const li of listEl().querySelectorAll(".entry")) {
+          const e = shown.find((x) => keyOf(x) === li.dataset.path);
+          li.classList.toggle("cut", !!e && Clip.isCut(inVault(e), e.path));
+        }
+      },
+    });
     menu("row-delete", () => remove());
     document.addEventListener("click", (ev) => {
       if (!el("row-menu").hidden && !el("row-menu").contains(ev.target)) { hideRowMenu(); menuEntry = null; }

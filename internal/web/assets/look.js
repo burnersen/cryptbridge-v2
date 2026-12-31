@@ -13,7 +13,7 @@
 
 const Look = (() => {
   const root = document.documentElement;
-  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"] };
+  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"] };
   // The accent colours to click; "" is the blue the program comes with.
   const NAVY = "#1c3f78";
   const colours = () => [["", T("Blue")], ["#0f766e", T("Teal")], ["#2e7d32", T("Green")], ["#6d3fc4", T("Violet")], ["#c2185b", T("Pink")], ["#b3261e", T("Red")], ["#c2570c", T("Orange")], ["#4b5563", T("Grey")]];
@@ -25,7 +25,7 @@ const Look = (() => {
   // clean keeps only values this page knows (what another version or a
   // damaged entry may hold counts as the standard).
   function clean(raw) {
-    const l = { theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "" };
+    const l = { theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", hidden: "" };
     if (!raw || typeof raw !== "object") return l;
     for (const k of Object.keys(FIELDS)) if (FIELDS[k].includes(raw[k])) l[k] = raw[k];
     if (/^#[0-9a-f]{6}$/.test(raw.accent || "")) l.accent = raw.accent;
@@ -123,6 +123,7 @@ const Look = (() => {
     push();
     if (typeof UI !== "undefined") UI.showTheme();
     if ("folders" in patch || "thumbs" in patch) document.dispatchEvent(new Event("cb2-folders")); // app.js shows the list anew
+    if ("hidden" in patch) document.dispatchEvent(new Event("cb2-hidden")); // app.js reads the folder anew
   }
 
   /** After the sign-in: the look kept with the account comes to this device. */
@@ -137,11 +138,13 @@ const Look = (() => {
     }
     const theirs = clean(res.look);
     if (JSON.stringify(theirs) === JSON.stringify(look)) return;
+    const other = theirs.hidden !== look.hidden;
     look = theirs;
     setTheme(look.theme);
     apply();
     keep();
     UI.showTheme();
+    if (other) document.dispatchEvent(new Event("cb2-hidden"));
   }
   function signedOut() { signedIn = false; }
 
@@ -242,5 +245,5 @@ const Look = (() => {
   // style sheet. The size of the page is chosen under Appearance instead.
   document.addEventListener("gesturestart", (e) => e.preventDefault());
 
-  return { open, load, signedOut, change, setScale, fromRect, fromView, scale: () => scale };
+  return { open, load, signedOut, change, setScale, fromRect, fromView, scale: () => scale, hidden: () => look.hidden === "show" };
 })();

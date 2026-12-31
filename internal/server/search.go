@@ -30,7 +30,7 @@ func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := r.URL.Query()
-	how := drive.SearchHow{Deep: v.Get("deep") == "1", Sort: v.Get("sort"), Mixed: v.Get("mixed") == "1", All: v.Get("all") == "1"}
+	how := drive.SearchHow{Deep: v.Get("deep") == "1", Sort: v.Get("sort"), Mixed: v.Get("mixed") == "1", All: v.Get("all") == "1", Hidden: v.Get("hidden") == "1"}
 	if !who.owner {
 		how.May = func(p string) bool { return who.reaches(id, p) }
 	}

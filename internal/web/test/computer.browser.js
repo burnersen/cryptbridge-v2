@@ -4,7 +4,8 @@
 //
 // Drives "This computer" of the real program in a real browser (Chromium,
 // through Playwright), on a computer and on a phone: from the start page to
-// a folder of the disk and back up, a new folder, moving to another one. The
+// a folder of the disk and back up, a new folder, moving to another one,
+// hidden files, links, copy, cut and paste. The
 // phone is an administrator's in the home network, with the page in German;
 // an account that only watches sees nothing of the computer.
 // The disk is the real one of whoever runs this, so it writes only into a
@@ -54,7 +55,7 @@ async function walk(page, phone) {
   await page.locator("#computer-list .vault-card", { has: page.locator(".where:text-is(\"/\")") }).click();
   await page.waitForSelector("#entries .entry");
   const top = await names(page);
-  assert.ok(top.includes("home") && !top.includes("proc") && !top.includes("dev"), "top: " + top);
+  assert.ok(top.includes("home"), "top: " + top);
   for (const part of mine.split("/").filter(Boolean)) {
     await until(part, async () => (await names(page)).includes(part));
     await enter(page, part);
@@ -63,6 +64,82 @@ async function walk(page, phone) {
   assert.deepEqual((await crumbs(page)).slice(0, 2), phone ? ["Dieser Computer", "Dateisystem"] : ["This computer", "File system"]);
   assert.ok(!(await names(page)).includes(".hidden"));
   await shot(page, phone ? "folder-phone" : "folder");
+}
+
+const row = (page, name) => page.locator("#entries .entry", { has: page.locator(`.name-text:text-is("${name}")`) });
+const has = (page, name) => until(name, async () => (await names(page)).includes(name));
+const here = (...parts) => fs.existsSync(path.join(mine, ...parts));
+
+// What the system hides shows on a click and stays so; links lead on.
+async function hidden(page) {
+  assert.equal(await page.textContent("#hidden-button"), "show 2 hidden");
+  await page.click("#hidden-button");
+  await has(page, ".hidden");
+  assert.ok((await row(page, ".settings").getAttribute("class")).includes("hidden-file"));
+  await page.reload();
+  await has(page, ".settings");
+  await shot(page, "hidden");
+  await enter(page, ".settings");
+  await has(page, "one.conf");
+  await page.click("#up-row");
+  await has(page, "Way");
+  assert.equal(await page.locator("#entries .link-mark").count(), 1);
+  await enter(page, "Way");
+  await has(page, "Far.txt");
+  await page.click("#up-row");
+  await has(page, ".hidden");
+  await page.click("#hidden-button");
+  await until("the hidden ones to go", async () => !(await names(page)).includes(".hidden"));
+}
+
+// Ctrl+C, Ctrl+X, Ctrl+V as in every file manager.
+async function clipboard(page) {
+  await row(page, "Song.mp3").hover();
+  await page.keyboard.press("Control+c");
+  await page.waitForSelector("#clip-bar:not([hidden])");
+  assert.match(await page.textContent("#clip-bar"), /Copied Song\.mp3/);
+  await enter(page, "Holiday");
+  await until("the empty folder", async () => (await names(page)).length === 0);
+  await page.keyboard.press("Control+v");
+  await until("the copy", () => here("Holiday", "Song.mp3"));
+  await has(page, "Song.mp3");
+  assert.ok(here("Song.mp3"), "a copy leaves the file");
+  await page.keyboard.press("Control+v");
+  await has(page, "Song (2).mp3"); // again, beside the first
+
+  await row(page, "Song (2).mp3").hover();
+  await page.keyboard.press("Control+x");
+  await page.waitForSelector("#entries .entry.cut");
+  await shot(page, "cut");
+  const tab = await page.context().newPage(); // another tab knows it too
+  await tab.goto(page.url());
+  await tab.waitForSelector("#clip-paste");
+  await page.click("#up-row");
+  await has(page, "Holiday");
+  await tab.click("#up-row");
+  await has(tab, "Holiday");
+  await tab.click("#clip-paste");
+  await until("the move", () => here("Song (2).mp3") && !here("Holiday", "Song (2).mp3"));
+  await tab.waitForSelector("#clip-bar", { state: "hidden" });
+  await page.waitForSelector("#clip-bar", { state: "hidden" });
+  await tab.close();
+
+  // Files copied in the file manager of the computer are uploaded.
+  await page.bringToFront();
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["from outside"], "Outside.txt"));
+    document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }));
+  });
+  await until("the upload", () => here("Outside.txt"));
+  // In a field the keys belong to the field.
+  await page.fill("#search", "notes");
+  await page.focus("#search");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+c");
+  assert.equal(await page.isVisible("#clip-bar"), false);
+  await page.fill("#search", "");
+  await has(page, "Holiday");
 }
 
 async function work(page) {
@@ -89,8 +166,8 @@ async function work(page) {
 
   // Into a vault, chosen in the list.
   await until("the folder", async () => (await names(page)).includes("Song.mp3"));
-  await page.locator("#entries .entry", { hasText: "Song.mp3" }).hover();
-  await page.keyboard.press("Control+c");
+  await row(page, "Song.mp3").click({ button: "right" });
+  await page.click("#row-copy");
   await page.waitForSelector(".dialog select");
   await page.selectOption(".dialog select", { label: "Films" });
   await until("the vault", async () => (await page.textContent(".dialog .crumbs")) === "Films");
@@ -140,6 +217,16 @@ async function phone(browser) {
   };
   const anna = await signIn("Anna");
   await walk(anna, true);
+  await row(anna, "Song.mp3").locator(".more").click();
+  await shot(anna, "menu-phone");
+  await anna.click("#row-take");
+  assert.match(await anna.textContent("#hidden-button"), /2 versteckte anzeigen/);
+  await enter(anna, "Holiday");
+  await anna.waitForTimeout(pictures ? 400 : 0);
+  await shot(anna, "paste-phone");
+  await anna.click("#clip-paste");
+  await has(anna, "Song (2).mp3");
+  assert.equal(await anna.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "wider than the screen");
   await anna.setViewportSize({ width: 780, height: 360 });
   await anna.goto(anna.url().split("#")[0] + "#v=disks");
   await anna.waitForSelector("#computer-list .vault-card");
@@ -158,6 +245,11 @@ async function run() {
   fs.mkdirSync(home);
   fs.mkdirSync(path.join(mine, "Holiday"), { recursive: true });
   for (const name of ["Notes.txt", "Song.mp3", ".hidden"]) fs.writeFileSync(path.join(mine, name), "x".repeat(2000));
+  fs.mkdirSync(path.join(mine, ".settings"));
+  fs.writeFileSync(path.join(mine, ".settings", "one.conf"), "1");
+  fs.mkdirSync(path.join(root, "Elsewhere"));
+  fs.writeFileSync(path.join(root, "Elsewhere", "Far.txt"), "far");
+  fs.symlinkSync(path.join(root, "Elsewhere"), path.join(mine, "Way"));
   fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${port}\nremoteAddress = 127.0.0.1:${port + 1}\n`);
   const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
   const browser = await chromium.launch();
@@ -168,7 +260,8 @@ async function run() {
       program.on("exit", () => reject(new Error("the program ended: " + out)));
       setTimeout(() => reject(new Error("the program does not start, see its log: " + out)), 30000).unref();
     });
-    const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: pictures ? 2 : 1 });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: pictures ? 2 : 1 });
+    const page = await context.newPage();
     page.on("pageerror", (e) => { throw e; });
     page.setDefaultTimeout(15000);
     await page.goto(url);
@@ -181,6 +274,8 @@ async function run() {
     }, path.join(root, "Vault"));
     await page.reload();
     await walk(page, false);
+    await hidden(page);
+    await clipboard(page);
     await work(page);
     fs.writeFileSync(path.join(mine, "Notes.txt"), "again"); // another program: the folder shows it
     await phone(browser);

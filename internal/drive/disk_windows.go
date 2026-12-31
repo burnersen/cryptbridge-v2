@@ -9,22 +9,12 @@ import (
 	"syscall"
 )
 
-// markedHidden are the names in the folder dir Windows marks as hidden. The
-// marks come with the listing: no file is asked for its own.
-func markedHidden(dir string) map[string]bool {
-	entries, err := os.ReadDir(dir)
+// markedHidden reports whether the Explorer hides the entry.
+func markedHidden(e os.DirEntry) bool {
+	info, err := e.Info()
 	if err != nil {
-		return nil
+		return false
 	}
-	out := map[string]bool{}
-	for _, e := range entries {
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		if a, ok := info.Sys().(*syscall.Win32FileAttributeData); ok && a.FileAttributes&syscall.FILE_ATTRIBUTE_HIDDEN != 0 {
-			out[e.Name()] = true
-		}
-	}
-	return out
+	a, ok := info.Sys().(*syscall.Win32FileAttributeData)
+	return ok && a.FileAttributes&syscall.FILE_ATTRIBUTE_HIDDEN != 0
 }

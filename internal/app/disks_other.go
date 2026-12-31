@@ -6,18 +6,6 @@
 
 package app
 
-import (
-	"os"
-	"path/filepath"
-)
-
-// hiddenPlaces are what "This computer" never shows nor touches: the folder
-// of the program (keyring, sign-ins, what the cache holds decrypted), the
-// keys of the user, and what looks like files but is the running system.
-func (a *App) hiddenPlaces() []string {
-	out := []string{a.opt.DataDir, "/proc", "/sys", "/dev"}
-	if home, err := os.UserHomeDir(); err == nil {
-		out = append(out, filepath.Join(home, ".ssh"), filepath.Join(home, ".gnupg"))
-	}
-	return out
-}
+// systemPlaces look like files, but are the running system: shown and read,
+// never changed nor walked through.
+var systemPlaces = []string{"/proc", "/sys", "/dev"}
