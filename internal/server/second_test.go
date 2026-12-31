@@ -80,6 +80,8 @@ func codeAt(t *testing.T, secret string, in time.Duration) string {
 
 type m = map[string]any
 
+const ownKey = "JBSWY3DPEHPK3PXP" // the one of every example, no secret
+
 // setUp switches the second step of a signed-in device on.
 func (d *device) setUp(password string, header map[string]string) (secret string, spare []string) {
 	d.t.Helper()
@@ -121,6 +123,11 @@ func TestSecondStepOfAnAccount(t *testing.T) {
 	d.want(http.StatusForbidden, "/api/second", m{"what": "on", "code": "12345"}, nil)
 	if !other.signedIn() {
 		t.Fatal("not switched on yet, and another device is out")
+	}
+	// A key of one's own: a wrong one is refused, a right one gives its codes.
+	d.want(http.StatusBadRequest, "/api/second", m{"what": "begin", "password": annaWords, "secret": "123456"}, nil)
+	if a := d.want(http.StatusOK, "/api/second", m{"what": "begin", "password": annaWords, "secret": "jbsw y3dp ehpk 3pxp"}, nil); a["secret"] != ownKey || !strings.Contains(a["link"].(string), ownKey) {
+		t.Fatalf("own key: %v", a)
 	}
 	secret, spare := d.setUp(annaWords, nil)
 	if !d.signedIn() || other.signedIn() {

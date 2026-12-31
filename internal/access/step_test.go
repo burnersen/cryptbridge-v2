@@ -128,3 +128,34 @@ func TestCloneIsDeep(t *testing.T) {
 		t.Error("a change of the copy changed the account")
 	}
 }
+
+// A key the user brings along: however it is written, the codes are those
+// of the other program; what gives other codes is refused.
+func TestOwnSecret(t *testing.T) {
+	const key = "JBSWY3DPEHPK3PXP"
+	for _, typed := range []string{key, " jbsw y3dp-ehpk 3pxp ", key + "====",
+		"otpauth://totp/Other:me?secret=" + key + "&issuer=Other",
+		"otpauth://totp/x?secret=" + strings.ToLower(key) + "&algorithm=SHA1&digits=6&period=30"} {
+		got, err := OwnSecret(typed)
+		if err != nil || got != key {
+			t.Errorf("%q: %q %v", typed, got, err)
+		}
+	}
+	for _, typed := range []string{"", "123456", "JBSWY3DP", "JBSWY3DPEHPK3PX1", key + "A", "my own secret", strings.Repeat(key, 9),
+		"otpauth://hotp/x?secret=" + key, "otpauth://totp/x?secret=" + key + "&digits=8", "otpauth://totp/x?secret=" + key + "&period=60",
+		"otpauth://totp/x?secret=" + key + "&algorithm=SHA256", "otpauth://totp/x"} {
+		if got, err := OwnSecret(typed); err != ErrBadSecret {
+			t.Errorf("%q was taken: %q %v", typed, got, err)
+		}
+	}
+	// 16 characters are enough for the whole way.
+	now := time.Unix(1_800_000_000, 0)
+	code, err := CodeAt(key, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _, err := StartStep(key, code, now)
+	if err != nil || !s.On() {
+		t.Fatalf("%+v %v", s, err)
+	}
+}

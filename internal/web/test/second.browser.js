@@ -61,21 +61,31 @@ const submit = (page) => page.click("#dialog button[type=submit]");
 const menu = async (page, id) => { await page.click("#menu-button"); await page.click(id); };
 
 // setUp goes from the question for the password to the end; gives the key.
-async function setUp(page, words, name) {
+async function setUp(page, words, name, own) {
   await dialog(page, "Zweiten Schritt einrichten");
   await fits(page, name);
   await page.fill("#dialog input[type=password]", words);
+  if (own) {
+    await page.click("#dialog summary");
+    await page.fill("#dialog details input", "123456");
+    await submit(page);
+    await page.waitForSelector("#dialog .error-box:not([hidden])");
+    await page.fill("#dialog details input", own);
+    await fits(page, name + ", own key");
+    await shot(page, name + "-own");
+  }
   await submit(page);
-  await page.waitForSelector("#dialog .qr");
+  await page.waitForSelector("#dialog .qr", { state: "attached" });
+  if (own) await page.click("#dialog summary"); // the picture is folded
   assert.ok(await page.$eval("#dialog .qr", async (i) => { await i.decode(); return i.clientWidth; }) > 150, "the picture is there");
   assert.match(await page.getAttribute("#dialog a", "href"), /^otpauth:\/\/totp\//);
   await fits(page, name + ", picture");
   await shot(page, name + "-qr");
-  const key = await page.$eval("#dialog details .mono", (e) => e.textContent);
-  await page.fill("#dialog input", "000000");
+  const key = own ? own.replace(/ /g, "").toUpperCase() : await page.$eval("#dialog details .mono", (e) => e.textContent);
+  await page.fill("#dialog input[inputmode=numeric]", "000000");
   await submit(page);
   await page.waitForSelector("#dialog .error-box:not([hidden])");
-  await page.fill("#dialog input", code(key));
+  await page.fill("#dialog input[inputmode=numeric]", code(key));
   await submit(page);
   await dialog(page, "Deine Ersatzcodes");
   const spare = (await page.textContent("#dialog .codes")).split("\n");
@@ -176,7 +186,7 @@ async function phone(browser) {
   await page.waitForFunction(() => document.querySelector("#overlay").hidden);
   await page.reload();
   await signIn(page, "Anna", WORDS);
-  const { key, spare } = await setUp(page, WORDS, "phone");
+  const { key, spare } = await setUp(page, WORDS, "phone", "mein eige nerx schl uess el22");
   await page.waitForSelector("#main-view:not([hidden])");
   await menu(page, "#menu-second");
   await dialog(page, "Anmeldung und Sicherheit");

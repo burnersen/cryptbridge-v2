@@ -109,26 +109,41 @@ const Second = (() => {
   // done runs at the end; quit, only when the step is a duty, replaces Back.
   function begin(res, done, quit) {
     const pw = password();
+    // One key for several programs, so the app has one entry for all (0.56).
+    const own = h("input", { type: "text", class: "mono", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", maxlength: "600" });
     const ok = h("button", { type: "submit", class: "primary", text: T("Next") });
-    openDialog(form(ok, async () => scan(await post("/api/second", { what: "begin", password: pw.value }), done, quit),
+    openDialog(form(ok, async () => scan(await post("/api/second", { what: "begin", password: pw.value, secret: own.value.trim() }), done, quit, !!own.value.trim()),
       h("h2", { text: T("Set up the second step") }),
       quit ? h("p", { class: "note", text: T("The owner of the program wants a second step for this account. It takes a minute.") }) : null,
       h("p", { class: "muted", text: T("You need an app for codes on your phone, for example Passwords on the iPhone or Google Authenticator.") }),
       field(res.owner ? T("Master password") : T("Password"), pw),
+      h("details", {}, h("summary", { text: T("Choose the key myself (optional)") }),
+        h("p", { class: "hint", text: T("The app makes the six digits out of this key. Make one up, or take the one you use elsewhere already (its otpauth link works too): then the same codes work here. At least 16 characters (best 16 or 32), only the letters A to Z and the digits 2 to 7.") }),
+        field(T("Your key"), own),
+        h("p", { class: "hint", text: T("Mind: whoever knows or guesses the key has the codes of every program that uses it.") })),
       res.owner ? null : h("p", { class: "hint", text: T("Video players such as Infuse need a streaming password afterwards; the password of the account no longer works there.") }),
       buttons(quit ? ghost(T("Sign out"), quit) : ghost(T("Back"), done), ok)));
   }
 
-  function scan(a, done, quit) {
+  // own: the key is most likely in the app already, so the picture is folded.
+  function scan(a, done, quit, own) {
     const code = codeField();
     const ok = h("button", { type: "submit", class: "primary", text: T("Switch on") });
-    openDialog(form(ok, async () => codes((await post("/api/second", { what: "on", code: code.value })).codes, done),
-      h("h2", { text: T("Set up the second step") }),
-      h("p", { text: T("Scan the picture with the app on your phone. If this is that phone, tap the button instead.") }),
+    const picture = [
       h("img", { class: "qr", src: "data:image/svg+xml," + encodeURIComponent(a.picture), alt: T("QR code for the app") }),
       h("p", { class: "center" }, h("a", { class: "button ghost", href: a.link, text: T("Open in the app on this device") })),
-      h("details", {}, h("summary", { text: T("Or type this key into the app") }),
-        h("div", { class: "copyrow" }, h("p", { class: "mono selectable grow", text: a.secret.replace(/(.{4})(?=.)/g, "$1 ") }), copyButton(a.secret))),
+    ];
+    openDialog(form(ok, async () => codes((await post("/api/second", { what: "on", code: code.value })).codes, done),
+      h("h2", { text: T("Set up the second step") }),
+      ...(own ? [
+        h("p", { text: T("Your key is taken. Type the code your app shows for it now.") }),
+        h("details", {}, h("summary", { text: T("Not in the app yet?") }), ...picture),
+      ] : [
+        h("p", { text: T("Scan the picture with the app on your phone. If this is that phone, tap the button instead.") }),
+        ...picture,
+        h("details", {}, h("summary", { text: T("Or type this key into the app") }),
+          h("div", { class: "copyrow" }, h("p", { class: "mono selectable grow", text: a.secret.replace(/(.{4})(?=.)/g, "$1 ") }), copyButton(a.secret))),
+      ]),
       field(T("The code the app shows now"), code),
       buttons(quit ? ghost(T("Sign out"), quit) : ghost(T("Back"), done), ok)));
     code.focus();
