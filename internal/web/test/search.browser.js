@@ -6,7 +6,7 @@
 // Playwright) with two vaults: the buttons, the saved searches, the way to
 // the folder of a hit, and hits of both vaults renamed, moved and deleted
 // right where they were found; on a computer and on a phone. At last a
-// folder with thousands of hits.
+// folder with thousands of hits, and pages that stay open over an update.
 //
 //   node internal/web/test/search.browser.js [FOLDER FOR PICTURES]
 "use strict";
@@ -280,20 +280,57 @@ async function many(browser, desktop) {
   }
 }
 
+// renewed: a page that stayed open over an update loads itself anew, once,
+// and is the page of the new version (0.59.1, the user's phone: it went on
+// with 500 hits until it was loaded by hand). Two pages: one that was in use,
+// one that showed the lock screen already.
+async function renewed(page, restart) {
+  const url = page.url().split("#")[0];
+  const other = await page.context().newPage();
+  const pages = [page, other];
+  const loads = [0, 0];
+  await other.goto(url);
+  await other.waitForSelector(".vault-card");
+  const version = (p) => p.evaluate(() => document.documentElement.dataset.version);
+  assert.equal(await version(page), "1.0.0");
+  await other.click("#menu-button");
+  await other.click("#menu-lock");
+  await other.waitForSelector("#lock-view:not([hidden])");
+  pages.forEach((p, i) => p.on("load", () => { loads[i]++; }));
+  await restart();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); // back on the page
+  await page.waitForFunction(() => document.documentElement.dataset.version === "2.0.0");
+  for (const p of pages) {
+    await p.waitForSelector("#lock-view:not([hidden])");
+    await p.fill("#lock-password", "only for this test");
+    await p.click("#lock-submit");
+    await p.waitForFunction(() => document.documentElement.dataset.version === "2.0.0" && !document.querySelector("#main-view").hidden);
+    await p.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  }
+  await page.waitForTimeout(500);
+  assert.deepEqual(loads, [1, 1], "each page loads itself anew once");
+  await other.close();
+}
+
 async function run() {
-  const exe = path.join(root, "cb2"), home = path.join(root, "home");
-  execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
+  const exe = path.join(root, "cb2"), next = path.join(root, "cb2-next"), home = path.join(root, "home");
+  for (const [file, version] of [[exe, "1.0.0"], [next, "2.0.0"]]) execFileSync("go", ["build", "-ldflags", "-X main.version=" + version, "-o", file, "."], { cwd: repo, stdio: "inherit" });
   fs.mkdirSync(home);
   fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${20000 + process.pid % 10000}\n`);
-  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
-  const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
-  try {
-    const url = await new Promise((resolve, reject) => {
+  let program;
+  const begin = (file) => {
+    program = spawn(file, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+    return new Promise((resolve, reject) => {
       let out = "";
-      program.stdout.on("data", (d) => { out += d; const m = out.match(/http:\S+\?t=\w+/); if (m) resolve(m[0]); });
+      program.stdout.on("data", (d) => { out += d; const m = out.match(/http:\S+/); if (m) resolve(m[0]); });
       program.on("exit", () => reject(new Error("the program ended: " + out)));
     });
-    const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: pictures ? 2 : 1 });
+  };
+  const end = () => new Promise((r) => { if (program.exitCode !== null || program.signalCode) { r(); return; } program.on("exit", r); program.kill(); });
+  const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
+  try {
+    const url = await begin(exe);
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: pictures ? 2 : 1 })).newPage();
     page.setDefaultTimeout(8000);
     page.on("pageerror", (e) => { throw e; });
     await page.goto(url);
@@ -303,11 +340,11 @@ async function run() {
     await desktop(page);
     await phone(browser, page);
     await many(browser, page);
+    await renewed(page, async () => { await end(); await begin(next); });
     console.log("search.browser: ok");
   } finally {
     await browser.close();
-    program.kill();
-    await new Promise((r) => { program.exitCode === null ? program.on("exit", r) : r(); });
+    await end();
     fs.rmSync(root, { recursive: true, force: true });
   }
 }
