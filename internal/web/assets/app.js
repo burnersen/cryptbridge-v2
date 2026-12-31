@@ -254,6 +254,7 @@
 
   // Called by UI when the program answers 401: the page was locked.
   async function locked() {
+    Clip.locked();
     if (el("lock-view").hidden) {
       state = Object.assign({}, state, { unlocked: false, setup: false, signedIn: false });
       await restate();
@@ -473,7 +474,7 @@
   async function openFromContinue(it) {
     const parent = it.path.includes("/") ? it.path.slice(0, it.path.lastIndexOf("/")) : "";
     let list = [];
-    try { list = (await get("/api/list", { vault: it.vault, path: parent })).entries; } catch (err) { list = []; }
+    try { list = (await get("/api/list", Computer.ask(it.vault, { vault: it.vault, path: parent }))).entries; } catch (err) { list = []; }
     const entry = list.find((e) => e.path === it.path) || { name: it.name, path: it.path, kind: it.kind, dir: false };
     Player.open(it.vault, entry, Browse.sorted(list), { folder: () => go(it.vault, parent) });
   }
@@ -554,11 +555,12 @@
   // false: the folder could not be read.
   async function quietReload(here) {
     let res;
-    try { res = await get("/api/list", { vault: route.vault, path: route.path }); } catch (err) { return false; }
+    try { res = await get("/api/list", Computer.ask(route.vault, { vault: route.vault, path: route.path })); } catch (err) { return false; }
     if (here !== route.vault + "/" + route.path) return true;
     const sig = (list) => JSON.stringify(list.map((e) => [e.path, e.dir, e.size, e.modified, e.watched || null]));
-    if (sig(res.entries) === sig(entries)) return true;
+    if (sig(res.entries) === sig(entries) && res.hidden === hiddenHere) return true;
     entries = res.entries;
+    hiddenHere = res.hidden;
     if (hits) { search(1); return true; } // the hits follow quietly; the folder shows anew when the search ends
     inPlace(() => showEntries(Browse.sorted(entries), false));
     return true;
@@ -637,9 +639,10 @@
     drawRows(el("entries"), [], false);
     const at = route.vault + "/" + route.path;
     try {
-      const res = await get("/api/list", { vault: route.vault, path: route.path });
+      const res = await get("/api/list", Computer.ask(route.vault, { vault: route.vault, path: route.path }));
       if (at !== route.vault + "/" + route.path) return; // moved on meanwhile
       entries = res.entries;
+      hiddenHere = res.hidden;
       showEntries(Browse.sorted(entries), false);
       // A folder opens at its top (0.30.4, the user's phone: the place of
       // the page before stayed, and the first row lay under the fixed head).
@@ -658,6 +661,7 @@
     el("folder-info").textContent = found
       ? foundText(list.length, hitsAre || {})
       : T("{dirs} folders, {files} files", { dirs, files });
+    if (hiddenHere && !found) el("folder-info").append(" · ", hiddenButton());
     const more = drawRows(el("entries"), list, found);
     if (list.length) el("entries-head").replaceChildren(Browse.head(redraw, () => Thumbs.folderItem(route.vault, route.path))); else el("entries-head").replaceChildren();
     Files.setShown(list, more);
@@ -665,6 +669,15 @@
     empty.hidden = list.length > 0;
     empty.textContent = found ? T("Nothing found.")
       : UI.mode.change ? T("This folder is empty. Drag files here, or upload them with \"+ New\".") : T("This folder is empty.");
+  }
+
+  // hiddenButton shows and hides what the system hides (0.62), and says that
+  // there is something.
+  let hiddenHere = 0;
+  function hiddenButton() {
+    const on = Look.hidden(), n = hiddenHere;
+    return h("button", { type: "button", class: "link", id: "hidden-button", "aria-pressed": String(on), onclick: () => Look.change({ hidden: on ? "" : "show" }),
+      text: on ? T("leave out {n} hidden", { n }) : T("show {n} hidden", { n }) });
   }
 
   // openEntry opens a folder or shows a file. A hit of a search from
@@ -851,11 +864,12 @@
 
   // nameCell: the name in one line (cut with … when too long, the whole
   // name in the tooltip of the row) and what was watched of it.
-  const nameCell = (e) => h("span", { class: "name" }, h("span", { class: "name-text", text: e.name }), ...watchedMark(e));
+  const nameCell = (e) => h("span", { class: "name" }, h("span", { class: "name-text", text: e.name }),
+    e.link ? h("span", { class: "link-mark", title: T("Link: it leads to another place"), "aria-label": T("Link: it leads to another place"), text: "↗" }) : null, ...watchedMark(e));
 
   function entryRow(e, list, found) {
     const parent = parentOf(e);
-    const li = h("li", { class: "entry" + (e.watched && e.watched.seen ? " seen" : ""), tabindex: "0", title: e.name,
+    const li = h("li", { class: "entry" + (e.watched && e.watched.seen ? " seen" : "") + (e.hidden ? " hidden-file" : ""), tabindex: "0", title: e.name,
       onclick: (ev) => { if (!Files.rowClick(ev, e)) openEntry(e, list); },
       onkeydown: (k) => {
         if (k.key === "Enter") openEntry(e, list);
@@ -898,8 +912,8 @@
   // all of them follow a moment later (all), and from then on every time.
   const FIRST = 500, REST_AFTER = 400; // drive.SearchFirstHits; ms
   const searchFor = async (vault, path, q, deep, all) => {
-    const res = await get("/api/search", { vault, path, q, deep: deep ? "1" : "0", sort: Browse.sort(),
-      mixed: document.documentElement.dataset.folders === "mixed" ? "1" : "0", all: all ? "1" : "0" });
+    const res = await get("/api/search", Computer.ask(vault, { vault, path, q, deep: deep ? "1" : "0", sort: Browse.sort(),
+      mixed: document.documentElement.dataset.folders === "mixed" ? "1" : "0", all: all ? "1" : "0" }));
     res.coming = !all && (res.found > res.hits.length || (res.truncated && res.hits.length >= FIRST));
     return res;
   };
@@ -1105,6 +1119,7 @@
       vaults: () => vaults,
       place: (id) => vaults.find((v) => v.id === id) || Computer.place(id) || {},
       vaultName,
+      active: () => el("lock-view").hidden && !UI.dialogOpen() && !Player.isOpen() && (route.vault ? !el("folder-view").hidden : home.q !== "" && !route.computer),
       open: openEntry,
       openAt: (e) => openAt(vaultOf(e), parentOf(e), e.path),
     });
@@ -1174,6 +1189,7 @@
       .observe(el("folder-top"));
     el("refresh-button").addEventListener("click", refresh);
     document.addEventListener("cb2-folders", redraw);
+    document.addEventListener("cb2-hidden", () => { if (Computer.is(route.vault) && !el("folder-view").hidden) { if (hits) search(); stayReload(); } });
     window.addEventListener("scroll", growSoon, { passive: true });
     window.addEventListener("resize", growSoon);
     document.addEventListener("keydown", keys);

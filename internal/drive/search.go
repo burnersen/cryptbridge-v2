@@ -25,11 +25,13 @@ const (
 
 // SearchHow is how a search is done.
 type SearchHow struct {
-	Deep  bool                // also in all folders below
-	Sort  string              // as the page names its orders ("size-desc"); decides what is shown when there is too much
-	Mixed bool                // folders among the files, not before them
-	All   bool                // up to SearchMaxHits, not only the first
-	May   func(p string) bool // nil: everything may be seen
+	Deep  bool   // also in all folders below
+	Sort  string // as the page names its orders ("size-desc"); decides what is shown when there is too much
+	Mixed bool   // folders among the files, not before them
+	All   bool   // up to SearchMaxHits, not only the first
+	// Hidden: also what the system hides (a disk).
+	Hidden bool
+	May    func(p string) bool // nil: everything may be seen
 }
 
 func (how SearchHow) most() int {
@@ -65,12 +67,12 @@ func (d *Drive) Search(ctx context.Context, dir, query string, how SearchHow) (S
 		return d.searchDisk(ctx, dir, q, how)
 	}
 	if !how.Deep && (!q.NeedsTree() || d.guard != nil) {
-		entries, err := d.List(dir)
+		entries, err := d.ListAll(dir)
 		if err != nil {
 			return res, err
 		}
 		for _, e := range entries {
-			if q.Match(e) && (how.May == nil || how.May(e.Path)) {
+			if (how.Hidden || !e.Hidden) && q.Match(e) && (how.May == nil || how.May(e.Path)) {
 				res.Hits = append(res.Hits, e)
 			}
 		}

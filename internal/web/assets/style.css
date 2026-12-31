@@ -335,6 +335,14 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .entry .name { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 6px; }
 .entry .name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry.seen .name-text { color: var(--muted); }
+.entry.hidden-file > :not(.pick-box):not(.more):not(.quick) { opacity: .6; } /* what the system hides (0.62) */
+.entry.cut > :not(.pick-box):not(.more):not(.quick) { opacity: .4; } /* waits to be pasted */
+.entry .link-mark { flex: none; color: var(--muted); font-size: 12px; }
+#folder-info .link { padding: 2px 0; font-size: inherit; }
+.clip-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 8px 6px 14px; border-radius: 10px; background: var(--navy-soft); }
+.clip-bar[hidden] { display: none; }
+.clip-bar .clip-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-bar button { flex: none; }
 .entry .when { flex: none; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .entry .seen-tick { flex: none; color: var(--ok); font-size: 13px; font-weight: 700; }
 .entry .wbar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--amber); pointer-events: none; }

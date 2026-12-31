@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -31,6 +32,7 @@ import (
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/operations"
 	"github.com/rclone/rclone/fs/walk"
+	"github.com/rclone/rclone/lib/encoder"
 	"github.com/rclone/rclone/vfs"
 )
 
@@ -194,6 +196,17 @@ func namesIn(ctx context.Context, f fs.Fs, dir string) (map[string]nameKind, err
 		_, isDir := e.(fs.Directory)
 		out[strings.ToLower(name)] = nameKind{name: name, dir: isDir}
 	}
+	// What a folder of this computer does not list has a name too: a
+	// copy would take the place of a link.
+	if l, ok := f.(localFolder); ok {
+		there, _ := os.ReadDir(fullPath(l.dir, dir)) // ignore: it was listed above
+		for _, e := range there {
+			name := encoder.OS.ToStandardName(e.Name())
+			if _, ok := out[strings.ToLower(name)]; !ok {
+				out[strings.ToLower(name)] = nameKind{name: name, dir: e.IsDir()}
+			}
+		}
+	}
 	return out, nil
 }
 
@@ -318,9 +331,13 @@ func (d *Drive) Rename(ctx context.Context, p, name string) (string, error) {
 		return "", d.refused()
 	}
 	f := d.Fs()
-	obj, isDir, err := stat(ctx, f, p)
-	if err != nil {
-		return "", err
+	link, _, _ := d.linkAt(ctx, p) // ignore: one that leads nowhere gets a new name too
+	var obj fs.Object
+	var isDir bool
+	if !link {
+		if obj, isDir, err = stat(ctx, f, p); err != nil {
+			return "", err
+		}
 	}
 	taken, err := namesIn(ctx, f, dir)
 	if err != nil {
@@ -329,6 +346,14 @@ func (d *Drive) Rename(ctx context.Context, p, name string) (string, error) {
 	sameName := strings.EqualFold(path.Base(p), name)
 	if _, ok := taken[strings.ToLower(name)]; ok && !sameName {
 		return "", ErrExists
+	}
+	if link {
+		err := os.Rename(d.diskPath(p), d.diskPath(to))
+		d.forget(dir, true)
+		if err != nil {
+			return "", err
+		}
+		return to, nil
 	}
 	if sameName {
 		// Only the case changes. A system that does not tell "a" from "A"
@@ -386,6 +411,7 @@ func (d *Drive) transfer(ctx context.Context, paths []string, target *Drive, dir
 		p     string
 		obj   fs.Object
 		isDir bool
+		link  bool // goes as a link where that is possible
 	}
 	var items []item
 	for _, raw := range paths {
@@ -399,14 +425,21 @@ func (d *Drive) transfer(ctx context.Context, paths []string, target *Drive, dir
 		if target == d && (dir == p || strings.HasPrefix(dir+"/", p+"/")) {
 			return ErrIntoItself
 		}
-		if target != d && d.intoItself(p, target, dir) {
+		if d.intoItself(p, target, dir) {
 			return ErrIntoItself
 		}
-		obj, isDir, err := stat(ctx, src, p)
-		if err != nil {
+		link, obj, err := d.linkAt(ctx, p)
+		if link && moving && target.guard == nil {
+			return ErrLinkStays
+		}
+		isDir := link && obj == nil && err == nil
+		if !link {
+			obj, isDir, err = stat(ctx, src, p)
+		}
+		if err != nil && !(link && target.guard != nil) {
 			return err
 		}
-		items = append(items, item{p, obj, isDir})
+		items = append(items, item{p, obj, isDir, link})
 	}
 	taken, err := namesIn(ctx, dst, dir)
 	if err != nil {
@@ -435,10 +468,11 @@ func (d *Drive) transfer(ctx context.Context, paths []string, target *Drive, dir
 		items = slices.DeleteFunc(items, stay)
 	}
 	for _, it := range items {
-		if !it.isDir {
+		if it.obj != nil {
 			prog.add(1, it.obj.Size())
 		}
 	}
+	var stayed error
 	for _, it := range items {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -452,7 +486,17 @@ func (d *Drive) transfer(ctx context.Context, paths []string, target *Drive, dir
 			taken[strings.ToLower(name)] = nameKind{name: name, dir: it.isDir}
 		}
 		to := path.Join(dir, name)
-		if moving {
+		if asLink := it.link && target.guard != nil; asLink {
+			err = placeLink(d.diskPath(it.p), target.diskPath(to), moving)
+			if err == nil && it.obj != nil {
+				prog.step()
+			}
+			// Windows lets not everyone make links: then a copy of what it
+			// leads to.
+			if err != nil && !moving && (it.obj != nil || it.isDir) {
+				err = copyTo(ctx, src, it.p, it.obj, it.isDir, dst, to, prog)
+			}
+		} else if moving {
 			err = move(ctx, src, it.p, it.obj, it.isDir, dst, to, prog)
 		} else {
 			err = copyTo(ctx, src, it.p, it.obj, it.isDir, dst, to, prog)
@@ -464,6 +508,9 @@ func (d *Drive) transfer(ctx context.Context, paths []string, target *Drive, dir
 			}
 		}
 		target.forget(dir, true)
+		if errors.Is(err, ErrSomeStay) {
+			stayed, err = err, nil // the others go on
+		}
 		if err != nil {
 			return err
 		}
@@ -471,7 +518,7 @@ func (d *Drive) transfer(ctx context.Context, paths []string, target *Drive, dir
 			done(it.p, to)
 		}
 	}
-	return nil
+	return stayed
 }
 
 // move moves one file or folder from p in src to to in dst. A folder goes
@@ -494,10 +541,16 @@ func move(ctx context.Context, src fs.Fs, p string, obj fs.Object, isDir bool, d
 	if err := eachFile(ctx, src, p, dst, to, prog, func(o fs.Object, remote string) error {
 		_, err := operations.Move(ctx, dst, nil, remote, o)
 		return err
-	}); err != nil {
+	}, true); err != nil {
 		return err
 	}
-	return operations.Rmdirs(ctx, src, p, false)
+	if err := operations.Rmdirs(ctx, src, p, false); err != nil {
+		if _, ok := src.(localFolder); ok {
+			return errors.Join(ErrSomeStay, err)
+		}
+		return err
+	}
+	return nil
 }
 
 // copyTo copies one file or folder from p in src to to in dst.
@@ -510,12 +563,13 @@ func copyTo(ctx context.Context, src fs.Fs, p string, obj fs.Object, isDir bool,
 	return eachFile(ctx, src, p, dst, to, prog, func(o fs.Object, remote string) error {
 		_, err := operations.Copy(ctx, dst, nil, remote, o)
 		return err
-	})
+	}, false)
 }
 
 // eachFile makes the folders below p again below to in dst and calls fn
-// for every file, with its new path.
-func eachFile(ctx context.Context, src fs.Fs, p string, dst fs.Fs, to string, prog *Progress, fn func(fs.Object, string) error) error {
+// for every file, with its new path. Links of this computer go as links to
+// another place of it, into a vault they do not go.
+func eachFile(ctx context.Context, src fs.Fs, p string, dst fs.Fs, to string, prog *Progress, fn func(fs.Object, string) error, moving bool) error {
 	var dirs []string
 	var objs []fs.Object
 	err := walk.ListR(ctx, src, p, true, -1, walk.ListAll, func(entries fs.DirEntries) error {
@@ -535,7 +589,9 @@ func eachFile(ctx context.Context, src fs.Fs, p string, dst fs.Fs, to string, pr
 	for _, o := range objs {
 		prog.add(1, o.Size())
 	}
-	rel := func(remote string) string { return path.Join(to, strings.TrimPrefix(remote, p+"/")) }
+	rel := func(remote string) string {
+		return path.Join(to, strings.TrimPrefix(strings.TrimPrefix(remote, p), "/"))
+	}
 	if err := dst.Mkdir(ctx, to); err != nil {
 		return err
 	}
@@ -543,6 +599,9 @@ func eachFile(ctx context.Context, src fs.Fs, p string, dst fs.Fs, to string, pr
 		if err := dst.Mkdir(ctx, rel(dir)); err != nil {
 			return err
 		}
+	}
+	for _, dir := range append(dirs, p) {
+		placeLinks(src, dir, dst, rel(dir), moving)
 	}
 	for _, o := range objs {
 		if err := ctx.Err(); err != nil {
@@ -699,6 +758,9 @@ func (d *Drive) Upload(ctx context.Context, p string, body io.Reader, size int64
 		case mode == UploadKeep:
 			p = path.Join(dir, freeName(path.Base(p), taken, false))
 		case mode == UploadReplace:
+			if link, _, _ := d.linkAt(ctx, path.Join(dir, have.name)); link { // ignore: where it leads does not matter
+				return "", ErrExists
+			}
 			// Replace the file under its old name (also its case), so a
 			// cloud that allows two files of one name keeps only one.
 			old, err := f.NewObject(ctx, path.Join(dir, have.name))

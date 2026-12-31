@@ -33,7 +33,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Key cookie, door for other browsers | `internal/server/guard.go`, `door.go`, `page.go`, `icons.go` | `index.html`, `sw.js` | `door_test.go`, `icons_test.go` |
 | Vaults: add, create, check, profiles | `internal/vault/*`, `internal/app/vaults.go`, `internal/tuning/tuning.go`, `internal/server/api.go` | `dialogs.js` | `internal/vault/*_test.go` |
 | Folders without encryption, trash of the computer | `internal/app/folders.go`, `internal/drive/plain.go`, `internal/recycle/*` | `dialogs.js` (`addFolder`), `files.js` (`toTrash`), `app.js` (`drawCards`) | `folders_test.go`, `plain_test.go`, `internal/recycle/*_test.go` |
-| This computer: all disks, without setting anything up | `internal/disks/*` (which there are), `internal/app/disks.go` (opens them, `IsDisk`), `internal/drive/disk.go` (what is hidden and guarded), `internal/server/api.go` (`apiDisks`) | `computer.js`, `files.js` (`pickTarget`, `removeFiles`) | `internal/disks/*_test.go`, `internal/server/disks_test.go`, in a browser: `internal/web/test/computer.browser.js` |
+| This computer: all disks, without setting anything up | `internal/disks/*` (which there are), `internal/app/disks.go` (opens them, `IsDisk`), `internal/drive/disk.go` (links, hidden files, what is guarded), `internal/server/api.go` (`apiDisks`) | `computer.js`, `files.js` (`pickTarget`, `removeFiles`), `app.js` (`hiddenButton`) | `internal/disks/*_test.go`, `internal/server/disks_test.go`, in a browser: `internal/web/test/computer.browser.js` |
 | Cloud connections, own apps, sign in | `internal/rcloneconf/*` (`services.go` the app table, `mega.go`, `signinlink.go`), `internal/app/remotes.go`, `cloudapps.go`, `asks.go`, `mega.go`, `remotespace.go`, `internal/server/signinaway.go` | `dialogs.js`, `cloudapps.js` | `asks_test.go`, `signinaway_test.go`, `docs/own-apps.md` |
 | Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `partial.go`, `trash.go`, `openonce.go`, `plain.go`, `disk.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
 | Search | `internal/drive/query.go` (what can be typed), `index.go` (names, sizes and dates of the vault in memory), `search.go`, `internal/server/search.go`, `internal/app/app.go` (`indexStore`) | `search.js` (field and buttons), `app.js` (`search`, `searchAll`, `searchHelp`) | `query_test.go`, `index_test.go`, `search_test.go`, `search_check.js` |
@@ -152,6 +152,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `search.js` | the search field, its buttons, the saved searches |
 | `second.js` | sign-in and security: the second step (2FA), streaming passwords |
 | `browse.js`, `files.js` | the table view, the file manager (select, bar, keys, uploads) |
+| `clipboard.js` | copy, cut and paste of entries, files pasted from the computer |
 | `dialogs.js` | vaults, connections, accounts, settings, export |
 | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js`, `picture.js` | the viewer |
 | `thumbs.js`, `status.js`, `drives.js`, `look.js`, `servers.js`, `update.js`, `firststeps.js`, `cloudapps.js` | one feature each |

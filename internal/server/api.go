@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -293,7 +294,11 @@ func (s *Server) apiList(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, errNotShared())
 		return
 	}
-	list, err := d.List(p)
+	list, err := d.ListAll(p)
+	if errors.Is(err, drive.ErrDiskClosed) {
+		s.fail(w, r, fileErr(err))
+		return
+	}
 	if errors.Is(err, os.ErrPermission) {
 		s.fail(w, r, userr.Wrap(err, http.StatusForbidden, "The computer does not let you into this folder.", "It belongs to the system or to another user."))
 		return
@@ -311,7 +316,18 @@ func (s *Server) apiList(w http.ResponseWriter, r *http.Request) {
 		}
 		list = kept
 	}
-	writeJSON(w, map[string]any{"entries": s.withWatched(r, id, list)})
+	// What the system hides comes only when the page asks for it; else it
+	// says how much there is.
+	hidden := 0
+	for _, e := range list {
+		if e.Hidden {
+			hidden++
+		}
+	}
+	if r.URL.Query().Get("hidden") != "1" {
+		list = slices.DeleteFunc(list, func(e drive.Entry) bool { return e.Hidden })
+	}
+	writeJSON(w, map[string]any{"entries": s.withWatched(r, id, list), "hidden": hidden})
 }
 
 // listEntry is an entry of a folder with how far the sender watched it.

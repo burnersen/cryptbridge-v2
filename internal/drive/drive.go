@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -75,6 +76,9 @@ func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
 	}
 	d.index = newIndex(ctx, d)
 	seen := d.f
+	if d.guard != nil {
+		seen = diskView{f.(localFolder)}
+	}
 	if o.CacheMode == vfscommon.CacheModeFull { // a cloud
 		d.reads = &reads{streams: o.ChunkStreams, ahead: int64(o.ReadAhead), files: map[string]*fileReads{}, onChange: d.index.mark}
 		seen = cloud{Fs: d.f, r: d.reads}
@@ -221,6 +225,8 @@ type Entry struct {
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
 	Kind     string    `json:"kind"`
+	Hidden   bool      `json:"hidden,omitempty"` // of a disk: the system would not show it
+	Link     bool      `json:"link,omitempty"`   // of a disk: it lies elsewhere
 }
 
 func entryOf(dir string, fi os.FileInfo) Entry {
@@ -238,6 +244,12 @@ func entryOf(dir string, fi os.FileInfo) Entry {
 // check file and the trash of the vault are left out: they are no files
 // of the user (the trash has its own list).
 func (d *Drive) List(dir string) ([]Entry, error) {
+	all, err := d.ListAll(dir)
+	return slices.DeleteFunc(all, func(e Entry) bool { return e.Hidden }), err
+}
+
+// ListAll is List with what the system hides, marked as Hidden (a disk).
+func (d *Drive) ListAll(dir string) ([]Entry, error) {
 	dir, err := Clean(dir)
 	if err != nil {
 		return nil, err
@@ -254,12 +266,14 @@ func (d *Drive) List(dir string) ([]Entry, error) {
 		return nil, err
 	}
 	out := make([]Entry, 0, len(infos))
-	hiddenOn := d.hiddenOn(dir)
+	marks := d.marks(dir)
 	for _, fi := range infos {
-		if d.hidden(dir, fi.Name()) || hiddenOn(fi.Name()) {
+		if d.hidden(dir, fi.Name()) {
 			continue
 		}
-		out = append(out, entryOf(dir, fi))
+		e, m := entryOf(dir, fi), marks(fi.Name())
+		e.Hidden, e.Link = m.hidden, m.link
+		out = append(out, e)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Dir != out[j].Dir {

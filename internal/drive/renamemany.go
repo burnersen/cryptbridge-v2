@@ -233,7 +233,14 @@ func (f *renameFolder) one(ctx context.Context, it renameItem) {
 	}
 	f.mu.Unlock()
 	if !ok {
-		o.Err = ErrNotFound
+		// A link is not in the list.
+		if o.To, err = f.d.Rename(ctx, from, it.Name); err == nil {
+			f.tell(it.Path, o.To)
+		} else if errors.Is(err, ErrExists) {
+			o.Taken = true
+		} else {
+			o.Err = err
+		}
 		return
 	}
 	if busy {

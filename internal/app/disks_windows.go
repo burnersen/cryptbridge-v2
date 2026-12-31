@@ -4,18 +4,5 @@
 
 package app
 
-import (
-	"os"
-	"path/filepath"
-)
-
-// hiddenPlaces are what "This computer" never shows nor touches: the folder
-// of the program (keyring, sign-ins, what the cache holds decrypted) and
-// the keys of the user.
-func (a *App) hiddenPlaces() []string {
-	out := []string{a.opt.DataDir}
-	if home, err := os.UserHomeDir(); err == nil {
-		out = append(out, filepath.Join(home, ".ssh"), filepath.Join(home, ".gnupg"))
-	}
-	return out
-}
+// systemPlaces: see disks_other.go. Windows has none on its disks.
+var systemPlaces []string

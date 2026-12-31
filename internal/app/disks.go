@@ -139,7 +139,12 @@ func (a *App) diskOf(id string) (keyring.Vault, bool) {
 }
 
 func (a *App) openDisk(ctx context.Context, v keyring.Vault) (rfs.Fs, error) {
-	f, err := drive.Disk(ctx, v.Location.Path, &drive.Guard{Hide: a.hiddenPlaces, Mounts: a.ownDrives, Keep: a.vaultFolders})
+	f, err := drive.Disk(ctx, v.Location.Path, &drive.Guard{
+		Mounts: a.ownDrives, Keep: a.vaultFolders, System: systemPlaces,
+		// Keyring, sign-ins and what the cache holds decrypted: whoever
+		// wants to see that needs the master password, not a file manager.
+		Closed: func() []string { return []string{a.opt.DataDir} },
+	})
 	if err != nil {
 		return nil, rcloneErr(err, v.Location.String())
 	}

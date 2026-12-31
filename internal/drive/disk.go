@@ -8,13 +8,16 @@ package drive
 // the file manager, without adding a folder first). A whole disk is opened
 // like an ordinary folder (plain.go) and differs in this:
 //
-//   - The Guard: the folder of the program and the places its vaults are
-//     connected at are never shown nor read. The folders vaults lie in are
-//     shown, but neither they nor what they lie in is changed: one deleted
-//     file with an unreadable name is a lost film.
-//   - What the file manager of the system hides is not shown, and on Linux
-//     (names with a dot) not changed either: these are settings of programs
-//     and keys, and an administrator far away needs none of them.
+//   - The Guard: the places the program's vaults are connected at are never
+//     shown nor read, and its own folder is shown but stays closed. The
+//     folders vaults lie in are shown, but neither they nor what they lie in
+//     is changed: one deleted file with an unreadable name is a lost film.
+//   - What the file manager of the system hides is marked (Entry.Hidden) and
+//     shown when the page asks for it (0.62, the user's wish: an ordinary
+//     file manager; for administrators too).
+//   - Links are shown and lead where they lead (0.62). Only the view follows
+//     them (diskView): copying, counting and searching a folder never does,
+//     because a link may lead anywhere, also in circles.
 //   - No index of the search and no sizes of folders by themselves: a disk
 //     has a million files. A search looks through the folders it is asked
 //     for, now, and passes by what it may not read.
@@ -40,42 +43,62 @@ import (
 // ErrDiskProtected: a place of a disk the page does not change.
 var ErrDiskProtected = errors.New("protected place of the disk")
 
-// Guard knows the places of a disk that are not the user's to change.
-type Guard struct {
-	// Hide gives the full paths that are never shown nor touched, Mounts
-	// those of drives of this program (hidden too, and never looked into:
-	// they are served by this very program), Keep those shown but left as
-	// they are.
-	Hide, Mounts, Keep func() []string
+// ErrDiskClosed: the folder of the program itself, which is not opened.
+var ErrDiskClosed = errors.New("folder of the program")
 
-	mu         sync.Mutex
-	at         time.Time
-	hide, keep []string
+// ErrLinkStays: a link that can only be copied, not moved, to there.
+var ErrLinkStays = errors.New("link can not be moved there")
+
+// ErrSomeStay: a folder was moved, but not the links in it.
+var ErrSomeStay = errors.New("links stay in the folder")
+
+// Guard knows the places of a disk that are not the user's to change. All
+// are full paths.
+type Guard struct {
+	// Mounts are the drives of this program: never shown and never looked
+	// into, they are served by this very program.
+	Mounts func() []string
+	// Closed are shown, but not opened: the program's own files.
+	Closed func() []string
+	// Keep are shown and opened, but left as they are.
+	Keep func() []string
+	// System are as Keep, and nothing walks through them: what the kernel
+	// shows as files.
+	System []string
+
+	mu   sync.Mutex
+	at   time.Time
+	last *places
 }
+
+type places struct{ mounts, closed, keep, system []string }
 
 // guardLife is how long the places are kept: a walk asks for every folder.
 const guardLife = 2 * time.Second
 
-func (g *Guard) places() (hide, keep []string) {
+func (g *Guard) places() *places {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.hide != nil && time.Since(g.at) < guardLife {
-		return g.hide, g.keep
+	if g.last != nil && time.Since(g.at) < guardLife {
+		return g.last
 	}
-	hide = []string{}
-	for _, p := range g.Mounts() {
-		hide = append(hide, filepath.Join(real(filepath.Dir(p)), filepath.Base(p)))
+	p := &places{system: g.System}
+	for _, m := range g.Mounts() {
+		p.mounts = append(p.mounts, itself(m))
 	}
-	for _, p := range g.Hide() {
-		hide = append(hide, real(p))
+	for _, c := range g.Closed() {
+		p.closed = append(p.closed, real(c))
 	}
-	keep = []string{}
-	for _, p := range g.Keep() {
-		keep = append(keep, real(p))
+	for _, k := range g.Keep() {
+		p.keep = append(p.keep, real(k))
 	}
-	g.at, g.hide, g.keep = time.Now(), hide, keep
-	return hide, keep
+	g.at, g.last = time.Now(), p
+	return p
 }
+
+// itself is the full path of the entry p: a link in the folders before it is
+// followed, p itself is not.
+func itself(p string) string { return filepath.Join(real(filepath.Dir(p)), filepath.Base(p)) }
 
 // real is the path p without links and short names; what does not exist
 // (yet) counts below the folder that does.
@@ -117,41 +140,108 @@ func Disk(ctx context.Context, root string, g *Guard) (rfs.Fs, error) {
 	}
 	l := f.(localFolder)
 	l.guard = g
-	return l, nil
+	l.follow, err = rfs.NewFs(ctx, ":local,copy_links=true:"+root)
+	return l, err
 }
 
-// listDisk is List of a disk: without the hidden places.
-func (l localFolder) listDisk(ctx context.Context, dir string) (rfs.DirEntries, error) {
-	at := real(fullPath(l.dir, dir))
-	hide, _ := l.guard.places()
-	if insideAny(at, hide) {
+// diskView is a disk as the page shows it: with links and the folder of the
+// program. Changes go through the localFolder in it.
+type diskView struct{ localFolder }
+
+func (v diskView) List(ctx context.Context, dir string) (rfs.DirEntries, error) {
+	entries, err := v.listDisk(ctx, dir, true)
+	return v.withoutSystem(dir, entries), err
+}
+
+func (v diskView) NewObject(ctx context.Context, p string) (rfs.Object, error) {
+	if v.outOfReach(p) {
+		return nil, rfs.ErrorObjectNotFound
+	}
+	return v.follow.NewObject(ctx, p)
+}
+
+// outOfReach reports whether p is never read: see Guard.
+func (l localFolder) outOfReach(p string) bool {
+	g, at := l.guard.places(), real(fullPath(l.dir, p))
+	return insideAny(at, g.mounts) || insideAny(at, g.closed)
+}
+
+// listDisk is List of a disk. view: also the links and the folder of the
+// program.
+func (l localFolder) listDisk(ctx context.Context, dir string, view bool) (rfs.DirEntries, error) {
+	full := fullPath(l.dir, dir)
+	at, g := real(full), l.guard.places()
+	if insideAny(at, g.mounts) {
 		return nil, rfs.ErrorDirNotFound
+	}
+	if insideAny(at, g.closed) {
+		return nil, ErrDiskClosed
 	}
 	// rclone shows a folder this user may not open as an empty one, and
 	// would copy it as one.
-	open, err := os.Open(at)
+	there, err := os.ReadDir(full)
 	if errors.Is(err, os.ErrPermission) {
 		return nil, err
-	} else if err == nil {
-		_ = open.Close() // ignore: only looked whether it opens
+	}
+	special, links := map[string]bool{}, []string{}
+	for _, e := range there {
+		switch {
+		case elsewhere(e.Type()):
+			links = append(links, e.Name())
+		case !e.IsDir() && !e.Type().IsRegular():
+			special[e.Name()] = true // a socket, a pipe: reading one waits for ever
+		}
 	}
 	entries, err := l.Fs.List(ctx, dir)
 	kept := entries[:0]
 	for _, e := range entries {
-		full := filepath.Join(at, encoder.OS.FromStandardName(path.Base(e.Remote())))
-		if !insideAny(full, hide) {
+		name := encoder.OS.FromStandardName(path.Base(e.Remote()))
+		p := filepath.Join(at, name)
+		if !special[name] && !insideAny(p, g.mounts) && (view || !insideAny(p, g.closed)) {
 			kept = append(kept, e)
 		}
 	}
-	return kept, err
+	if !view || err != nil {
+		return kept, err
+	}
+	for _, name := range links {
+		p := filepath.Join(full, name)
+		st, err := os.Stat(p)
+		if err != nil || insideAny(real(p), g.mounts) {
+			continue // leads nowhere
+		}
+		remote := path.Join(dir, encoder.OS.ToStandardName(name))
+		if st.IsDir() {
+			kept = append(kept, rfs.NewDir(remote, st.ModTime()))
+		} else if st.Mode()&os.ModeType&^os.ModeIrregular == 0 {
+			if o, err := l.follow.NewObject(ctx, remote); err == nil {
+				kept = append(kept, o)
+			}
+		}
+	}
+	return kept, nil
 }
 
-// NewObject finds one file, on a disk not in the hidden places.
+// elsewhere reports whether rclone may leave out an entry although it can be
+// opened: a link, and on Windows a junction or what a cloud's program keeps
+// for later.
+func elsewhere(m os.FileMode) bool {
+	return m&os.ModeSymlink != 0 || (runtime.GOOS == "windows" && m&os.ModeIrregular != 0)
+}
+
+// isLink reports whether the entry at full is a link (or a junction).
+func isLink(full string, m os.FileMode) bool {
+	if !elsewhere(m) {
+		return false
+	}
+	_, err := os.Readlink(full)
+	return err == nil
+}
+
+// NewObject finds one file, on a disk not in the places out of reach.
 func (l localFolder) NewObject(ctx context.Context, p string) (rfs.Object, error) {
-	if l.guard != nil {
-		if hide, _ := l.guard.places(); insideAny(real(fullPath(l.dir, p)), hide) {
-			return nil, rfs.ErrorObjectNotFound
-		}
+	if l.guard != nil && l.outOfReach(p) {
+		return nil, rfs.ErrorObjectNotFound
 	}
 	return l.Fs.NewObject(ctx, p)
 }
@@ -160,22 +250,17 @@ func fullPath(root, p string) string {
 	return filepath.Join(root, filepath.FromSlash(encoder.OS.FromStandardPath(p)))
 }
 
-// dotted reports whether p is, or lies in, something Linux hides.
-func dotted(p string) bool {
-	return runtime.GOOS != "windows" && strings.Contains("/"+p, "/.")
-}
-
 // diskProtected are the paths of a disk that are not changed: the places of
-// the Guard, what lies in them and what they lie in.
+// the Guard, what lies in them and what they lie in. A link is one entry,
+// wherever it leads.
 func (d *Drive) diskProtected(p string) bool {
-	if d.diskClosed(p) {
+	if p != "" && systemFolder(path.Clean(p)) {
 		return true
 	}
-	at := real(d.diskPath(p))
-	hide, keep := d.guard.places()
-	for _, list := range [][]string{hide, keep} {
+	at, g := itself(d.diskPath(p)), d.guard.places()
+	for _, list := range [][]string{g.mounts, g.closed, g.keep, g.system} {
 		for _, b := range list {
-			if inside(b, at) {
+			if inside(at, b) || inside(b, at) {
 				return true
 			}
 		}
@@ -185,38 +270,106 @@ func (d *Drive) diskProtected(p string) bool {
 
 // diskClosed reports whether nothing may be put into the folder p of a disk.
 func (d *Drive) diskClosed(p string) bool {
-	if p != "" && (systemFolder(path.Clean(p)) || dotted(p)) {
-		return true
-	}
-	at := real(d.diskPath(p))
-	hide, keep := d.guard.places()
-	return insideAny(at, hide) || insideAny(at, keep)
+	at, g := real(d.diskPath(p)), d.guard.places()
+	return (p != "" && systemFolder(path.Clean(p))) ||
+		insideAny(at, g.mounts) || insideAny(at, g.closed) || insideAny(at, g.keep) || insideAny(at, g.system)
 }
 
-// diskInternal: never shown nor read.
+// diskInternal: never read.
 func (d *Drive) diskInternal(p string) bool {
-	if p == "" {
-		return false
-	}
-	hide, _ := d.guard.places()
-	return systemFolder(path.Clean(p)) || dotted(p) || insideAny(real(d.diskPath(p)), hide)
+	return p != "" && (systemFolder(path.Clean(p)) || d.f.(localFolder).outOfReach(p))
 }
 
-// hiddenOn are the names in dir the file manager of the system hides.
-func (d *Drive) hiddenOn(dir string) func(name string) bool {
+// ofSystem reports whether p is something the kernel shows as a file.
+func (d *Drive) ofSystem(p string) bool {
+	return d.guard != nil && insideAny(real(d.diskPath(p)), d.guard.places().system)
+}
+
+// mark is what the file system says about an entry beside rclone.
+type mark struct{ hidden, link bool }
+
+// marks are those of the entries in the folder dir of a disk; hidden is what
+// the file manager of the system would not show.
+func (d *Drive) marks(dir string) func(name string) mark {
 	if d.guard == nil {
-		return func(string) bool { return false }
+		return func(string) mark { return mark{} }
 	}
-	marked := markedHidden(d.diskPath(dir))
-	return func(name string) bool { return dotted(name) || marked[encoder.OS.FromStandardName(name)] }
+	full := d.diskPath(dir)
+	entries, _ := os.ReadDir(full) // ignore: the listing itself says it
+	of := make(map[string]mark, len(entries))
+	for _, e := range entries {
+		if m := (mark{hidden: markedHidden(e), link: isLink(filepath.Join(full, e.Name()), e.Type())}); m.hidden || m.link {
+			of[e.Name()] = m
+		}
+	}
+	return func(name string) mark {
+		m := of[encoder.OS.FromStandardName(name)]
+		m.hidden = m.hidden || clutter(name)
+		return m
+	}
+}
+
+// linkAt says whether p is a link, and what it leads to: a file (obj) or a
+// folder.
+func (d *Drive) linkAt(ctx context.Context, p string) (is bool, obj rfs.Object, err error) {
+	if d.guard == nil {
+		return false, nil, nil
+	}
+	full := d.diskPath(p)
+	st, err := os.Lstat(full)
+	if err != nil || !isLink(full, st.Mode()) {
+		return false, nil, nil // whoever asks finds the file itself, or not
+	}
+	if st, err = os.Stat(full); err != nil || st.IsDir() {
+		return true, nil, err
+	}
+	obj, err = d.f.(localFolder).follow.NewObject(ctx, p)
+	return true, obj, err
+}
+
+// placeLink copies or moves the link from as what it is, a link.
+func placeLink(from, to string, moving bool) error {
+	if moving {
+		if err := os.Rename(from, to); err == nil {
+			return nil // on the same disk
+		}
+	}
+	at, err := os.Readlink(from)
+	if err != nil {
+		return err
+	}
+	if err := os.Symlink(at, to); err != nil {
+		return err
+	}
+	if moving {
+		return os.Remove(from)
+	}
+	return nil
+}
+
+// placeLinks does the same with the links in the folder dir of src, which is
+// copied or moved to the folder to of dst. What can not be made there stays.
+func placeLinks(src rfs.Fs, dir string, dst rfs.Fs, to string, moving bool) {
+	a, ok := src.(localFolder)
+	b, same := dst.(localFolder)
+	if !ok || !same {
+		return
+	}
+	full := fullPath(a.dir, dir)
+	entries, _ := os.ReadDir(full) // ignore: it was listed before
+	for _, e := range entries {
+		if isLink(filepath.Join(full, e.Name()), e.Type()) {
+			_ = placeLink(filepath.Join(full, e.Name()), filepath.Join(fullPath(b.dir, to), e.Name()), moving) // ignore: Move says that something stayed
+		}
+	}
 }
 
 var errStop = errors.New("enough")
 
 // walkDisk hands the entries of dir and of every folder below it to fn,
-// folder by folder; what the system hides only with all. A folder that may
-// not be read is passed by, only dir itself has to be readable. errStop of
-// fn ends it.
+// folder by folder; what the system hides only with all. No link is
+// followed. A folder that may not be read is passed by, only dir itself has
+// to be readable. errStop of fn ends it.
 func (d *Drive) walkDisk(ctx context.Context, dir string, all bool, fn func(rfs.DirEntries) error) error {
 	queue := []string{dir}
 	for len(queue) > 0 {
@@ -225,6 +378,9 @@ func (d *Drive) walkDisk(ctx context.Context, dir string, all bool, fn func(rfs.
 		}
 		at := queue[0]
 		queue = queue[1:]
+		if at != dir && d.ofSystem(at) {
+			continue
+		}
 		entries, err := d.f.List(ctx, at)
 		if err != nil {
 			if at == dir {
@@ -233,10 +389,10 @@ func (d *Drive) walkDisk(ctx context.Context, dir string, all bool, fn func(rfs.
 			continue
 		}
 		if !all {
-			hidden := d.hiddenOn(at)
+			marks := d.marks(at)
 			kept := entries[:0]
 			for _, e := range entries {
-				if name := path.Base(e.Remote()); !hidden(name) && !d.hidden(at, name) {
+				if !marks(path.Base(e.Remote())).hidden {
 					kept = append(kept, e)
 				}
 			}
@@ -260,7 +416,7 @@ func (d *Drive) walkDisk(ctx context.Context, dir string, all bool, fn func(rfs.
 func (d *Drive) searchDisk(ctx context.Context, dir string, q *Query, how SearchHow) (SearchResult, error) {
 	var res SearchResult
 	seen := 0
-	err := d.walkDisk(ctx, dir, false, func(entries rfs.DirEntries) error {
+	err := d.walkDisk(ctx, dir, how.Hidden, func(entries rfs.DirEntries) error {
 		for _, x := range entries {
 			seen++
 			_, isDir := x.(rfs.Directory)
@@ -328,5 +484,5 @@ func (d *Drive) FreeIn(dir string) (int64, bool) {
 // intoItself reports whether moving or copying p of d into dir of target
 // would put a folder into itself, seen through two entries of the list.
 func (d *Drive) intoItself(p string, target *Drive, dir string) bool {
-	return d.Plain() && target.Plain() && inside(real(target.diskPath(dir)), real(d.diskPath(p)))
+	return d.Plain() && target.Plain() && inside(real(target.diskPath(dir)), itself(d.diskPath(p)))
 }
