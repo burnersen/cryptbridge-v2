@@ -533,7 +533,7 @@ func (dl *download) load(ctx context.Context, t fetchTask, item *fetchItem, rele
 		if r.Total > 0 && !roomSeen {
 			roomSeen = true
 			go func() {
-				if err := dl.room(loading, t, dir, r.Total); err != nil {
+				if err := dl.room(loading, t, dir, r); err != nil {
 					stop(err)
 				}
 			}()
@@ -595,21 +595,23 @@ func size(n int64) string {
 	return fmt.Sprintf("%d MB", max(n, 0)>>20)
 }
 
-// room is an error when a video of total bytes surely does not fit. What a
-// site says of the size is often an estimate, so a tenth is let pass.
-func (dl *download) room(ctx context.Context, t fetchTask, dir string, total int64) error {
-	need := total / 10 * 9
+// room is an error when the video of r surely does not fit. What a site says
+// of the size is often an estimate, so a tenth is let pass.
+func (dl *download) room(ctx context.Context, t fetchTask, dir string, r ytdlp.Report) error {
+	need := r.Total / 10 * 9
 	if du, err := diskusage.New(dir); err == nil {
-		// Picture and sound are put together into a second file.
-		have := int64(du.Available) + folderBytes(dir)
-		if have < 2*need+downloadRoom {
+		here, have := need+downloadRoom, int64(du.Available)+folderBytes(dir)
+		if r.Pieces {
+			here += need // put together into a second file
+		}
+		if have < here {
 			return userr.New(http.StatusInsufficientStorage, "The disk of this computer has too little room for this video.",
 				"It needs about {need} for the moment, {free} are free. Nothing was loaded.").
-				With("need", size(2*need+downloadRoom)).With("free", size(have))
+				With("need", size(here)).With("free", size(have))
 		}
 	}
 	if free := dl.s.app.FreeNow(ctx, t.vault, t.d); free >= 0 && free < need {
-		return errVaultFull(total, free)
+		return errVaultFull(r.Total, free)
 	}
 	return nil
 }

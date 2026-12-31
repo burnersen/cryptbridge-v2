@@ -163,8 +163,10 @@ type Report struct {
 	Seconds float64
 	Lines   int
 	// Total is the size of the whole video in bytes, as far as the site says
-	// it (0: not known); often an estimate.
-	Total int64
+	// it (0: not known); often an estimate. Pieces: picture and sound come
+	// apart and are put together into a second file.
+	Total  int64
+	Pieces bool
 	// Live is how long a live stream is being recorded (0: it is none) and
 	// Bytes how much of it there is.
 	Live  time.Duration
@@ -787,7 +789,7 @@ func (p *portalProgress) read(line string) {
 		share = p.share
 	}
 	r := p.speed.report(share, p.whole+got)
-	r.Title, r.Missing, r.Total = p.title, p.parts.all(), int64(p.total)
+	r.Title, r.Missing, r.Total, r.Pieces = p.title, p.parts.all(), int64(p.total), len(p.sizes) > 1
 	p.fn(r)
 }
 
@@ -812,7 +814,7 @@ func (p *portalProgress) begin(said string) {
 	if p.title = strings.TrimSpace(said); p.title == "NA" {
 		p.title = ""
 	}
-	p.fn(Report{Share: -1, Left: -1, Title: p.title, Seconds: p.seconds, Lines: p.lines, Total: int64(p.total)})
+	p.fn(Report{Share: -1, Left: -1, Title: p.title, Seconds: p.seconds, Lines: p.lines, Total: int64(p.total), Pieces: len(p.sizes) > 1})
 	if p.isNow && p.live != nil && p.live.quit == nil {
 		p.live.title = p.title
 		p.live.start()
