@@ -360,3 +360,33 @@ func TestOverviewReadsLittle(t *testing.T) {
 		t.Errorf("%d pictures, %d requests, %d MB of %d", len(made.Cells), asked, mb, e.Size>>20)
 	}
 }
+
+// A film on a drive of this computer (0.60) has its overview too, for the
+// owner and administrators, not for accounts that only watch.
+func TestOverviewOnThisComputer(t *testing.T) {
+	exe := realFFmpeg(t)
+	p, _ := vaultPage(t)
+	p.srv.ffmpeg = ffmpeg.Fixed(exe)
+	dir := t.TempDir()
+	putFile(t, dir, "film.mkv", overviewFilm(t, exe, "a.mkv"))
+	film := map[string]any{"vault": testDisk, "path": onDisk(dir) + "/film.mkv", "make": true}
+	code, out := p.post("/api/overview", film)
+	if code != http.StatusOK || len(overviewCells(t, out)) != 20 {
+		t.Fatalf("%d %v", code, out["error"])
+	}
+	for name, want := range map[string]int{"Anna": http.StatusNotFound, "Admin": http.StatusOK} {
+		if _, err := p.app.AddAccount(name, "four short easy words", name == "Admin"); err != nil {
+			t.Fatal(err)
+		}
+		d := newDevice(t, p, RemoteOptions{})
+		if code, _ := d.post("/api/account/signin", map[string]string{"name": name, "password": "four short easy words"}); code != http.StatusOK {
+			t.Fatal("sign in " + name)
+		}
+		if code, body := d.post("/api/overview", film); code != want {
+			t.Errorf("%s: %d %.200s", name, code, body)
+		}
+	}
+	if !isThere(dir, "film.mkv") || len(p.list(testDisk, onDisk(dir))) != len("film.mkv") {
+		t.Error("something else lies beside the film")
+	}
+}

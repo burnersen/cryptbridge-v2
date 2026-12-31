@@ -36,6 +36,7 @@ var ErrBadPath = errors.New("invalid path")
 type Drive struct {
 	vfs    *vfs.VFS
 	f      fs.Fs  // the vault as the page changes it
+	guard  *Guard // of a whole disk (disk.go); nil: a vault or a folder
 	plain  string // the folder on the disk, for one without encryption (plain.go); "": a vault
 	reads  *reads // the downloads of the VFS and who waits for them (reading.go); nil: a folder of this computer
 	opened time.Time
@@ -70,7 +71,7 @@ func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
 	o := opt
 	d := &Drive{f: noTrash{f, newPartials()}, opened: time.Now()} // no desktop trash inside (notrash.go)
 	if l, ok := f.(localFolder); ok {
-		d.f, d.plain = f, l.dir
+		d.f, d.plain, d.guard = f, l.dir, l.guard
 	}
 	d.index = newIndex(ctx, d)
 	seen := d.f
@@ -241,13 +242,21 @@ func (d *Drive) List(dir string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	if d.guard != nil {
+		// A disk is as it is now, whatever other programs did to it: it is
+		// read in a moment, so nothing kept is shown.
+		if root, err := d.vfs.Root(); err == nil {
+			stale(root, dir)
+		}
+	}
 	infos, err := d.vfs.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Entry, 0, len(infos))
+	hiddenOn := d.hiddenOn(dir)
 	for _, fi := range infos {
-		if d.hidden(dir, fi.Name()) {
+		if d.hidden(dir, fi.Name()) || hiddenOn(fi.Name()) {
 			continue
 		}
 		out = append(out, entryOf(dir, fi))
@@ -365,9 +374,9 @@ type Count struct {
 // else folder by folder. It stops when ctx ends and says so in Partial.
 func (d *Drive) CountDir(ctx context.Context, dir string) (Count, error) {
 	var c Count
-	err := walk.ListR(ctx, d.Fs(), dir, true, -1, walk.ListAll, func(entries fs.DirEntries) error {
+	err := d.walk(ctx, dir, walk.ListAll, func(entries fs.DirEntries) error {
 		for _, e := range entries {
-			if d.protected(e.Remote()) {
+			if d.notCounted(e.Remote()) {
 				continue
 			}
 			switch x := e.(type) {
@@ -396,10 +405,10 @@ func (d *Drive) CountDir(ctx context.Context, dir string) (Count, error) {
 // whole tree in one listing where the cloud can, as CountDir does. When ctx
 // ends before everything was read it says so in partial.
 func (d *Drive) AllFiles(ctx context.Context, dir string, add func(Entry)) (partial bool, err error) {
-	err = walk.ListR(ctx, d.Fs(), dir, true, -1, walk.ListObjects, func(entries fs.DirEntries) error {
+	err = d.walk(ctx, dir, walk.ListObjects, func(entries fs.DirEntries) error {
 		for _, e := range entries {
 			x, ok := e.(fs.Object)
-			if !ok || d.protected(x.Remote()) {
+			if !ok || d.notCounted(x.Remote()) {
 				continue
 			}
 			name := path.Base(x.Remote())

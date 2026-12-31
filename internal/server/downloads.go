@@ -610,7 +610,7 @@ func (dl *download) room(ctx context.Context, t fetchTask, dir string, r ytdlp.R
 				With("need", size(here)).With("free", size(have))
 		}
 	}
-	if free := dl.s.app.FreeNow(ctx, t.vault, t.d); free >= 0 && free < need {
+	if free := dl.s.app.FreeNow(ctx, t.vault, t.d, t.folder); free >= 0 && free < need {
 		return errVaultFull(r.Total, free)
 	}
 	return nil
@@ -691,7 +691,7 @@ func (dl *download) save(ctx context.Context, t fetchTask, item *fetchItem) erro
 	dl.live(dl.now)
 	dl.steps("save", 0)
 	if item.Saved == "" {
-		if free := s.app.FreeNow(ctx, t.vault, t.d); free >= 0 && free < fi.Size() {
+		if free := s.app.FreeNow(ctx, t.vault, t.d, t.folder); free >= 0 && free < fi.Size() {
 			return &tryLater{errVaultFull(fi.Size(), free), true}
 		}
 		mode, target := drive.UploadKeep, path.Join(t.folder, item.Ready)

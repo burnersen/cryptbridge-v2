@@ -227,6 +227,9 @@ func (a *App) Tick(id, vault, p string, allow bool) error {
 // TicksMoved lets the ticks of every account follow a renamed or moved
 // folder or file.
 func (a *App) TicksMoved(fromVault, from, toVault, to string) {
+	if IsDisk(toVault) {
+		return // nobody gets a disk by a tick
+	}
 	k, err := a.keyringOrErr()
 	if err != nil {
 		return

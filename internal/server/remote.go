@@ -43,6 +43,7 @@ import (
 	"golang.org/x/net/webdav"
 
 	"github.com/burnersen/cryptbridge-v2/internal/access"
+	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
 
@@ -98,11 +99,17 @@ func (w who) accountID() string {
 
 // sees reports whether the sender may see file or folder p of the vault.
 func (w who) sees(vault, p string) bool {
+	if app.IsDisk(vault) && !w.owner && !w.account.Admin {
+		return false // whatever a rule says
+	}
 	return w.owner || (w.account.ID != "" && w.account.Allowed(vault, p))
 }
 
 // reaches reports whether the sender may go into folder p.
 func (w who) reaches(vault, p string) bool {
+	if app.IsDisk(vault) && !w.owner && !w.account.Admin {
+		return false
+	}
 	return w.owner || (w.account.ID != "" && w.account.Reachable(vault, p))
 }
 
@@ -394,6 +401,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/upload/forget":     requireJSON(s.apiPartForget),
 		"GET /api/jobs":               s.apiJobs,
 		"GET /api/space":              rm.apiSpace,
+		"GET /api/disks":              s.apiDisks, // 0.60, the user's choice
 		"POST /api/vaults/count":      requireJSON(rm.apiCount),
 		"POST /api/vaults/count/stop": requireJSON(rm.apiCountStop),
 		"POST /api/jobs/cancel":       requireJSON(s.apiCancelJob),

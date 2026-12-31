@@ -20,7 +20,7 @@
   let hits = null;         // hits of the search in the open folder, null without one
   let hitsAre = null;      // ... what else is known of them: { found, updating }
   let folderSearch = { at: "", q: "" }; // the newest search in a folder, for "Back" of the browser
-  let route = { vault: "", path: "" };
+  let route = { vault: "", path: "" }; // computer: the page with the drives
   const NO_SEARCH = { q: "", hits: [], per: new Map(), done: true };
   let home = NO_SEARCH;    // the search through all vaults: per vault what it answered
   let cameFrom = "";       // after going up: the row to put the focus on
@@ -41,6 +41,10 @@
     subtitle: "M3 6h18v12H3zM7 12h4M13 12h4M7 15h10",
     pdf: "M6 3h9l4 4v14H6zM14 3v5h5M9 14h6",
     file: "M6 3h9l4 4v14H6zM14 3v5h5",
+    computer: "M3 4h18v12H3zM8 20h8M12 16v4",
+    disk: "M4 5h16v14H4zM4 14h16M8 16.5h.01M11 16.5h5",
+    stick: "M8 9h8v12H8zM9.5 9V3h5v6M11.5 5.5h1",
+    net: "M4 4h16v8H4zM12 12v5M4 19h5M15 19h5M9 17h6v4H9z",
     vault: "M4 5h16v14H4zM12 9v6M9 12h6M4 9h2M4 15h2",
   };
   function icon(kind) {
@@ -295,6 +299,7 @@
 
   function readRoute() {
     const q = new URLSearchParams(location.hash.slice(1));
+    if (q.get("v") === "disks") return { vault: "", path: "", computer: true }; // no folder: what works on one leaves it alone
     return { vault: q.get("v") || "", path: q.get("p") || "" };
   }
   function go(vault, path) {
@@ -316,7 +321,8 @@
     Search.set(route.vault ? (back ? folderSearch.q : "") : home.q);
     el("search").placeholder = route.vault ? T("Search in this folder") : T("Search in all vaults");
     hits = null;
-    if (route.vault) showFolder(); else showHome();
+    el("computer-view").hidden = !route.computer;
+    if (route.vault) showFolder(); else if (route.computer) showComputer(); else showHome();
   }
 
   // The start page anew, without the search of before.
@@ -324,6 +330,20 @@
     if (Player.isOpen()) Player.close();
     home = NO_SEARCH;
     go("", "");
+  }
+
+  // The drives of the computer (computer.js).
+  async function showComputer() {
+    if (!Computer.allowed()) { go("", ""); return; }
+    el("home-view").hidden = true;
+    el("folder-view").hidden = true;
+    el("search").hidden = true;
+    Search.draw();
+    Files.clear();
+    document.title = Computer.title() + " · CryptBridge-v2";
+    window.scrollTo(0, 0);
+    await Computer.show(true);
+    focusCameFrom(el("computer-list"));
   }
 
   // ---------- start page ----------
@@ -361,6 +381,18 @@
     el("vault-list").replaceChildren(...vaults.filter((v) => !v.plain).map(vaultCard));
     el("folder-list").replaceChildren(...plain.map(vaultCard));
     el("folders-block").hidden = plain.length === 0;
+    drawComputer();
+  }
+
+  // The card of this computer: at once, and once more with its name.
+  let computerDrawn = false;
+  function drawComputer() {
+    el("computer-card").hidden = !Computer.allowed();
+    if (!Computer.allowed()) return;
+    el("computer-card").replaceChildren(Computer.card());
+    if (computerDrawn) return;
+    computerDrawn = true;
+    Computer.ready().then(() => { if (!el("computer-card").contains(document.activeElement)) drawComputer(); });
   }
 
   // The mark of a folder without encryption.
@@ -415,7 +447,7 @@
   async function loadContinue() {
     let items = [];
     try { items = (await get("/api/continue")).items; } catch (err) { items = []; }
-    const names = Object.fromEntries(vaults.map((v) => [v.id, v.name]));
+    if (items.some((it) => Computer.is(it.vault))) await Computer.ready();
     el("continue-block").hidden = items.length === 0 || home.q !== "";
     el("continue-clear").onclick = async () => {
       try { await post("/api/continue/clear", {}); } catch (err) { toast(T(err.msg, err.args), true); }
@@ -426,7 +458,7 @@
       const open = () => openFromContinue(it);
       return h("li", { class: "card", tabindex: "0", onclick: open, onkeydown: (e) => { if (e.key === "Enter") open(); } },
         h("div", { class: "name", title: it.name, text: it.name }),
-        h("div", { class: "meta", text: (names[it.vault] || "") + " · " + UI.clock(it.position) + (it.duration ? " / " + UI.clock(it.duration) : "") }),
+        h("div", { class: "meta", text: vaultName(it.vault) + " · " + UI.clock(it.position) + (it.duration ? " / " + UI.clock(it.duration) : "") }),
         h("div", { class: "bar" }, h("span", { class: "bar-" + Math.min(10, Math.max(0, share)) })),
         h("button", { type: "button", class: "drop", "aria-label": T("Remove from the list"), title: T("Remove from the list"), text: "×", onclick: async (e) => {
           e.stopPropagation();
@@ -450,7 +482,7 @@
 
   function vaultName(id) {
     const v = vaults.find((x) => x.id === id);
-    return v ? v.name : "";
+    return v ? v.name : Computer.diskName(id);
   }
 
   async function showFolder() {
@@ -459,6 +491,7 @@
     el("search").hidden = false;
     Search.draw();
     if (!vaults.length) await loadVaults();
+    if (Computer.is(route.vault)) { await Computer.ready(); if (!vaultName(route.vault)) await Computer.load(); } // a stick that came since
     const name = vaultName(route.vault);
     if (!name) { go("", ""); return; }
     document.title = (route.path ? route.path.split("/").pop() : name) + " · CryptBridge-v2";
@@ -554,7 +587,7 @@
 
   function upRow(name) {
     const to = route.path ? upPath() : null;
-    el("up-name").textContent = T("Up to {name}", { name: to === null ? T("Vaults") : to ? to.split("/").pop() : name });
+    el("up-name").textContent = T("Up to {name}", { name: to === null ? (Computer.is(route.vault) ? Computer.title() : T("Vaults")) : to ? to.split("/").pop() : name });
     el("up-row").title = T("One folder up") + " (Alt+↑, ⌫)";
     el("up-row").hidden = false;
   }
@@ -562,7 +595,9 @@
   // goUp goes one folder up; the folder it came from gets the focus there,
   // so the arrow keys go on from it.
   function goUp() {
+    if (route.computer) { cameFrom = "computer"; go("", ""); return; }
     if (!route.vault) return;
+    if (!route.path && Computer.is(route.vault)) { cameFrom = route.vault + "/"; go("disks", ""); return; }
     if (!route.path) { cameFrom = route.vault; go("", ""); return; }
     cameFrom = route.path;
     go(route.vault, upPath());
@@ -585,6 +620,7 @@
       return b;
     };
     const nodes = [crumb(name, "")];
+    if (Computer.is(route.vault)) nodes.unshift(h("button", { type: "button", text: Computer.title(), onclick: () => go("disks", "") }), h("span", { class: "sep", text: "›" }));
     parts.forEach((part, i) => {
       nodes.push(h("span", { class: "sep", text: "›" }));
       nodes.push(crumb(part, parts.slice(0, i + 1).join("/")));
@@ -774,7 +810,7 @@
   // files change: an account that only watches sees what its ticks allow.
   let sizeWant = [];
   function folderSize(e, node, show) {
-    if (!UI.mode.change) return;
+    if (!UI.mode.change || Computer.is(vaultOf(e))) return; // a disk is not counted through by itself: "Info" does it
     if (e.dirSize !== undefined) { show(size(e.dirSize)); return; } // known: drawn anew after sorting
     if (!sizeWant.length) setTimeout(askSizes, 0); // after the list is on the page
     sizeWant.push({ vault: vaultOf(e), path: e.path, e, node, show });
@@ -1019,11 +1055,11 @@
     if (e.key === "Escape" && typing && e.target.id === "search") { Search.set(""); search(); return; }
     if (e.key === "ArrowDown" && typing && e.target.id === "search" && rows()[0]) { e.preventDefault(); rows()[0].focus(); return; }
     if (typing && !e.target.classList.contains("pick-box")) return;
-    if ((route.vault ? !el("folder-view").hidden : home.q) && Files.key(e)) { e.preventDefault(); return; }
+    if ((route.vault ? !el("folder-view").hidden : home.q && !route.computer) && Files.key(e)) { e.preventDefault(); return; }
     if (typing) return; // the box of a row: Del, F2 and Esc work after a tick, too
     if (e.key === "/" && !el("search").hidden) { e.preventDefault(); el("search").focus(); return; }
     if ((e.key === "Backspace" && !e.altKey && !e.ctrlKey && !e.metaKey) || (e.key === "ArrowUp" && e.altKey && !e.ctrlKey && !e.metaKey)) {
-      if (route.vault) { e.preventDefault(); goUp(); }
+      if (route.vault || route.computer) { e.preventDefault(); goUp(); }
       return;
     }
     const before = document.activeElement;
@@ -1040,7 +1076,7 @@
   // start page the films to continue and the vaults, or the hits.
   function rows() {
     if (route.vault) return [...el("entries").querySelectorAll(".entry")];
-    return [...el("home-view").querySelectorAll("li[tabindex]")].filter((x) => x.offsetParent !== null);
+    return [...el(route.computer ? "computer-view" : "home-view").querySelectorAll("li[tabindex]")].filter((x) => x.offsetParent !== null);
   }
 
   function setLang(lang) {
@@ -1067,13 +1103,15 @@
       route: () => route,
       reload: () => { if (route.vault) { if (Search.query()) search(1); else stayReload(); } else if (home.q) searchAll(home.q, true); },
       vaults: () => vaults,
+      place: (id) => vaults.find((v) => v.id === id) || Computer.place(id) || {},
       vaultName,
       open: openEntry,
       openAt: (e) => openAt(vaultOf(e), parentOf(e), e.path),
     });
     Search.init({ search: () => search() });
 
-    Doubles.init({ vaults: () => vaults });
+    Doubles.init({ vaults: () => vaults, vaultName });
+    Computer.init({ go, icon });
 
     el("lock-form").addEventListener("submit", submitLock);
     el("lock-owner").addEventListener("click", () => { asOwner = !asOwner; showSignIn(); });
@@ -1125,6 +1163,7 @@
     el("deep-search").checked = UI.recall("deep", ["1", "0"], "1") === "1";
     el("deep-search").addEventListener("change", () => { UI.remember("deep", el("deep-search").checked ? "1" : "0"); if (Search.query()) search(); });
     el("up-row").addEventListener("click", goUp);
+    el("computer-up").addEventListener("click", goUp);
     Files.dropTarget(el("up-row"), () => (route.vault && route.path ? upPath() : null)); // drop entries here to move them up
     // The path, the tools, the row "Up to …" and the head of the table stay
     // under the bar at the top while scrolling (0.30): their heights go

@@ -41,6 +41,7 @@
   <script src="/assets/shrink.js" defer></script>
   <script src="/assets/repair.js" defer></script>
   <script src="/assets/doubles.js" defer></script>
+  <script src="/assets/computer.js" defer></script>
   <script src="/assets/cut.js" defer></script>
   <script src="/assets/fetch.js" defer></script>
   <script src="/assets/servers.js" defer></script>
@@ -100,6 +101,7 @@
           <div class="section-title"><h2 data-t>Vaults</h2><button type="button" class="ghost" id="add-folder-button" data-owner>+ <span data-t>Add folder</span></button></div>
           <p id="no-vaults" class="note" hidden data-t>No vault yet. Add one with "Add vault": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.</p>
           <ul id="vault-list" class="cards"></ul>
+          <ul id="computer-card" class="cards" hidden></ul>
           <div id="folders-block" hidden>
             <div class="section-title"><h2 data-t>Folders without encryption</h2></div>
             <ul id="folder-list" class="cards"></ul>
@@ -111,6 +113,12 @@
           <ul id="home-hits" class="entries"></ul>
           <p id="home-hits-empty" class="note empty-note" hidden data-t>Nothing found.</p>
         </div>
+      </section>
+
+      <section id="computer-view" hidden>
+        <button type="button" class="up-row" id="computer-up"><span class="up-arrow" aria-hidden="true">↑</span><span data-t>Up to the start page</span></button>
+        <div class="section-title"><h2 id="computer-title"></h2><span class="muted" id="computer-host"></span></div>
+        <ul id="computer-list" class="cards"></ul>
       </section>
 
       <section id="folder-view" hidden>
