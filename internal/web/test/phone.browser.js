@@ -47,18 +47,31 @@ const post = (page, to, body) => page.evaluate(async ([to, body]) => {
 const row = (page, name) => page.locator("#entries .entry", { hasText: name }).first();
 const dots = (page) => page.evaluate(() => [...document.querySelectorAll(".entries .entry")].filter((x) => x.offsetParent && x.querySelector(".ov-dot")).map((x) => x.querySelector(".name-text").textContent));
 
-// bar: the bar of the viewer as it stands on this screen, also with letters
-// a good tenth wider, as the font of another device (0.63: with GitHub's font
-// the sixth button jumped into a second row).
+// letters: how wide a word is in the font of this computer, and with em more
+// between the letters.
+const letters = (page) => page.evaluate(() => {
+  const s = document.createElement("span");
+  s.textContent = "Schneiden";
+  s.style.cssText = "position: absolute; font-size: 100px; font-weight: 600; white-space: nowrap";
+  document.body.append(s);
+  const w = s.getBoundingClientRect().width;
+  s.remove();
+  return w;
+});
+const WIDE = 565; // about the widest font of a system (Inter 513, GitHub's 550)
+
+// bar: the bar of the viewer as it stands on this screen, also in a font as
+// wide as that of another device may be (0.63: with GitHub's the sixth button
+// jumped into a second row).
 async function bar(page, name, what) {
-  await barOnce(page, name, what);
-  const wide = (em) => page.evaluate((v) => document.querySelectorAll(".vtool").forEach((b) => b.style.setProperty("letter-spacing", v, "important")), em);
-  await wide(".06em");
-  await barOnce(page, name, what + ", a wider font", 1);
-  await wide("");
-  return barOnce(page, name, what);
+  const own = await letters(page);
+  const space = (v) => page.evaluate((v) => document.querySelectorAll(".vtool").forEach((b) => b.style.setProperty("letter-spacing", v, "important")), v);
+  await space(Math.max(0, (WIDE - own) / 9 / 100).toFixed(3) + "em");
+  await barOnce(page, name, what + ", a wide font", true);
+  await space("");
+  return barOnce(page, name, what, own > 530);
 }
-async function barOnce(page, name, what, wider) {
+async function barOnce(page, name, what, wide) {
   const seen = await page.evaluate(() => {
     const box = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width, h: r.height }; };
     const head = document.querySelector(".viewer-head");
@@ -80,7 +93,7 @@ async function barOnce(page, name, what, wider) {
   assert.deepEqual(seen.tight, [], "every word fits on its button, " + says);
   assert.ok(seen.buttons.length >= 5 && seen.buttons.every((b) => b.icon && b.text), says);
   // Six buttons in a wide font on the smallest phone may take a second row.
-  const rows = wider && seen.buttons.length > 5 && await page.evaluate(() => innerWidth < 340) ? 2 : 1;
+  const rows = wide && seen.buttons.length > 5 && await page.evaluate(() => innerWidth < 340) ? 2 : 1;
   assert.ok(new Set(seen.buttons.map((b) => Math.round(b.y))).size <= rows, "one row of buttons, " + says);
   assert.equal(new Set(seen.buttons.map((b) => Math.round(b.h))).size, 1, "all as high as one another, " + says);
   assert.ok(seen.close.y < seen.head.bottom && seen.close.x >= seen.head.right, "closing stands beside the name, " + says);

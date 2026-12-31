@@ -496,9 +496,9 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
   .vtool .short { display: inline-block; }
 }
 @container vbar (max-width: 900px) {
+  .viewer-tools .vtool { gap: 6px; padding-inline: 6px; } /* they grow to fill the row anyway; this is the least */
   .viewer-tools:has(#viewer-folder:not([hidden])) .vtool .long { display: none; }
   .viewer-tools:has(#viewer-folder:not([hidden])) .vtool .short { display: inline-block; }
-  .viewer-tools:has(#viewer-folder:not([hidden])) .vtool { gap: 6px; padding-inline: 6px; }
 }
 @container vbar (max-width: 520px) {
   .viewer-tools .vtool { flex-direction: column; gap: 4px; min-height: 54px; padding: 7px 3px 6px; border-radius: 13px; font-size: clamp(10.5px, 3cqw, 13px); }
