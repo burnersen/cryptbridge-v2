@@ -135,10 +135,20 @@ func TestIndexReadsAgainAndIsKept(t *testing.T) {
 	}
 	t.Cleanup(next.Close)
 	next.KeepIndex(IndexStore{Load: func() ([]byte, error) { return data, nil }})
+	// Reading again takes as long as we want: with the few files here it was
+	// now and then done before the first answer.
+	ix := next.index
+	ix.loaded.Do(ix.load)
+	ix.mu.Lock()
+	ix.reading = make(chan struct{})
+	ix.mu.Unlock()
 	res, err := next.Search(context.Background(), "", "one|two", SearchHow{Deep: true})
-	if err != nil || len(res.Hits) == 0 || res.Hits[0].Path != "A/one.mp4" || res.Hits[0].Size != 1 || res.Hits[0].Kind != "video" {
+	if err != nil || !res.Updating || len(res.Hits) != 1 || res.Hits[0].Path != "A/one.mp4" || res.Hits[0].Size != 1 || res.Hits[0].Kind != "video" {
 		t.Fatalf("at once from the disk: %+v %v", res, err)
 	}
+	ix.mu.Lock()
+	ix.reading = nil
+	ix.mu.Unlock()
 	if got := found(t, next, "one|two"); got != "A/Far/two.mp4 A/one.mp4" {
 		t.Errorf("and then as it is now: %s", got)
 	}
