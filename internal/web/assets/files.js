@@ -33,6 +33,11 @@ const Files = (() => {
   let uploadCount = 0;
 
   const route = () => app.route();
+  // The hits of a search through all vaults (0.54) carry their vault; they
+  // are the list of the start page, and work as those of a folder.
+  const inVault = (e) => (e && e.vault) || route().vault;
+  const keyOf = (e) => (e.vault ? e.vault + "/" : "") + e.path;
+  const listEl = () => el(route().vault ? "entries" : "home-hits");
   const base = (p) => p.slice(p.lastIndexOf("/") + 1);
   const parent = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
   const join = (dir, name) => (dir ? dir + "/" + name : name);
@@ -42,7 +47,7 @@ const Files = (() => {
 
   function setShown(list) {
     shown = list;
-    const still = new Set(list.map((e) => e.path));
+    const still = new Set(list.map(keyOf));
     selected = new Set([...selected].filter((p) => still.has(p)));
     anchor = -1;
     showSelection();
@@ -56,24 +61,37 @@ const Files = (() => {
   }
 
   function toggle(e, on) {
-    if (on === undefined) on = !selected.has(e.path);
-    if (on) selected.add(e.path); else selected.delete(e.path);
+    if (on === undefined) on = !selected.has(keyOf(e));
+    if (on) add([e], e); else selected.delete(keyOf(e));
+  }
+
+  // add selects the entries of list. What is done with a selection is done
+  // in one vault: that of lead; what is selected in another one is left out.
+  function add(list, lead) {
+    const vault = inVault(lead);
+    const other = (e) => inVault(e) !== vault;
+    const left = list.some(other) || picked().some(other);
+    if (picked().some(other)) selected.clear();
+    for (const e of list) if (!other(e)) selected.add(keyOf(e));
+    if (left) toast(T("Only entries of one vault can be selected at a time: {name}.", { name: app.vaultName(vault) }));
   }
 
   function showSelection() {
     const n = selected.size;
     const active = selecting || n > 0;
-    el("entries").classList.toggle("selecting", active);
+    listEl().classList.toggle("selecting", active);
     el("select-button").classList.toggle("active", active);
-    el("entries").querySelectorAll(".entry").forEach((li) => {
+    el("home-select").classList.toggle("active", active);
+    listEl().querySelectorAll(".entry").forEach((li) => {
       const on = selected.has(li.dataset.path);
       li.classList.toggle("picked", on);
       const box = li.querySelector(".pick-box");
       if (box) box.checked = on;
     });
     el("select-bar").hidden = !active;
-    const headBox = document.querySelector("#entries-head .head-box");
-    if (headBox) { headBox.checked = n > 0 && n === shown.length; headBox.indeterminate = n > 0 && n < shown.length; }
+    const headBox = document.querySelector(route().vault ? "#entries-head .head-box" : "#home-hits-head .head-box");
+    const most = n ? shown.filter((e) => inVault(e) === inVault(picked()[0])).length : shown.length;
+    if (headBox) { headBox.checked = n > 0 && n === most; headBox.indeterminate = n > 0 && n < most; }
     el("select-count").textContent = n === 1 ? T("1 selected") : T("{n} selected", { n });
     for (const id of ["select-download", "select-move", "select-copy", "select-delete", "select-link", "select-clean"]) el(id).disabled = n === 0;
     el("select-shrink").disabled = el("select-repair").disabled = !picked().some((e) => e.dir || e.kind === "video");
@@ -82,10 +100,10 @@ const Files = (() => {
     const one = n === 1 ? picked()[0] : null;
     el("select-open").hidden = !(one && one.dir);
     el("select-info").hidden = n !== 1;
-    el("select-all").hidden = n > 0 && n === shown.length;
+    el("select-all").hidden = n > 0 && n === most;
   }
 
-  const picked = () => shown.filter((e) => selected.has(e.path));
+  const picked = () => shown.filter((e) => selected.has(keyOf(e)));
 
   // Click on a row: with Ctrl or Cmd, Shift or while selecting it selects;
   // else it opens. Returns true when it selected.
@@ -94,7 +112,7 @@ const Files = (() => {
     const i = shown.indexOf(e);
     if (ev.shiftKey && anchor >= 0) {
       const [a, b] = anchor < i ? [anchor, i] : [i, anchor];
-      for (let k = a; k <= b; k++) selected.add(shown[k].path);
+      add(shown.slice(a, b + 1), e);
     } else if (ev.ctrlKey || ev.metaKey || selecting || selected.size > 0) {
       toggle(e);
       anchor = i;
@@ -136,7 +154,7 @@ const Files = (() => {
   // ---------- rows: box, menu, dragging, dropping ----------
 
   function decorate(li, e) {
-    li.dataset.path = e.path;
+    li.dataset.path = keyOf(e);
     if (!UI.mode.change) return; // an account that only watches: no boxes, no menu, no dragging
     const box = h("input", { type: "checkbox", class: "pick-box", "aria-label": T("Select"), tabindex: "-1" });
     box.addEventListener("click", (ev) => {
@@ -163,11 +181,11 @@ const Files = (() => {
     li.addEventListener("contextmenu", (ev) => { ev.preventDefault(); rowMenu(e, null, ev.clientX, ev.clientY); });
     li.draggable = true;
     li.addEventListener("dragstart", (ev) => {
-      const paths = selected.has(e.path) ? [...selected] : [e.path];
-      ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ vault: route().vault, paths }));
+      const paths = selected.has(keyOf(e)) ? picked().map((x) => x.path) : [e.path];
+      ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ vault: inVault(e), paths }));
       ev.dataTransfer.effectAllowed = "copyMove";
     });
-    if (e.dir) dropTarget(li, () => e.path);
+    if (e.dir && !e.vault) dropTarget(li, () => e.path);
   }
 
   // A folder row or a part of the path takes dropped entries (move, with
@@ -241,7 +259,8 @@ const Files = (() => {
 
   function rowMenu(e, button, x, y) {
     menuEntry = e;
-    if (!selected.has(e.path)) { selected.clear(); showSelection(); }
+    if (!selected.has(keyOf(e))) { selected.clear(); showSelection(); }
+    el("row-folder").hidden = selected.size > 1 || (!!route().vault && parent(e.path) === route().path);
     const m = el("row-menu");
     m.hidden = false;
     // Places in the pixels of the style sheet (Look: the page may be scaled).
@@ -269,7 +288,7 @@ const Files = (() => {
       const e = menuEntry;
       hideRowMenu();
       menuEntry = null;
-      if (e && !selected.has(e.path)) return [e];
+      if (e && !selected.has(keyOf(e))) return [e];
     }
     return picked();
   }
@@ -309,11 +328,10 @@ const Files = (() => {
     const list = targets();
     if (list.length !== 1) return;
     const e = list[0];
-    const r = route();
     nameDialog(T("Rename"), e.name, T("Rename"), async (name) => {
       if (name === e.name) return;
-      await post("/api/files/rename", { vault: r.vault, path: e.path, name });
-      selected.delete(e.path);
+      await post("/api/files/rename", { vault: inVault(e), path: e.path, name });
+      selected.delete(keyOf(e));
       app.reload();
     });
   }
@@ -321,19 +339,19 @@ const Files = (() => {
   // cleanNames: the window of clean names (cleanname.js) for the entries.
   function cleanNames() {
     const list = targets();
-    if (list.length) CleanNames.start(route().vault, list, route().path);
+    if (list.length) CleanNames.start(inVault(list[0]), list, route().path);
   }
 
   // shrink: the window of converting (shrink.js) for the entries.
   function shrink() {
     const list = targets();
-    if (list.length) Shrink.start(route().vault, list, route().path);
+    if (list.length) Shrink.start(inVault(list[0]), list, route().path);
   }
 
   // repair: the window that checks and repairs videos (repair.js).
   function repair() {
     const list = targets();
-    if (list.length) Repair.start(route().vault, list, route().path);
+    if (list.length) Repair.start(inVault(list[0]), list, route().path);
   }
 
   // toTrash: what is deleted there goes into the trash of the computer the
@@ -347,18 +365,18 @@ const Files = (() => {
   async function remove() {
     const list = targets();
     if (!list.length) return;
-    const r = route();
+    const vault = inVault(list[0]);
     const what = list.length === 1 ? list[0].name : T("{n} items", { n: list.length });
-    const trash = toTrash(r.vault);
+    const trash = toTrash(vault);
     const ok = trash
       ? await confirmDialog(T("Move {name} into the trash?", { name: what }), T("It goes into the trash of the computer the folder is on. You can bring it back from there."), T("Into the trash"), true)
-      : await confirmDialog(T("Delete {name} for good?", { name: what }), vaultOf(r.vault).plain
+      : await confirmDialog(T("Delete {name} for good?", { name: what }), vaultOf(vault).plain
         ? T("This can not be undone: the disk of this folder has no trash.")
         : T("This can not be undone. A cloud may still keep it in its own trash for a while."), T("Delete for good"), true);
     if (!ok) return;
     const paths = list.map((e) => e.path);
     try {
-      await startJob("/api/files/delete", { vault: r.vault, paths, forGood: !trash });
+      await startJob("/api/files/delete", { vault, paths, forGood: !trash });
       clear();
     } catch (err) { toast(err2text(err), true); }
   }
@@ -366,8 +384,8 @@ const Files = (() => {
   function moveOrCopy(moving) {
     const list = targets();
     if (!list.length) return;
-    const r = route();
-    pickTarget(moving, list, r.vault, r.path, (vault, dir) => transfer(r.vault, list.map((e) => e.path), vault, dir, moving));
+    const from = inVault(list[0]);
+    pickTarget(moving, list, from, route().vault ? route().path : parent(list[0].path), (vault, dir) => transfer(from, list.map((e) => e.path), vault, dir, moving));
   }
 
   async function transfer(fromVault, paths, toVault, toDir, moving) {
@@ -435,13 +453,13 @@ const Files = (() => {
   function download() {
     const list = targets();
     if (!list.length) return;
-    const r = route();
+    const vault = inVault(list[0]);
     if (list.length === 1 && !list[0].dir) {
-      const body = { vault: r.vault, path: list[0].path };
+      const body = { vault, path: list[0].path };
       UI.download(async () => (await post("/api/open", body)).url + "?dl=1", () => post("/api/link", body), list[0].name);
       return;
     }
-    const body = { vault: r.vault, paths: list.map((e) => e.path) };
+    const body = { vault, paths: list.map((e) => e.path) };
     const zipped = (res) => { toast(T("The ZIP file is made while it downloads.")); return res; };
     UI.download(async () => zipped(await post("/api/files/zip", body)).url,
       async () => zipped(await post("/api/files/zip", Object.assign({ link: true }, body))),
@@ -454,12 +472,12 @@ const Files = (() => {
   async function copyLink() {
     const list = targets();
     if (!list.length) return;
-    const r = route();
+    const vault = inVault(list[0]);
     let res;
     try {
       res = list.length === 1 && !list[0].dir
-        ? await post("/api/link", { vault: r.vault, path: list[0].path })
-        : await post("/api/files/zip", { vault: r.vault, paths: list.map((e) => e.path), link: true });
+        ? await post("/api/link", { vault, path: list[0].path })
+        : await post("/api/files/zip", { vault, paths: list.map((e) => e.path), link: true });
     } catch (err) {
       toast(T(err.msg || "Something went wrong.", err.args), true);
       return;
@@ -483,8 +501,8 @@ const Files = (() => {
   function info() {
     const list = targets();
     if (list.length !== 1) return;
-    const e = list[0], r = route();
-    const vault = (app.vaults().find((v) => v.id === r.vault) || {}).name || "";
+    const e = list[0], id = inVault(e);
+    const vault = vaultOf(id).name || "";
     const where = "/" + (e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "");
     const rows = h("dl", { class: "info-list" });
     const row = (k, v) => { const dd = h("dd", { class: "selectable", text: v }); rows.append(h("dt", { text: k }), dd); return dd; };
@@ -496,7 +514,7 @@ const Files = (() => {
       const size = row(T("Size"), T("Counting …"));
       const holds = row(T("Contents"), "");
       if (UI.mode.change) {
-        post("/api/files/info", { vault: r.vault, paths: [e.path] }).then((c) => {
+        post("/api/files/info", { vault: id, paths: [e.path] }).then((c) => {
           size.textContent = UI.size(c.bytes) + (c.partial ? " +" : "");
           holds.textContent = T("{files} files, {folders} folders", { files: c.files, folders: c.folders }) + (c.partial ? " +" : "");
         }).catch((err) => { size.textContent = T(err.msg || "Something went wrong.", err.args); });
@@ -512,7 +530,7 @@ const Files = (() => {
     let film = null;
     if (!e.dir && (e.kind === "video" || e.kind === "audio")) {
       film = h("div", { class: "info-film" }, h("p", { class: "muted", text: T("Reading …") }));
-      post("/api/probe", { vault: r.vault, path: e.path }).then((res) => {
+      post("/api/probe", { vault: id, path: e.path }).then((res) => {
         if (res.known) film.replaceChildren(h("h3", { text: T("Picture and sound") }), PlayCheck.details(e.name, res));
         else film.replaceChildren();
       }).catch(() => film.replaceChildren());
@@ -766,7 +784,7 @@ const Files = (() => {
     for (const j of list) {
       const before = knownJobs.get(j.id);
       if (before === "running" && j.state !== "running") {
-        if (j.vault === r.vault || j.target === r.vault) changed = true;
+        if (!r.vault || j.vault === r.vault || j.target === r.vault) changed = true;
         if (j.by) { knownJobs.set(j.id, j.state); continue; } // someone else's: no message
         if (stayed(j)) toast(T("{n} not moved: the name is there already.", { n: stayed(j) }), true);
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
@@ -996,7 +1014,7 @@ const Files = (() => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "c" && !String(window.getSelection())) return act(() => moveOrCopy(false));
     }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a" && shown.length) {
-      shown.forEach((e) => selected.add(e.path));
+      add(shown, picked()[0] || shown[0]);
       showSelection();
       return true;
     }
@@ -1007,8 +1025,8 @@ const Files = (() => {
   // a mouse; null on a phone (a tap leaves :hover behind).
   function underMouse() {
     if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return null;
-    const row = el("entries").querySelector("[data-path]:hover");
-    return row ? shown.find((e) => e.path === row.dataset.path) || null : null;
+    const row = listEl().querySelector("[data-path]:hover");
+    return row ? shown.find((e) => keyOf(e) === row.dataset.path) || null : null;
   }
 
   // ---------- start ----------
@@ -1028,10 +1046,12 @@ const Files = (() => {
     el("upload-folder-button").addEventListener("click", () => el("upload-folder").click());
     el("upload-files").addEventListener("change", () => chosen(el("upload-files"), false));
     el("upload-folder").addEventListener("change", () => chosen(el("upload-folder"), true));
-    el("select-button").addEventListener("click", () => {
-      if (selecting || selected.size) clear(); else { selecting = true; showSelection(); }
-    });
-    el("select-all").addEventListener("click", () => { shown.forEach((e) => selected.add(e.path)); showSelection(); });
+    for (const id of ["select-button", "home-select"]) {
+      el(id).addEventListener("click", () => {
+        if (selecting || selected.size) clear(); else { selecting = true; showSelection(); }
+      });
+    }
+    el("select-all").addEventListener("click", () => selectAll(true));
     el("select-clear").addEventListener("click", clear);
     el("select-x").addEventListener("click", clear);
     el("select-x").setAttribute("aria-label", T("Done"));
@@ -1040,7 +1060,7 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", doubles: "copy", all: "all" };
+    const icons = { open: "open", folder: "open", link: "link", download: "download", move: "move", copy: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", doubles: "copy", all: "all" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
@@ -1056,14 +1076,15 @@ const Files = (() => {
     el("select-delete").addEventListener("click", () => remove());
     const menu = (id, fn) => el(id).addEventListener("click", fn);
     menu("row-open", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) app.open(e, shown); });
+    menu("row-folder", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) app.openAt(e); });
     menu("row-download", download);
-    menu("row-mp4", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Convert.start(route().vault, e); });
-    menu("row-mkv", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Convert.startMKV(route().vault, e); });
+    menu("row-mp4", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Convert.start(inVault(e), e); });
+    menu("row-mkv", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Convert.startMKV(inVault(e), e); });
     menu("row-rename", rename);
     menu("row-clean", cleanNames);
     menu("row-shrink", shrink);
     menu("row-repair", repair);
-    menu("row-doubles", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Doubles.start(route().vault, e.path); });
+    menu("row-doubles", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Doubles.start(inVault(e), e.path); });
     menu("row-move", () => moveOrCopy(true));
     menu("row-copy", () => moveOrCopy(false));
     menu("row-delete", () => remove());
@@ -1117,20 +1138,21 @@ const Files = (() => {
   // started (the anchor, else the row the focus left) to the new row.
   function shiftTo(from, to) {
     if (!UI.mode.change) return;
-    const at = (p) => shown.findIndex((e) => e.path === p);
+    const at = (p) => shown.findIndex((e) => keyOf(e) === p);
     const j = at(to);
     if (j < 0) return;
     if (anchor < 0) anchor = at(from) >= 0 ? at(from) : j;
     const [a, b] = anchor < j ? [anchor, j] : [j, anchor];
-    selected = new Set(shown.slice(a, b + 1).map((e) => e.path));
+    selected.clear();
+    add(shown.slice(a, b + 1), shown[j]);
     showSelection();
   }
 
   // selectAll(on): the box in the head of the table.
   function selectAll(on) {
-    if (on) shown.forEach((e) => selected.add(e.path)); else selected.clear();
+    if (on && shown.length) add(shown, picked()[0] || shown[0]); else selected.clear();
     showSelection();
   }
 
-  return { init, setShown, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, showPanel, relabel: renderPanel };
+  return { init, setShown, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, showPanel, nameDialog, relabel: renderPanel };
 })();

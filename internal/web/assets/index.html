@@ -31,6 +31,7 @@
   <script src="/assets/drives.js" defer></script>
   <script src="/assets/status.js" defer></script>
   <script src="/assets/browse.js" defer></script>
+  <script src="/assets/search.js" defer></script>
   <script src="/assets/thumbs.js" defer></script>
   <script src="/assets/files.js" defer></script>
   <script src="/assets/convert.js" defer></script>
@@ -79,6 +80,7 @@
         <nav class="lang on-dark" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="de">DE</button></nav>
         <button type="button" class="tool" id="menu-button" aria-haspopup="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span data-t>Menu</span></button>
       </div>
+      <div id="search-bar" class="search-bar" role="group" aria-label="Search" hidden></div>
     </header>
 
     <main class="content">
@@ -98,7 +100,7 @@
           </div>
         </div>
         <div id="home-hits-block" hidden>
-          <div class="section-title"><h2 data-t>Found in all vaults</h2><span id="home-hits-info" class="muted"></span></div>
+          <div class="section-title"><h2 data-t>Found in all vaults</h2><span id="home-hits-info" class="muted"></span><button type="button" class="ghost" id="home-select" data-change data-t>Select</button></div>
           <div id="home-hits-head" class="entries-head"></div>
           <ul id="home-hits" class="entries"></ul>
           <p id="home-hits-empty" class="note empty-note" hidden data-t>Nothing found.</p>
@@ -185,6 +187,7 @@
   </div>
   <div id="row-menu" class="menu" role="menu" hidden>
     <button type="button" role="menuitem" id="row-open" data-t>Open</button>
+    <button type="button" role="menuitem" id="row-folder" data-t hidden>Open the folder</button>
     <button type="button" role="menuitem" id="row-link" data-t>Copy link</button>
     <button type="button" role="menuitem" id="row-download" data-t>Download</button>
     <button type="button" role="menuitem" id="row-mp4" data-t hidden>Convert to MP4</button>

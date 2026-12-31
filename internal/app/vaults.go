@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -330,6 +331,9 @@ func (a *App) RemoveVault(id string) error {
 		return err
 	}
 	a.closeDrive(id)
+	if err := os.Remove(a.indexPath(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		a.log.Warn("the index of a removed vault stays", "err", err)
+	}
 	a.mu.Lock()
 	delete(a.driveErrs, id)
 	a.mu.Unlock()

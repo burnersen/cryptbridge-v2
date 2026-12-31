@@ -85,6 +85,8 @@ type reads struct {
 	mu    sync.Mutex
 	files map[string]*fileReads
 
+	onChange func(paths ...string) // told what the VFS changed; may be nil
+
 	waiting atomic.Int32 // reads of players under way
 	last    atomic.Int64 // when one last had to wait for the cloud (UnixNano)
 }
@@ -98,6 +100,12 @@ type fileReads struct {
 type download interface {
 	at() int64
 	stop()
+}
+
+func (r *reads) changed(paths ...string) {
+	if r.onChange != nil {
+		r.onChange(paths...)
+	}
 }
 
 func (r *reads) file(p string) *fileReads {
@@ -362,7 +370,20 @@ func (c cloud) Put(ctx context.Context, in io.Reader, src fs.ObjectInfo, options
 	if err != nil {
 		return o, err
 	}
+	c.r.changed(src.Remote())
 	return c.object(o), nil
+}
+
+// Mkdir and Rmdir, as Remove of a file: the index of the search hears of
+// what is changed on the drive letter (index.go).
+func (c cloud) Mkdir(ctx context.Context, dir string) error {
+	defer c.r.changed(dir)
+	return c.Fs.Mkdir(ctx, dir)
+}
+
+func (c cloud) Rmdir(ctx context.Context, dir string) error {
+	defer c.r.changed(dir)
+	return c.Fs.Rmdir(ctx, dir)
 }
 
 // Features gives the cloud's features; those that take or give a file
@@ -379,14 +400,22 @@ func (c cloud) Features() *fs.Features {
 			return nil
 		}
 		return func(ctx context.Context, src fs.Object, remote string) (fs.Object, error) {
+			from := src.Remote()
 			o, err := do(ctx, plainObject(src), remote)
 			if err != nil {
 				return o, err
 			}
+			c.r.changed(from, remote)
 			return c.object(o), nil
 		}
 	}
 	ft.Move, ft.Copy = one(ft.Move), one(ft.Copy)
+	if do := ft.DirMove; do != nil {
+		ft.DirMove = func(ctx context.Context, src fs.Fs, from, to string) error {
+			defer c.r.changed(from, to)
+			return do(ctx, src, from, to)
+		}
+	}
 	return &ft
 }
 
@@ -418,7 +447,14 @@ func (o *cloudObject) Update(ctx context.Context, in io.Reader, src fs.ObjectInf
 	o.drop()
 	err := o.Object.Update(ctx, in, src, options...)
 	o.drop()
+	o.r.changed(o.Remote())
 	return err
+}
+
+// Remove deletes the file.
+func (o *cloudObject) Remove(ctx context.Context) error {
+	defer o.r.changed(o.Remote())
+	return o.Object.Remove(ctx)
 }
 
 // Open is the VFS's way to the data. Its downloads ask with a HashesOption;

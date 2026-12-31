@@ -46,7 +46,8 @@ type Drive struct {
 	sizes   sizes // counted folder sizes (sizes.go)
 	// follower listens to the cloud's reports of changes (notify.go).
 	follower *follower
-	news     news // the changes counted for waiting pages (notify.go)
+	news     news   // the changes counted for waiting pages (notify.go)
+	index    *index // of the search (index.go)
 }
 
 // Sending is the number of uploads of the page on their way into the vault.
@@ -71,9 +72,10 @@ func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
 	if l, ok := f.(localFolder); ok {
 		d.f, d.plain = f, l.dir
 	}
+	d.index = newIndex(ctx, d)
 	seen := d.f
 	if o.CacheMode == vfscommon.CacheModeFull { // a cloud
-		d.reads = &reads{streams: o.ChunkStreams, ahead: int64(o.ReadAhead), files: map[string]*fileReads{}}
+		d.reads = &reads{streams: o.ChunkStreams, ahead: int64(o.ReadAhead), files: map[string]*fileReads{}, onChange: d.index.mark}
 		seen = cloud{Fs: d.f, r: d.reads}
 		if o.ChunkStreams > 1 {
 			// reading.go asks for the parts of a file itself.
@@ -96,6 +98,7 @@ func (d *Drive) VFS() *vfs.VFS { return d.vfs }
 // the vault when it is opened next (rclone queues them again then).
 func (d *Drive) Close() {
 	d.follower.stop()
+	d.index.cancel()
 	d.vfs.WaitForWriters(10 * time.Second)
 	waiting := d.Waiting()
 	d.vfs.Shutdown()
@@ -120,6 +123,7 @@ func (d *Drive) Close() {
 // make the folder anew where it was. What waits stays in the cache.
 func (d *Drive) Abandon() {
 	d.follower.stop()
+	d.index.cancel()
 	d.vfs.Shutdown()
 }
 
@@ -341,6 +345,7 @@ func (d *Drive) Refresh() {
 	d.sizes.mu.Lock()
 	d.sizes.m = nil
 	d.sizes.mu.Unlock()
+	d.index.changed()
 	d.news.bump() // pages showing this vault look again
 }
 

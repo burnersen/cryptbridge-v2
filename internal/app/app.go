@@ -17,6 +17,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config"
 
+	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/folderid"
 	"github.com/burnersen/cryptbridge-v2/internal/keyring"
@@ -368,6 +370,7 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 	if err != nil {
 		return nil, userr.Wrap(err, http.StatusInternalServerError, "The vault could not be opened.", "The log has the details.")
 	}
+	d.KeepIndex(a.indexStore(k, id))
 	a.mu.Lock()
 	if existing, ok := a.open[id]; ok {
 		a.mu.Unlock()
@@ -395,6 +398,34 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 		}
 	}()
 	return d, nil
+}
+
+// indexPath is where the index of the search of a vault is kept.
+func (a *App) indexPath(id string) string { return filepath.Join(a.opt.DataDir, "index", id+".bin") }
+
+// indexStore keeps the index of a vault on the disk, sealed by the keyring:
+// the names of the files are as secret as the files.
+func (a *App) indexStore(k *keyring.Keyring, id string) drive.IndexStore {
+	label := "index:" + id
+	return drive.IndexStore{
+		Load: func() ([]byte, error) {
+			sealed, err := os.ReadFile(a.indexPath(id))
+			if err != nil {
+				return nil, err
+			}
+			return k.Unseal(label, sealed)
+		},
+		Save: func(plain []byte) error {
+			sealed, err := k.Seal(label, plain)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(a.indexPath(id)), 0o700); err != nil {
+				return err
+			}
+			return atomicfile.Write(a.indexPath(id), sealed, 0o600)
+		},
+	}
 }
 
 // closeDrive ends an opened vault, after its settings changed or it was

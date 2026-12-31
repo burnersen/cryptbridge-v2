@@ -134,15 +134,15 @@ func TestSearch(t *testing.T) {
 		"Series/Bad.Breaking.mkv":        []byte("x"),
 		"Café Crème.mp4":                 []byte("x"),
 	})
-	res, err := d.Search(context.Background(), "", "break bad", true)
+	res, err := d.Search(context.Background(), "", "break bad", SearchHow{Deep: true})
 	if err != nil || len(res.Hits) != 1 || res.Hits[0].Path != "Series/Breaking.Bad.S01E01.mkv" {
 		t.Fatalf("deep search: %+v %v", res, err)
 	}
-	res, _ = d.Search(context.Background(), "", "break bad", false)
+	res, _ = d.Search(context.Background(), "", "break bad", SearchHow{})
 	if len(res.Hits) != 0 {
 		t.Fatalf("search in the folder only: %+v", res)
 	}
-	res, _ = d.Search(context.Background(), "", "cafe creme", false)
+	res, _ = d.Search(context.Background(), "", "cafe creme", SearchHow{})
 	if len(res.Hits) != 1 {
 		t.Fatalf("accents: %+v", res)
 	}

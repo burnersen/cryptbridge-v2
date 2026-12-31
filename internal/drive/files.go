@@ -114,6 +114,7 @@ func (d *Drive) Fs() fs.Fs { return d.f }
 // a folder also everything below it.
 func (d *Drive) forget(p string, dir bool) {
 	defer d.news.bump() // pages showing this vault look again
+	defer d.index.mark(p)
 	root, err := d.vfs.Root()
 	if err != nil {
 		d.vfs.FlushDirCache()
