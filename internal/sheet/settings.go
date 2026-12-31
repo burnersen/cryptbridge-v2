@@ -12,6 +12,7 @@ package sheet
 
 import (
 	"math"
+	"reflect"
 	"slices"
 )
 
@@ -71,6 +72,18 @@ func (s Settings) Clean() Settings {
 		s.Lang = "en"
 	}
 	return s
+}
+
+// SameLook: an overview made with o looks as one made with s; where it is
+// saved does not show.
+func (s Settings) SameLook(o Settings) bool {
+	s, o = s.Clean(), o.Clean()
+	if s.Every > 0 && o.Every > 0 {
+		s.Rows, o.Rows = 0, 0 // as many as it needs
+	}
+	show, other := s.Show, o.Show
+	s.Show, o.Show, s.Save, o.Save = nil, nil, "", ""
+	return slices.Equal(show, other) && reflect.DeepEqual(s, o)
 }
 
 // Times are the seconds the pictures of a film of this length are taken at.

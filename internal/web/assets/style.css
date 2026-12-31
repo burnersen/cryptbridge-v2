@@ -1178,8 +1178,11 @@ a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
 .ov-at:hover, .ov-at:focus-visible { outline: 3px solid var(--amber); outline-offset: 1px; background: rgba(255, 255, 255, .08); }
 .ov-phone { display: none; }
 .ov-facts p { margin: 0 0 4px; font-size: 13px; }
-.ov-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
-.ov-tile { display: flex; flex-direction: column; padding: 0 0 4px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); color: var(--fg); overflow: hidden; font-weight: 600; font-size: 14px; line-height: 26px; }
+.ov-tiles { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
+.ov-tiles.large { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ov-size { margin-top: 10px; }
+.ov-tile { display: flex; flex-direction: column; min-width: 0; container-type: inline-size; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); color: var(--fg); overflow: hidden; font-weight: 600; }
+.ov-tile-at { font-size: clamp(7px, 21cqw, 14px); line-height: 1.9; white-space: nowrap; }
 .ov-tile-pic { display: block; width: 100%; background-repeat: no-repeat; }
 .ov .dialog-buttons { align-items: center; }
 .ov-more { display: flex; gap: 10px; flex-wrap: wrap; margin-right: auto; }
@@ -1211,9 +1214,12 @@ a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
 @media (max-width: 700px) {
   .ov-make { grid-template-columns: 1fr; gap: 14px; }
   .ov-view { position: static; }
-  .ov-tiles { grid-template-columns: 1fr 1fr; }
+  .ov-tiles.large { grid-template-columns: 1fr 1fr; }
 }
 @media (pointer: coarse) {
+  /* A finger that stays on a film opens its overview (Overview.hold): no marking of text, no menu of the browser. */
+  .entries .entry { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .entries .entry.held { background: var(--navy-soft); transition: background .3s .1s; }
   .ov-chip { min-height: 40px; padding: 4px 15px; }
   .ov-step button { min-width: 44px; min-height: 44px; }
 }

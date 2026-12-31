@@ -95,13 +95,115 @@ async function make(page) {
   await note("20 pictures");
   assert.equal(await page.evaluate(() => document.activeElement.dataset.id), "c+", "the focus stays on the button");
   await page.selectOption("[data-id=save]", "folder");
-  await page.locator(".ov-set .check", { hasText: "Leave out" }).locator("input").uncheck();
+  // The tick stays: another grid takes the place of the old one all the same.
+  assert.ok(await page.locator(".ov-set .check", { hasText: "Leave out" }).locator("input").isChecked());
   await shot(page, "make");
   await page.click(".ov button[type=submit]");
   await page.waitForFunction(() => { const s = [...document.querySelectorAll("#transfers-list .transfer")].map((x) => x.textContent).join(); return /Made: 3/.test(s) && /Done/.test(s); }, null, { timeout: 60000 });
   await shot(page, "job");
   await row(page, "Overviews").waitFor({ timeout: 10000 });
   await page.evaluate(() => document.getElementById("transfers-hide").click());
+}
+
+// other: the grid of one film changed; a page that was open all the time
+// shows the new one too (0.62.1).
+async function other(page) {
+  const beside = await page.context().newPage();
+  await beside.goto(page.url());
+  const cells = async (p) => {
+    await row(p, "Two.mp4").click({ button: "right" });
+    await p.click("#row-overview");
+    await shown(p);
+    const n = await p.locator(".ov-at:visible").count();
+    return n;
+  };
+  assert.equal(await cells(beside), 20);
+  await beside.click(".ov .dialog-buttons .primary");
+  assert.equal(await cells(page), 20);
+  await page.click(".ov-more button >> text=Other grid");
+  await page.click(".ov-chip >> text=5 × 6");
+  await page.waitForFunction(() => document.querySelector(".ov-note").textContent.includes("30 pictures"), null, { timeout: 30000 });
+  await page.click(".ov button[type=submit]");
+  await page.waitForFunction(() => document.querySelectorAll(".ov-body .ov-at").length === 30, null, { timeout: 30000 });
+  await page.click(".ov .dialog-buttons .primary");
+  assert.equal(await cells(beside), 30, "the page that was open");
+  await beside.close();
+  assert.equal(await cells(page), 30);
+  await page.click(".ov .dialog-buttons .primary");
+}
+
+// again: just what the user did (31.12.2026): the files and all kept
+// overviews deleted, then 4 × 3 for the whole folder and for one film.
+async function again(page) {
+  await post(page, "/api/thumbs/clear", { sheets: true });
+  await page.reload();
+  await row(page, "Overviews").waitFor();
+  await row(page, "Overviews").click({ button: "right" });
+  await page.click("#row-delete");
+  await page.click(".dialog-buttons .danger, .dialog-buttons .primary");
+  await page.waitForFunction(() => ![...document.querySelectorAll("#entries .entry")].some((x) => x.textContent.includes("Overviews")), null, { timeout: 15000 });
+  const less = async (id, times) => { for (let i = 0; i < times; i++) await page.click(`[data-id='${id}-']`); };
+  await page.click("#select-button");
+  await page.click("#select-all");
+  await page.click("#select-overview");
+  await page.click(".ov-chip >> text=4 × 5");
+  await less("r", 2);
+  await page.waitForFunction(() => document.querySelector(".ov-note").textContent.includes("12 pictures"), null, { timeout: 30000 });
+  await page.click(".ov button[type=submit]");
+  await row(page, "Overviews").waitFor({ timeout: 30000 });
+  await page.waitForFunction(() => /Made: 3/.test(document.getElementById("transfers-list").textContent), null, { timeout: 30000 });
+  await page.evaluate(() => document.getElementById("transfers-hide").click());
+  for (const name of ["One.mp4", "Two.mp4", "Three.mkv"]) {
+    await row(page, name).click({ button: "right" });
+    await page.click("#row-overview");
+    await shown(page);
+    assert.deepEqual(await grid(page, ".ov-at"), [4, 12], name);
+    await page.click(".ov .dialog-buttons .primary");
+  }
+}
+
+// grid: how many stand side by side, and how many there are.
+const grid = (page, what) => page.evaluate((what) => { const t = [...document.querySelectorAll(what)].map((x) => Math.round(x.getBoundingClientRect().top)); return [t.filter((y) => Math.abs(y - t[0]) < 2).length, t.length]; }, what);
+
+// holdRow: a real finger (through the browser's own protocol) stays on a film,
+// moves away or taps.
+async function holdRow(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  // The list is read again after the player closed, so its rows may be new ones.
+  const place = async () => {
+    await page.waitForTimeout(800);
+    return page.evaluate(() => {
+      const r = [...document.querySelectorAll("#entries .entry")].find((x) => x.textContent.includes("Two.mp4")).querySelector(".name");
+      // Just below the head of the list, which stays in view.
+      scrollBy(0, r.getBoundingClientRect().top - document.querySelector(".folder-top").getBoundingClientRect().bottom - 12);
+      const b = r.getBoundingClientRect();
+      return { x: b.x, y: b.y, height: b.height };
+    });
+  };
+  const box = await place();
+  const x = box.x + 20, y = box.y + box.height / 2;
+  const open = () => page.locator(".ov").isVisible();
+  // A finger that moves scrolls.
+  await touch("touchStart", x, y);
+  await touch("touchMove", x, y - 40);
+  await page.waitForTimeout(900);
+  await touch("touchEnd");
+  assert.ok(!await open(), "moved: no overview");
+  const now = await place();
+  // One that stays opens it, and letting go neither closes it nor plays.
+  await touch("touchStart", now.x + 20, now.y + now.height / 2);
+  await page.waitForSelector(".ov-tile", { timeout: 5000 });
+  await touch("touchEnd");
+  await page.waitForTimeout(500);
+  assert.ok(await open(), "still open after letting go");
+  assert.ok(await page.evaluate(() => document.getElementById("viewer").hidden && document.getElementById("row-menu").hidden), "neither the player nor the menu");
+  // The next tap counts again.
+  await page.locator(".ov .dialog-buttons .primary").tap();
+  assert.ok(!await open());
+  await row(page, "Two.mp4").locator(".name").tap();
+  await page.waitForSelector("#viewer:not([hidden])");
+  await page.locator("#viewer-close").tap();
 }
 
 async function phone(browser, desktop, way, viewport) {
@@ -117,6 +219,12 @@ async function phone(browser, desktop, way, viewport) {
   await page.waitForTimeout(300);
   await fits(page, way);
   await shot(page, "phone-" + way);
+  // The grid as it was chosen, or large by choice.
+  assert.deepEqual(await grid(page, ".ov-tile"), way === "upright" ? [4, 12] : [3, 15]);
+  assert.ok(await page.evaluate(() => [...document.querySelectorAll(".ov-tile-at")].every((x) => x.scrollWidth <= x.parentElement.clientWidth)), "the times fit");
+  await page.locator(".ov-size button").last().tap();
+  assert.equal((await grid(page, ".ov-tile"))[0], way === "upright" ? 2 : 4);
+  await shot(page, "phone-large-" + way);
   const tile = page.locator(".ov-tile").nth(7);
   const box = await tile.boundingBox();
   assert.ok(box.width >= 140 && box.height >= 80, "large enough for a finger: " + JSON.stringify(box));
@@ -126,11 +234,19 @@ async function phone(browser, desktop, way, viewport) {
   await page.locator("#viewer-overview").scrollIntoViewIfNeeded();
   await shot(page, "phone-player-" + way);
   await page.locator("#viewer-close").tap();
+  await holdRow(page);
   await row(page, "Two.mp4").locator("button").last().tap();
   await page.locator("#row-overview").tap();
   await page.locator(".ov-more button").first().tap();
   await page.waitForFunction(() => { const i = document.querySelector(".ov-view img"); return i && i.complete && !document.querySelector(".ov-view.busy"); }, null, { timeout: 30000 });
   await fits(page, way + ", making");
+  await page.locator(".ov-chip", { hasText: "3 × 5" }).tap();
+  await page.waitForFunction(() => document.querySelector(".ov-note").textContent.startsWith("15 "), null, { timeout: 30000 });
+  await page.locator(".ov button[type=submit]").tap();
+  await page.waitForFunction(() => document.querySelectorAll(".ov-tile").length === 15, null, { timeout: 30000 });
+  await page.locator(".ov-size button").first().tap();
+  assert.deepEqual(await grid(page, ".ov-tile"), [3, 15], "the new grid");
+  await shot(page, "phone-new-" + way);
   if (pictures) await page.screenshot({ path: path.join(pictures, "phone-make-" + way + ".png") });
   await context.close();
 }
@@ -165,7 +281,7 @@ async function phone(browser, desktop, way, viewport) {
     await page.goto(url.split("?")[0] + "#v=" + vault.id);
     await page.reload();
     await row(page, "One.mp4").waitFor();
-    for (const [name, part] of [["pointer", pointer], ["menu", menu], ["make", make]]) {
+    for (const [name, part] of [["pointer", pointer], ["menu", menu], ["make", make], ["other", other], ["again", again]]) {
       await part(page);
       console.log(name + ": ok");
     }

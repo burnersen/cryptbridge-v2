@@ -185,6 +185,67 @@ func TestOverview(t *testing.T) {
 	if _, out := ask("Films/b.mp4", nil); len(out["cells"].([]any)) != 4 {
 		t.Error("the new one did not take the place of the old one")
 	}
+	// The page has it already: it hears only that. Another grid takes the
+	// place of the old one without being asked to (the user's wish), in the
+	// file too, also when that was made without a file in between.
+	_, out = ask("Films/b.mp4", nil)
+	old := out["stamp"]
+	if _, out := ask("Films/b.mp4", map[string]any{"have": old}); out["same"] != true {
+		t.Error("the same one was sent again")
+	}
+	size := func() float64 {
+		t.Helper()
+		_, info := p.post("/api/overview", map[string]any{"vault": id, "path": "Films/b.mp4"})
+		raw, _ := base64.StdEncoding.DecodeString(info["image"].(string))
+		d, err := p.app.Drive(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, err := d.Stat("Films/Overviews/b (overview).webp")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return float64(e.Size) - float64(len(raw))
+	}
+	set["cols"] = 3
+	if got := live(start(false)); got != "2 0 1" {
+		t.Errorf("another grid: %s", got)
+	}
+	if _, out := ask("Films/b.mp4", map[string]any{"have": old}); out["same"] == true || len(overviewCells(t, out)) != 6 {
+		t.Error("the page was not given the new grid")
+	}
+	if size() != 0 {
+		t.Error("the file is still the old one")
+	}
+	set["cols"], set["save"] = 1, ""
+	if got := live(start(false)); got != "2 0 1" {
+		t.Errorf("without a file: %s", got)
+	}
+	set["save"] = "folder"
+	if got := live(start(false)); got != "2 0 1" || size() != 0 {
+		t.Errorf("the file followed later: %s", got)
+	}
+	if got := live(start(false)); got != "0 2 1" {
+		t.Errorf("nothing new: %s", got)
+	}
+	// The user deleted the files and asked for another grid: that one it is.
+	p.mustPost("/api/files/delete", map[string]any{"vault": id, "paths": []string{"Films/Overviews"}})
+	for i := 0; p.list(id, "Films") != "b.mp4 broken.mkv c.avi note.txt z.mkv" && i < 100; i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	set["cols"], set["rows"] = 4, 3
+	if got := live(start(false)); got != "2 0 1" || size() != 0 {
+		t.Errorf("after the files were deleted: %s", got)
+	}
+	if _, out := ask("Films/b.mp4", nil); len(overviewCells(t, out)) != 12 {
+		t.Error("not the grid that was asked for")
+	}
+	// A single film: its window makes it and the file as well.
+	set["cols"] = 2
+	p.mustPost("/api/overview/settings", map[string]any{"settings": set})
+	if _, out := ask("Films/b.mp4", map[string]any{"make": true, "anew": true, "lang": "en"}); len(overviewCells(t, out)) != 6 || size() != 0 {
+		t.Error("one film made anew: not the grid that was asked for, or not the file")
+	}
 	if got := p.list(id, "Films/Overviews"); got != "b (overview).webp z (overview).webp" {
 		t.Errorf("saved: %s", got)
 	}
