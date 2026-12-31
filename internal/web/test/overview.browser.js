@@ -223,7 +223,7 @@ async function phone(browser, desktop, way, viewport) {
   assert.deepEqual(await grid(page, ".ov-tile"), way === "upright" ? [4, 12] : [3, 15]);
   assert.ok(await page.evaluate(() => [...document.querySelectorAll(".ov-tile-at")].every((x) => x.scrollWidth <= x.parentElement.clientWidth)), "the times fit");
   await page.locator(".ov-size button").last().tap();
-  assert.equal((await grid(page, ".ov-tile"))[0], way === "upright" ? 2 : 4);
+  assert.equal((await grid(page, ".ov-tile"))[0], way === "upright" ? 2 : 3);
   await shot(page, "phone-large-" + way);
   const tile = page.locator(".ov-tile").nth(7);
   const box = await tile.boundingBox();
@@ -240,12 +240,15 @@ async function phone(browser, desktop, way, viewport) {
   await page.locator(".ov-more button").first().tap();
   await page.waitForFunction(() => { const i = document.querySelector(".ov-view img"); return i && i.complete && !document.querySelector(".ov-view.busy"); }, null, { timeout: 30000 });
   await fits(page, way + ", making");
-  await page.locator(".ov-chip", { hasText: "3 × 5" }).tap();
-  await page.waitForFunction(() => document.querySelector(".ov-note").textContent.startsWith("15 "), null, { timeout: 30000 });
+  // Another one: 3 × 5 upright, the user's 4 × 3 on its side.
+  const [cols, all] = way === "upright" ? [3, 15] : [4, 12];
+  await page.locator(".ov-chip", { hasText: cols + " × 5" }).tap();
+  for (let r = 5; r > all / cols; r--) await page.locator("[data-id='r-']").tap();
+  await page.waitForFunction((n) => document.querySelector(".ov-note").textContent.startsWith(n + " "), all, { timeout: 30000 });
   await page.locator(".ov button[type=submit]").tap();
-  await page.waitForFunction(() => document.querySelectorAll(".ov-tile").length === 15, null, { timeout: 30000 });
+  await page.waitForFunction((n) => document.querySelectorAll(".ov-tile").length === n, all, { timeout: 30000 });
   await page.locator(".ov-size button").first().tap();
-  assert.deepEqual(await grid(page, ".ov-tile"), [3, 15], "the new grid");
+  assert.deepEqual(await grid(page, ".ov-tile"), [cols, all], "the new grid");
   await shot(page, "phone-new-" + way);
   if (pictures) await page.screenshot({ path: path.join(pictures, "phone-make-" + way + ".png") });
   await context.close();

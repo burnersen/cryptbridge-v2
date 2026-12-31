@@ -1211,6 +1211,12 @@ a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
   .ov-body .ov-pic { display: none; }
   .ov-phone { display: block; }
 }
+@media (max-height: 500px) and (min-width: 600px) { /* a phone on its side: the facts beside the grid, so more than one row is in view */
+  .ov-hint { display: none; }
+  .ov-phone { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .ov-tiles { margin-top: 0; }
+  .ov-size button { padding: 7px 10px !important; }
+}
 @media (max-width: 700px) {
   .ov-make { grid-template-columns: 1fr; gap: 14px; }
   .ov-view { position: static; }

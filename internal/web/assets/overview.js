@@ -93,8 +93,7 @@ const Overview = (() => {
     way(cols > 2 && UI.recall("overviewLarge", ["1", ""], "") === "1");
     const pct = (at, part, whole) => (whole > part ? 100 * at / (whole - part) : 0) + "%";
     return h("div", { class: "ov-phone" },
-      o.lines.length ? h("div", { class: "ov-facts" }, o.lines.map((l) => h("p", {}, l.head ? h("span", { class: "muted", text: l.head + " " }) : null, l.items.join(" · ")))) : null,
-      size,
+      h("div", { class: "ov-side" }, o.lines.length ? h("div", { class: "ov-facts" }, o.lines.map((l) => h("p", {}, l.head ? h("span", { class: "muted", text: l.head + " " }) : null, l.items.join(" · ")))) : null, size),
       (grid.append(...o.cells.map((c) => {
         const img = h("span", { class: "ov-tile-pic" });
         img.style.aspectRatio = c.w + " / " + c.h;
