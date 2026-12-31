@@ -339,6 +339,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/players/add":    requireJSON(s.apiAddPlayer),
 		"POST /api/players/remove": requireJSON(s.apiRemovePlayer),
 		"GET /api/thumb":           s.apiThumb,
+		"POST /api/overview":       requireJSON(s.apiOverview),
 		"POST /api/position":       requireJSON(s.apiPosition),
 		"GET /api/continue":        s.apiContinue,
 		"POST /api/continue/hide":  requireJSON(s.apiContinueHide),
@@ -366,6 +367,10 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/files/cut/keys":    requireJSON(s.apiCutKeys),
 		"POST /api/thumbs/clear":      requireJSON(s.apiThumbsClear),
 		"POST /api/thumbs/pick":       requireJSON(s.apiThumbPick),
+		"GET /api/overview/settings":  s.apiOverviewSettings,
+		"POST /api/overview/settings": requireJSON(s.apiSetOverviewSettings),
+		"POST /api/overview/preview":  requireJSON(s.apiOverviewPreview),
+		"POST /api/overview/start":    requireJSON(s.apiOverviewStart),
 		"POST /api/ffmpeg/install":    requireJSON(s.apiFFmpegInstall),
 		"GET /api/shrink/settings":    s.apiShrinkSettings,
 		"POST /api/shrink/settings":   requireJSON(s.apiSetShrinkSettings), // 0.36.1, the user's wish

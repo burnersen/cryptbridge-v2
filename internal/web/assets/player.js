@@ -42,8 +42,9 @@ const Player = (() => {
     const first = !isOpen();
     finish();
     if (first && !(history.state && history.state.cb2Viewer)) history.pushState({ cb2Viewer: true }, "");
-    const c = { vault, entry, list: (list || []).filter((e) => !e.dir), opts: opts || {}, media: null, controls: null,
-      saved: 0, ended: false, closed: false };
+    const c = { vault, entry, list: (list || []).filter((e) => !e.dir), opts: Object.assign({}, opts), media: null, controls: null,
+      saved: 0, ended: false, closed: false, at: opts && opts.at };
+    delete c.opts.at; // counts for this film only, not for the next one
     const kinds = steppable(entry.kind);
     const same = c.list.filter((e) => kinds.includes(e.kind));
     const i = same.findIndex((e) => e.path === entry.path);
@@ -73,7 +74,7 @@ const Player = (() => {
     next.title = c.after ? T("Next: {name}", { name: c.after.name }) : "";
     el("viewer-folder").hidden = !c.opts.folder;
     el("viewer-cut").hidden = true; // shown once a film is there (showMedia)
-    el("viewer-thumb").hidden = true;
+    el("viewer-thumb").hidden = el("viewer-overview").hidden = true;
     el("viewer-slides").hidden = el("viewer-full").hidden = entry.kind !== "image";
     disarm();
     el("viewer").focus({ preventScroll: true });
@@ -144,6 +145,7 @@ const Player = (() => {
     PlayerBar.mediaSession(c, { vaultName: app.vaultName(c.vault), folder: parent.split("/").pop() || "" });
 
     m.addEventListener("loadedmetadata", () => {
+      if (c.at >= 0) { m.currentTime = Math.min(c.at, Math.max(0, m.duration - 1)); return; } // a moment chosen in the overview
       const pos = res.position;
       if (!(pos > 0 && pos < m.duration - 5)) return;
       m.currentTime = PlayerBar.opt("rewind") ? Math.max(0, pos - 3) : pos;
@@ -204,7 +206,7 @@ const Player = (() => {
     c.checking = checkFilm(c);
     if (video) addSubtitles(c);
     el("viewer-cut").hidden = !video;
-    el("viewer-thumb").hidden = !video;
+    el("viewer-thumb").hidden = el("viewer-overview").hidden = !video;
     m.play().catch(() => { /* autoplay refused: the user presses play */ });
   }
 
@@ -478,6 +480,17 @@ const Player = (() => {
     return false;
   }
 
+  /** playAt plays the film from second at, in the player that is open with it or in a new one. */
+  function playAt(vault, entry, list, opts, at) {
+    const c = current;
+    if (c && c.media && c.vault === vault && c.entry.path === entry.path && c.media.readyState > 0) {
+      c.media.currentTime = at;
+      c.media.play().catch(() => { /* the user presses play */ });
+      return;
+    }
+    open(vault, entry, list, Object.assign({}, opts, { at }));
+  }
+
   function init(opts) {
     app = Object.assign(app, opts || {});
     el("viewer-close").addEventListener("click", () => close());
@@ -486,6 +499,7 @@ const Player = (() => {
     el("viewer-delete").addEventListener("click", arm);
     el("viewer-cut").addEventListener("click", () => Cut.toggle(current));
     el("viewer-thumb").addEventListener("click", () => Cut.pick(current, el("viewer-thumb"))); // 0.33: without opening the cutting panel
+    el("viewer-overview").addEventListener("click", () => { const c = current; if (c) Overview.show(c.vault, c.entry, c.list, c.opts); });
     el("viewer-download").addEventListener("click", (e) => viaSafari(e, current));
     el("viewer-folder").addEventListener("click", () => {
       const c = current;
@@ -500,5 +514,5 @@ const Player = (() => {
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") savePosition(current); });
   }
 
-  return { init, open, close, isOpen, key, srtToVtt };
+  return { init, open, playAt, close, isOpen, key, srtToVtt };
 })();

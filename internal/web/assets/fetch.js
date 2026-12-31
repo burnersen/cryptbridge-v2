@@ -35,15 +35,18 @@ const Fetch = (() => {
     const subs = h("select", {}, [["", T("None")], ["de", T("German")], ["en", T("English")], ["de,en", T("German and English")], ["all", T("All languages")]].map(([value, label]) => h("option", { value, text: label })));
     subs.value = UI.recall("fetchSubs", ["", "de", "en", "de,en", "all"], "");
     const auto = h("input", { type: "checkbox", checked: UI.recall("fetchAutoSubs", ["1", ""], "") === "1" });
+    const sheet = h("input", { type: "checkbox", checked: UI.recall("fetchOverview", ["1", ""], "") === "1" });
+    const sheetField = h("label", { class: "check" }, sheet, h("span", { text: T("Make an overview, pictures of the whole film") }));
     const cleanField = h("label", { class: "check" }, clean, h("span", { text: T("Give it a clean name") }));
     const subsField = h("label", { class: "field" }, h("span", { text: T("Subtitles, as SRT files beside the video") }), subs);
     const autoField = h("label", { class: "check" }, auto, h("span", { text: T("Also those the site writes or translates by itself") }));
     // extras shows only what fits the choice above it.
     function extras() {
-      subsField.hidden = isSound(wanted);
+      subsField.hidden = sheetField.hidden = isSound(wanted);
       autoField.hidden = subsField.hidden || !subs.value || subs.value === "all";
     }
     clean.addEventListener("change", () => UI.remember("fetchClean", clean.checked ? "1" : ""));
+    sheet.addEventListener("change", () => UI.remember("fetchOverview", sheet.checked ? "1" : ""));
     subs.addEventListener("change", () => { UI.remember("fetchSubs", subs.value); extras(); });
     auto.addEventListener("change", () => UI.remember("fetchAutoSubs", auto.checked ? "1" : ""));
     const list = h("div", { class: "fetch-list", hidden: true });
@@ -239,7 +242,7 @@ const Fetch = (() => {
       await busy(go, null, async () => {
         try {
           await Files.startJob("/api/files/fetch", { vault, path, quality: wanted, clean: clean.checked,
-            subs: isSound(wanted) ? "" : subs.value, autoSubs: auto.checked, videos });
+            subs: isSound(wanted) ? "" : subs.value, autoSubs: auto.checked, overview: sheet.checked && !isSound(wanted), videos });
           closeDialog();
           toast(videos.length > 1 ? T("Loading {n} videos, one after the other. It goes on with the page closed.", { n: videos.length }) : T("Loading the video. It goes on with the page closed."));
         } catch (err) { showError(errBox, err); }
@@ -248,7 +251,7 @@ const Fetch = (() => {
     h("label", { class: "field" }, h("span", { text: T("Addresses of videos, of their pages or of a playlist, one per line") }), text),
     list,
     h("label", { class: "field" }, h("span", { text: T("Quality") }), quality),
-    subsField, autoField, cleanField, nameField,
+    subsField, autoField, cleanField, sheetField, nameField,
     h("p", { class: "muted", text: T("For the pages of video portals the program uses yt-dlp, which it downloads and keeps up to date itself, only with its valid signature. Only a real video reaches the folder; if loading fails, nothing is left behind.") }),
     errBox,
     h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Cancel") }), go));
@@ -354,7 +357,7 @@ const Fetch = (() => {
     const all = j.live.again, videos = all.filter((v) => isThere(v) === !!mode).map((v) => (mode ? { ...v, mode } : v));
     try {
       if (mode !== "leave") await Files.startJob("/api/files/fetch", { vault: j.vault, path: j.dir || "", quality: j.live.quality || "",
-        clean: !!j.live.clean, subs: j.live.subs || "", autoSubs: !!j.live.autoSubs, videos });
+        clean: !!j.live.clean, subs: j.live.subs || "", autoSubs: !!j.live.autoSubs, overview: !!j.live.overview, videos });
       if (all.length === videos.length) await UI.post("/api/jobs/clear", { id: j.id });
     } catch (err) {
       sentAgain.delete(mark);

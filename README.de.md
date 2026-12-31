@@ -80,6 +80,7 @@ Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort
 - 💽 **Tresore als Laufwerk** im Explorer oder als Ordner unter Linux, mit Uploads im Hintergrund.
 - 🎬 **Player und Betrachter** für Filme, Musik, Bilder, Texte und PDFs, mit Untertiteln und Tonspuren; spielt über FFmpeg, was der Browser nicht kann.
 - ✂️ **MP4 oder MKV mit einem Klick, Filme verlustfrei schneiden, Videos aus dem Internet laden** (yt-dlp).
+- 🎞️ **Übersichtsbilder von Filmen:** der ganze Film auf einem Bild, im Raster deiner Wahl. Tippst du eine Stelle an, startet der Film dort.
 - 📂 **Ein Dateimanager** mit einer Suche über alle Tresore, die schon beim Tippen findet (nach Art, Größe, Datum, Ordner), Hochladen, Verschieben, Kopieren und ZIP-Download.
 - 📺 **Andere Geräte:** Konten für Fernseher, Handy und Familie, WebDAV für Infuse, Kodi und VLC, ein zweiter Schritt beim Anmelden (2FA), Passkeys (Face ID, Windows Hello) und Streaming-Passwörter, die nur lesen.
 - 🌍 **Dein eigener Linux-Server** mit HTTPS, eingerichtet mit einem Befehl.

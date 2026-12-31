@@ -39,10 +39,10 @@ jobs:
       - name: nothing slower than in the last release
         run: node internal/web/test/speed.browser.js
 
-      - name: a mark of a cut reads little
+      - name: a mark of a cut reads little, pictures for the overviews
         env:
           CRYPTBRIDGE_V2_TEST_FFMPEG: mirror
-        run: go test -count=1 -v -run 'TestLiveKeyTimes' ./internal/ffmpeg
+        run: go test -count=1 -v -run 'TestLiveKeyTimes|TestLiveStills' ./internal/ffmpeg
 
       - name: cutting in the browser
         run: node internal/web/test/cut.browser.js
@@ -52,6 +52,9 @@ jobs:
 
       - name: the search in the browser
         run: node internal/web/test/search.browser.js
+
+      - name: the overviews of films in the browser
+        run: node internal/web/test/overview.browser.js
 
       - name: the second step of the sign-in in the browser
         run: node internal/web/test/second.browser.js

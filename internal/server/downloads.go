@@ -716,7 +716,13 @@ func (dl *download) save(ctx context.Context, t fetchTask, item *fetchItem) erro
 			}
 		}
 	}
-	return dl.saveSubs(ctx, t, item, file)
+	if err := dl.saveSubs(ctx, t, item, file); err != nil {
+		return err
+	}
+	if dl.kept.How.Overview {
+		s.sheetOfLoaded(ctx, t.d, t.vault, file, item.Saved, dl.steps)
+	}
+	return ctx.Err()
 }
 
 // saveErr sorts what kept a file out of the vault: most of it is worth

@@ -8,7 +8,8 @@
 // keep the program busy; a row scrolled away before its turn asks nothing.
 // The pictures stay in this page's memory only (no cache of the browser on
 // disk, server.go: no-store); the program keeps them sealed. With the
-// pointer resting on a picture, a larger one shows beside it.
+// pointer resting on a picture, a larger one shows beside it, for a film
+// its overview (0.61, overview.js), which is made when the pointer stays.
 // Appearance > Preview pictures switches them off (data-thumbs="off").
 "use strict";
 
@@ -236,6 +237,7 @@ const Thumbs = (() => {
     const known = kept.get(key);
     if (known === "") return symbol;
     const box = h("span", { class: "thumb", "aria-hidden": "true" }, symbol);
+    if (e.kind === "video") box._film = { vault, e };
     if (known) { show(box, known); return box; }
     box._thumb = { key, box, tries: 0, after: 0, url: "/api/thumb?" + new URLSearchParams({ vault, path: e.path }) };
     watch(box);
@@ -257,24 +259,55 @@ const Thumbs = (() => {
   // The larger picture while the pointer rests on a small one (a computer
   // with a mouse; a finger opens the file instead).
   function hover() {
-    let timer = 0;
-    const hide = () => { clearTimeout(timer); if (pop) pop.hidden = true; };
+    const STAY = 900; // ms more until a film without an overview gets one
+    let timer = 0, asking = null;
+    const hide = () => {
+      clearTimeout(timer);
+      if (asking) asking.abort();
+      asking = null;
+      if (pop) pop.hidden = true;
+    };
+    function place(box) {
+      const r = box.getBoundingClientRect();
+      const w = pop.offsetWidth, hgt = pop.offsetHeight;
+      const left = Look.fromRect(r.right) + 12, top = Look.fromRect(r.top + r.height / 2) - hgt / 2;
+      pop.style.left = Math.max(8, Math.min(left, Look.fromView(window.innerWidth) - w - 8)) + "px";
+      pop.style.top = Math.max(8, Math.min(top, Look.fromView(window.innerHeight) - hgt - 8)) + "px";
+    }
+    function fill(box, src, note, shape) {
+      if (!pop) { pop = h("div", { class: "thumb-pop", hidden: true }, h("img", { alt: "" }), h("small", {})); document.body.append(pop); }
+      pop.classList.toggle("ov", !!shape);
+      pop.style.setProperty("--shape", String(shape || 1));
+      pop.firstChild.src = src;
+      pop.lastChild.textContent = note;
+      pop.hidden = false;
+      place(box);
+    }
+    async function film(box, src) {
+      const { vault, e } = box._film, ctl = asking = new AbortController();
+      try {
+        let o = await Overview.of(vault, e, null, ctl.signal);
+        if (!o) {
+          await new Promise((r) => { timer = setTimeout(r, STAY); });
+          if (ctl.signal.aborted) return;
+          fill(box, src, T("Making the overview …"));
+          o = await Overview.of(vault, e, { make: true }, ctl.signal);
+        }
+        if (!ctl.signal.aborted && box.isConnected) fill(box, o.url, "", o.w / o.h);
+      } catch (err) {
+        if (!ctl.signal.aborted) fill(box, src, ""); // no overview to be had: the larger picture stays
+      }
+    }
     document.addEventListener("pointerover", (ev) => {
       if (ev.pointerType !== "mouse") return;
       const box = ev.target.closest && ev.target.closest(".thumb.has-pic");
       if (!box) return;
-      clearTimeout(timer);
+      hide();
       timer = setTimeout(() => {
         const img = box.querySelector("img");
         if (!img || !box.isConnected) return;
-        if (!pop) { pop = h("div", { class: "thumb-pop", hidden: true }, h("img", { alt: "" })); document.body.append(pop); }
-        pop.firstChild.src = img.src;
-        pop.hidden = false;
-        const r = box.getBoundingClientRect();
-        const w = pop.offsetWidth, hgt = pop.offsetHeight;
-        const left = Look.fromRect(r.right) + 12, top = Look.fromRect(r.top + r.height / 2) - hgt / 2;
-        pop.style.left = Math.min(left, Look.fromView(window.innerWidth) - w - 8) + "px";
-        pop.style.top = Math.max(8, Math.min(top, Look.fromView(window.innerHeight) - hgt - 8)) + "px";
+        fill(box, img.src, "");
+        if (box._film) film(box, img.src);
       }, 350);
     });
     document.addEventListener("pointerout", (ev) => { if (ev.target.closest && ev.target.closest(".thumb")) hide(); });
@@ -284,14 +317,16 @@ const Thumbs = (() => {
   hover();
 
   /** clear removes the kept pictures of one folder (the program's sealed
-   *  copies too), or of every vault with vault "". */
-  async function clear(vault, dir) {
+   *  copies too), or of every vault with vault ""; sheets: the overviews of
+   *  all films instead. */
+  async function clear(vault, dir, sheets) {
     try {
-      await UI.post("/api/thumbs/clear", { vault, path: dir || "" });
+      await UI.post("/api/thumbs/clear", { vault, path: dir || "", sheets: !!sheets });
     } catch (err) {
       UI.toast(T(err.msg || "Something went wrong.", err.args), true);
       return false;
     }
+    if (sheets) { Overview.forget(); UI.toast(T("Overviews removed.")); return true; }
     forget(vault, dir || "");
     UI.toast(T("Preview pictures removed."));
     document.dispatchEvent(new Event("cb2-folders")); // app.js shows the list anew
@@ -309,18 +344,24 @@ const Thumbs = (() => {
    *  the button that deletes them (the owner only). */
   function settingsItem() {
     if (UI.mode.remote) return null;
-    const note = h("span", { class: "hint", text: T("Reading …") });
-    const button = h("button", { type: "button", class: "ghost", text: T("Delete all preview pictures") });
+    const part = (title, text, sheets) => {
+      const note = h("span", { class: "hint", text: T("Reading …") });
+      const button = h("button", { type: "button", class: "ghost", text });
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        if (await clear("", "", sheets)) look();
+        button.disabled = false;
+      });
+      return { note, node: h("div", { class: "field" }, title, h("div", { class: "thumb-store" }, button), note) };
+    };
+    const small = part(T("Kept preview pictures"), T("Delete all preview pictures"), false);
+    const large = part(T("Kept overviews of films"), T("Delete all overviews"), true);
     const look = () => UI.get("/api/thumbs").then((r) => {
-      note.textContent = T("Kept sealed on this computer: {size}.", { size: UI.size(r.used || 0) });
-    }).catch(() => { note.textContent = ""; });
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      if (await clear("", "")) look();
-      button.disabled = false;
-    });
+      small.note.textContent = T("Kept sealed on this computer: {size}.", { size: UI.size(r.used || 0) });
+      large.note.textContent = T("Kept sealed on this computer: {size}.", { size: UI.size(r.sheets || 0) });
+    }).catch(() => { small.note.textContent = large.note.textContent = ""; });
     look();
-    return h("div", { class: "field" }, T("Kept preview pictures"), h("div", { class: "thumb-store" }, button), note);
+    return h("div", {}, small.node, large.node);
   }
 
   return { cell, forget, clear, folderItem, settingsItem };

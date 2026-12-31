@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"sync"
 
@@ -42,8 +43,11 @@ type Pieces struct {
 
 	reads *reads // set: every request leaves the line to a player that waits (Behind)
 
+	shared bool // file belongs to another Pieces (Another), which closes it
+
 	mu     sync.Mutex
-	rc     io.ReadCloser // the open reading of obj
+	rc     io.ReadCloser    // the open reading of obj
+	held   map[int64][]byte // pieces that never go (Hold)
 	kept   map[int64][]byte
 	order  []int64 // the pieces in kept, the oldest first
 	next   int64   // the piece after the last one fetched
@@ -94,13 +98,35 @@ func (p *Pieces) Failed() error {
 	return p.failed
 }
 
+// Hold keeps the pieces that are in memory now until the end: the header
+// and the index of a film, which every FFmpeg run reads anew. Without it
+// they go when a few more places were read, and come from the cloud again
+// for every picture (an overview has dozens).
+func (p *Pieces) Hold() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	held := make(map[int64][]byte, len(p.held)+len(p.kept))
+	maps.Copy(held, p.held)
+	maps.Copy(held, p.kept)
+	p.held, p.kept, p.order = held, map[int64][]byte{}, nil
+}
+
+// Another opens the same file once more, with a connection of its own, so
+// two places are read at the same time. It knows the pieces held (Hold).
+// Close it before p.
+func (p *Pieces) Another() *Pieces {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return &Pieces{ctx: p.ctx, size: p.size, obj: p.obj, file: p.file, shared: true, reads: p.reads, held: p.held, kept: map[int64][]byte{}}
+}
+
 // Close ends the reading.
 func (p *Pieces) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.drop()
-	p.kept, p.order = map[int64][]byte{}, nil
-	if p.file != nil {
+	p.kept, p.order, p.held = map[int64][]byte{}, nil, nil
+	if p.file != nil && !p.shared {
 		return p.file.Close()
 	}
 	return nil
@@ -154,9 +180,18 @@ func (p *Pieces) fail(err error) {
 	}
 }
 
+// known gives piece i when it is in memory; with p.mu held.
+func (p *Pieces) known(i int64) ([]byte, bool) {
+	if b, ok := p.held[i]; ok {
+		return b, true
+	}
+	b, ok := p.kept[i]
+	return b, ok
+}
+
 // piece gives piece i, from memory or from the cloud; with p.mu held.
 func (p *Pieces) piece(i int64) ([]byte, error) {
-	if b, ok := p.kept[i]; ok {
+	if b, ok := p.known(i); ok {
 		return b, nil
 	}
 	run := int64(1)
@@ -166,7 +201,7 @@ func (p *Pieces) piece(i int64) ([]byte, error) {
 	from := i * pieceSize
 	to := min(from+run*pieceSize, p.size)
 	for k := i + 1; k*pieceSize < to; k++ {
-		if _, ok := p.kept[k]; ok {
+		if _, ok := p.known(k); ok {
 			to = k * pieceSize
 			break
 		}

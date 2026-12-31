@@ -25,12 +25,15 @@ type Inspection struct {
 	Width    int
 	Height   int
 	HDR      bool
-	HDRKnown bool // the colours of the picture were named
+	HDRKnown bool    // the colours of the picture were named
+	Duration float64 // seconds; 0: not said
+	FPS      float64 // 0: not said
 }
 
 var (
 	inputLine = regexp.MustCompile(`(?m)^Input #0, ([^ ]+), from `)
 	videoLine = regexp.MustCompile(`(?m)^\s*Stream #0:[^\n]*?: Video: ([^\n]*)$`)
+	fpsWord   = regexp.MustCompile(`, ([0-9]+(?:\.[0-9]+)?) fps(?:,|$)`)
 	sizeWord  = regexp.MustCompile(`(?:^|[ ,])([1-9][0-9]{1,4})x([1-9][0-9]{1,4})(?:[ ,\[]|$)`)
 )
 
@@ -47,6 +50,7 @@ func parseInspection(out string) (Inspection, bool) {
 	if m := inputLine.FindStringSubmatch(out); m != nil {
 		in.Format = m[1]
 	}
+	in.Duration = durationIn([]byte(out))
 	for _, m := range videoLine.FindAllStringSubmatch(out, -1) {
 		line := m[1]
 		if strings.Contains(line, "(attached pic)") {
@@ -60,6 +64,9 @@ func parseInspection(out string) (Inspection, bool) {
 		if s := sizeWord.FindStringSubmatch(line); s != nil {
 			in.Width, _ = strconv.Atoi(s[1])  // ignore: the pattern has digits only
 			in.Height, _ = strconv.Atoi(s[2]) // ignore: as above
+		}
+		if f := fpsWord.FindStringSubmatch(line); f != nil {
+			in.FPS, _ = strconv.ParseFloat(f[1], 64) // ignore: the pattern has digits only
 		}
 		for _, w := range hdrWords {
 			if strings.Contains(line, w) {

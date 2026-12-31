@@ -326,17 +326,24 @@ type tail struct {
 
 var durationLine = regexp.MustCompile(`Duration: (\d+):(\d\d):(\d\d(?:\.\d+)?)`)
 
+// durationIn is the length FFmpeg says of its input, 0 when it does not.
+func durationIn(out []byte) float64 {
+	m := durationLine.FindSubmatch(out)
+	if m == nil {
+		return 0
+	}
+	h, _ := strconv.Atoi(string(m[1]))           // ignore: the pattern has digits only
+	mi, _ := strconv.Atoi(string(m[2]))          // ignore: same
+	s, _ := strconv.ParseFloat(string(m[3]), 64) // ignore: same
+	return float64(h*3600+mi*60) + s
+}
+
 func (t *tail) Write(b []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.buf = append(t.buf, b...)
 	if t.dur == 0 {
-		if m := durationLine.FindSubmatch(t.buf); m != nil {
-			h, _ := strconv.Atoi(string(m[1]))           // ignore: the pattern has digits only
-			mi, _ := strconv.Atoi(string(m[2]))          // ignore: same
-			s, _ := strconv.ParseFloat(string(m[3]), 64) // ignore: same
-			t.dur = float64(h*3600+mi*60) + s
-		}
+		t.dur = durationIn(t.buf)
 	}
 	if len(t.buf) > t.max {
 		t.buf = t.buf[len(t.buf)-t.max:]
