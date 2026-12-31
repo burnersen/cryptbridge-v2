@@ -353,7 +353,7 @@ func (ix *index) ready(ctx context.Context) (updating bool, err error) {
 	case ix.d.Reports():
 		old = indexReported
 	}
-	if never || age > old || (stale && age > indexGap) {
+	if never || age > old || (stale && age >= indexGap) {
 		done := ix.read()
 		if never {
 			select {

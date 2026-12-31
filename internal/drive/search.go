@@ -13,10 +13,13 @@ import (
 	"github.com/rclone/rclone/fs"
 )
 
-// Limits of a search. The page shows at most SearchMaxHits of what was
-// found; searchMaxEntries is for walkSearch, which asks folder by folder.
+// Limits of a search. The first answer has at most SearchFirstHits, so it is
+// quick while one types; the page asks for all right after (0.58), at most
+// SearchMaxHits, as many as one action takes. searchMaxEntries is for
+// walkSearch, which asks folder by folder.
 const (
-	SearchMaxHits    = 500
+	SearchFirstHits  = 500
+	SearchMaxHits    = 10000
 	searchMaxEntries = 100000
 )
 
@@ -25,7 +28,15 @@ type SearchHow struct {
 	Deep  bool                // also in all folders below
 	Sort  string              // as the page names its orders ("size-desc"); decides what is shown when there is too much
 	Mixed bool                // folders among the files, not before them
+	All   bool                // up to SearchMaxHits, not only the first
 	May   func(p string) bool // nil: everything may be seen
+}
+
+func (how SearchHow) most() int {
+	if how.All {
+		return SearchMaxHits
+	}
+	return SearchFirstHits
 }
 
 // SearchResult are the hits of a search.
@@ -101,7 +112,7 @@ func (d *Drive) walkSearch(ctx context.Context, dir string, q *Query, how Search
 	seen := 0
 	queue := []string{dir}
 	for len(queue) > 0 {
-		if ctx.Err() != nil || len(res.Hits) >= SearchMaxHits || seen >= searchMaxEntries {
+		if ctx.Err() != nil || len(res.Hits) >= how.most() || seen >= searchMaxEntries {
 			res.Truncated = true
 			break
 		}
@@ -160,7 +171,7 @@ func (how SearchHow) cut(res *SearchResult) {
 		}
 		return c
 	})
-	if len(res.Hits) > SearchMaxHits {
-		res.Hits, res.Truncated = res.Hits[:SearchMaxHits:SearchMaxHits], true
+	if most := how.most(); len(res.Hits) > most {
+		res.Hits, res.Truncated = res.Hits[:most:most], true
 	}
 }

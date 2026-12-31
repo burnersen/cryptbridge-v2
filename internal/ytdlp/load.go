@@ -39,7 +39,7 @@ const idle = 2 * time.Minute
 
 // AllowLocal lets addresses of the own network through. Tests only: they
 // load from 127.0.0.1.
-var AllowLocal = false
+var AllowLocal atomic.Bool
 
 var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
 
@@ -72,7 +72,7 @@ func PublicURL(ctx context.Context, raw string) (*url.URL, error) {
 	if err != nil {
 		return nil, err
 	}
-	if AllowLocal {
+	if AllowLocal.Load() {
 		return u, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -133,7 +133,7 @@ func client() *http.Client {
 		if err != nil || ip == nil {
 			return errLocal()
 		}
-		if AllowLocal || public(ip) || proxies[net.JoinHostPort(ip.String(), port)] {
+		if AllowLocal.Load() || public(ip) || proxies[net.JoinHostPort(ip.String(), port)] {
 			return nil
 		}
 		return errLocal()

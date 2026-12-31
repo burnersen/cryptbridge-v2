@@ -148,7 +148,7 @@ func TestIndexReadsAgainAndIsKept(t *testing.T) {
 // there are; what somebody may not see does not count.
 func TestSearchCutsAndSorts(t *testing.T) {
 	files := map[string][]byte{"Secret/clip 999.mp4": make([]byte, 5000)}
-	for i := range SearchMaxHits + 20 {
+	for i := range SearchFirstHits + 20 {
 		files[fmt.Sprintf("Clips/clip %03d.mp4", i)] = make([]byte, i)
 	}
 	d := testDrive(t, files)
@@ -156,8 +156,13 @@ func TestSearchCutsAndSorts(t *testing.T) {
 	for res.Updating && err == nil {
 		res, err = d.Search(context.Background(), "", "clip type:video", SearchHow{Deep: true, Sort: "size-desc", May: func(p string) bool { return !strings.HasPrefix(p, "Secret") }})
 	}
-	if err != nil || res.Found != SearchMaxHits+20 || len(res.Hits) != SearchMaxHits || !res.Truncated || res.Hits[0].Name != "clip 519.mp4" {
+	if err != nil || res.Found != SearchFirstHits+20 || len(res.Hits) != SearchFirstHits || !res.Truncated || res.Hits[0].Name != "clip 519.mp4" {
 		t.Fatalf("%d of %d, first %+v, %v", len(res.Hits), res.Found, res.Hits[:1], err)
+	}
+	// All of them, when the page asks for the rest.
+	res, err = d.Search(context.Background(), "", "clip type:video", SearchHow{Deep: true, All: true, Sort: "size-desc", May: func(p string) bool { return !strings.HasPrefix(p, "Secret") }})
+	if err != nil || res.Found != SearchFirstHits+20 || len(res.Hits) != SearchFirstHits+20 || res.Truncated {
+		t.Fatalf("all: %d of %d, %v", len(res.Hits), res.Found, err)
 	}
 	if _, err := d.Search(context.Background(), "Not there", "clip", SearchHow{Deep: true}); err == nil {
 		t.Error("a folder that is not there")
