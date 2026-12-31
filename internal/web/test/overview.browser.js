@@ -22,7 +22,7 @@ const repo = path.join(__dirname, "..", "..", "..");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "cb2-overview-"));
 const pictures = process.argv[2] || "", own = process.argv[3] || "";
 const scale = pictures ? 2 : 1;
-const shot = async (page, name) => { if (pictures) await page.screenshot({ path: path.join(pictures, name + ".png") }); };
+const shot = async (page, name) => { if (pictures) await page.waitForTimeout(300); if (pictures) await page.screenshot({ path: path.join(pictures, name + ".png") }); };
 
 function film(name, seconds) {
   if (own && name.endsWith(".mkv")) return fs.copyFileSync(own, path.join(root, "films", name));
