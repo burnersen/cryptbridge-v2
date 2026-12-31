@@ -58,8 +58,8 @@ func TestLiveInspect(t *testing.T) {
 		want Inspection
 	}{
 		{"film.ts", []string{"-c:v", "libx264", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"},
-			Inspection{Format: "mpegts", Codec: "h264", Width: 640, Height: 360, HDRKnown: true}},
-		{"film.avi", []string{"-c:v", "mpeg4"}, Inspection{Format: "avi", Codec: "mpeg4", Width: 640, Height: 360}},
+			Inspection{Format: "mpegts", Codec: "h264", Width: 640, Height: 360, HDRKnown: true, Duration: 2, FPS: 25}},
+		{"film.avi", []string{"-c:v", "mpeg4"}, Inspection{Format: "avi", Codec: "mpeg4", Width: 640, Height: 360, Duration: 2, FPS: 25}},
 	} {
 		film := filepath.Join(dir, c.file)
 		args := append([]string{"-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=2"}, c.args...)
