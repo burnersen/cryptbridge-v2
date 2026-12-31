@@ -18,6 +18,7 @@ import (
 	"math/big"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,12 +36,14 @@ const (
 	// asked for a code. The password it is asked for always.
 	TrustTime  = 30 * 24 * time.Hour
 	maxTrusted = 20
+	minSecret  = 10 // bytes, 16 characters: what many programs give out
 )
 
 // Why a code is not enough.
 var (
 	ErrNeedsCode = errors.New("the second step is on: a code is needed")
 	ErrWrongCode = errors.New("the code is wrong or was used already")
+	ErrBadSecret = errors.New("this is no key for codes of six digits every 30 seconds")
 	totpSecrets  = base32.StdEncoding.WithPadding(base32.NoPadding)
 )
 
@@ -94,7 +97,7 @@ func CodeAt(secret string, now time.Time) (string, error) {
 // for a clock that is not exact; only steps after last count.
 func stepOf(secret, code string, now time.Time, last int64) (int64, bool) {
 	raw, err := totpSecrets.DecodeString(secret)
-	if err != nil || len(raw) < 16 {
+	if err != nil || len(raw) < minSecret {
 		return 0, false
 	}
 	for step := now.Unix()/totpStep - 1; step <= now.Unix()/totpStep+1; step++ {
@@ -144,6 +147,28 @@ func NewSecret() (string, error) {
 		return "", fmt.Errorf("make a secret: %w", err)
 	}
 	return totpSecrets.EncodeToString(raw), nil
+}
+
+// OwnSecret reads a key the user brings along (0.56, the user's wish: one
+// entry in the app for several programs): typed with gaps and in small
+// letters, or the whole otpauth link another program gave.
+func OwnSecret(typed string) (string, error) {
+	typed = strings.TrimSpace(typed)
+	if u, err := url.Parse(typed); err == nil && strings.EqualFold(u.Scheme, "otpauth") {
+		q := u.Query()
+		is := func(key, want string) bool { v := q.Get(key); return v == "" || strings.EqualFold(v, want) }
+		if !strings.EqualFold(u.Host, "totp") || !is("algorithm", "SHA1") || !is("digits", "6") || !is("period", strconv.Itoa(totpStep)) {
+			return "", ErrBadSecret
+		}
+		typed = q.Get("secret")
+	}
+	secret := strings.TrimRight(strings.ToUpper(strings.NewReplacer(" ", "", "-", "", "\u00a0", "").Replace(typed)), "=")
+	raw, err := totpSecrets.DecodeString(secret)
+	cut := strings.Contains("136", strconv.Itoa(len(secret)%8)) // no whole bytes: a character is missing or too many
+	if err != nil || cut || len(raw) < minSecret || len(secret) > 128 || strings.ContainsAny(secret, "\r\n") {
+		return "", ErrBadSecret
+	}
+	return secret, nil
 }
 
 // StartStep switches a second step on once the app shows the right code for

@@ -194,7 +194,7 @@ func (s *Server) ownPassword(r *http.Request, password string) (brakes []*brake,
 }
 
 // apiSecond changes the second step of the sender. What: "begin" (with the
-// password: a new secret with its picture), "on" (with the first code: the
+// password, and a secret of one's own if wanted: the secret with its picture), "on" (with the first code: the
 // spare codes), "off" and "spare" (with the password and a code), "forget"
 // (every device is asked for a code again).
 func (s *Server) apiSecond(w http.ResponseWriter, r *http.Request) {
@@ -202,12 +202,13 @@ func (s *Server) apiSecond(w http.ResponseWriter, r *http.Request) {
 		What     string `json:"what"`
 		Password string `json:"password"`
 		Code     string `json:"code"`
+		Secret   string `json:"secret"` // begin: a key of one's own, "" makes a new one
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	out, err := s.changeSecond(w, r, req.What, req.Password, req.Code)
+	out, err := s.changeSecond(w, r, req.What, req.Password, req.Code, req.Secret)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -215,7 +216,7 @@ func (s *Server) apiSecond(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-func (s *Server) changeSecond(w http.ResponseWriter, r *http.Request, what, password, code string) (map[string]any, error) {
+func (s *Server) changeSecond(w http.ResponseWriter, r *http.Request, what, password, code, own string) (map[string]any, error) {
 	sender := whoOf(r)
 	id := sender.accountID()
 	st, err := s.app.StepInfo(id)
@@ -232,6 +233,11 @@ func (s *Server) changeSecond(w http.ResponseWriter, r *http.Request, what, pass
 			return nil, err
 		}
 		secret, err := access.NewSecret()
+		if own != "" {
+			if secret, err = access.OwnSecret(own); err != nil {
+				return nil, userr.New(http.StatusBadRequest, "This key cannot be used.", "It has at least 16 characters (best 16 or 32), only the letters A to Z and the digits 2 to 7, and is for codes of six digits that change every 30 seconds.")
+			}
+		}
 		if err != nil {
 			return nil, err
 		}
