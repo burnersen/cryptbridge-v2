@@ -25,7 +25,8 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "cb2-second-"));
 const pictures = process.argv[2] || "";
 const MASTER = "only for this test", WORDS = "four short easy words";
 const CRYPT = { filenameEncryption: "standard", directoryNameEncryption: true, filenameEncoding: "base32", suffix: ".bin" };
-const port = 20000 + (process.pid % 10000), far = port + 10000, tls = port + 20000;
+// All below 32768: from there on Linux gives ports to connections that go out.
+const port = 20000 + (process.pid % 4000), far = port + 4000, tls = port + 8000;
 const site = `https://localhost:${tls}/`;
 
 // code is what the app on the phone shows for the key.
