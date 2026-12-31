@@ -73,6 +73,7 @@ type accountRequest struct {
 	Name     string `json:"name"`
 	Password string `json:"password"` // a secret: never logged
 	Admin    bool   `json:"admin"`
+	Must     bool   `json:"must"`
 }
 
 func (s *Server) apiAddAccount(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +93,7 @@ func (s *Server) apiAddAccount(w http.ResponseWriter, r *http.Request) {
 func (s *Server) apiChangeAccount(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		accountRequest
-		What string `json:"what"` // name, password, admin
+		What string `json:"what"` // name, password, admin, must, stepoff
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -106,6 +107,14 @@ func (s *Server) apiChangeAccount(w http.ResponseWriter, r *http.Request) {
 		err = s.app.SetAccountPassword(req.ID, req.Password)
 	case "admin":
 		err = s.app.SetAccountAdmin(req.ID, req.Admin)
+	case "must":
+		err = s.app.SetMustStep(req.ID, req.Must)
+	case "stepoff": // the phone with the codes is gone
+		if req.ID == "" { // the owner's goes through apiSecond, with the password
+			err = userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page.")
+			break
+		}
+		err = s.app.EndStep(req.ID)
 	default:
 		err = userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page.")
 	}

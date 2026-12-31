@@ -34,6 +34,7 @@ import (
 //	cryptbridge-v2 vault remove NAME  a vault off this computer (nothing in the cloud is touched)
 //	cryptbridge-v2 vault export|import FILE  vaults with their clouds into a file and back (exportcmd.go)
 //	cryptbridge-v2 streaming on|off   the access from other devices (page and WebDAV)
+//	cryptbridge-v2 2fa [off NAME]     who has a second step at the sign-in; off when a phone is gone (NAME: master or an account)
 //	cryptbridge-v2 tray               the tray icon of a server's desktop
 //	cryptbridge-v2 open               the page in the browser, with its key (an icon of the desktop)
 //	cryptbridge-v2 install            this computer's desktop: the start menu, the icon (install.go)
@@ -46,7 +47,7 @@ import (
 
 // commandNames are the first words the program takes as a command.
 var commandNames = map[string]bool{"menu": true, "status": true, "traffic": true, "vault": true,
-	"streaming": true, "tray": true, "open": true, "setup": true, "setup-script": true,
+	"streaming": true, "2fa": true, "tray": true, "open": true, "setup": true, "setup-script": true,
 	"install": true, "uninstall": true,
 	"import": true, "uploads": true, "report": true}
 
@@ -178,6 +179,8 @@ func runCommand(ctx context.Context, args []string, out *output, stdout io.Write
 			return usageError("use: " + appID + " streaming on|off")
 		}
 		return c.setStreaming(args[1] == "on")
+	case "2fa":
+		return c.second(args[1:])
 	case "vault":
 		return c.vaultCommand(args[1:])
 	case "import":
@@ -351,6 +354,41 @@ func (c *cli) setStreaming(on bool) error {
 	} else {
 		c.out.OK(c.t("Streaming is off, also after a restart: other devices and video players cannot get in. The vault folders keep working.",
 			"Streaming ist aus, auch nach einem Neustart: andere Geräte und Videoplayer kommen nicht rein. Die Tresorordner laufen weiter."))
+	}
+	return nil
+}
+
+// second shows who has a second step at the sign-in from other devices, or
+// switches one off ("master" is the owner).
+func (c *cli) second(args []string) error {
+	if len(args) >= 2 && args[0] == "off" {
+		name := strings.Join(args[1:], " ")
+		if err := c.client.SecondOff(c.ctx, strings.EqualFold(name, "master"), name); err != nil {
+			return c.explain(err)
+		}
+		c.out.OK(c.t("The second step of "+name+" is off. The password alone is enough again; it can be set up anew on the page.",
+			"Der zweite Schritt von "+name+" ist aus. Das Passwort allein reicht wieder, auf der Seite lässt er sich neu einrichten."))
+		return nil
+	}
+	if len(args) != 0 {
+		return usageError("use: " + appID + " 2fa, or: " + appID + " 2fa off master|NAME")
+	}
+	s, err := c.client.Second(c.ctx)
+	if err != nil {
+		return c.explain(err)
+	}
+	line := func(name string, on, must bool) {
+		state := c.t("off", "aus")
+		if on {
+			state = c.t("on", "an")
+		} else if must {
+			state = c.t("off, will be asked to set it up", "aus, muss ihn noch einrichten")
+		}
+		fmt.Fprintf(c.stdout, "    %-24s %s\n", name, state)
+	}
+	line("master", s.Owner, false)
+	for _, a := range s.Accounts {
+		line(a.Name, a.On, a.Must)
 	}
 	return nil
 }

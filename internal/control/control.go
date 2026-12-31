@@ -138,6 +138,7 @@ const (
 	PathVault  = "/vault"
 	PathRemove = "/vault/remove"
 	PathRemote = "/remote"
+	PathSecond = "/second"
 	PathImport = "/import"
 	PathReport = "/report"
 	// The export and import of vaults (0.30): the bodies of the page's
@@ -146,6 +147,25 @@ const (
 	PathImportPeek = "/vaults/import/peek"
 	PathImportFile = "/vaults/import"
 )
+
+// Second says who has a second step at the sign-in from other devices.
+type Second struct {
+	Owner    bool            `json:"owner"`
+	Accounts []SecondAccount `json:"accounts"`
+}
+
+// SecondAccount is one account in it.
+type SecondAccount struct {
+	Name string `json:"name"`
+	On   bool   `json:"on"`
+	Must bool   `json:"must"`
+}
+
+// SecondOffRequest switches the second step of the owner or an account off.
+type SecondOffRequest struct {
+	Owner bool   `json:"owner"`
+	Name  string `json:"name"`
+}
 
 // ExportRequest asks for an export file of the vaults with these ids.
 type ExportRequest struct {
@@ -218,6 +238,18 @@ func (c *Client) Remove(ctx context.Context, id string, force bool) error {
 // SetRemote switches the access from other devices.
 func (c *Client) SetRemote(ctx context.Context, on bool) error {
 	return c.do(ctx, http.MethodPost, PathRemote, RemoteRequest{On: on}, nil)
+}
+
+// Second asks who has a second step.
+func (c *Client) Second(ctx context.Context) (Second, error) {
+	var s Second
+	err := c.do(ctx, http.MethodGet, PathSecond, nil, &s)
+	return s, err
+}
+
+// SecondOff switches a second step off.
+func (c *Client) SecondOff(ctx context.Context, owner bool, name string) error {
+	return c.do(ctx, http.MethodPost, PathSecond, SecondOffRequest{Owner: owner, Name: name}, nil)
 }
 
 // Import imports an rclone configuration; Skipped says what was not taken

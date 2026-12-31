@@ -151,4 +151,5 @@ This list is made from the program files for Windows and Linux with `go version 
 | gopkg.in/natefinch/lumberjack.v2 | v2.2.1 | MIT |
 | gopkg.in/yaml.v3 | v3.0.1 | Apache-2.0 |
 | moul.io/http2curl/v2 | v2.3.0 | Apache-2.0 |
+| rsc.io/qr | v0.2.0 | BSD-3-Clause |
 | sigs.k8s.io/yaml | v1.6.0 | Apache-2.0 |

@@ -1,0 +1,279 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// Drives the second step of the sign-in and the streaming passwords of the
+// real program in a real browser (Chromium, through Playwright), as on a
+// server: HTTPS in front (a small proxy here, Caddy there), the owner and an
+// account from a phone and a computer, a video player over WebDAV.
+//
+//   node internal/web/test/second.browser.js [FOLDER FOR PICTURES]
+"use strict";
+
+const assert = require("node:assert/strict");
+const { execFileSync, spawn } = require("node:child_process");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const http = require("node:http");
+const https = require("node:https");
+const os = require("node:os");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const repo = path.join(__dirname, "..", "..", "..");
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "cb2-second-"));
+const pictures = process.argv[2] || "";
+const MASTER = "only for this test", WORDS = "four short easy words";
+const CRYPT = { filenameEncryption: "standard", directoryNameEncryption: true, filenameEncoding: "base32", suffix: ".bin" };
+const port = 20000 + (process.pid % 10000), far = port + 10000, tls = port + 20000;
+const site = `https://localhost:${tls}/`;
+
+// code is what the app on the phone shows for the key.
+function code(key, ahead = 0) {
+  const bits = [...key.replace(/\s/g, "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const raw = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + ahead));
+  const mac = crypto.createHmac("sha1", raw).update(step).digest();
+  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1000000).padStart(6, "0");
+}
+
+// proxy is Caddy's part: HTTPS outside, http to the program.
+function proxy() {
+  execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2", "-subj", "/CN=localhost",
+    "-keyout", path.join(root, "key.pem"), "-out", path.join(root, "cert.pem")], { stdio: "ignore" });
+  const server = https.createServer({ key: fs.readFileSync(path.join(root, "key.pem")), cert: fs.readFileSync(path.join(root, "cert.pem")) }, (req, res) => {
+    const up = http.request({ host: "127.0.0.1", port: far, method: req.method, path: req.url,
+      headers: { ...req.headers, "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.7" } }, (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); });
+    up.on("error", () => { res.writeHead(502); res.end(); });
+    req.pipe(up);
+  });
+  return new Promise((ok) => server.listen(tls, "127.0.0.1", () => ok(server)));
+}
+
+const shot = async (page, name) => { if (pictures) await page.screenshot({ path: path.join(pictures, name + ".png") }); };
+const fits = async (page, what) => {
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, what + ": wider than the screen");
+  assert.deepEqual(await page.$$eval("#dialog button, #dialog input, #dialog p", (l) => l.filter((e) => { const b = e.getBoundingClientRect(), d = e.closest("#dialog").getBoundingClientRect(); return b.width && (b.left < d.left - 1 || b.right > d.right + 1); }).map((e) => e.textContent)), [], what + ": beside the dialog");
+};
+const dialog = (page, text) => page.waitForFunction((t) => { const h = document.querySelector("#overlay:not([hidden]) #dialog h2"); return h && h.textContent === t; }, text);
+const submit = (page) => page.click("#dialog button[type=submit]");
+const menu = async (page, id) => { await page.click("#menu-button"); await page.click(id); };
+
+// setUp goes from the question for the password to the end; gives the key.
+async function setUp(page, words, name) {
+  await dialog(page, "Zweiten Schritt einrichten");
+  await fits(page, name);
+  await page.fill("#dialog input[type=password]", words);
+  await submit(page);
+  await page.waitForSelector("#dialog .qr");
+  assert.ok(await page.$eval("#dialog .qr", async (i) => { await i.decode(); return i.clientWidth; }) > 150, "the picture is there");
+  assert.match(await page.getAttribute("#dialog a", "href"), /^otpauth:\/\/totp\//);
+  await fits(page, name + ", picture");
+  await shot(page, name + "-qr");
+  const key = await page.$eval("#dialog details .mono", (e) => e.textContent);
+  await page.fill("#dialog input", "000000");
+  await submit(page);
+  await page.waitForSelector("#dialog .error-box:not([hidden])");
+  await page.fill("#dialog input", code(key));
+  await submit(page);
+  await dialog(page, "Deine Ersatzcodes");
+  const spare = (await page.textContent("#dialog .codes")).split("\n");
+  assert.equal(spare.length, 8);
+  await fits(page, name + ", spare codes");
+  await shot(page, name + "-codes");
+  await page.click("#dialog .primary");
+  return { key, spare };
+}
+
+async function signIn(page, name, words) {
+  await page.waitForSelector("#lock-view:not([hidden])");
+  if (name) await page.fill("#lock-name", name);
+  else if (await page.isVisible("#lock-name-field")) await page.click("#lock-owner");
+  await page.fill("#lock-password", words);
+  await page.click("#lock-submit");
+}
+
+const dav = (user, words, method = "PROPFIND") => new Promise((ok, no) => {
+  const r = https.request({ host: "127.0.0.1", port: tls, path: "/dav/", method, rejectUnauthorized: false, headers: { Host: `localhost:${tls}`, Depth: "0", Authorization: "Basic " + Buffer.from(user + ":" + words).toString("base64") } },
+    (res) => { res.resume(); ok(res.statusCode); });
+  r.on("error", no);
+  r.end();
+});
+
+async function owner(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "de-DE", ignoreHTTPSErrors: true, deviceScaleFactor: pictures ? 2 : 1 });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => { throw e; });
+  await page.goto(site);
+  await signIn(page, "", MASTER);
+  await page.waitForSelector(".vault-card");
+  await menu(page, "#menu-second");
+  await dialog(page, "Anmeldung und Sicherheit");
+  await shot(page, "owner-off");
+  await page.click("#dialog .primary");
+  const { spare } = await setUp(page, MASTER, "owner");
+  await dialog(page, "Anmeldung und Sicherheit");
+  await page.waitForSelector("#dialog .ok-box");
+  await shot(page, "owner-on");
+  await page.keyboard.press("Escape");
+
+  // Locked and in again: the code is asked for, once when remembered.
+  await menu(page, "#menu-lock");
+  await signIn(page, "", MASTER);
+  await page.waitForSelector("#lock-code-field:not([hidden])");
+  await page.waitForFunction(() => document.activeElement.id === "lock-code");
+  await shot(page, "owner-code");
+  await page.fill("#lock-code", "123");
+  await page.click("#lock-submit");
+  await page.waitForSelector("#lock-error:not([hidden])");
+  await page.fill("#lock-code", spare[0]);
+  await page.check("#lock-trust");
+  await page.click("#lock-submit");
+  await page.waitForSelector(".vault-card");
+  await menu(page, "#menu-lock");
+  await signIn(page, "", MASTER);
+  await page.waitForSelector(".vault-card");
+
+  // An account must have one, and gets a password for its TV.
+  await menu(page, "#menu-accounts");
+  await page.click("#dialog .list .link");
+  await dialog(page, "Anna");
+  await page.locator("#dialog label.check", { hasText: "muss einen zweiten Schritt haben" }).locator("input").check();
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll("#dialog label.check")].find((l) => l.textContent.includes("muss einen")); return b && b.querySelector("input").checked && !b.querySelector("input").disabled; });
+  await page.click("#dialog .players .row button");
+  await dialog(page, "Neues Streaming-Passwort");
+  await page.fill("#dialog input", "Apple TV");
+  await page.selectOption("#dialog select", "30");
+  await submit(page);
+  await dialog(page, "Streaming-Passwort für Apple TV");
+  const tv = await page.textContent("#dialog .player-password");
+  assert.match(tv, /^[a-z]{4}(-[a-z]{4}){3}$/);
+  await shot(page, "player-password");
+  await page.click("#dialog .primary");
+  await dialog(page, "Anna");
+  assert.match(await page.textContent("#dialog .players .list"), /Apple TV.*Gültig bis/);
+  await fits(page, "the account");
+  await page.locator("#dialog .players").scrollIntoViewIfNeeded();
+  await shot(page, "account");
+  return { page, tv };
+}
+
+async function phone(browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, locale: "de-DE", hasTouch: true, isMobile: true, ignoreHTTPSErrors: true, deviceScaleFactor: pictures ? 2 : 1 });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => { throw e; });
+  await page.goto(site);
+  // The duty: nothing else opens, leaving signs out.
+  await signIn(page, "Anna", WORDS);
+  await dialog(page, "Zweiten Schritt einrichten");
+  await shot(page, "phone-must");
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await dialog(page, "Zweiten Schritt einrichten");
+  assert.ok(await page.isHidden("#main-view"));
+  await page.click("#dialog .dialog-buttons .ghost");
+  await page.waitForFunction(() => document.querySelector("#overlay").hidden);
+  await page.reload();
+  await signIn(page, "Anna", WORDS);
+  const { key, spare } = await setUp(page, WORDS, "phone");
+  await page.waitForSelector("#main-view:not([hidden])");
+  await menu(page, "#menu-second");
+  await dialog(page, "Anmeldung und Sicherheit");
+  await fits(page, "phone");
+  await shot(page, "phone-on");
+  assert.equal(await page.getByRole("button", { name: "Ausschalten" }).count(), 0, "a duty cannot be switched off");
+  await page.keyboard.press("Escape");
+  await menu(page, "#menu-signout");
+  await signIn(page, "Anna", WORDS);
+  await page.waitForSelector("#lock-code-field:not([hidden])");
+  await fits(page, "phone, code");
+  await shot(page, "phone-code");
+  await page.fill("#lock-code", code(key, 1));
+  await page.click("#lock-submit");
+  await page.waitForSelector("#main-view:not([hidden])");
+  // New spare codes: the ones from before are worth nothing.
+  await menu(page, "#menu-second");
+  await page.getByRole("button", { name: "Neue Ersatzcodes" }).click();
+  await dialog(page, "Neue Ersatzcodes");
+  await page.fill("#dialog input[type=password]", WORDS);
+  await page.fill("#dialog input.mono", spare[0]);
+  await submit(page);
+  await dialog(page, "Deine Ersatzcodes");
+  assert.ok(!(await page.textContent("#dialog .codes")).includes(spare[1]));
+  await context.close();
+}
+
+async function run() {
+  const exe = path.join(root, "cb2"), home = path.join(root, "home");
+  execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
+  fs.mkdirSync(home);
+  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${port}\nremoteAddress = 127.0.0.1:${far}\nremoteHosts = localhost\ntrustProxy = true\nownerFromOtherDevices = true\n`);
+  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+  const caddy = await proxy();
+  const browser = await chromium.launch();
+  try {
+    const url = await new Promise((resolve, reject) => {
+      let out = "";
+      program.stdout.on("data", (d) => { out += d; const m = out.match(/http:\S+\?t=\w+/); if (m) resolve(m[0]); });
+      program.on("exit", () => reject(new Error("the program ended: " + out)));
+    });
+    const here = await (await browser.newContext({ locale: "de-DE" })).newPage();
+    here.on("pageerror", (e) => { throw e; });
+    await here.goto(url);
+    await here.evaluate(async ([where, crypt, master, words]) => {
+      const post = async (to, body) => {
+        const r = await fetch(to, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (!r.ok) throw new Error(to + " " + r.status + " " + await r.text());
+      };
+      await post("/api/setup", { password: master });
+      await post("/api/vaults/create", { name: "Films", location: { path: where }, crypt, keys: { password: "vault password", salt: "vault salt" }, profile: "films" });
+      await post("/api/accounts/add", { name: "Anna", password: words, admin: true });
+    }, [path.join(root, "vault"), CRYPT, MASTER, WORDS]);
+
+    assert.equal(await dav("Anna", WORDS), 207, "without a second step the password of the account is enough");
+    const { page, tv } = await owner(browser);
+    assert.equal(await dav("Anna", WORDS), 401);
+    assert.equal(await dav("Anna", tv), 207);
+    assert.equal(await dav("Anna", tv.toUpperCase().replaceAll("-", "")), 207);
+    assert.equal(await dav("Anna", tv, "MKCOL"), 403);
+    await phone(browser);
+
+    // The owner takes the password of the TV back, and helps when the phone is gone.
+    await page.keyboard.press("Escape");
+    await menu(page, "#menu-accounts");
+    await page.click("#dialog .list .link");
+    await dialog(page, "Anna");
+    await page.click("#dialog .players .danger-text");
+    await page.click("#dialog .danger-bg");
+    await page.waitForFunction(() => document.querySelector("#dialog .players") && !document.querySelector("#dialog .players .list"));
+    assert.equal(await dav("Anna", tv), 401);
+    await page.getByRole("button", { name: "Zweiten Schritt des Kontos ausschalten" }).click();
+    await page.click("#dialog .danger-bg");
+    await page.waitForFunction(() => document.querySelector("#dialog .players") && !document.body.textContent.includes("Zweiten Schritt des Kontos ausschalten"));
+
+    // At the computer itself: the master password alone, also to switch it off.
+    await here.reload();
+    await here.click("#lock-forgot"); // a dialog over the lock screen can be reached
+    await here.click("#dialog .ghost");
+    await here.fill("#lock-password", MASTER);
+    await here.click("#lock-submit");
+    await here.waitForSelector(".vault-card");
+    await menu(here, "#menu-second");
+    await here.getByRole("button", { name: "Ausschalten" }).click();
+    await dialog(here, "Zweiten Schritt ausschalten");
+    assert.equal(await here.locator("#dialog input").count(), 1, "no code here");
+    await here.fill("#dialog input", MASTER);
+    await submit(here);
+    await here.waitForSelector("#dialog .primary:has-text('Einrichten')");
+    console.log("second.browser: ok");
+  } finally {
+    await browser.close();
+    caddy.close();
+    caddy.closeAllConnections();
+    program.kill();
+    await new Promise((r) => { program.exitCode === null ? program.on("exit", r) : r(); });
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+run().catch((e) => { console.error(e); process.exitCode = 1; });

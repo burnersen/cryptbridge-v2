@@ -77,6 +77,7 @@ type Server struct {
 	guard    *guard
 	sessions *sessions
 	brake    *brake
+	steps    secondSteps // second steps being set up (second.go)
 	streams  *streams
 	parts    *parts // uploads in parts (parts.go)
 	prefetch prefetcher
@@ -478,6 +479,10 @@ func (s *Server) ownerMux() http.Handler {
 		"PUT /api/upload/part":         s.apiPartPut,
 		"POST /api/upload/finish":      requireJSON(s.apiPartFinish),
 		"POST /api/upload/forget":      requireJSON(s.apiPartForget),
+		"GET /api/second":              s.apiSecondState,
+		"POST /api/second":             requireJSON(s.apiSecond),
+		"POST /api/players/add":        requireJSON(s.apiAddPlayer),
+		"POST /api/players/remove":     requireJSON(s.apiRemovePlayer),
 		"GET /api/accounts":            s.apiAccounts,
 		"POST /api/accounts/add":       requireJSON(s.apiAddAccount),
 		"POST /api/accounts/change":    requireJSON(s.apiChangeAccount),

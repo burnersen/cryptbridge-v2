@@ -72,6 +72,7 @@ type RemoteOptions struct {
 type who struct {
 	owner   bool
 	account access.Account
+	reading bool // a video player with a streaming password: never changes anything
 }
 
 type whoKey struct{}
@@ -118,7 +119,7 @@ type accountSessions struct {
 
 type accountSession struct {
 	account string
-	hash    string // of the account's password when the session began
+	stamp   string // of the account when the session began (access.Account.Stamp)
 	last    time.Time
 }
 
@@ -133,7 +134,7 @@ func (s *accountSessions) start(w http.ResponseWriter, acc access.Account, secur
 	}
 	token := hex.EncodeToString(b)
 	s.mu.Lock()
-	s.byHash[hashToken(token)] = accountSession{account: acc.ID, hash: acc.Hash, last: s.now()}
+	s.byHash[hashToken(token)] = accountSession{account: acc.ID, stamp: acc.Stamp(), last: s.now()}
 	s.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: accountCookie, Value: token, Path: "/", HttpOnly: true, Secure: secure,
 		SameSite: http.SameSiteStrictMode, MaxAge: int(accountIdle / time.Second)})
@@ -141,8 +142,8 @@ func (s *accountSessions) start(w http.ResponseWriter, acc access.Account, secur
 }
 
 // find returns the account of the request's session; lookup gives the
-// account as it is now. A removed account or a changed password ends the
-// session.
+// account as it is now. A removed account, a changed password and a second
+// step switched on or off end the session.
 func (s *accountSessions) find(r *http.Request, lookup func(id string) (access.Account, bool)) (access.Account, bool) {
 	c, err := r.Cookie(accountCookie)
 	if err != nil {
@@ -156,7 +157,7 @@ func (s *accountSessions) find(r *http.Request, lookup func(id string) (access.A
 		return access.Account{}, false
 	}
 	acc, found := lookup(sess.account)
-	if !found || acc.Hash != sess.hash || s.now().Sub(sess.last) > accountIdle {
+	if !found || acc.Stamp() != sess.stamp || s.now().Sub(sess.last) > accountIdle {
 		s.mu.Lock()
 		delete(s.byHash, h)
 		s.mu.Unlock()
@@ -312,6 +313,9 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 	mux.HandleFunc("GET /api/state", rm.apiState)
 	mux.HandleFunc("POST /api/account/signin", requireJSON(rm.apiSignIn))
 	mux.HandleFunc("POST /api/account/signout", requireJSON(rm.apiSignOut))
+	// Also for an account that has to set its second step up first.
+	mux.HandleFunc("GET /api/second", rm.signedIn(s.apiSecondState))
+	mux.HandleFunc("POST /api/second", rm.signedIn(requireJSON(s.apiSecond)))
 
 	// Every account: read and watch, checked against its ticks.
 	for pattern, h := range map[string]http.HandlerFunc{
@@ -330,6 +334,8 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/probe":          requireJSON(s.apiProbe),
 		"GET /api/ffmpeg":          s.apiFFmpeg,
 		"GET /api/text":            s.apiText,
+		"POST /api/players/add":    requireJSON(s.apiAddPlayer),
+		"POST /api/players/remove": requireJSON(s.apiRemovePlayer),
 		"GET /api/thumb":           s.apiThumb,
 		"POST /api/position":       requireJSON(s.apiPosition),
 		"GET /api/continue":        s.apiContinue,
@@ -407,7 +413,7 @@ func (rm *remote) wrap(next http.Handler) http.Handler {
 			return
 		}
 		if rm.ownerHere(r) && !dav {
-			rm.owner.ServeHTTP(w, r)
+			rm.owner.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), farKey{}, true)))
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -415,8 +421,25 @@ func (rm *remote) wrap(next http.Handler) http.Handler {
 }
 
 // needAccount lets a request through with a signed-in account, and with
-// admin only an administrator's.
+// admin only an administrator's. An account that must have a second step
+// and has none yet gets nothing.
 func (rm *remote) needAccount(admin bool, next http.HandlerFunc) http.HandlerFunc {
+	return rm.signedIn(func(w http.ResponseWriter, r *http.Request) {
+		acc := whoOf(r).account
+		if acc.Must && !acc.Step.On() {
+			rm.s.fail(w, r, userr.New(http.StatusForbidden, "This account needs a second step (2FA) first.", "Reload the page and set it up."))
+			return
+		}
+		if admin && !acc.Admin {
+			rm.s.fail(w, r, userr.New(http.StatusForbidden, "Only administrators may change files.", ""))
+			return
+		}
+		next(w, r)
+	})
+}
+
+// signedIn lets a request through with the session of an account.
+func (rm *remote) signedIn(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !rm.s.app.Unlocked() {
 			rm.s.fail(w, r, userr.New(http.StatusServiceUnavailable, "The program is locked on its computer.", "Ask its owner to unlock it."))
@@ -425,10 +448,6 @@ func (rm *remote) needAccount(admin bool, next http.HandlerFunc) http.HandlerFun
 		acc, ok := rm.sessions.find(r, rm.s.app.Account)
 		if !ok {
 			rm.s.fail(w, r, userr.New(http.StatusUnauthorized, "Please sign in.", ""))
-			return
-		}
-		if admin && !acc.Admin {
-			rm.s.fail(w, r, userr.New(http.StatusForbidden, "Only administrators may change files.", ""))
 			return
 		}
 		next(w, withWho(r, who{account: acc}))
@@ -441,6 +460,7 @@ func (rm *remote) apiState(w http.ResponseWriter, r *http.Request) {
 	if rm.s.app.Unlocked() {
 		if acc, ok := rm.sessions.find(r, rm.s.app.Account); ok {
 			out["signedIn"], out["name"], out["admin"] = true, acc.Name, acc.Admin
+			out["mustStep"] = acc.Must && !acc.Step.On()
 		}
 	}
 	writeJSON(w, out)
@@ -450,6 +470,7 @@ func (rm *remote) apiSignIn(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name     string `json:"name"`
 		Password string `json:"password"`
+		stepAnswer
 	}
 	if err := readJSON(r, &req); err != nil {
 		rm.s.fail(w, r, err)
@@ -472,6 +493,9 @@ func (rm *remote) apiSignIn(w http.ResponseWriter, r *http.Request) {
 		byAddr.failed()
 		rm.s.log.Warn("sign-in from another device refused", "client", rm.client(r))
 		rm.s.fail(w, r, userr.New(http.StatusUnauthorized, "Wrong name or password.", ""))
+		return
+	}
+	if !rm.secondStep(w, r, acc.ID, req.stepAnswer, "sign-in from another device refused", byName, byAddr) {
 		return
 	}
 	byName.succeeded()

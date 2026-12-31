@@ -39,6 +39,13 @@ name to tick only some of what it holds. Nothing is shared until it is ticked.
   portals and see which uploads are still on their way. Vaults, keys, accounts and settings stay with the master
   password.
 
+**A streaming password for each video player** (0.55): open the account, *New streaming password*, give it
+the name of the device. It is shown once, only reads, and can be deleted alone when the device is gone.
+The password of the account works in players too, unless the account has a second step.
+
+**A second step (2FA):** whoever uses the account switches it on in the browser, *Menu > Sign-in and
+security*. *This account must have a second step* makes it a duty.
+
 ## 3. Add the share in the video player
 
 The dialog shows the address of this PC, for example `http://192.168.1.20:47824/dav/`.
@@ -49,7 +56,8 @@ The dialog shows the address of this PC, for example `http://192.168.1.20:47824/
 | Address | the IP address the dialog shows, for example `192.168.1.20` |
 | Port | `47824` |
 | Path | `/dav` |
-| User / password | the name and password of the account |
+| User | the name of the account |
+| Password | a streaming password of the account (or, while it has no second step, its own password) |
 
 **Infuse** on Apple TV, iPhone or iPad: *Settings > Shares > Add share > WebDAV*. **Kodi**: *Videos >
 Files > Add videos > Browse > Add network location > WebDAV server (HTTP)*. **VLC**: *Network > Add a
@@ -74,6 +82,8 @@ your PC running: a [Linux server](linux-server.md) of your own.
 - Video players send the password with every request. The program checks it once (Argon2id, slow on
   purpose) and then keeps it for ten minutes as a salted hash in memory. A new password or a removed
   account ends the access at once.
+- A streaming password never changes anything: file apps that should upload or delete need the password of
+  an administrator without a second step, or use the vault as a drive.
 - Wrong passwords slow down per name and per device, as on the page.
 - Deleting over WebDAV is for good, as on the page (a cloud may keep it in its own trash for a while).
 - An upload that breaks off (Wi-Fi lost, app closed) leaves nothing behind when the app sent its size;

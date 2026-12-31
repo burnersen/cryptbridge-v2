@@ -47,6 +47,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Background jobs (move, copy, delete, convert) | `internal/jobs/jobs.go`, `internal/server/files.go` (`apiJobs`, `mayJob`: who sees whose) | `files.js` (`showPanel`, `panelRows`), `ui.js` (`patchChildren`) | `ownjobs_test.go` |
 | Drives (WinFsp, FUSE), watcher, USB sticks | `internal/mount/*`, `internal/app/drives.go`, `watch.go`, `internal/folderid/*`, `internal/server/drives.go` | `drives.js` | `watch_test.go`, `drives_linux_test.go` |
 | Accounts for other devices, remote listener | `internal/access/access.go`, `internal/app/accounts.go`, `internal/server/remote.go`, `accounts.go`, `network.go`, `owner.go`, `internal/firewall/*` | `dialogs.js` (`Dialogs.accounts`) | `accounts_test.go`, `remote_test.go` |
+| Second step of the sign-in (2FA), streaming passwords | `internal/access/step.go` (codes, spare codes, remembered devices), `internal/access/player.go` (streaming passwords), `internal/app/second.go`, `internal/server/second.go`, `dav.go` (`davAccount`), `commands.go` (`second`: `2fa off NAME`) | `second.js`, `app.js` (`askCode`, `mustStep`), `dialogs.js` (the page of an account) | `step_test.go`, `internal/server/second_test.go`, `internal/web/test/second.browser.js` |
 | WebDAV (Infuse and others) | `internal/server/dav.go` | | `dav_test.go`, `docs/home-network.md` |
 | Linux server setup, service, Caddy, fail2ban | `linux/setup.sh`, `linux/embed.go`, `setupscript.go`, `install.go`, `unattended.go`, `watchdog.go`, `takeover.go` | | `linux/tests/setup_test.sh`, `install_test.go`, `docs/linux-server.md` |
 | Terminal commands and menu | `commands.go`, `menu.go`, `trayclient.go`, `exportcmd.go`, `internal/control/*`, `internal/server/control.go` | | `commands_test.go`, `control_test.go` |
@@ -126,6 +127,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `stream.go`, `prefetch.go`, `live.go` | streaming, reading ahead, FFmpeg live and subtitles |
 | `files.go`, `parts.go` | file changes, jobs, uploads, uploads in parts |
 | `remote.go`, `accounts.go`, `network.go`, `owner.go` | the listener for other devices, accounts, switching it, owner from other devices |
+| `second.go` | the second step of the sign-in, streaming passwords |
 | `dav.go` | WebDAV |
 | `thumbs.go` | preview pictures |
 | `convert.go`, `cut.go`, `shrink.go`, `repair.go`, `cleanname.go`, `names.go`, `doubles.go`, `sources.go`, `fetch.go`, `downloads.go`, `versions.go` | MP4, cutting, converting, checking and repairing, clean names, the owner's word list, finding duplicates, films running jobs still need (deleting waits), videos from the internet, films that are there in another version |
@@ -141,6 +143,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `ui.js` | building elements, dialogs, `T()` |
 | `i18n.js` | German texts for every English source text |
 | `search.js` | the search field, its buttons, the saved searches |
+| `second.js` | sign-in and security: the second step (2FA), streaming passwords |
 | `browse.js`, `files.js` | the table view, the file manager (select, bar, keys, uploads) |
 | `dialogs.js` | vaults, connections, accounts, settings, export |
 | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js`, `picture.js` | the viewer |
@@ -183,6 +186,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | `/api/vaults/export`, `/api/vaults/import*` | `export.go` |
 | `/api/import/first` | `firstcb.go` |
 | `/api/accounts*` | `accounts.go` |
+| `/api/second`, `/api/players/*` | `second.go` |
 | `/api/network`, `/api/firewall*` | `network.go` |
 | `/api/look` | `look.go` |
 | `/api/search`, `/api/searches` | `search.go` |

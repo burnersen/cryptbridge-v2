@@ -219,14 +219,17 @@ async function desktop(page, url) {
   // while one drags; where one lets go it must be the place itself.
   await page.evaluate(() => { document.querySelector("#viewer video").fastSeek = function (t) { this.currentTime = Math.floor(t / 4) * 4; }; });
   const wide = await page.box(".cut-track");
-  await page.mouse.click(wide.x + wide.width * 150.5 / LENGTH, wide.y + 20);
-  await page.waitForFunction(() => Math.abs(document.querySelector("#viewer video").currentTime - 150.5) < 0.2, null, { timeout: 3000 }); // a click on the bar in Firefox
-  // First the picture of the key frame, thrown away by nothing, then the place itself.
+  // currentTime says the new place at once, the picture ("seeked") comes
+  // later: on a slow computer that of this click counted for the next one.
   await page.evaluate(() => {
     const m = document.querySelector("#viewer video");
     window.saw = [];
     m.addEventListener("seeked", () => saw.push(Math.round(m.currentTime * 10) / 10));
   });
+  await page.mouse.click(wide.x + wide.width * 150.5 / LENGTH, wide.y + 20);
+  await page.waitForFunction(() => Math.abs(saw.at(-1) - 150.5) < 0.2, null, { timeout: 10000 }); // a click on the bar in Firefox
+  // First the picture of the key frame, thrown away by nothing, then the place itself.
+  await page.evaluate(() => { saw.length = 0; });
   await page.mouse.click(wide.x + wide.width * 50.5 / LENGTH, wide.y + 20);
   await page.waitForFunction(() => saw.length === 2);
   const saw = await page.evaluate(() => saw);

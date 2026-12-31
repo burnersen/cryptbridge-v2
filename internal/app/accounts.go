@@ -30,6 +30,10 @@ type AccountInfo struct {
 	Admin   bool   `json:"admin"`
 	Vaults  int    `json:"vaults"` // vaults it sees something of
 	Created int64  `json:"created"`
+	Step    bool   `json:"step"` // has a second step (second.go)
+	Must    bool   `json:"must"` // has to have one
+	// Players are its streaming passwords.
+	Players []PlayerInfo `json:"players"`
 }
 
 // Accounts lists the accounts by name.
@@ -47,7 +51,8 @@ func (a *App) Accounts() ([]AccountInfo, error) {
 				n++
 			}
 		}
-		out = append(out, AccountInfo{ID: acc.ID, Name: acc.Name, Admin: acc.Admin, Vaults: n, Created: acc.Created})
+		out = append(out, AccountInfo{ID: acc.ID, Name: acc.Name, Admin: acc.Admin, Vaults: n, Created: acc.Created,
+			Step: acc.Step.On(), Must: acc.Must, Players: a.Players(acc)})
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out, nil
@@ -128,7 +133,7 @@ func (a *App) SetAccountPassword(id, password string) error {
 	if err != nil {
 		return accountErr(err)
 	}
-	return a.changeAccount(id, func(acc *access.Account) error { acc.Hash = hash; return nil })
+	return a.changeAccount(id, func(acc *access.Account) error { acc.Hash, acc.Step.Trusted = hash, nil; return nil })
 }
 
 // SetAccountAdmin makes an account an administrator or a user.

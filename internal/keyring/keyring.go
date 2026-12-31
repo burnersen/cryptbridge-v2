@@ -113,6 +113,9 @@ type Data struct {
 	Labels map[string]string `json:"labels,omitempty"`
 	// Accounts of people who use the page from other devices.
 	Accounts []access.Account `json:"accounts,omitempty"`
+	// OwnerStep is the second step of the owner, asked for when signing in
+	// from another device (0.55), never on this computer itself.
+	OwnerStep access.SecondStep `json:"ownerStep,omitzero"`
 	// Logins are the cookies of video portals, by site (example.org), for
 	// videos that load only when logged in. Like passwords.
 	Logins map[string]Login `json:"logins,omitempty"`
@@ -129,7 +132,7 @@ type Login struct {
 // Clone returns a deep copy, so callers never change the keyring by
 // accident.
 func (d Data) Clone() Data {
-	out := Data{Remotes: d.Remotes.Clone()}
+	out := Data{Remotes: d.Remotes.Clone(), OwnerStep: d.OwnerStep.Clone()}
 	if d.Apps != nil {
 		out.Apps = make(map[string]rcloneconf.App, len(d.Apps))
 		for k, v := range d.Apps {
@@ -149,8 +152,7 @@ func (d Data) Clone() Data {
 		}
 	}
 	for _, a := range d.Accounts {
-		a.Rules = append([]access.Rule(nil), a.Rules...)
-		out.Accounts = append(out.Accounts, a)
+		out.Accounts = append(out.Accounts, a.Clone())
 	}
 	for _, v := range d.Vaults {
 		if v.Custom != nil {
