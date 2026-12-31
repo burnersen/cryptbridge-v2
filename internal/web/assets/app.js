@@ -68,7 +68,7 @@
   async function askState() {
     const s = await get("/api/state");
     const mine = document.documentElement.dataset.version;
-    if (!mine || !s.version || s.version === mine || Files.uploading()) return s;
+    if (!mine || !s.version || s.version === mine || Files.uploading() || typing()) return s;
     try {
       if (sessionStorage.getItem("cb2.renewed") === s.version) return s;
       sessionStorage.setItem("cb2.renewed", s.version);
@@ -76,6 +76,9 @@
     location.reload();
     return new Promise(() => {}); // the page ends here
   }
+
+  // typing: a password half typed on the lock screen is not thrown away.
+  const typing = () => !el("lock-view").hidden && el("lock-password") === document.activeElement && el("lock-password").value !== "" && !el("lock-submit").disabled;
 
   async function start() {
     try {
@@ -265,18 +268,36 @@
   // restate asks again who this page is: the owner who locked on another
   // device gets the sign-in of other devices back.
   async function restate() {
-    try { state = await askState(); } catch (err) { /* keep what is known */ }
+    try { state = await askState(); } catch (err) { setTimeout(backAgain, ASK_AGAIN[0]); } // keep what is known
     applyMode();
+  }
+
+  // Back on the page (again), it asks once more when no answer comes, and on
+  // the lock screen too (0.62): one lost answer right after an update left the
+  // page of the version before there.
+  const ASK_AGAIN = [500, 1000, 2000, 4000]; // ms
+  let askRun = 0;
+  async function backAgain() {
+    const run = ++askRun;
+    for (const wait of ASK_AGAIN) {
+      if (await watchLock(true) || run !== askRun) return;
+      await pause(wait);
+      if (run !== askRun || document.visibilityState !== "visible") return;
+    }
   }
 
   // The program locks the page after the set idle time; this notices it
   // even when nobody clicks.
-  async function watchLock() {
-    if (el("lock-view").hidden === false || document.visibilityState !== "visible") return;
+  // False when the program did not answer.
+  async function watchLock(back) {
+    const wasLocked = !el("lock-view").hidden;
+    if ((wasLocked && back !== true) || document.visibilityState !== "visible") return true;
     try {
       const s = await askState();
+      if (wasLocked || !el("lock-view").hidden) return true;
       if (remote() ? !(s.running && s.signedIn && !s.mustStep) : !s.unlocked) { state = s; locked(); }
-    } catch (err) { /* the program is gone; the next click says so */ }
+      return true;
+    } catch (err) { return false; } // the program is gone; the next click says so
   }
 
   async function signOut() {
@@ -1218,7 +1239,7 @@
     }
     setInterval(watchLock, STATE_EVERY);
     Status.look();
-    document.addEventListener("visibilitychange", watchLock);
+    document.addEventListener("visibilitychange", backAgain);
     start();
   }
 
