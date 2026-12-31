@@ -97,6 +97,7 @@ This list is made from the program files for Windows and Linux with `go version 
 | github.com/lanrat/extsort | v1.5.0 | Apache-2.0 |
 | github.com/leodido/go-urn | v1.5.0 | MIT |
 | github.com/mailru/easyjson | v0.9.2 | MIT |
+| github.com/makiuchi-d/gozxing | v0.1.1 | MIT |
 | github.com/mattn/go-colorable | v0.1.16 | MIT |
 | github.com/mattn/go-isatty | v0.0.23 | MIT |
 | github.com/mattn/go-runewidth | v0.0.31 | MIT |
@@ -144,6 +145,7 @@ This list is made from the program files for Windows and Linux with `go version 
 | golang.org/x/term | v0.48.0 | BSD-3-Clause |
 | golang.org/x/text | v0.44.0 | BSD-3-Clause |
 | golang.org/x/time | v0.16.0 | BSD-3-Clause |
+| golang.org/x/xerrors | v0.0.0-20200804184101-5ec99f83aff1 | BSD-3-Clause |
 | google.golang.org/api | v0.304.0 | BSD-3-Clause |
 | google.golang.org/genproto/googleapis/rpc | v0.0.0-20261005182115-fad411399dd8 | Apache-2.0 |
 | google.golang.org/grpc | v1.85.0-dev.0.20260825072537-93e31b48545e | Apache-2.0 |

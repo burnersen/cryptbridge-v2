@@ -103,6 +103,10 @@ async function line() {
   return it;
 }
 
+// Below 32768: from there on Linux gives ports to connections that go out,
+// and one of those had taken the fixed port this test used before.
+const port = 20000 + process.pid % 10000;
+
 // start runs one program with a data folder, a line and a browser of its own.
 async function start(label, exe, films, port) {
   const home = path.join(root, "home-" + label);
@@ -242,8 +246,8 @@ async function run() {
   const films = makeFiles();
   const programs = [];
   try {
-    programs.push(await start("last", process.env.BASE || await lastRelease(), films, 47841));
-    programs.push(await start("new", process.env.NEW || build(), films, 47842));
+    programs.push(await start("last", process.env.BASE || await lastRelease(), films, port));
+    programs.push(await start("new", process.env.NEW || build(), films, port + 1));
     const rounds = { last: [], new: [] };
     let result;
     // By turns, so a busy moment of the computer hits both. Something worse

@@ -5,6 +5,7 @@
 package server
 
 import (
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net"
@@ -194,21 +195,17 @@ func (s *Server) ownPassword(r *http.Request, password string) (brakes []*brake,
 }
 
 // apiSecond changes the second step of the sender. What: "begin" (with the
-// password, and a secret of one's own if wanted: the secret with its picture), "on" (with the first code: the
-// spare codes), "off" and "spare" (with the password and a code), "forget"
-// (every device is asked for a code again).
+// password: a new secret with its picture), "own" (another secret in its
+// place), "on" (with the first code: the spare codes), "off" and
+// "spare" (with the password and a code), "forget" (every device is asked
+// for a code again).
 func (s *Server) apiSecond(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		What     string `json:"what"`
-		Password string `json:"password"`
-		Code     string `json:"code"`
-		Secret   string `json:"secret"` // begin: a key of one's own, "" makes a new one
-	}
+	var req secondRequest
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	out, err := s.changeSecond(w, r, req.What, req.Password, req.Code, req.Secret)
+	out, err := s.changeSecond(w, r, req)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -216,7 +213,19 @@ func (s *Server) apiSecond(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-func (s *Server) changeSecond(w http.ResponseWriter, r *http.Request, what, password, code, own string) (map[string]any, error) {
+type secondRequest struct {
+	What     string `json:"what"`
+	Password string `json:"password"`
+	Code     string `json:"code"`
+	// own: the secret that is offered now, and the user's own one as a text
+	// or a picture of its QR code (none of the two: a new one is made).
+	Was     string `json:"was"`
+	Secret  string `json:"secret"`
+	Picture []byte `json:"picture"`
+}
+
+func (s *Server) changeSecond(w http.ResponseWriter, r *http.Request, req secondRequest) (map[string]any, error) {
+	what, password, code := req.What, req.Password, req.Code
 	sender := whoOf(r)
 	id := sender.accountID()
 	st, err := s.app.StepInfo(id)
@@ -233,32 +242,29 @@ func (s *Server) changeSecond(w http.ResponseWriter, r *http.Request, what, pass
 			return nil, err
 		}
 		secret, err := access.NewSecret()
-		if own != "" {
-			if secret, err = access.OwnSecret(own); err != nil {
-				return nil, userr.New(http.StatusBadRequest, "This key cannot be used.", "It has at least 16 characters (best 16 or 32), only the letters A to Z and the digits 2 to 7, and is for codes of six digits that change every 30 seconds.")
-			}
-		}
 		if err != nil {
 			return nil, err
 		}
-		link := access.StepLink(secret, "CryptBridge-v2", stepName(sender, r.Host))
-		picture, err := qrPicture(link)
+		return s.offerStep(sender, r.Host, secret, time.Now())
+	case "own":
+		if st.On {
+			return nil, changed
+		}
+		// The password was asked for when it began. Only the page that shows
+		// the secret of now may put another one in its place.
+		p := s.pendingStep(id)
+		if p.secret == "" || subtle.ConstantTimeCompare([]byte(p.secret), []byte(req.Was)) != 1 {
+			return nil, errTookTooLong()
+		}
+		secret, err := ownSecret(req.Secret, req.Picture)
 		if err != nil {
 			return nil, err
 		}
-		s.steps.mu.Lock()
-		if s.steps.pending == nil {
-			s.steps.pending = map[string]pendingStep{}
-		}
-		s.steps.pending[id] = pendingStep{secret: secret, since: time.Now()}
-		s.steps.mu.Unlock()
-		return map[string]any{"secret": secret, "link": link, "picture": picture}, nil
+		return s.offerStep(sender, r.Host, secret, p.since)
 	case "on":
-		s.steps.mu.Lock()
-		p := s.steps.pending[id]
-		s.steps.mu.Unlock()
-		if p.secret == "" || time.Since(p.since) > pendingTime {
-			return nil, userr.New(http.StatusConflict, "That took too long.", "Close this and begin again.")
+		p := s.pendingStep(id)
+		if p.secret == "" {
+			return nil, errTookTooLong()
 		}
 		codes, err := s.app.StartStep(id, p.secret, code)
 		if errors.Is(err, access.ErrWrongCode) {
@@ -308,6 +314,61 @@ func (s *Server) changeSecond(w http.ResponseWriter, r *http.Request, what, pass
 		return map[string]any{"ok": true}, s.app.ForgetDevices(id)
 	}
 	return nil, userr.New(http.StatusBadRequest, "The request is not valid.", "Reload the page.")
+}
+
+func errTookTooLong() error {
+	return userr.New(http.StatusConflict, "That took too long.", "Close this and begin again.")
+}
+
+// pendingStep is the second step being set up; without a secret there is
+// none, or its time is over.
+func (s *Server) pendingStep(id string) pendingStep {
+	s.steps.mu.Lock()
+	defer s.steps.mu.Unlock()
+	p := s.steps.pending[id]
+	if time.Since(p.since) > pendingTime {
+		return pendingStep{}
+	}
+	return p
+}
+
+// offerStep shows a secret as a picture and a text. It counts only once its
+// first code came.
+func (s *Server) offerStep(sender who, host, secret string, since time.Time) (map[string]any, error) {
+	link := access.StepLink(secret, "CryptBridge-v2", stepName(sender, host))
+	picture, err := qrPicture(link)
+	if err != nil {
+		return nil, err
+	}
+	s.steps.mu.Lock()
+	defer s.steps.mu.Unlock()
+	if s.steps.pending == nil {
+		s.steps.pending = map[string]pendingStep{}
+	}
+	s.steps.pending[sender.accountID()] = pendingStep{secret: secret, since: since}
+	return map[string]any{"secret": secret, "link": link, "picture": picture}, nil
+}
+
+// ownSecret is the key the user gave, or a new one when nothing was given.
+func ownSecret(typed string, picture []byte) (string, error) {
+	if len(picture) > 0 {
+		var err error
+		if typed, err = access.ReadQR(picture); err != nil {
+			return "", userr.Wrap(err, http.StatusBadRequest, "No QR code was found in the picture.", "Take one on which the whole QR code is sharp and large, or type the text.")
+		}
+	} else if typed == "" {
+		return access.NewSecret()
+	}
+	secret, err := access.OwnSecret(typed)
+	switch {
+	case errors.Is(err, access.ErrManySecrets):
+		return "", userr.Wrap(err, http.StatusBadRequest, "This QR code holds several entries.", "Choose only one entry in the app when you make it.")
+	case err != nil && len(picture) > 0:
+		return "", userr.Wrap(err, http.StatusBadRequest, "This QR code is not for 2FA.", "It has to be the one a program shows when 2FA is switched on, for codes of six digits that change every 30 seconds.")
+	case err != nil:
+		return "", userr.Wrap(err, http.StatusBadRequest, "This text cannot be used.", "It has at least 16 characters (best 16 or 32), only the letters A to Z and the digits 2 to 7, and is for codes of six digits that change every 30 seconds.")
+	}
+	return secret, nil
 }
 
 // onlyThisDevice signs every other device of the sender out, this one gets

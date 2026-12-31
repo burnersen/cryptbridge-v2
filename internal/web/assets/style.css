@@ -1144,6 +1144,7 @@ select.chip option { background: var(--card); color: var(--fg); }
 
 /* Sign-in and security (second.js, 0.55) */
 .qr { display: block; width: min(240px, 70vw); height: auto; margin: 12px auto; border-radius: 8px; }
+.copyrow + .center { margin-top: 12px; }
 a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
 .center { text-align: center; }
 .codes-box { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
