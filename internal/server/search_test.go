@@ -6,7 +6,9 @@ package server
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -14,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/burnersen/cryptbridge-v2/internal/drive"
 )
 
 func (p *page) search(id, query string) (names string, updating bool) {
@@ -98,5 +102,57 @@ func TestSavedSearches(t *testing.T) {
 	p.mustPost("/api/searches", map[string]any{"searches": []any{}})
 	if got := p.srv.loadPrefs().Searches; len(got) != 0 {
 		t.Errorf("removed: %+v", got)
+	}
+}
+
+// Thousands of hits (0.58): the first answer is short, the page then asks for
+// all, packed, and may hand all of them to one action.
+func TestSearchAllHits(t *testing.T) {
+	p, _ := vaultPage(t)
+	dir := t.TempDir()
+	const count = 5200
+	name := func(i int) string { return fmt.Sprintf("%s %05d.mp4", strings.Repeat("long name ", 20), i) }
+	for i := range count {
+		if err := os.WriteFile(filepath.Join(dir, name(i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	added := p.mustPost("/api/folders/add", map[string]string{"name": "Many", "path": dir})
+	id := added["vault"].(map[string]any)["id"].(string)
+	if first := strings.Count(p.settled(id, "type:video"), ".mp4"); first != drive.SearchFirstHits {
+		t.Fatalf("the first answer: %d", first)
+	}
+	req, err := http.NewRequest(http.MethodGet, p.base+"/api/search?all=1&deep=1&path=&q=type:video&vault="+id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Accept-Encoding", "gzip")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close() // read only
+	if resp.Header.Get("Content-Encoding") != "gzip" {
+		t.Fatalf("not packed: %d %v", resp.StatusCode, resp.Header)
+	}
+	z, err := gzip.NewReader(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res struct {
+		Hits      []struct{ Path string }
+		Found     int
+		Truncated bool
+	}
+	if err := json.NewDecoder(z).Decode(&res); err != nil || len(res.Hits) != count || res.Found != count || res.Truncated {
+		t.Fatalf("all: %d of %d, %v", len(res.Hits), res.Found, err)
+	}
+	paths := make([]string, count) // more than a megabyte of names
+	for i, h := range res.Hits {
+		paths[i] = h.Path
+	}
+	list := p.mustPost("/api/files/names/list", map[string]any{"vault": id, "paths": paths})
+	if got := len(list["entries"].([]any)); got != cleanListMax || list["truncated"] != true {
+		t.Errorf("handed over: %d, %v", got, list["truncated"])
 	}
 }

@@ -210,7 +210,7 @@ func (s *Server) apiShrinkStart(w http.ResponseWriter, r *http.Request) {
 		Delete bool     `json:"delete"`
 		Force  []string `json:"force"`
 	}
-	if err := readJSON(r, &req); err != nil {
+	if err := readList(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}

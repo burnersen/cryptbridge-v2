@@ -176,6 +176,7 @@ const (
 	defaultLockMinutes = 15
 	maxLockMinutes     = 24 * 60
 	maxBody            = 1 << 20 // JSON actions are small; an rclone.conf fits easily
+	maxListBody        = 8 << 20 // maxBatch files with long paths
 )
 
 // New makes the server. The key of the page is read from the data folder
@@ -580,8 +581,13 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // readJSON reads the body into v, limited in size.
-func readJSON(r *http.Request, v any) error {
-	dec := json.NewDecoder(io.LimitReader(r.Body, maxBody))
+func readJSON(r *http.Request, v any) error { return readBody(r, v, maxBody) }
+
+// readList is readJSON for a request that names many files (maxBatch).
+func readList(r *http.Request, v any) error { return readBody(r, v, maxListBody) }
+
+func readBody(r *http.Request, v any, most int64) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, most))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		return userr.Wrap(err, http.StatusBadRequest, "The request is not valid.", "Reload the page.")

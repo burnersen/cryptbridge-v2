@@ -224,8 +224,8 @@ func TestPublicURL(t *testing.T) {
 }
 
 func TestDirect(t *testing.T) {
-	AllowLocal = true
-	t.Cleanup(func() { AllowLocal = false })
+	AllowLocal.Store(true)
+	t.Cleanup(func() { AllowLocal.Store(false) })
 	film := strings.Repeat("film", 1000)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -288,7 +288,7 @@ func TestDirect(t *testing.T) {
 		t.Errorf("left: %v", left)
 	}
 	// Without the test switch nothing is loaded from this computer.
-	AllowLocal = false
+	AllowLocal.Store(false)
 	if _, err := load("/film.mp4", ""); userr.Status(err) != http.StatusForbidden {
 		t.Errorf("local address: %v", err)
 	}
@@ -481,10 +481,10 @@ func TestQualities(t *testing.T) {
 // A file whose connection breaks off goes on at its place; when the file on
 // the server is another one by then, nothing is put together.
 func TestDirectGoesOn(t *testing.T) {
-	AllowLocal = true
+	AllowLocal.Store(true)
 	pauses := goOnAfter
 	goOnAfter = []time.Duration{time.Millisecond, time.Millisecond}
-	defer func() { AllowLocal, goOnAfter = false, pauses }()
+	defer func() { goOnAfter = pauses; AllowLocal.Store(false) }()
 	film := strings.Repeat("0123456789", 40000)
 	for _, c := range []struct {
 		name    string

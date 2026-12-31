@@ -37,6 +37,7 @@ const WAIT = 1000, RATE = 8e6; // ms until a place of a film comes, then bytes p
 // limits leave room for a slow computer; the comparison is the sharp one.
 const MEASURES = [
   { id: "folder", name: "open a folder of 2000 files", unit: "ms", limit: 5000, slack: 300 },
+  { id: "search", name: "search in it, first hits", unit: "ms", limit: 3000, slack: 300 },
   { id: "open", name: "open a film, first picture", unit: "ms", limit: 6 * WAIT },
   { id: "jump", name: "jump in the player, first picture", unit: "ms", limit: 5 * WAIT },
   { id: "click", name: "jump while cutting, first picture", unit: "ms", limit: 1.8 * WAIT },
@@ -190,6 +191,20 @@ async function round(it, n) {
     location.hash = new URLSearchParams({ v: vault, p: "Many" }).toString();
     await new Promise((ok) => { const look = () => { if (document.querySelectorAll("#entries .entry").length >= 50) requestAnimationFrame(() => ok()); else requestAnimationFrame(look); }; look(); });
     return performance.now() - since;
+  });
+  got.search = await page.evaluate(async () => {
+    const field = document.querySelector("#search"), info = document.querySelector("#folder-info");
+    const ask = async (q, done) => {
+      const since = performance.now();
+      field.value = q;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((ok) => { const look = () => { if (done()) requestAnimationFrame(() => ok()); else requestAnimationFrame(look); }; look(); });
+      return performance.now() - since;
+    };
+    await ask("File 1999", () => document.querySelectorAll("#entries .entry").length === 1); // the index is there
+    const took = await ask("ext:txt", () => document.querySelectorAll("#entries .entry").length >= 50 && /^2/.test(info.textContent));
+    await ask("", () => !/found|gefunden/.test(info.textContent));
+    return took;
   });
   await fresh(it);
   got.open = await openFilm(it);

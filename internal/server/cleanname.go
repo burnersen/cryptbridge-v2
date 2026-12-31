@@ -49,7 +49,7 @@ func (s *Server) apiCleanList(w http.ResponseWriter, r *http.Request) {
 		Deep   bool `json:"deep"`
 		Inside bool `json:"inside"`
 	}
-	if err := readJSON(r, &req); err != nil {
+	if err := readList(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -76,21 +76,27 @@ func (s *Server) apiCleanList(w http.ResponseWriter, r *http.Request) {
 		out = append(out, cleanEntry{Path: e.Path, Name: e.Name, Dir: e.Dir, Video: !e.Dir && cleanname.IsVideo(e.Name)})
 		return true
 	}
+	lists := map[string]map[string]drive.Entry{}
 	for _, p := range req.Paths {
 		p = drive.MustClean(p)
 		dir := path.Dir(p)
 		if dir == "." {
 			dir = ""
 		}
-		list, err := d.List(dir)
-		if err != nil {
-			s.fail(w, r, fileErr(err))
-			return
-		}
-		for _, e := range list {
-			if e.Path != p {
-				continue
+		at, ok := lists[dir]
+		if !ok { // once per folder, not once per chosen file (thousands of hits of a search, 0.58)
+			list, err := d.List(dir)
+			if err != nil {
+				s.fail(w, r, fileErr(err))
+				return
 			}
+			at = make(map[string]drive.Entry, len(list))
+			for _, e := range list {
+				at[e.Path] = e
+			}
+			lists[dir] = at
+		}
+		if e, ok := at[p]; ok {
 			if !add(e) {
 				break
 			}
@@ -190,7 +196,7 @@ func (s *Server) apiCleanNames(w http.ResponseWriter, r *http.Request) {
 		Vault   string       `json:"vault"`
 		Entries []cleanEntry `json:"entries"`
 	}
-	if err := readJSON(r, &req); err != nil {
+	if err := readList(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -335,7 +341,7 @@ func (s *Server) apiCleanApply(w http.ResponseWriter, r *http.Request) {
 		Vault   string           `json:"vault"`
 		Renames []drive.Renaming `json:"renames"`
 	}
-	if err := readJSON(r, &req); err != nil {
+	if err := readList(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}

@@ -45,7 +45,12 @@ const Files = (() => {
 
   // ---------- selection ----------
 
-  function setShown(list) {
+  // setShown: list is what the page shows now; more: it is the same with
+  // further entries behind (the rest of a search). Where all were selected,
+  // all still are.
+  function setShown(list, more) {
+    const lead = more && selected.size ? picked()[0] : null;
+    if (lead && selected.size === sameVault(lead).length) for (const e of list) if (inVault(e) === inVault(lead)) selected.add(keyOf(e));
     shown = list;
     const still = new Set(list.map(keyOf));
     selected = new Set([...selected].filter((p) => still.has(p)));
@@ -82,15 +87,10 @@ const Files = (() => {
     listEl().classList.toggle("selecting", active);
     el("select-button").classList.toggle("active", active);
     el("home-select").classList.toggle("active", active);
-    listEl().querySelectorAll(".entry").forEach((li) => {
-      const on = selected.has(li.dataset.path);
-      li.classList.toggle("picked", on);
-      const box = li.querySelector(".pick-box");
-      if (box) box.checked = on;
-    });
+    mark(listEl().querySelectorAll(".entry"));
     el("select-bar").hidden = !active;
     const headBox = document.querySelector(route().vault ? "#entries-head .head-box" : "#home-hits-head .head-box");
-    const most = n ? shown.filter((e) => inVault(e) === inVault(picked()[0])).length : shown.length;
+    const most = n ? sameVault(picked()[0]).length : shown.length;
     if (headBox) { headBox.checked = n > 0 && n === most; headBox.indeterminate = n > 0 && n < most; }
     el("select-count").textContent = n === 1 ? T("1 selected") : T("{n} selected", { n });
     for (const id of ["select-download", "select-move", "select-copy", "select-delete", "select-link", "select-clean"]) el(id).disabled = n === 0;
@@ -103,6 +103,17 @@ const Files = (() => {
     el("select-all").hidden = n > 0 && n === most;
   }
 
+  // mark shows on rows whether they are selected.
+  function mark(rows) {
+    for (const li of rows) {
+      const on = selected.has(li.dataset.path);
+      li.classList.toggle("picked", on);
+      const box = li.querySelector(".pick-box");
+      if (box) box.checked = on;
+    }
+  }
+
+  const sameVault = (lead) => { const v = inVault(lead); return shown.filter((e) => inVault(e) === v); };
   const picked = () => shown.filter((e) => selected.has(keyOf(e)));
 
   // Click on a row: with Ctrl or Cmd, Shift or while selecting it selects;
@@ -1154,5 +1165,5 @@ const Files = (() => {
     showSelection();
   }
 
-  return { init, setShown, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, showPanel, nameDialog, relabel: renderPanel };
+  return { init, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, showPanel, nameDialog, relabel: renderPanel };
 })();

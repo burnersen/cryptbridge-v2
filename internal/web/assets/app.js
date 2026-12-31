@@ -520,7 +520,9 @@
     const y = window.scrollY;
     const focused = document.activeElement && document.activeElement.closest && document.activeElement.closest(".entries [data-path]");
     const focusPath = focused ? focused.dataset.path : "";
+    keepRows = true;
     show();
+    keepRows = false;
     window.scrollTo(0, y);
     if (focusPath) {
       const row = rows().find((x) => x.dataset.path === focusPath);
@@ -579,7 +581,7 @@
     showError(box, null);
     el("folder-empty").hidden = true;
     el("folder-info").textContent = T("Reading …");
-    el("entries").replaceChildren();
+    drawRows(el("entries"), [], false);
     const at = route.vault + "/" + route.path;
     try {
       const res = await get("/api/list", { vault: route.vault, path: route.path });
@@ -603,10 +605,9 @@
     el("folder-info").textContent = found
       ? foundText(list.length, hitsAre || {})
       : T("{dirs} folders, {files} files", { dirs, files });
-    const ul = el("entries");
-    ul.replaceChildren(...list.map((e) => entryRow(e, list, found)));
+    const more = drawRows(el("entries"), list, found);
     if (list.length) el("entries-head").replaceChildren(Browse.head(redraw, () => Thumbs.folderItem(route.vault, route.path))); else el("entries-head").replaceChildren();
-    Files.setShown(list);
+    Files.setShown(list, more);
     const empty = el("folder-empty");
     empty.hidden = list.length > 0;
     empty.textContent = found ? T("Nothing found.")
@@ -647,6 +648,75 @@
       h("p", { class: "hint", text: T("Upper and lower case and accents do not count. German words work too: typ:bild, endung:ts, größe>1gb, datum:heute, ordner:serien, leer:.") }),
       h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", text: T("Close"), onclick: () => UI.closeDialog() })),
     ], () => el("search").focus());
+  }
+
+  // The rows of a list. A folder shows all of its rows. The hits of a search
+  // may be thousands (0.58, the user's wish: all of them, not the first
+  // 500): the first ones are drawn, the others as one scrolls towards them.
+  // The list is as high as all of them from the start (padding), so the
+  // scroll bar is right and may be dragged anywhere. What works on "all"
+  // (Files.setShown) knows the whole list. Returns true when only more rows
+  // came behind the ones that stand already.
+  const ROWS = 200;    // rows drawn at once
+  const LEAP = 600;    // the most at once, for a jump far down
+  const AHEAD = 3000;  // pixels below the screen that are drawn already
+  let keepRows = false; // the list comes anew in place (inPlace): as many rows as before
+  let growing = 0;
+
+  function drawRows(ul, list, found) {
+    const was = ul._rows;
+    if (found && keepRows && was && was.n && was.n <= list.length && was.live.length <= list.length && was.live.slice(0, was.n).every((e, i) => e === list[i])) {
+      was.live.length = 0; // the rows drawn hold on to this list
+      for (const e of list) was.live.push(e);
+      padRows(ul);
+      growSoon();
+      return true;
+    }
+    const n = found ? Math.min(list.length, Math.max(ROWS, keepRows && was ? was.n : 0)) : list.length;
+    const live = list.slice();
+    ul._rows = found ? { live, n } : null;
+    ul.replaceChildren(...live.slice(0, n).map((e) => entryRow(e, live, found)));
+    padRows(ul);
+    growSoon();
+    return false;
+  }
+
+  function padRows(ul) {
+    const r = ul._rows;
+    const left = r ? r.live.length - r.n : 0;
+    if (!left) { ul.style.paddingBottom = ""; return; }
+    // Measured once: every look at the page after a change costs time.
+    if (!r.high) r.high = (ul.lastElementChild.offsetTop + ul.lastElementChild.offsetHeight - ul.firstElementChild.offsetTop) / r.n;
+    ul.style.paddingBottom = Math.round(r.high * left) + "px";
+  }
+
+  function moreRows(ul, count) {
+    const r = ul._rows;
+    const add = r.live.slice(r.n, r.n + count).map((e) => entryRow(e, r.live, true));
+    r.n += add.length;
+    ul.append(...add);
+    Files.mark(add);
+    padRows(ul);
+  }
+
+  // growRows draws what the view comes near to, a part per picture of the
+  // screen, so the page stays quick however far one jumps.
+  function growSoon() { if (!growing) growing = requestAnimationFrame(growRows); }
+  function growRows() {
+    growing = 0;
+    for (const ul of [el("entries"), el("home-hits")]) {
+      const r = ul._rows;
+      if (!r || r.n >= r.live.length || !ul.offsetParent) continue;
+      const missing = window.innerHeight + AHEAD - Look.fromRect(ul.lastElementChild.getBoundingClientRect().bottom);
+      if (missing <= 0) continue;
+      moreRows(ul, Math.min(LEAP, Math.max(ROWS, Math.ceil(missing / (r.high || 40)))));
+      growSoon();
+    }
+  }
+  // allRows: for the key End.
+  function allRows() {
+    const ul = el(route.vault ? "entries" : "home-hits"), r = ul._rows;
+    if (r && r.n < r.live.length) moreRows(ul, r.live.length);
   }
 
   // openAt opens the folder of a hit of a search with the file in view and
@@ -771,17 +841,39 @@
       if (document.visibilityState !== "visible" || Player.isOpen()) askAgain(run, tries, ask); else ask(tries + 1);
     }, AGAIN[Math.min(tries, AGAIN.length - 1)]);
   }
-  const searchFor = (vault, path, q, deep) => get("/api/search", { vault, path, q, deep: deep ? "1" : "0", sort: Browse.sort(),
-    mixed: document.documentElement.dataset.folders === "mixed" ? "1" : "0" });
+  // The first answer has FIRST hits at most, so it is quick while one types;
+  // all of them follow a moment later (all), and from then on every time.
+  const FIRST = 500, REST_AFTER = 400; // drive.SearchFirstHits; ms
+  const searchFor = async (vault, path, q, deep, all) => {
+    const res = await get("/api/search", { vault, path, q, deep: deep ? "1" : "0", sort: Browse.sort(),
+      mixed: document.documentElement.dataset.folders === "mixed" ? "1" : "0", all: all ? "1" : "0" });
+    res.coming = !all && (res.found > res.hits.length || (res.truncated && res.hits.length >= FIRST));
+    return res;
+  };
+  function askRest(run, ask) {
+    clearTimeout(againTimer);
+    againTimer = setTimeout(() => { if (run === searchRun) ask(); }, REST_AFTER);
+  }
+  // keepOld: a hit that is still the same stays the same object, so its row
+  // can stay. Folders only when just the rest was asked for: their size may
+  // be another one now.
+  function keepOld(old, now, dirs) {
+    const at = new Map(old.map((e) => [(e.vault || "") + "/" + e.path, e]));
+    return now.map((e) => {
+      const o = at.get((e.vault || "") + "/" + e.path);
+      return o && o.dir === e.dir && (dirs || !e.dir) && o.size === e.size && o.modified === e.modified ? o : e;
+    });
+  }
   const same = (a, b) => JSON.stringify(a.map((e) => [e.vault, e.path, e.size, e.modified])) === JSON.stringify(b.map((e) => [e.vault, e.path, e.size, e.modified]));
 
   // foundText: how many there are, and what is not to be seen of them.
   function foundText(shown, are) {
-    return (are.found > shown ? T("{n} found, the first {shown} are shown", { n: are.found.toLocaleString(I18N.lang()), shown }) : T("{n} found", { n: shown })) +
+    const n = (x) => x.toLocaleString(I18N.lang());
+    return (are.found > shown && !are.coming ? T("{n} found, the first {shown} are shown", { n: n(are.found), shown: n(shown) }) : T("{n} found", { n: n(Math.max(shown, are.found || 0)) })) +
       (are.cut ? " · " + T("there may be more") : "") + (are.updating ? " · " + T("still reading …") : "");
   }
 
-  async function search(tries) {
+  async function search(tries, rest) {
     const quiet = tries > 0; // the same question again
     const q = Search.query();
     if (!route.vault) { searchAll(q); return; }
@@ -793,16 +885,17 @@
     }
     if (!hits) el("folder-info").textContent = T("Searching …");
     try {
-      const res = await searchFor(route.vault, route.path, q, el("deep-search").checked);
+      const res = await searchFor(route.vault, route.path, q, el("deep-search").checked, rest || (quiet && hits && hits.length > FIRST));
       if (run !== searchRun) return;
       showError(el("folder-error"), null);
       const old = hits;
-      hits = res.hits;
-      hitsAre = { found: res.found, updating: res.updating, cut: res.truncated && res.found <= res.hits.length };
+      hits = quiet && old ? keepOld(old, res.hits, rest) : res.hits;
+      hitsAre = { found: res.found, updating: res.updating, coming: res.coming, cut: res.truncated && res.found <= res.hits.length };
       if (quiet && old && same(old, hits)) { hits = old; el("folder-info").textContent = foundText(old.length, hitsAre); }
       else if (quiet) inPlace(() => showEntries(Browse.sorted(hits), true));
-      else showEntries(Browse.sorted(hits), true);
-      if (res.updating) askAgain(run, tries || 0, search);
+      else { showEntries(Browse.sorted(hits), true); window.scrollTo(0, 0); } // another question: its hits from the top
+      if (res.coming) askRest(run, () => search((tries || 0) + 1, true));
+      else if (res.updating) askAgain(run, tries || 0, search);
     } catch (err) {
       if (run === searchRun) showError(el("folder-error"), err);
     }
@@ -811,16 +904,17 @@
   // searchAll looks through every vault at once, from the start page; each
   // vault's hits show as soon as they come. quiet: the same search again,
   // what was found stays until the new answer is there.
-  async function searchAll(q, quiet, tries) {
+  async function searchAll(q, quiet, tries, rest) {
     const run = ++searchRun;
     home = { q, hits: quiet ? home.hits : [], per: quiet ? home.per : new Map(), done: !q };
     const mine = home;
-    if (!quiet) showHomeHits();
+    if (!quiet) { showHomeHits(); window.scrollTo(0, 0); }
     if (!q) return;
     let left = vaults.length;
     await Promise.all(vaults.map(async (v) => {
       let res = null;
-      try { res = await searchFor(v.id, "", q, true); } catch (err) { res = null; } // a vault that cannot be read now: the others still count
+      const had = quiet && mine.per.get(v.id);
+      try { res = await searchFor(v.id, "", q, true, rest || (had && had.hits.length > FIRST)); } catch (err) { res = null; } // a vault that cannot be read now: the others still count
       if (run !== searchRun) return;
       left--;
       if (res) mine.per.set(v.id, Object.assign(res, { hits: res.hits.map((e) => Object.assign({}, e, { vault: v.id })) }));
@@ -829,18 +923,20 @@
       if (quiet && !mine.done) return;
       const old = mine.hits;
       mine.hits = [...mine.per.values()].flatMap((x) => x.hits);
+      if (quiet) mine.hits = keepOld(old, mine.hits, rest);
       if (route.vault) return; // the user went into a folder meanwhile
       if (!quiet) { showHomeHits(); return; }
       if (same(old, mine.hits)) { mine.hits = old; homeInfo(); } else inPlace(showHomeHits);
     }));
     if (run !== searchRun || route.vault) return;
-    if ([...mine.per.values()].some((x) => x.updating)) askAgain(run, tries || 0, (n) => searchAll(q, true, n));
+    if ([...mine.per.values()].some((x) => x.coming)) askRest(run, () => searchAll(q, true, (tries || 0) + 1, true));
+    else if ([...mine.per.values()].some((x) => x.updating)) askAgain(run, tries || 0, (n) => searchAll(q, true, n));
   }
 
   function homeInfo() {
     const all = [...home.per.values()];
     el("home-hits-info").textContent = home.done ? foundText(home.hits.length, {
-      found: all.reduce((n, x) => n + x.found, 0), updating: all.some((x) => x.updating), cut: all.some((x) => x.truncated && x.found <= x.hits.length) }) : T("Searching …");
+      found: all.reduce((n, x) => n + x.found, 0), updating: all.some((x) => x.updating), coming: all.some((x) => x.coming), cut: all.some((x) => x.truncated && x.found <= x.hits.length) }) : T("Searching …");
   }
 
   // The start page shows either the vaults or the hits of the search.
@@ -850,15 +946,15 @@
     el("vaults-block").hidden = on;
     el("continue-block").hidden = on || el("continue-list").children.length === 0;
     if (route.vault) return;
-    if (!on) { el("home-hits").replaceChildren(); Files.setShown([]); return; }
+    if (!on) { drawRows(el("home-hits"), [], true); Files.setShown([]); return; }
     const list = Browse.sorted(home.hits);
     homeInfo();
-    el("home-hits").replaceChildren(...list.map((e) => entryRow(e, list, true)));
+    const more = drawRows(el("home-hits"), list, true);
     // The order decides which of too many are shown: then ask anew.
     if (list.length) el("home-hits-head").replaceChildren(Browse.head(redraw)); else el("home-hits-head").replaceChildren();
     el("home-hits-empty").hidden = !home.done || list.length > 0;
     el("home-select").hidden = list.length === 0;
-    Files.setShown(list);
+    Files.setShown(list, more);
   }
 
   async function refresh() {
@@ -914,6 +1010,7 @@
       return;
     }
     const before = document.activeElement;
+    if (e.key === "End" && !e.altKey && !e.ctrlKey && !e.metaKey) allRows();
     const to = Browse.step(e, rows());
     if (!to) return;
     e.preventDefault();
@@ -1021,6 +1118,8 @@
       .observe(el("folder-top"));
     el("refresh-button").addEventListener("click", refresh);
     document.addEventListener("cb2-folders", redraw);
+    window.addEventListener("scroll", growSoon, { passive: true });
+    window.addEventListener("resize", growSoon);
     document.addEventListener("keydown", keys);
     document.addEventListener("vaults-changed", () => { vaults = []; render(); });
     document.addEventListener("viewer-closed", (e) => {

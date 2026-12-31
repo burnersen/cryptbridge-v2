@@ -8,6 +8,7 @@ package server
 // the searches a person keeps (0.54), by account as the look is (look.go).
 
 import (
+	"compress/gzip"
 	"context"
 	"net/http"
 	"strings"
@@ -29,7 +30,7 @@ func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := r.URL.Query()
-	how := drive.SearchHow{Deep: v.Get("deep") == "1", Sort: v.Get("sort"), Mixed: v.Get("mixed") == "1"}
+	how := drive.SearchHow{Deep: v.Get("deep") == "1", Sort: v.Get("sort"), Mixed: v.Get("mixed") == "1", All: v.Get("all") == "1"}
 	if !who.owner {
 		how.May = func(p string) bool { return who.reaches(id, p) }
 	}
@@ -49,8 +50,24 @@ func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	if !who.owner {
 		res.Files = 0 // how much is in the vault is not theirs to know
 	}
+	if how.All && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		// Thousands of names: a tenth of it on the way to a phone.
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Add("Vary", "Accept-Encoding")
+		z := gzip.NewWriter(w)
+		defer func() { _ = z.Close() }() // ignore: the connection is gone, as in writeJSON
+		w = packed{w, z}
+	}
 	writeJSON(w, res)
 }
+
+// packed writes the body of an answer through gzip.
+type packed struct {
+	http.ResponseWriter
+	z *gzip.Writer
+}
+
+func (p packed) Write(b []byte) (int, error) { return p.z.Write(b) }
 
 // keptSearch is a search with a name; the query as typed, the buttons of
 // the page as words of it.

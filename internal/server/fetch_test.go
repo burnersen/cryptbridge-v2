@@ -25,7 +25,7 @@ import (
 // that is no video, and a page (which is for yt-dlp).
 func videoSite(t *testing.T) string {
 	t.Helper()
-	ytdlp.AllowLocal = true
+	ytdlp.AllowLocal.Store(true)
 	big := strings.Repeat("0123456789abcdef", 6<<16)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -43,7 +43,7 @@ func videoSite(t *testing.T) string {
 			http.NotFound(w, r)
 		}
 	}))
-	t.Cleanup(func() { srv.Close(); ytdlp.AllowLocal = false })
+	t.Cleanup(func() { srv.Close(); ytdlp.AllowLocal.Store(false) })
 	return srv.URL
 }
 
@@ -306,7 +306,7 @@ func TestFetchLook(t *testing.T) {
 	if left, _ := os.ReadDir(p.srv.workDir()); len(left) != 0 {
 		t.Errorf("left in the work folder: %v", left)
 	}
-	ytdlp.AllowLocal = false
+	ytdlp.AllowLocal.Store(false)
 	if code, _ := p.post("/api/files/fetch/look", map[string]any{"url": "http://192.168.0.1/"}); code != http.StatusForbidden {
 		t.Errorf("own network: %d", code)
 	}
@@ -371,8 +371,8 @@ func TestFetchWithRealYtDlp(t *testing.T) {
 		t.Skip("no real yt-dlp and FFmpeg")
 	}
 	p, id := vaultPage(t)
-	ytdlp.AllowLocal = true
-	t.Cleanup(func() { ytdlp.AllowLocal = false })
+	ytdlp.AllowLocal.Store(true)
+	t.Cleanup(func() { ytdlp.AllowLocal.Store(false) })
 	p.srv.ytdlp, p.srv.ffmpeg = ytdlp.Fixed(exe), ffmpeg.Fixed(ff)
 	dir := t.TempDir()
 	run := func(args ...string) {
