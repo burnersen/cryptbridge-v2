@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -53,6 +54,12 @@ func TestDisks(t *testing.T) {
 	putFile(t, dir, "Films/desktop.ini", "windows")
 	putFile(t, dir, "Films/.hidden/secret film.mp4", "x")
 	putFile(t, dir, "Old/x.txt", "x")
+	if runtime.GOOS == "windows" {
+		// A dot hides nothing there, the mark of the file does.
+		if out, err := exec.Command("attrib", "+h", filepath.Join(dir, "Films", ".hidden")).CombinedOutput(); err != nil {
+			t.Fatalf("attrib: %v %s", err, out)
+		}
+	}
 
 	if code, body := p.get("/api/disks"); code != http.StatusOK || !strings.Contains(string(body), `"id":"disk-root"`) {
 		t.Fatalf("%d %s", code, body)
@@ -62,9 +69,6 @@ func TestDisks(t *testing.T) {
 	}
 
 	want := "film.mp4 two.mp4"
-	if runtime.GOOS == "windows" {
-		want = ".hidden " + want // no hidden name there
-	}
 	if got := p.list(testDisk, base+"/Films"); got != want {
 		t.Fatalf("list: %q", got)
 	}
@@ -79,7 +83,7 @@ func TestDisks(t *testing.T) {
 	}
 	var hits struct{ Hits []struct{ Path string } }
 	_, body := p.get("/api/search?" + url.Values{"vault": {testDisk}, "path": {base}, "q": {"film.mp4"}, "deep": {"1"}}.Encode())
-	if err := json.Unmarshal(body, &hits); err != nil || len(hits.Hits) == 0 || hits.Hits[0].Path != base+"/Films/film.mp4" || (runtime.GOOS != "windows" && len(hits.Hits) != 1) {
+	if err := json.Unmarshal(body, &hits); err != nil || len(hits.Hits) != 1 || hits.Hits[0].Path != base+"/Films/film.mp4" {
 		t.Fatalf("search: %s", body)
 	}
 
