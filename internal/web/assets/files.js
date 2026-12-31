@@ -1057,6 +1057,7 @@ const Files = (() => {
   // ---------- keys ----------
 
   function key(ev) {
+    if (ev.key.toLowerCase() === "v" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) return showOverview();
     if (!UI.mode.change) return false;
     if (!el("row-menu").hidden && ev.key === "Escape") { hideRowMenu(); menuEntry = null; return true; }
     if (ev.key === "Escape" && (selected.size || selecting)) { clear(); return true; }
@@ -1078,6 +1079,18 @@ const Files = (() => {
       return true;
     }
     return false;
+  }
+
+  // showOverview: V opens the overview of the film under the mouse, else of the row
+  // with the focus (0.64, the user's wish; Space marks a row).
+  function showOverview() {
+    const at = document.activeElement && document.activeElement.closest(".entry");
+    const e = underMouse() || (at && listEl().contains(at) && shown.find((x) => keyOf(x) === at.dataset.path));
+    if (!e || e.dir || e.kind !== "video") return false;
+    hideRowMenu();
+    menuEntry = null;
+    Overview.show(inVault(e), e, beside(e));
+    return true;
   }
 
   // underMouse: the entry of the row the mouse is over, on a computer with
@@ -1123,7 +1136,7 @@ const Files = (() => {
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
-    const keys = { "row-delete": T("Del"), "row-rename": "F2", "row-move": T("Ctrl+M"), "row-take": T("Ctrl+C"), "row-cut": T("Ctrl+X") };
+    const keys = { "row-delete": T("Del"), "row-rename": "F2", "row-move": T("Ctrl+M"), "row-take": T("Ctrl+C"), "row-cut": T("Ctrl+X"), "row-overview": "V" };
     for (const [id, k] of Object.entries(keys)) el(id).append(h("kbd", { class: "menu-key", text: k }));
     el("select-download").addEventListener("click", download);
     el("select-rename").addEventListener("click", rename);

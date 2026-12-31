@@ -5,8 +5,8 @@
 // The overviews of films (overview.js) of the real program in a real
 // browser (Chromium, through Playwright): beside the pointer, from the menu,
 // a tap on a moment starts the film there, in the player too; the window
-// that makes many, with its preview; and all of it on a phone, upright and
-// on its side. Needs ffmpeg for the test films, the program downloads its own:
+// that makes many, with its preview; from one film to the next with the arrow
+// keys or a swipe; and all of it on a phone, upright and on its side. Needs ffmpeg for the test films, the program downloads its own:
 //
 //   node internal/web/test/overview.browser.js [FOLDER FOR PICTURES] [A FILM OF ONE'S OWN]
 "use strict";
@@ -162,6 +162,136 @@ async function again(page) {
   }
 }
 
+// at waits until the window shows the overview of the film name, its pictures too.
+const LONG = { "One.mp4": "1:00", "Two.mp4": "1:30", "Three.mkv": "0:45" }; // tells whose pictures they are
+const at = (page, name, place) => page.waitForFunction(([name, place, long]) => {
+  const t = document.querySelector(".ov-one h2"), f = document.querySelector(".ov-one .ov-facts"), p = document.querySelector(".ov-one .ov-place");
+  return t && f && t.textContent === name && f.textContent.startsWith(long) && p.textContent.replace(/[^\d]+/g, " ").trim() === place;
+}, [name, place, LONG[name]], { timeout: 30000 });
+const title = (page) => page.locator(".ov-one h2").textContent();
+
+// browse (0.64): V over a film, the arrow keys to the ones beside it, and the
+// next one is made before one gets there. What is no film is passed over.
+async function browse(page, vault) {
+  await post(page, "/api/thumbs/clear", { sheets: true });
+  await page.reload();
+  await row(page, "Sample.txt").waitFor();
+  const there = (name) => page.evaluate(async ([vault, name]) => !(await (await fetch("/api/overview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ vault, path: name }) })).json()).none, [vault, name]);
+  await row(page, "Sample.txt").hover();
+  await page.keyboard.press("v");
+  assert.ok(!await page.locator(".ov-one").isVisible(), "no film, no window");
+  await row(page, "One.mp4").hover();
+  await page.keyboard.press("v");
+  await at(page, "One.mp4", "1 3");
+  await shot(page, "browse");
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(await title(page), "One.mp4", "the first one is the end");
+  for (let i = 0; !await there("Three.mkv"); i++) { assert.ok(i < 100, "the next one is made ahead"); await page.waitForTimeout(100); }
+  assert.ok(!await there("Two.mp4"), "only the next one");
+  // Now it is there at once: no waiting, no request that makes something.
+  await page.waitForTimeout(500);
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.locator(".ov-one .ov-at").count(), 12, "at once");
+  await at(page, "Three.mkv", "2 3");
+  await page.keyboard.press("ArrowRight");
+  await at(page, "Two.mp4", "3 3");
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await title(page), "Two.mp4", "the last one is the end");
+  // Quickly there and back: the pictures are those of the film named.
+  for (const k of ["ArrowLeft", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight"]) await page.keyboard.press(k);
+  await at(page, "Three.mkv", "2 3");
+  // The same key closes it, over the next film it opens again.
+  await page.keyboard.press("v");
+  assert.ok(!await page.locator(".ov-one").isVisible());
+  assert.ok(await page.locator(".thumb-pop").isHidden());
+  // None there: quickly through all of them, what is left behind is given up.
+  await post(page, "/api/thumbs/clear", { sheets: true });
+  await page.reload();
+  await row(page, "One.mp4").hover();
+  await page.keyboard.press("v");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await at(page, "Two.mp4", "3 3");
+  await page.keyboard.press("ArrowLeft");
+  await at(page, "Three.mkv", "2 3");
+  const cell = page.locator(".ov-one .ov-at").nth(6);
+  const sec = secondsOf(await cell.getAttribute("aria-label"));
+  await cell.click();
+  await plays(page, sec);
+  assert.equal(await page.locator("#viewer-title").textContent(), "Three.mkv", "the film that was shown last plays");
+  // From the player too; there the film goes on until another one is chosen.
+  await page.click("#viewer-overview");
+  await at(page, "Three.mkv", "2 3");
+  await page.keyboard.press("ArrowLeft");
+  await at(page, "One.mp4", "1 3");
+  assert.equal(await page.locator("#viewer-title").textContent(), "Three.mkv");
+  await page.locator(".ov-one .ov-at").nth(3).click();
+  await page.waitForFunction(() => document.getElementById("viewer-title").textContent === "One.mp4");
+  await page.click("#viewer-close");
+  // Space still marks a row, and v in a field is a letter.
+  await page.waitForTimeout(500);
+  await row(page, "One.mp4").focus();
+  await page.keyboard.press("Space");
+  assert.ok(await row(page, "One.mp4").locator(".pick-box").isChecked());
+  await page.keyboard.press("Space");
+  await page.focus("#search");
+  await row(page, "One.mp4").hover();
+  await page.keyboard.press("v");
+  assert.equal(await page.inputValue("#search"), "v");
+  assert.ok(!await page.locator(".ov-one").isVisible());
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await row(page, "Two.mp4").waitFor();
+}
+
+// swipes: a real finger goes from one film to the next, from the pictures as
+// from anywhere else in the window. Two.mp4 is open, the last one.
+async function swipes(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const size = page.viewportSize(), mid = size.width / 2;
+  const swipe = async (x, y, dx, dy) => {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 6; i++) { // as fast as a hand, no faster: Chromium drops the tap after an impossible one
+      await page.waitForTimeout(16);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + dx * i / 6, y: y + dy * i / 6 }] });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const y = size.height * .6;
+  await at(page, "Two.mp4", "3 3");
+  await swipe(mid + 60, y, -120, 0);
+  await page.waitForTimeout(300);
+  assert.equal(await title(page), "Two.mp4", "the last one is the end");
+  await swipe(mid - 60, y, 120, 8);
+  await at(page, "Three.mkv", "2 3");
+  await swipe(mid - 10, y, 14, -140); // scrolls
+  await page.waitForTimeout(300);
+  assert.equal(await title(page), "Three.mkv", "up and down scrolls");
+  await swipe(mid - 60, y, 120, 0);
+  await at(page, "One.mp4", "1 3");
+  await swipe(mid + 60, y, -120, 0);
+  await at(page, "Three.mkv", "2 3");
+  await swipe(mid + 60, y, -120, -10);
+  await at(page, "Two.mp4", "3 3");
+  await page.waitForTimeout(500);
+  assert.ok(await page.evaluate(() => document.getElementById("viewer").hidden), "a swipe is no tap on a picture");
+  await fits(page, "after swiping");
+}
+
+// tablet: as wide as a computer, but with a finger.
+async function tablet(browser, desktop) {
+  const context = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: scale, locale: "de-DE", storageState: await desktop.context().storageState() });
+  const page = await context.newPage();
+  page.on("pageerror", (e) => { throw e; });
+  await page.goto(desktop.url());
+  await row(page, "Two.mp4").waitFor();
+  await row(page, "Two.mp4").locator("button").last().tap();
+  await page.locator("#row-overview").tap();
+  await swipes(page);
+  await shot(page, "tablet");
+  await context.close();
+}
+
 // grid: how many stand side by side, and how many there are.
 const grid = (page, what) => page.evaluate((what) => { const t = [...document.querySelectorAll(what)].map((x) => Math.round(x.getBoundingClientRect().top)); return [t.filter((y) => Math.abs(y - t[0]) < 2).length, t.length]; }, what);
 
@@ -225,12 +355,14 @@ async function phone(browser, desktop, way, viewport) {
   await page.locator(".ov-size button").last().tap();
   assert.equal((await grid(page, ".ov-tile"))[0], way === "upright" ? 2 : 3);
   await shot(page, "phone-large-" + way);
+  await swipes(page);
+  assert.equal((await grid(page, ".ov-tile"))[0], way === "upright" ? 2 : 3, "still large");
   const tile = page.locator(".ov-tile").nth(7);
   const box = await tile.boundingBox();
   assert.ok(box.width >= 140 && box.height >= 80, "large enough for a finger: " + JSON.stringify(box));
-  const at = secondsOf(await tile.locator("span").last().textContent());
+  const sec = secondsOf(await tile.locator("span").last().textContent());
   await tile.tap();
-  await plays(page, at);
+  await plays(page, sec);
   await page.locator("#viewer-overview").scrollIntoViewIfNeeded();
   await shot(page, "phone-player-" + way);
   await page.locator("#viewer-close").tap();
@@ -259,6 +391,7 @@ async function phone(browser, desktop, way, viewport) {
   film("One.mp4", 60);
   film("Two.mp4", 90);
   film("Three.mkv", 45);
+  fs.writeFileSync(path.join(root, "films", "Sample.txt"), "no film");
   const exe = path.join(root, "cryptbridge-v2");
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
   const data = path.join(root, "data");
@@ -284,14 +417,16 @@ async function phone(browser, desktop, way, viewport) {
     await page.goto(url.split("?")[0] + "#v=" + vault.id);
     await page.reload();
     await row(page, "One.mp4").waitFor();
-    for (const [name, part] of [["pointer", pointer], ["menu", menu], ["make", make], ["other", other], ["again", again]]) {
-      await part(page);
+    for (const [name, part] of [["pointer", pointer], ["menu", menu], ["make", make], ["other", other], ["again", again], ["browse", browse]]) {
+      await part(page, vault.id);
       console.log(name + ": ok");
     }
     for (const [way, size] of [["upright", { width: 390, height: 780 }], ["side", { width: 844, height: 390 }]]) {
       await phone(browser, page, way, size);
       console.log("phone, " + way + ": ok");
     }
+    await tablet(browser, page);
+    console.log("tablet: ok");
   } finally {
     await browser.close();
     program.kill();
