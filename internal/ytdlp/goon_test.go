@@ -24,8 +24,8 @@ import (
 
 // A file goes on after its run was ended, when it still is the same one.
 func TestDirectGoesOnLater(t *testing.T) {
-	AllowLocal = true
-	defer func() { AllowLocal = false }()
+	AllowLocal.Store(true)
+	defer func() { AllowLocal.Store(false) }()
 	film := strings.Repeat("0123456789", 100000)
 	tag, sent := `"a"`, int64(0)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

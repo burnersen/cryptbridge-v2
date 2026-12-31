@@ -170,7 +170,7 @@ func (s *Server) apiTransfer(w http.ResponseWriter, r *http.Request) {
 		ToDir   string   `json:"toDir"`
 		Move    bool     `json:"move"`
 	}
-	if err := readJSON(r, &req); err != nil {
+	if err := readList(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -248,7 +248,7 @@ type pathsRequest struct {
 
 func (s *Server) readPaths(w http.ResponseWriter, r *http.Request) (*drive.Drive, pathsRequest, bool) {
 	var req pathsRequest
-	if err := readJSON(r, &req); err != nil {
+	if err := readList(r, &req); err != nil {
 		s.fail(w, r, err)
 		return nil, req, false
 	}

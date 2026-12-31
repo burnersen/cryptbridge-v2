@@ -5,7 +5,8 @@
 // Drives the search of the real program in a real browser (Chromium, through
 // Playwright) with two vaults: the buttons, the saved searches, the way to
 // the folder of a hit, and hits of both vaults renamed, moved and deleted
-// right where they were found; on a computer and on a phone.
+// right where they were found; on a computer and on a phone. At last a
+// folder with thousands of hits.
 //
 //   node internal/web/test/search.browser.js [FOLDER FOR PICTURES]
 "use strict";
@@ -185,6 +186,100 @@ async function phone(browser, desktop) {
   await context.close();
 }
 
+// many: thousands of hits (0.58): all of them are found, selected and shown,
+// the rows drawn as one scrolls towards them; the time is printed. HITS=10000
+// tries more of them.
+async function many(browser, desktop) {
+  const count = Number(process.env.HITS || 3260), dir = path.join(root, "Many");
+  for (let i = 0; i < count; i++) {
+    const at = path.join(dir, `Season ${i % 20}`);
+    if (i < 20) fs.mkdirSync(at, { recursive: true });
+    fs.writeFileSync(path.join(at, `Clip ${String(i).padStart(5, "0")}.mp4`), "x".repeat(i % 7));
+  }
+  const last = `Clip ${String(count - 1).padStart(5, "0")}.mp4`;
+  await desktop.evaluate(async (dir) => {
+    const r = await fetch("/api/folders/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Many", path: dir }) });
+    if (!r.ok) throw new Error(r.status + " " + await r.text());
+  }, dir);
+  const state = await desktop.context().storageState(), url = desktop.url().split("#")[0];
+  for (const small of [false, true]) {
+    const context = await browser.newContext(small ? { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, storageState: state } : { viewport: { width: 1280, height: 860 }, storageState: state });
+    const page = await context.newPage();
+    page.setDefaultTimeout(20000);
+    page.on("pageerror", (e) => { throw e; });
+    if (small) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 4 }); // a phone is slower
+    await page.goto(url);
+    await page.click(".vault-card >> text=Many");
+    await page.waitForSelector("#entries .entry");
+    const drawn = () => page.$$eval("#entries > .entry", (rows) => rows.length);
+    const inSight = (name) => page.waitForFunction((name) => {
+      const at = (y) => { const r = document.elementFromPoint(innerWidth / 2, y); return r && r.closest(".entry"); };
+      const li = [...document.querySelectorAll("#entries > .entry")].find((x) => x.querySelector(".name-text").textContent === name);
+      if (!li) return false;
+      const b = li.getBoundingClientRect();
+      return b.top >= 0 && b.bottom <= innerHeight + 1 && !!at(b.top + b.height / 2);
+    }, name);
+    let from = Date.now();
+    const took = {};
+    const lap = (what) => { took[what] = Date.now() - from; from = Date.now(); };
+    await page.fill("#search", "type:video clip");
+    await page.waitForFunction(() => document.querySelector("#entries .name-text") && /Clip/.test(document.querySelector("#entries .name-text").textContent));
+    lap("first hits");
+    await page.evaluate(() => { window.firstRow = document.querySelector("#entries > .entry"); });
+    await page.waitForFunction((n) => parseInt(document.querySelector("#folder-info").textContent.replace(/\D/g, ""), 10) === n && document.querySelector("#entries").style.paddingBottom, count);
+    // "All" chosen before the rest is there means all of them, too.
+    await page.click(small ? "#select-button" : "#entries-head .head-box");
+    if (small) await page.click("#select-all");
+    await page.waitForFunction((n) => parseInt(document.querySelector("#select-count").textContent.replace(/\D/g, ""), 10) === n, count);
+    lap("all selected");
+    assert.ok(await drawn() <= 400, "only what is needed is drawn: " + await drawn());
+    assert.ok(await page.evaluate(() => window.firstRow.isConnected), "the rows stay when the rest comes");
+    // Dragged to the very end: the last one is there, drawn and selected.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    for (let i = 0; i < 100 && await drawn() < count; i++) { await page.waitForTimeout(50); await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); }
+    lap("to the end");
+    assert.equal(await drawn(), count);
+    await inSight(last);
+    assert.equal(await page.$$eval("#entries > .entry.picked", (rows) => rows.length), count, "rows drawn later are marked too");
+    await shot(page, small ? "many-phone" : "many");
+    if (small) { await context.close(); console.log("phone, ms:", took); continue; }
+    // One of them is taken away again, then the key End from the top.
+    await page.locator("#entries > .entry", { hasText: last }).locator(".pick-box").click({ force: true });
+    assert.equal(parseInt((await page.textContent("#select-count")).replace(/\D/g, ""), 10), count - 1);
+    await page.keyboard.press("Escape");
+    await page.fill("#search", "ext:mp4");
+    await page.waitForFunction(() => document.querySelectorAll("#entries > .entry").length === 200);
+    await page.waitForTimeout(1000);
+    assert.equal(await drawn(), 200, "a new search starts at the top");
+    await page.locator("#entries > .entry").first().focus();
+    from = Date.now();
+    await page.keyboard.press("End");
+    await inSight(last);
+    lap("the key End");
+    // All of them handed to one action: more than the page ever sent before.
+    await page.keyboard.press("Control+a");
+    await page.waitForFunction((n) => parseInt(document.querySelector("#select-count").textContent.replace(/\D/g, ""), 10) === n, count);
+    from = Date.now();
+    await page.click("#select-delete");
+    await page.waitForSelector("#dialog button");
+    assert.match((await page.textContent("#dialog")).replace(/[.,]/g, ""), new RegExp(String(count)), "the question says how many");
+    lap("the question");
+    await page.keyboard.press("Escape");
+    // From the start page the same.
+    await page.keyboard.press("Escape");
+    await page.click("#home-button");
+    await page.fill("#search", "type:video clip");
+    await page.waitForFunction((n) => parseInt(document.querySelector("#home-hits-info").textContent.replace(/\D/g, ""), 10) === n && document.querySelector("#home-hits").style.paddingBottom, count);
+    assert.ok(await page.$$eval("#home-hits > .entry", (rows) => rows.length) <= 400);
+    await page.click("#search-clear");
+    await page.click(".vault-card >> text=Many");
+    await page.waitForFunction(() => document.querySelectorAll("#entries > .entry").length === 20);
+    assert.equal(await page.evaluate(() => document.querySelector("#entries").style.paddingBottom), "", "a folder has no gap at its end");
+    await context.close();
+    console.log("computer, ms:", took);
+  }
+}
+
 async function run() {
   const exe = path.join(root, "cb2"), home = path.join(root, "home");
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
@@ -207,6 +302,7 @@ async function run() {
     await page.waitForSelector(".vault-card");
     await desktop(page);
     await phone(browser, page);
+    await many(browser, page);
     console.log("search.browser: ok");
   } finally {
     await browser.close();
