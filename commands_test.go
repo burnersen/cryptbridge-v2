@@ -142,6 +142,12 @@ func TestCommandsTalkToTheRunningProgram(t *testing.T) {
 	if code, _ := cmd("", "streaming", "maybe"); code != exitUsage {
 		t.Fatalf("usage: %d", code)
 	}
+	if code, out := cmd("", "2fa"); code != exitError || !strings.Contains(out, "The program is locked.") {
+		t.Fatalf("2fa while locked: %d %q", code, out)
+	}
+	if code, _ := cmd("", "2fa", "off"); code != exitUsage {
+		t.Fatalf("2fa off without a name: %d", code)
+	}
 	// The menu: shown once, then ended with 0.
 	if code, out := cmd("0\n", "menu"); code != exitOK || !strings.Contains(out, "1) Traffic, live") || !strings.Contains(out, "0) End") {
 		t.Fatalf("menu: %d %q", code, out)

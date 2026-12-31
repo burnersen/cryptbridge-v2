@@ -233,6 +233,7 @@ start in a terminal opens the menu when the program runs already):
   vault on|off NAME       a vault's folder on or off, also after a restart
   vault remove NAME       remove a vault from this computer (the cloud is not touched)
   streaming on|off        the access from other devices (page and WebDAV)
+  2fa [off NAME]          who has a second step at the sign-in; off when a phone is gone
   tray                    the tray icon of a server's desktop
   open                    the page in the browser (asks for the master password)
   install                 Linux desktop: into ~/.local/bin and the start menu, then start

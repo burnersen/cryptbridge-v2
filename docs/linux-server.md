@@ -17,6 +17,7 @@ a private domain with HTTPS from Caddy and Let's Encrypt. Reports from other ser
 - [The first sign-in](#the-first-sign-in)
 - [Vaults and clouds](#vaults-and-clouds)
 - [Infuse and other video players](#infuse-and-other-video-players)
+- [A second step at the sign-in (2FA)](#a-second-step-at-the-sign-in-2fa)
 - [After a reboot](#after-a-reboot)
 - [The command `cryptbridge-v2`](#the-command-cryptbridge-v2)
 - [What goes up and down: the traffic view](#what-goes-up-and-down-the-traffic-view)
@@ -118,10 +119,31 @@ server the share is reached over HTTPS from anywhere:
 | Address | your host name, for example `vault.example.org` |
 | Port | `443` |
 | Path | `/dav` |
-| User / password | the name and password of the account |
+| User | the name of the account |
+| Password | a [streaming password](home-network.md#2-make-an-account-per-person-or-device) of the account (or, while it has no second step, its own password) |
 
 In a browser, other people open `https://vault.example.org/` and sign in with their account: the same
 page, with only what is ticked and without the settings.
+
+## A second step at the sign-in (2FA)
+
+A server stands open to the whole internet, so switch it on (0.55): sign in with the master password,
+*Menu > Sign-in and security > Set up*, scan the picture with an app on your phone and put the spare codes
+away. From then on the master password alone lets nobody in from outside. Every account can do the same,
+and on the page of an account you can make it a duty.
+
+Video players cannot ask for a code: give each its own streaming password **before** you switch the second
+step of its account on, the password of the account stops working there. A player that still asks with the
+old one is refused, but does not get your address blocked.
+
+**Phone gone, no spare code left?** On the server itself, as the user of the program or with `sudo`:
+
+```bash
+cryptbridge-v2 2fa              # who has it
+cryptbridge-v2 2fa off master   # off for the master password (or the name of an account)
+```
+
+The start after a reboot, the vault folders and the menu in the terminal need no code.
 
 ## After a reboot
 
@@ -189,6 +211,7 @@ The same as single commands, for scripts:
 | `cryptbridge-v2 vault on NAME` / `off NAME` | a vault's folder on or off (a name with spaces in quotes) |
 | `cryptbridge-v2 vault remove NAME` | remove a vault from this server |
 | `cryptbridge-v2 streaming on` / `off` | streaming on or off |
+| `cryptbridge-v2 2fa` / `2fa off NAME` | who has a second step at the sign-in; off when a phone is gone |
 | `cryptbridge-v2 open` | the page in the browser of the desktop |
 | `cryptbridge-v2 tray` | the tray icon in this desktop session |
 | `cryptbridge-v2 setup` / `uninstall` | the same as `sudo cryptbridge-v2-setup` (`uninstall`) |
