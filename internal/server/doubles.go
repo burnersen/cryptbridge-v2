@@ -105,16 +105,28 @@ func (s *Server) apiDoublesLook(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	f, fi, err := d.OpenPieces(r.Context(), p)
+	look, err := s.lookAtFilm(r.Context(), d, vault, p, false)
 	if err != nil {
 		s.fail(w, r, fileErr(err))
 		return
 	}
+	writeJSON(w, look)
+}
+
+// lookAtFilm reads the header of a video. behind: work in the background, a
+// player goes first.
+func (s *Server) lookAtFilm(ctx context.Context, d *drive.Drive, vault, p string, behind bool) (filmLook, error) {
+	f, fi, err := d.OpenPieces(ctx, p)
+	if err != nil {
+		return filmLook{}, err
+	}
 	defer f.Close() // read only
+	if behind {
+		d.Behind(f)
+	}
 	key := factsKey(vault, p, fi.Size(), fi.ModTime())
 	if look, ok := s.lengths.get(key); ok {
-		writeJSON(w, look)
-		return
+		return look, nil
 	}
 	var look filmLook
 	info, err := probe.File(f, fi.Size(), p)
@@ -124,5 +136,5 @@ func (s *Server) apiDoublesLook(w http.ResponseWriter, r *http.Request) {
 	if f.Failed() == nil { // a hiccup of the cloud says nothing about the file
 		s.lengths.put(key, look)
 	}
-	writeJSON(w, look)
+	return look, nil
 }
