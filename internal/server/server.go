@@ -499,7 +499,8 @@ func (s *Server) needSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		// Saving the position while a film plays counts as use: whoever
 		// watches is there.
-		if !s.app.Unlocked() || !s.sessions.valid(r, true) {
+		// A page that only waits for a paused download does not (files.js).
+		if !s.app.Unlocked() || !s.sessions.valid(r, r.URL.Path != "/api/jobs" || r.URL.Query().Get("quiet") == "") {
 			s.fail(w, r, userr.New(http.StatusUnauthorized, "The program is locked.", "Unlock it with the master password."))
 			return
 		}

@@ -3,11 +3,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // Loading videos from the internet into a folder, as in vault-player:
-// the dialog for addresses with a look at what is there (qualities, sizes, whether it loads), and the portal logins (the cookies of a
-// cookies.txt, kept in the keyring, which the program gives to its
-// downloads). The program does the loading and checks the file
-// (internal/server/fetch.go); this page only asks. The job runs on with
-// the page closed; the panel "Transfers" shows it.
+// the dialog for addresses with a look at what is there (qualities, sizes,
+// whether it loads), and the portal logins (cookies in whatever form they
+// were copied, kept in the keyring, and Firefox's), which the program gives
+// to its downloads. The program does the loading and checks the file
+// (internal/server/fetch.go, downloads.go); this page only asks. The job runs
+// on with the page closed and after a restart; the panel "Transfers" shows
+// it, with a break, the next try and the way to the logins.
 "use strict";
 
 const Fetch = (() => {
@@ -21,13 +23,29 @@ const Fetch = (() => {
   // can be ticked and loaded all the same.
   const LOOK_AFTER = 600; // ms without typing
   const LINES = [2160, 1440, 1080, 720, 480]; // to choose from while the site's own are not known
-  const LEAST = 5 * 1024 * 1024; // fetchMin in fetch.go
+  const LEAST = 1024 * 1024, LEAST_SOUND = 100 * 1024; // fetchMin, fetchMinSound in fetch.go
+  const isSound = (q) => q === "sound" || q === "mp3";
   function load(vault, path) {
     const text = h("textarea", { class: "fetch-text", rows: "3", placeholder: "https://", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
     const name = h("input", { type: "text", maxlength: "200", autocomplete: "off", placeholder: T("as the site names it") });
     const nameField = h("label", { class: "field" }, h("span", { text: T("File name (optional)") }), name);
     const quality = h("select", {});
-    let wanted = UI.recall("fetchQuality", ["everywhere", "best", ...LINES.map(String)], "everywhere");
+    let wanted = UI.recall("fetchQuality", ["everywhere", "best", "sound", "mp3", ...LINES.map(String)], "everywhere");
+    const clean = h("input", { type: "checkbox", checked: UI.recall("fetchClean", ["1", ""], "") === "1" });
+    const subs = h("select", {}, [["", T("None")], ["de", T("German")], ["en", T("English")], ["de,en", T("German and English")], ["all", T("All languages")]].map(([value, label]) => h("option", { value, text: label })));
+    subs.value = UI.recall("fetchSubs", ["", "de", "en", "de,en", "all"], "");
+    const auto = h("input", { type: "checkbox", checked: UI.recall("fetchAutoSubs", ["1", ""], "") === "1" });
+    const cleanField = h("label", { class: "check" }, clean, h("span", { text: T("Give it a clean name") }));
+    const subsField = h("label", { class: "field" }, h("span", { text: T("Subtitles, as SRT files beside the video") }), subs);
+    const autoField = h("label", { class: "check" }, auto, h("span", { text: T("Also those the site writes or translates by itself") }));
+    // extras shows only what fits the choice above it.
+    function extras() {
+      subsField.hidden = isSound(wanted);
+      autoField.hidden = subsField.hidden || !subs.value || subs.value === "all";
+    }
+    clean.addEventListener("change", () => UI.remember("fetchClean", clean.checked ? "1" : ""));
+    subs.addEventListener("change", () => { UI.remember("fetchSubs", subs.value); extras(); });
+    auto.addEventListener("change", () => UI.remember("fetchAutoSubs", auto.checked ? "1" : ""));
     const list = h("div", { class: "fetch-list", hidden: true });
     const errBox = h("div", { class: "error-box", hidden: true });
     const go = h("button", { type: "submit", class: "primary", text: T("Load") });
@@ -50,7 +68,7 @@ const Fetch = (() => {
       if (!open || !s.found || s.found.list) return;
       const v = s.found.videos[0];
       if (v.file) { // the look had the file itself on the line
-        s.check = v.size && v.size < LEAST ? { state: "no", msg: "The file is smaller than 5 MB, so it would not be kept." } : { state: "yes" };
+        s.check = v.size && v.size < (isSound(wanted) ? LEAST_SOUND : LEAST) ? { state: "no", msg: "The file is so small that it cannot be the video." } : { state: "yes" };
         return;
       }
       const stop = s.stop = new AbortController();
@@ -100,7 +118,7 @@ const Fetch = (() => {
       return n && all.length ? all.find((q) => q.lines <= n) || all[all.length - 1] : null;
     }
     function details(v) {
-      const q = chosen(v) || { lines: v.height, size: v.size };
+      const q = isSound(wanted) ? {} : chosen(v) || { lines: v.height, size: v.size };
       return [v.live ? T("live, is recorded") : "", v.length ? UI.clock(v.length) : "", q.lines ? q.lines + "p" : "", q.size ? UI.size(q.size) : ""].filter(Boolean).join(" · ");
     }
 
@@ -115,7 +133,7 @@ const Fetch = (() => {
         ...[...lines].sort((a, b) => b - a).map((n) => {
           const q = one.find((x) => x.lines === n);
           return [String(n), !q ? T("At most {n}p", { n }) : q.size ? T("{n}p, about {size}", { n, size: UI.size(q.size) }) : n + "p"];
-        })];
+        }), ["sound", T("Only the sound (M4A)")], ["mp3", T("Only the sound (MP3)")]];
       const same = list.length === quality.options.length && list.every(([value, label], i) => quality.options[i].value === value && quality.options[i].textContent === label);
       if (!same) quality.replaceChildren(...list.map(([value, label]) => h("option", { value, text: label })));
       quality.value = wanted;
@@ -181,12 +199,13 @@ const Fetch = (() => {
     quality.addEventListener("change", () => {
       wanted = quality.value;
       UI.remember("fetchQuality", wanted);
+      extras();
       for (const s of sources) {
         if (s.wait) { look(s); continue; }
         if (!s.found || s.found.list || s.found.videos[0].file) continue;
         const v = s.found.videos[0];
         // The size and the lines of the picture depend on it.
-        if (s.forQuality !== wanted && !chosen(v) && (v.length || v.height)) look(s);
+        if (s.forQuality !== wanted && !isSound(wanted) && !chosen(v) && (v.length || v.height)) look(s);
         else if (!s.check || s.check.state !== "yes") check(s);
       }
       show();
@@ -219,7 +238,8 @@ const Fetch = (() => {
       show();
       await busy(go, null, async () => {
         try {
-          await Files.startJob("/api/files/fetch", { vault, path, quality: wanted, videos });
+          await Files.startJob("/api/files/fetch", { vault, path, quality: wanted, clean: clean.checked,
+            subs: isSound(wanted) ? "" : subs.value, autoSubs: auto.checked, videos });
           closeDialog();
           toast(videos.length > 1 ? T("Loading {n} videos, one after the other. It goes on with the page closed.", { n: videos.length }) : T("Loading the video. It goes on with the page closed."));
         } catch (err) { showError(errBox, err); }
@@ -228,20 +248,28 @@ const Fetch = (() => {
     h("label", { class: "field" }, h("span", { text: T("Addresses of videos, of their pages or of a playlist, one per line") }), text),
     list,
     h("label", { class: "field" }, h("span", { text: T("Quality") }), quality),
-    nameField,
-    h("p", { class: "muted", text: T("For the pages of video portals the program uses yt-dlp, which it downloads and keeps up to date itself, only with its valid signature. Only a video of at least 5 MB reaches the folder; if loading fails, nothing is left behind.") }),
+    subsField, autoField, cleanField, nameField,
+    h("p", { class: "muted", text: T("For the pages of video portals the program uses yt-dlp, which it downloads and keeps up to date itself, only with its valid signature. Only a real video reaches the folder; if loading fails, nothing is left behind.") }),
     errBox,
     h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "ghost", onclick: closeDialog, text: T("Cancel") }), go));
     choices();
+    extras();
     openDialog(form, () => { open = false; clearTimeout(timer); sources.forEach(endCheck); });
     text.focus();
   }
 
-  // logins shows the portal logins: the sites with cookies, and a place to add a cookies.txt.
-  function logins() {
+  // logins shows the portal logins: the sites with cookies, a place to add
+  // some, and Firefox's. site: the one a download asked a login for.
+  function logins(site) {
+    if (typeof site !== "string") site = ""; // from the menu
     const list = h("ul", { class: "logins" });
     const errBox = h("div", { class: "error-box", hidden: true });
-    const paste = h("textarea", { class: "cookies-text", spellcheck: "false", "aria-label": T("Or paste the text of the cookies.txt here"), placeholder: T("Or paste the text of the cookies.txt here") });
+    const paste = h("textarea", { class: "cookies-text", spellcheck: "false", "aria-label": T("Or paste the cookies here"), placeholder: T("Or paste the cookies here") });
+    // Some forms do not say which site they are from: then this asks.
+    const from = h("input", { type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "example.org", value: site });
+    const fromField = h("label", { class: "field", hidden: true }, h("span", { text: T("Which site are these cookies from?") }), from);
+    let waiting = ""; // the text that waits for that answer
+    const firefox = h("div", { class: "firefox-logins", hidden: true });
 
     async function show() {
       let data;
@@ -256,6 +284,15 @@ const Fetch = (() => {
             show();
           } })));
       }
+      const f = data.firefox || {};
+      firefox.hidden = !f.found && !f.on;
+      const box = h("input", { type: "checkbox", checked: f.on, disabled: !f.may });
+      box.addEventListener("change", async () => {
+        try { await post("/api/logins/firefox", { on: box.checked }); } catch (err) { showError(errBox, err); }
+        show();
+      });
+      firefox.replaceChildren(h("label", { class: "check" }, box, h("span", { text: T("Use the logins of the Firefox on this computer") })),
+        h("p", { class: "muted", text: T("What you are signed in to there then works for the downloads too. Firefox is only read. Some sites block accounts that load a lot, so a second account is safer.") + (f.may ? "" : " " + T("Only the owner of the program can change this.")) }));
       if (!data.ytdlp.available) list.append(h("li", { class: "muted", text: T("There is no yt-dlp for this computer, so pages of video portals do not load here. Video files load all the same.") }));
     }
 
@@ -263,14 +300,23 @@ const Fetch = (() => {
       if (!text.trim()) return;
       showError(errBox, null);
       try {
-        const answer = await post("/api/logins", { text });
+        const answer = await post("/api/logins", { text, site: from.value.trim() });
+        if (answer.needSite) {
+          waiting = text;
+          fromField.hidden = false;
+          from.focus();
+          return;
+        }
+        waiting = "";
+        fromField.hidden = true;
+        from.value = site;
         toast(T("Saved: {sites}", { sites: answer.sites.join(", ") }));
         paste.value = "";
         show();
       } catch (err) { showError(errBox, err); }
     }
 
-    const file = h("input", { type: "file", accept: ".txt,text/plain", hidden: true });
+    const file = h("input", { type: "file", accept: ".txt,.json,text/plain,application/json", hidden: true });
     file.addEventListener("change", async () => {
       const f = file.files[0];
       file.value = "";
@@ -280,16 +326,17 @@ const Fetch = (() => {
     });
     openDialog([
       h("h2", { text: T("Portal logins") }),
-      h("p", { class: "muted", text: T("For videos you only see when logged in. Export the cookies of the portal as cookies.txt and load the file here. They are kept in the keyring behind the master password, are given only to the downloads of this program, and are never shown again.") }),
+      site ? h("p", { class: "note", text: T("{site} wants a login for this video. Add its cookies here, then load the video again.", { site }) }) : null,
+      h("p", { class: "muted", text: T("For videos you only see when logged in. Load or paste the cookies of the portal here, in the form your browser extension gives them: cookies.txt (Netscape), JSON, header string or cURL. They are kept in the keyring behind the master password, are given only to the downloads of this program, and are never shown again.") }),
       h("p", { class: "muted" }, T("The browser extension of CryptBridge-v2 makes the cookies.txt with one click:"), " ",
         h("a", { href: EXTENSION, target: "_blank", rel: "noopener noreferrer", text: T("download it") })),
       // An account in the home network without HTTPS (0.50): say what that means, once, here.
       UI.mode.remote && location.protocol === "http:" ? h("p", { class: "note", text: T("This page is open without HTTPS, so the cookies go through your network unencrypted. Add them only in a network you trust.") }) : null,
       list, file,
       h("div", { class: "dialog-buttons start" },
-        h("button", { type: "button", class: "ghost", text: T("Choose cookies.txt"), onclick: () => file.click() }),
-        h("button", { type: "button", class: "ghost", text: T("Save the pasted text"), onclick: () => save(paste.value) })),
-      paste, errBox,
+        h("button", { type: "button", class: "ghost", text: T("Choose a file"), onclick: () => file.click() }),
+        h("button", { type: "button", class: "ghost", text: T("Save the pasted text"), onclick: () => save(paste.value.trim() ? paste.value : waiting) })),
+      paste, fromField, errBox, firefox,
       h("div", { class: "dialog-buttons" }, h("button", { type: "button", class: "primary", onclick: closeDialog, text: T("Close") })),
     ]);
     show();
@@ -306,7 +353,8 @@ const Fetch = (() => {
     sentAgain.add(mark);
     const all = j.live.again, videos = all.filter((v) => isThere(v) === !!mode).map((v) => (mode ? { ...v, mode } : v));
     try {
-      if (mode !== "leave") await Files.startJob("/api/files/fetch", { vault: j.vault, path: j.dir || "", quality: j.live.quality || "", videos });
+      if (mode !== "leave") await Files.startJob("/api/files/fetch", { vault: j.vault, path: j.dir || "", quality: j.live.quality || "",
+        clean: !!j.live.clean, subs: j.live.subs || "", autoSubs: !!j.live.autoSubs, videos });
       if (all.length === videos.length) await UI.post("/api/jobs/clear", { id: j.id });
     } catch (err) {
       sentAgain.delete(mark);
@@ -341,6 +389,14 @@ const Fetch = (() => {
       out.push(h("small", { class: "muted fetch-which", "data-k": "live", text: T("A live stream is recorded until it ends, for 12 hours at most. You can end it whenever you like, what is there is kept.") }),
         h("button", { type: "button", class: "ghost fetch-finish", "data-k": "finish", "data-act": "finish-job", "data-id": j.id, text: T("End and keep") }));
     }
+    if (j.state === "running" && l.wait) {
+      out.push(h("small", { class: "bad-text fetch-which", "data-k": "why", text: err2text(l.wait) + (l.wait.hint ? " " + T(l.wait.hint, l.wait.args) : "") }),
+        h("small", { class: "muted fetch-which", "data-k": "until", text: T("What is loaded stays. Next try: {when}", { when: UI.dateTime(l.wait.until * 1000) }) }),
+        h("button", { type: "button", class: "ghost fetch-finish", "data-k": "now", "data-act": "job-go", "data-id": j.id, text: T("Try now") }));
+    }
+    if (j.state === "running" && j.paused && j.step !== "paused") out.push(h("small", { class: "muted fetch-which", "data-k": "soon", text: T("The break begins once this step is done.") }));
+    if ((l.noSubs || []).length) out.push(h("small", { class: "muted fetch-which", "data-k": "nosubs", text: T("{titles}: the site has no subtitles in the chosen languages.", { titles: l.noSubs.join(", ") }) }));
+    const login = (site, k) => h("button", { type: "button", class: "ghost fetch-finish", "data-k": k, "data-act": "fetch-login", "data-site": site, text: T("Add a login for {site}", { site }) });
     for (const [i, g] of (l.gaps || []).entries()) {
       out.push(h("small", { class: "muted fetch-which", "data-k": "gap" + i, text: g.parts === 1 ? T("{title}: one part is missing on the site's server. The picture may jump there.", { title: g.title }) :
         T("{title}: {n} parts are missing on the site's server. The picture may jump there.", { title: g.title, n: g.parts }) }));
@@ -349,6 +405,7 @@ const Fetch = (() => {
       out.push(h("ul", { class: "shrink-done fetch-failed", "data-k": "failed" }, l.failed.map((f, i) => h("li", { "data-k": "f" + i },
         h("span", { text: f.title }), h("small", { class: "bad-text", text: err2text(f) })))));
     }
+    if (j.state !== "running" && !j.by) for (const site of new Set([l.login, ...(l.failed || []).map((f) => f.login)].filter(Boolean))) out.push(login(site, "login " + site));
     const there = (l.again || []).filter(isThere), failed = (l.again || []).length - there.length;
     if (j.state === "failed" && !j.by && there.length && !sentAgain.has(j.id + " there")) out.push(answers(j, there));
     if (j.state === "failed" && !j.by && failed && !sentAgain.has(j.id)) {

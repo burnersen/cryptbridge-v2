@@ -58,7 +58,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Converting to H.265 or AV1 | `internal/shrink/*` (core: ShrinkForge's `kern`, a module), `internal/server/shrink.go` | `shrink.js` | `shrink_test.go` |
 | Clean names | `internal/cleanname/cleanname.go` (rules: ShrinkForge's `namen`), `internal/drive/renamemany.go`, `internal/server/cleanname.go`, `names.go` | `cleanname.js` | `cleanname_test.go`, `names_test.go` |
 | Finding duplicates | `internal/cleanname/alike.go` (which names are the same), `internal/drive/drive.go` (`AllFiles`), `internal/server/doubles.go` | `doubles.js` (rules: `internal/web/test/doubles_check.js`, the window in a browser: `internal/web/test/doubles.browser.js`) | `alike_test.go`, `doubles_test.go` |
-| Videos from the internet, portal logins | `internal/ytdlp/*`, `internal/server/fetch.go`, `internal/server/versions.go` (there in another version already), `internal/app/logins.go` | `fetch.js` | `fetch_test.go`; browser extension: `extension/` |
+| Videos from the internet, portal logins | `internal/ytdlp/*`, `internal/server/fetch.go` (what is asked for, logins), `internal/server/downloads.go` (the job: break, restart, room, saving again), `internal/server/versions.go` (there in another version already), `internal/app/logins.go` | `fetch.js` | `fetch_test.go`, `downloads_test.go`; browser extension: `extension/` |
 | Export and import of vaults | `internal/keyring/export.go`, `internal/app/export.go`, `internal/server/export.go`, `exportcmd.go` | `dialogs.js` (`Dialogs.transfer`) | `export_test.go` |
 | Settings of the first CryptBridge | `internal/firstcb/*`, `internal/server/firstcb.go` | `dialogs.js` | `firstcb_test.go` |
 | Appearance | `internal/server/look.go` | `look.js`, `style.css` | `look_test.go` |
@@ -114,7 +114,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `vault` | open, check, find, create vaults |
 | `web` | the page, embedded (`internal/web/assets/`) |
 | `yield` | background work gives way to streaming |
-| `ytdlp` | videos from the internet: yt-dlp checked by signature, loading (`load.go`), what is tried after a failure (`ways.go`), live streams (`live.go`), a look before it (`look.go`), Deno for YouTube (`deno.go`, `deno.json`), the closer look at pages (`plugin.go`; the rules are VideoCatcher's package `plugin`, a module) |
+| `ytdlp` | videos from the internet: yt-dlp checked by signature, loading (`load.go`), what is tried after a failure (`ways.go`), live streams (`live.go`), a look before it (`look.go`), Deno for YouTube (`deno.go`, `deno.json`), the forms cookies are copied in (`cookieformats.go`), Firefox's logins (`firefox.go`), the closer look at pages (`plugin.go`; the rules are VideoCatcher's package `plugin`, a module) |
 
 ### `internal/server` files
 
@@ -128,7 +128,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `remote.go`, `accounts.go`, `network.go`, `owner.go` | the listener for other devices, accounts, switching it, owner from other devices |
 | `dav.go` | WebDAV |
 | `thumbs.go` | preview pictures |
-| `convert.go`, `cut.go`, `shrink.go`, `repair.go`, `cleanname.go`, `names.go`, `doubles.go`, `sources.go`, `fetch.go`, `versions.go` | MP4, cutting, converting, checking and repairing, clean names, the owner's word list, finding duplicates, films running jobs still need (deleting waits), videos from the internet, films that are there in another version |
+| `convert.go`, `cut.go`, `shrink.go`, `repair.go`, `cleanname.go`, `names.go`, `doubles.go`, `sources.go`, `fetch.go`, `downloads.go`, `versions.go` | MP4, cutting, converting, checking and repairing, clean names, the owner's word list, finding duplicates, films running jobs still need (deleting waits), videos from the internet, films that are there in another version |
 | `drives.go`, `status.go`, `control.go` | drives, status, the control socket |
 | `export.go`, `firstcb.go`, `firststeps.go`, `look.go`, `servers.go`, `signinaway.go`, `update.go`, `report.go` | one feature each, as named |
 
