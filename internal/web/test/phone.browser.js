@@ -231,7 +231,7 @@ async function screen(browser, first, [way, viewport, touch]) {
   await shot(page, way + "-delete");
   if (touch) {
     await press("#viewer-overview");
-    await page.waitForSelector(".ov-tile");
+    await page.locator(".ov-tile:visible, .ov-at:visible").first().waitFor();
     await finger(page, way + ", the overview");
     await page.locator(".ov .dialog-buttons .primary").tap();
   }

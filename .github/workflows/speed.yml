@@ -32,8 +32,8 @@ jobs:
             tests: speed:player
           - name: speed of the cut
             tests: speed:cut
-          - name: cut, duplicates
-            tests: live cut doubles
+          - name: cut, duplicates, phone
+            tests: live cut doubles phone
           - name: search, overviews, computer, sign-in
             tests: search overview computer second
     env:

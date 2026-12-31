@@ -635,7 +635,9 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 @media (max-height: 520px) {
   .viewer:not(:fullscreen):has(.cut:not([hidden])) {
     #viewer-info, #viewer-check { display: none; }
-    .pctl { margin: 6px 14px; padding: 2px 8px; }
+    .pctl { margin: 6px 14px; padding: 2px 8px; flex-wrap: nowrap; }
+    .pctl .pbtn:not(.pplay) { flex: 0 1 52px; min-width: 0; padding-inline: 2px; }
+    .cut-time { margin-left: 4px; white-space: nowrap; }
     .cut { height: auto; flex: 1 0 142px; gap: 6px; }
     .cut-bar { order: -1; }
     .cut-track { height: 48px; }
