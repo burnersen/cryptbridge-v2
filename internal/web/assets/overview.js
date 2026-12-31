@@ -24,7 +24,7 @@ const Overview = (() => {
     const raw = atob(res.image), bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     const blob = new Blob([bytes], { type: "image/webp" });
-    return { url: URL.createObjectURL(blob), blob, w: res.w, h: res.h, cells: res.cells || [], lines: res.lines || [] };
+    return { url: URL.createObjectURL(blob), blob, stamp: res.stamp || "", w: res.w, h: res.h, cells: res.cells || [], lines: res.lines || [] };
   }
 
   function keep(key, o) {
@@ -47,11 +47,14 @@ const Overview = (() => {
   }
 
   /** of gives the overview of a film; null: there is none. how: make it
-   *  when there is none, anew also when there is one. */
+   *  when there is none, anew also when there is one. The program is always
+   *  asked whether the one kept here is still the one: another page or a job
+   *  may have made it with another grid. */
   async function of(vault, e, how, signal) {
-    const key = keyOf(vault, e);
-    if (kept.has(key) && !(how && how.anew)) return kept.get(key);
-    const res = await post("/api/overview", Object.assign({ vault, path: e.path, lang: I18N.lang() }, how), signal);
+    const key = keyOf(vault, e), mine = kept.get(key);
+    const res = await post("/api/overview", Object.assign({ vault, path: e.path, lang: I18N.lang(), have: mine ? mine.stamp : "" }, how), signal);
+    if (res.same && kept.get(key) === mine) return mine;
+    if (res.same) return of(vault, e, how, signal); // dropped meanwhile
     return res.none ? null : keep(key, unpack(res));
   }
 
@@ -74,20 +77,31 @@ const Overview = (() => {
     return box;
   }
 
-  // tiles shows the same on a phone: two pictures side by side, large enough
-  // for a finger, with a time one can read; the facts as text.
+  // tiles shows the same on a phone, with times one can read and the facts as
+  // text: in the grid that was chosen (0.62.1; before, always two side by
+  // side, so another grid seemed to do nothing), or large, by choice.
   function tiles(o, onpick, long) {
+    const cols = o.cells.filter((c) => c.y === o.cells[0].y).length;
+    const grid = h("div", { class: "ov-tiles" });
+    grid.style.setProperty("--cols", String(cols));
+    const size = h("div", { class: "seg ov-size", hidden: cols <= 2 });
+    const way = (large) => {
+      grid.classList.toggle("large", large);
+      size.replaceChildren(...[[false, T("Grid")], [true, T("Large pictures")]].map(([v, text]) =>
+        h("button", { type: "button", class: v === large ? "active" : "", "aria-pressed": String(v === large), onclick: () => { UI.remember("overviewLarge", v ? "1" : ""); way(v); }, text })));
+    };
+    way(cols > 2 && UI.recall("overviewLarge", ["1", ""], "") === "1");
     const pct = (at, part, whole) => (whole > part ? 100 * at / (whole - part) : 0) + "%";
     return h("div", { class: "ov-phone" },
-      o.lines.length ? h("div", { class: "ov-facts" }, o.lines.map((l) => h("p", {}, l.head ? h("span", { class: "muted", text: l.head + " " }) : null, l.items.join(" · ")))) : null,
-      h("div", { class: "ov-tiles" }, o.cells.map((c) => {
+      h("div", { class: "ov-side" }, o.lines.length ? h("div", { class: "ov-facts" }, o.lines.map((l) => h("p", {}, l.head ? h("span", { class: "muted", text: l.head + " " }) : null, l.items.join(" · ")))) : null, size),
+      (grid.append(...o.cells.map((c) => {
         const img = h("span", { class: "ov-tile-pic" });
         img.style.aspectRatio = c.w + " / " + c.h;
         img.style.backgroundImage = "url(\"" + o.url + "\")";
         img.style.backgroundSize = 100 * o.w / c.w + "% " + 100 * o.h / c.h + "%";
         img.style.backgroundPosition = pct(c.x, c.w, o.w) + " " + pct(c.y, c.h, o.h);
-        return h("button", { type: "button", class: "ov-tile", "aria-label": T("Play from {time}", { time: long(c.at) }), onclick: () => onpick(c.at) }, img, h("span", { text: long(c.at) }));
-      })));
+        return h("button", { type: "button", class: "ov-tile", "aria-label": T("Play from {time}", { time: long(c.at) }), onclick: () => onpick(c.at) }, img, h("span", { class: "ov-tile-at", text: long(c.at) }));
+      })), grid));
   }
 
   // times of a film of an hour and more all with the hour, as in the picture.
@@ -163,6 +177,55 @@ const Overview = (() => {
     return true;
   }
 
+  // ---------- a finger that stays on a film ----------
+
+  /** hold: a finger resting on the row of a film opens its overview (0.62.1,
+   *  the user's wish: not through the menu every time). A finger that moves
+   *  scrolls, a short tap plays, as ever. */
+  function hold(row, open) {
+    const STAY = 500, MOVED = 10; // ms, px
+    let timer = 0, x = 0, y = 0, touching = false;
+    // On the document: a list that is drawn anew under the finger takes the row away.
+    const ends = ["pointerup", "pointercancel"];
+    const move = (ev) => { if (Math.hypot(ev.clientX - x, ev.clientY - y) > MOVED) stop(); };
+    const stop = () => {
+      clearTimeout(timer);
+      timer = 0;
+      touching = false;
+      row.classList.remove("held");
+      for (const what of ends) document.removeEventListener(what, stop, true);
+      document.removeEventListener("pointermove", move, true);
+    };
+    const fire = () => {
+      stop();
+      // The finger still lies there: letting go is no tap on the film.
+      const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+      const over = () => { document.removeEventListener("click", swallow, true); document.removeEventListener("pointerdown", over, true); };
+      document.addEventListener("click", swallow, true);
+      document.addEventListener("pointerdown", over, true);
+      if (navigator.vibrate) navigator.vibrate(15);
+      open();
+    };
+    row.addEventListener("pointerdown", (ev) => {
+      stop();
+      if (ev.pointerType !== "touch" || !ev.isPrimary || ev.target.closest("button, input, a")) return;
+      touching = true;
+      x = ev.clientX;
+      y = ev.clientY;
+      row.classList.add("held");
+      timer = setTimeout(fire, STAY);
+      for (const what of ends) document.addEventListener(what, stop, true);
+      document.addEventListener("pointermove", move, true);
+    });
+    // Android calls the menu for the same gesture, sooner or later than we do.
+    row.addEventListener("contextmenu", (ev) => {
+      if (!touching && ev.pointerType !== "touch") return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      if (timer) fire();
+    });
+  }
+
   // ---------- the window that makes them ----------
 
   const GRIDS = [[3, 5], [4, 5], [5, 6], [6, 10]];
@@ -209,14 +272,13 @@ const Overview = (() => {
       if (!ready) return;
       await busy(go, null, async () => {
         showError(errBox, null);
-        const now = single && !set.save; // nothing to put into the vault: it opens right away
         try {
-          if (now) await post("/api/overview/settings", { settings: set });
-          else await Files.startJob("/api/overview/start", { vault, paths: videos.map((v) => v.path), settings: set, again: single || !skip.checked });
+          if (single) await post("/api/overview/settings", { settings: set });
+          else await Files.startJob("/api/overview/start", { vault, paths: videos.map((v) => v.path), settings: set, again: !skip.checked });
         } catch (err) { showError(errBox, err); return; }
         closeDialog();
         Files.clear();
-        if (now) show(vault, chosen[0], list, opts, { make: true, anew: true });
+        if (single) show(vault, chosen[0], list, opts, { make: true, anew: true }); // what was asked for is what opens
         else toast(T("Making the overviews. It goes on with the page closed."));
       });
       count();
@@ -336,7 +398,7 @@ const Overview = (() => {
           [["", T("Only in the program")], ["beside", T("Also as a file beside the video")], ["folder", T("Also as files in a folder of their own")]].map(([value, text]) => h("option", { value, text, selected: value === set.save }))),
         single ? null : h("h3", { text: T("Which videos") }),
         chosen.some((e) => e.dir) ? h("label", { class: "check" }, deep, h("span", { text: T("Also the videos in the subfolders") })) : null,
-        single ? null : h("label", { class: "check" }, skip, h("span", { text: T("Leave out videos that have one already") })),
+        single ? null : h("label", { class: "check" }, skip, h("span", { text: T("Leave out videos that have just this one already") })),
       ].filter(Boolean));
       if (had) { const b = panel.querySelector("[data-id=\"" + CSS.escape(had) + "\"]"); if (b) b.focus(); }
     }
@@ -361,5 +423,5 @@ const Overview = (() => {
       l.bad ? h("ul", { class: "left", "data-k": "failed" }, l.failed.map((f) => h("li", { text: f.name + ": " + T(f.msg) }))) : null].filter(Boolean);
   }
 
-  return { show, create, of, forget, ended, lines };
+  return { show, hold, create, of, forget, ended, lines };
 })();

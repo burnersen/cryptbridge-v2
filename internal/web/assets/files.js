@@ -166,8 +166,13 @@ const Files = (() => {
 
   // ---------- rows: box, menu, dragging, dropping ----------
 
+  // beside: what is shown with e and is of the same vault, for the player.
+  const beside = (e) => shown.filter((x) => inVault(x) === inVault(e));
+
   function decorate(li, e) {
     li.dataset.path = keyOf(e);
+    const film = !e.dir && e.kind === "video";
+    if (film) Overview.hold(li, () => Overview.show(inVault(e), e, beside(e)));
     if (!UI.mode.change) return; // an account that only watches: no boxes, no menu, no dragging
     const box = h("input", { type: "checkbox", class: "pick-box", "aria-label": T("Select"), tabindex: "-1" });
     box.addEventListener("click", (ev) => {
@@ -192,7 +197,8 @@ const Files = (() => {
     li.prepend(box);
     li.append(quick, more);
     li.addEventListener("contextmenu", (ev) => { ev.preventDefault(); rowMenu(e, null, ev.clientX, ev.clientY); });
-    li.draggable = true;
+    // On an iPhone a finger that stays would lift the row instead.
+    li.draggable = !(film && window.matchMedia("(pointer: coarse)").matches);
     li.addEventListener("dragstart", (ev) => {
       const paths = selected.has(keyOf(e)) ? picked().map((x) => x.path) : [e.path];
       ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ vault: inVault(e), paths }));
@@ -368,7 +374,7 @@ const Files = (() => {
     const list = targets();
     if (!list.length) return;
     const vault = inVault(list[0]);
-    if (list.length === 1 && !list[0].dir) Overview.show(vault, list[0], shown.filter((e) => inVault(e) === vault));
+    if (list.length === 1 && !list[0].dir) Overview.show(vault, list[0], beside(list[0]));
     else Overview.create(vault, list);
   }
 

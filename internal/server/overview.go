@@ -24,7 +24,9 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -498,17 +500,26 @@ func (s *Server) sheetAsked(w http.ResponseWriter, r *http.Request, vault, file 
 	return d, e, true
 }
 
-func writeSheet(w http.ResponseWriter, made sheet.Sheet) {
+// writeSheet answers with an overview; have is the stamp of the one the page
+// shows already: then it only hears that this is still the one.
+func writeSheet(w http.ResponseWriter, made sheet.Sheet, have string) {
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, map[string]any{"w": made.W, "h": made.H, "cells": made.Cells, "lines": made.Lines, "image": base64.StdEncoding.EncodeToString(made.Image)})
+	sum := sha256.Sum256(made.Image)
+	stamp := hex.EncodeToString(sum[:8])
+	if have == stamp {
+		writeJSON(w, map[string]any{"same": true})
+		return
+	}
+	writeJSON(w, map[string]any{"stamp": stamp, "w": made.W, "h": made.H, "cells": made.Cells, "lines": made.Lines, "image": base64.StdEncoding.EncodeToString(made.Image)})
 }
 
 // mayChange: the owner and administrators, not those who only watch.
 func mayChange(w who) bool { return w.owner || w.account.Admin }
 
-// apiOverview: POST /api/overview {vault, path, make, anew, lang}: the overview of a film.
+// apiOverview: POST /api/overview {vault, path, make, anew, lang, have}: the overview of a film.
 // Without make only one that is there ({none: true} else); with it it is
-// made, anew also when there is one. lang are the words in it: the language
+// made, anew also when there is one, then also as a file if the settings say
+// so. lang are the words in it: the language
 // of the page.
 func (s *Server) apiOverview(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -517,6 +528,7 @@ func (s *Server) apiOverview(w http.ResponseWriter, r *http.Request) {
 		Make  bool   `json:"make"`
 		Anew  bool   `json:"anew"`
 		Lang  string `json:"lang"`
+		Have  string `json:"have"` // the stamp of the one the page has
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -528,7 +540,7 @@ func (s *Server) apiOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	if !req.Anew || !mayChange(whoOf(r)) {
 		if have, ok := s.keptSheet(r.Context(), req.Vault, e); ok {
-			writeSheet(w, have)
+			writeSheet(w, have, req.Have)
 			return
 		}
 	}
@@ -536,7 +548,8 @@ func (s *Server) apiOverview(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"none": true})
 		return
 	}
-	made, err := s.vaultSheet(r.Context(), d, req.Vault, e, s.sheetSettingsFor(req.Lang), false, nil)
+	set := s.sheetSettingsFor(req.Lang)
+	made, err := s.vaultSheet(r.Context(), d, req.Vault, e, set, false, nil)
 	if err != nil {
 		if r.Context().Err() == nil {
 			s.fail(w, r, sheetErr(err))
@@ -546,7 +559,13 @@ func (s *Server) apiOverview(w http.ResponseWriter, r *http.Request) {
 	if err := s.keepSheet(req.Vault, e, made); err != nil {
 		s.log.Warn("overview not kept", "err", err)
 	}
-	writeSheet(w, made)
+	if req.Anew && mayChange(whoOf(r)) && set.Save != "" {
+		if err := s.saveSheet(context.WithoutCancel(r.Context()), d, set.FileOf(e.Path), made); err != nil {
+			s.fail(w, r, fileErr(err))
+			return
+		}
+	}
+	writeSheet(w, made, "")
 }
 
 // sheetSettingsFor are the saved settings with the words of the page that asks.
@@ -581,7 +600,7 @@ func (s *Server) apiOverviewPreview(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	writeSheet(w, made)
+	writeSheet(w, made, "")
 }
 
 // ---------- many at once ----------
@@ -591,7 +610,7 @@ type sheetTask struct {
 	vault string
 	paths []string
 	set   sheet.Settings
-	again bool // also those that have one
+	again bool // also those that have one that looks the same
 }
 
 // sheetFailed is a film without an overview, and why.
@@ -673,13 +692,12 @@ func (s *Server) sheetJob(ctx context.Context, t sheetTask, steps jobs.Steps, li
 		return err
 	}
 	now := sheetLive{Files: len(t.paths)}
-	names := folderNames{d: t.d}
 	for i, p := range t.paths {
 		now.File, now.Name = i+1, path.Base(p)
 		tell := func(share float64) { steps("overview", (float64(i)+share)/float64(len(t.paths))) }
 		live(now)
 		tell(0)
-		made, err := s.sheetOne(ctx, t, p, &names, tell)
+		made, err := s.sheetOne(ctx, t, p, tell)
 		switch {
 		case ctx.Err() != nil:
 			return ctx.Err()
@@ -706,8 +724,10 @@ func (s *Server) sheetJob(ctx context.Context, t sheetTask, steps jobs.Steps, li
 	return nil
 }
 
-// sheetOne makes the overview of one film; false: it had one.
-func (s *Server) sheetOne(ctx context.Context, t sheetTask, p string, names *folderNames, tell func(float64)) (bool, error) {
+// sheetOne makes the overview of one film; one with other settings gives way
+// (the user's wish: a new grid takes the place of the old one). false: it had
+// just this one already.
+func (s *Server) sheetOne(ctx context.Context, t sheetTask, p string, tell func(float64)) (bool, error) {
 	e, err := t.d.Stat(p)
 	if err != nil {
 		return false, err
@@ -715,13 +735,9 @@ func (s *Server) sheetOne(ctx context.Context, t sheetTask, p string, names *fol
 	if e.Dir || e.Kind != "video" {
 		return false, nil
 	}
-	target := t.set.FileOf(p)
-	saved := t.set.Save == "" || names.taken(path.Dir(target))(path.Base(target))
 	have, there := s.keptSheet(ctx, t.vault, e)
-	if there && saved && !t.again {
-		return false, nil
-	}
-	if !there || t.again {
+	made := !there || t.again || !have.Set.SameLook(t.set)
+	if made {
 		if have, err = s.vaultSheet(ctx, t.d, t.vault, e, t.set, false, tell); err != nil {
 			return false, err
 		}
@@ -729,8 +745,15 @@ func (s *Server) sheetOne(ctx context.Context, t sheetTask, p string, names *fol
 			s.log.Warn("overview not kept", "err", err)
 		}
 	}
-	if t.set.Save == "" || saved && !t.again {
-		return true, nil
+	if t.set.Save == "" {
+		return made, nil
+	}
+	target := t.set.FileOf(p)
+	if !made {
+		// The file may still be one of an older grid.
+		if file, err := t.d.Stat(target); err == nil && file.Size == int64(len(have.Image)) {
+			return false, nil
+		}
 	}
 	return true, s.saveSheet(ctx, t.d, target, have)
 }
