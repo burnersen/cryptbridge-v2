@@ -419,8 +419,9 @@
     Files.clear();
     document.title = Computer.title() + " · CryptBridge-v2";
     window.scrollTo(0, 0);
+    const signal = leaving.signal;
     await Computer.show(true);
-    focusCameFrom(el("computer-list"));
+    if (!signal.aborted) focusCameFrom(el("computer-list"));
   }
 
   // ---------- start page ----------
@@ -430,7 +431,9 @@
     el("folder-view").hidden = true;
     Files.clear();
     document.title = "CryptBridge-v2";
+    const signal = leaving.signal;
     await loadVaults();
+    if (signal.aborted) return; // in a folder meanwhile: without a vault its search field went away (0.68)
     el("search").hidden = vaults.length === 0;
     Search.draw();
     drawCards();
