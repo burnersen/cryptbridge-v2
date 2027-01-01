@@ -24,7 +24,11 @@ func TestMountedDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, at := filepath.Join(t.TempDir(), "disk.vhd"), filepath.Join(dir, "Disk3")
+	own, err := filepath.EvalSymlinks(t.TempDir()) // the long name: detaching asks for it
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, at := filepath.Join(own, "disk.vhd"), filepath.Join(dir, "Disk3")
 	if err := os.Mkdir(at, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -38,9 +42,16 @@ func TestMountedDisk(t *testing.T) {
 	}
 	pick := `select vdisk file="` + file + `"`
 	t.Cleanup(func() {
-		if out, err := part(pick, "detach vdisk"); err != nil {
-			t.Logf("detach: %v %s", err, out)
+		// Right after it was made, Windows may still hold the disk for a moment.
+		var out []byte
+		for range 20 {
+			out, _ = exec.Command("powershell", "-NoProfile", "-Command", "Dismount-DiskImage -ImagePath '"+file+"'").CombinedOutput() // ignore: the file says it
+			if err := os.Remove(file); err == nil || os.IsNotExist(err) {
+				return
+			}
+			time.Sleep(500 * time.Millisecond)
 		}
+		t.Errorf("the disk of the test stays: %s", out)
 	})
 	if out, err := part(`create vdisk file="`+file+`" maximum=64 type=expandable`, pick, "attach vdisk",
 		"create partition primary", "format fs=ntfs quick", `assign mount="`+at+`"`); err != nil {
