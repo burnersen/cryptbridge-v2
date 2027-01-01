@@ -39,7 +39,7 @@ func (ix *DiskIndex) save() {
 	num(uint64(ix.checked.Unix()))
 	var put func(n *node)
 	put = func(n *node) {
-		num(uint64(bit(n.read) | bit(n.left)<<1 | bit(n.hidden)<<2))
+		num(uint64(bit(n.read) | bit(n.left)<<1 | bit(n.hidden)<<2 | bit(n.letter)<<3))
 		num(uint64(n.stamp))
 		num(uint64(len(n.items)))
 		at := uint32(0)
@@ -134,7 +134,7 @@ func readDiskIndex(data []byte, mark string) (top *node, count int, left bool, a
 	get = func(up *node, name string, depth int) *node {
 		n := &node{up: up, name: name}
 		marks := num()
-		n.read, n.left, n.hidden = marks&1 != 0, marks&2 != 0, marks&4 != 0
+		n.read, n.left, n.hidden, n.letter = marks&1 != 0, marks&2 != 0, marks&4 != 0, marks&8 != 0
 		left = left || n.left
 		n.stamp = int64(num())
 		items := num()

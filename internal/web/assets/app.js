@@ -1085,9 +1085,9 @@
   // The first answer has FIRST hits at most, so it is quick while one types;
   // all of them follow a moment later (all), and from then on every time.
   const FIRST = 500, REST_AFTER = 400; // drive.SearchFirstHits; ms
-  const searchFor = async (vault, path, q, deep, all) => {
+  const searchFor = async (vault, path, q, deep, all, once) => {
     const res = await get("/api/search", Computer.ask(vault, { vault, path, q, deep: deep ? "1" : "0", sort: Browse.sort(),
-      mixed: document.documentElement.dataset.folders === "mixed" ? "1" : "0", all: all ? "1" : "0" }), leaving.signal);
+      mixed: document.documentElement.dataset.folders === "mixed" ? "1" : "0", all: all ? "1" : "0", once: once ? "1" : "0" }), leaving.signal);
     res.coming = !all && (res.found > res.hits.length || (res.truncated && res.hits.length >= FIRST));
     return res;
   };
@@ -1159,7 +1159,7 @@
     await Promise.all(sources.map(async (id) => {
       let res = null;
       const had = quiet && mine.per.get(id);
-      try { res = await searchFor(id, "", q, true, rest || (had && had.hits.length > FIRST)); } catch (err) { res = null; } // a vault that cannot be read now: the others still count
+      try { res = await searchFor(id, "", q, true, rest || (had && had.hits.length > FIRST), sources.filter(Computer.is).length > 1); } catch (err) { res = null; } // a vault that cannot be read now: the others still count
       if (run !== searchRun) return;
       left--;
       if (res) mine.per.set(id, Object.assign(res, { hits: res.hits.map((e) => Object.assign({}, e, { vault: id })) }));

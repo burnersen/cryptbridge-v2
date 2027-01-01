@@ -119,3 +119,6 @@ func Space(path string) (total, free int64, err error) {
 	size := int64(st.Bsize) //nolint:unconvert // not the same type on every system
 	return int64(st.Blocks) * size, int64(st.Bavail) * size, nil
 }
+
+// Mounted is for Windows: here a mounted disk is a folder as any other.
+func Mounted(string) (Place, bool) { return Place{}, false }
