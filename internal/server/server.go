@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/burnersen/cryptbridge-v2/internal/access"
 	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
 	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
@@ -72,19 +73,21 @@ type Autostart interface {
 
 // Server is the local web page.
 type Server struct {
-	opt      Options
-	app      *app.App
-	log      *slog.Logger
-	guard    *guard
-	sessions *sessions
-	brake    *brake
-	steps    secondSteps // second steps being set up (second.go)
-	passkeys passkeyChallenges
-	streams  *streams
-	parts    *parts // uploads in parts (parts.go)
-	prefetch prefetcher
-	jobs     *jobs.Runner
-	stopJobs context.CancelFunc
+	opt       Options
+	app       *app.App
+	log       *slog.Logger
+	guard     *guard
+	sessions  *sessions
+	gate      *access.Gate // tries.go
+	davGate   *access.Gate
+	oldLogins sync.Once   // the folder in memory was emptied (fetch.go)
+	steps     secondSteps // second steps being set up (second.go)
+	passkeys  *access.Challenges
+	streams   *streams
+	parts     *parts // uploads in parts (parts.go)
+	prefetch  prefetcher
+	jobs      *jobs.Runner
+	stopJobs  context.CancelFunc
 	// ffmpeg converts films (convert.go); convertSlot lets one run at a time.
 	ffmpeg      *ffmpeg.Tool
 	convertSlot chan struct{}
@@ -191,7 +194,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	s := &Server{opt: opt, app: a, log: log, guard: g, brake: newBrake(), streams: newStreams(), jobs: jobs.New(ctx), stopJobs: stop}
+	s := &Server{opt: opt, app: a, log: log, guard: g, gate: access.NewGate(time.Now), davGate: access.NewGate(time.Now), passkeys: access.NewChallenges(time.Now), streams: newStreams(), jobs: jobs.New(ctx), stopJobs: stop}
 	s.prefs = s.loadPrefs()
 	s.parts = newParts(opt.DataDir)
 	s.parts.sweep(time.Now())

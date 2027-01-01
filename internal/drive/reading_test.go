@@ -325,7 +325,10 @@ func (l *oneLine) List(ctx context.Context, dir string) (fs.DirEntries, error) {
 
 func (o *lineObject) Open(ctx context.Context, options ...fs.OpenOption) (io.ReadCloser, error) {
 	rc, err := o.Object.Open(ctx, options...)
-	return lineReader{rc, o.l}, err
+	if err != nil { // the download was ended meanwhile: no reader around nothing
+		return nil, err
+	}
+	return lineReader{rc, o.l}, nil
 }
 
 func (r lineReader) Read(b []byte) (int, error) {

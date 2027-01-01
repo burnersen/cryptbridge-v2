@@ -86,8 +86,8 @@ Open `https://vault.example.org/` (your host name) in the browser of your PC or 
 choose **Sign in as the owner (master password)**. You get the whole page, as on your PC: vaults, cloud
 connections, accounts, settings.
 
-The master password is only ever accepted over HTTPS, and wrong passwords slow down per device and are
-blocked by fail2ban (see below).
+The master password is only ever accepted over HTTPS. Wrong passwords cost time, but never shut anybody
+out (see below).
 
 ## Vaults and clouds
 
@@ -145,7 +145,7 @@ Keep the password and 2FA: they are the way in from a device without a passkey.
 
 Video players cannot ask for a code: give each its own streaming password **before** you switch the second
 step of its account on, the password of the account stops working there. A player that still asks with the
-old one is refused, but does not get your address blocked.
+old one is refused, and slows nothing else down.
 
 **Phone gone, no spare code left?** On the server itself, as the user of the program or with `sudo`:
 
@@ -297,10 +297,10 @@ If nginx or Apache already serves a website, the setup offers:
 | `sudo cryptbridge-v2-setup update` | the newest program and the setup it carries, then a restart; the program of before is kept. The same as *Menu > Updates* on the page |
 | `sudo cryptbridge-v2-setup back` | the program of before the last update again (once more undoes it). The same as *Bring back the version before* on the page |
 | `sudo cryptbridge-v2-setup master` | a new master password for the start after a reboot |
-| `sudo cryptbridge-v2-setup status` | the version, the service, Caddy, addresses blocked by fail2ban |
+| `sudo cryptbridge-v2-setup status` | the version, the service, Caddy |
 | `sudo cryptbridge-v2-setup export` | moving: waits for the uploads, packs keyring and settings, stops the program here (see [Moving](#moving-to-a-new-server)) |
 | `./cryptbridge-v2 setup move FILE` | moving: sets up a new server with that file (the program downloaded as in [Setup](#setup)) |
-| `sudo cryptbridge-v2-setup uninstall` | removes the service, the program, its Caddy site, fail2ban rule, kept master password, icons, bookmark and tray icon; your vaults and the keyring in the user's home stay |
+| `sudo cryptbridge-v2-setup uninstall` | removes the service, the program, its Caddy site, kept master password, icons, bookmark and tray icon; your vaults and the keyring in the user's home stay |
 
 **Updates from the page.** The program runs as a normal user and its file belongs to root, so it cannot replace itself. The setup installs a small helper for it: when the owner clicks *Install* under *Menu > Updates*, the program puts an empty file into `/var/lib/cryptbridge-v2/requests` (the one folder there that belongs to its user), systemd sees it (`cryptbridge-v2-update.path`) and starts `cryptbridge-v2-setup update` as root. The file says only that it is there, nothing in it is read: the program can ask for an update or for the version of before, and for nothing else. Accounts cannot ask, only the owner. Nothing is updated without a click.
 
@@ -420,8 +420,12 @@ A first CryptBridge older than 0.9 (one vault only) is not taken over: run its s
   of your own gets one `import` line.
 - **Firewall (ufw):** ports 80 and 443 allowed. If ufw was off, it is switched on only after you agree,
   and the ports of SSH and remote desktop (xrdp, VNC) found on the server stay open.
-- **fail2ban:** 8 refused sign-ins (accounts, WebDAV, master password) within 10 minutes block an
-  address for one hour. A video player asking without a password first never counts.
+- **Wrong passwords:** the program slows them down itself: after a few wrong tries the next one from the same
+  connection waits, 30 seconds at most, and is then really checked. So the right login always gets in, and
+  nobody can shut you out; a device that was signed in before, a passkey and a streaming password never wait
+  for others. That leaves about 2,900 guesses a day for one connection: use a good password, and the second
+  step. Up to 0.64 fail2ban blocked an address after 8 wrong tries; an update takes that rule away.
+- **fail2ban** watches the SSH sign-in of the server, nothing of CryptBridge-v2.
 - **Network for streaming:** `/etc/sysctl.d/90-cryptbridge-v2.conf` switches on BBR and keeps a
   connection at full speed after a pause (players ask for films in pieces). It changes only how the
   server sends; a congestion control of your own stays. Uninstall takes it back.

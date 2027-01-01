@@ -30,6 +30,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 |---|---|---|---|
 | Start, flags, exit codes | `main.go`, `serve.go`, `errors.go`, `output.go`, `logging.go`, `paths.go`, `config.go` | | `main_test.go`, `config_test.go` |
 | Lock screen, master password, sessions | `internal/server/session.go`, `api.go` (`apiSetup`, `apiUnlock`, `apiLock`), `internal/keyring/keyring.go` | `app.js` | `server_test.go` |
+| Wrong tries at the sign-in: who waits, never anybody shut out | `internal/access/gate.go` (the rules, the same file in VideoCatcher-v2), `internal/server/tries.go`, `dav.go` (`davAccount`), `internal/app/second.go` (`KnownMac`) | `app.js` (`waitFor`: the countdown) | `internal/access/gate_test.go`, `internal/server/tries_test.go`, `internal/web/test/second.browser.js` |
 | Key cookie, door for other browsers | `internal/server/guard.go`, `door.go`, `page.go`, `icons.go` | `index.html`, `sw.js` | `door_test.go`, `icons_test.go` |
 | Vaults: add, create, check, profiles | `internal/vault/*`, `internal/app/vaults.go`, `internal/tuning/tuning.go`, `internal/server/api.go` | `dialogs.js` | `internal/vault/*_test.go` |
 | Folders without encryption, trash of the computer | `internal/app/folders.go`, `internal/drive/plain.go`, `internal/recycle/*` | `dialogs.js` (`addFolder`), `files.js` (`toTrash`), `app.js` (`drawCards`) | `folders_test.go`, `plain_test.go`, `internal/recycle/*_test.go` |
@@ -104,6 +105,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `library` | positions for "continue watching" |
 | `mount` | a vault as a drive (WinFsp, FUSE) |
 | `probe` | reads MP4/MOV and Matroska headers |
+| `ramdir` | the folder in memory for logins yt-dlp needs as a file; the same file as in VideoCatcher-v2 |
 | `recycle` | the trash of the computer: recycle bin (Windows), freedesktop trash (Linux) |
 | `rcloneconf` | rclone's configuration in memory, services, MEGA, sign-in links |
 | `repair` | what is wrong with a video and how it is put right; the same copy as in VideoCatcher and ShrinkForge |
@@ -132,6 +134,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `stream.go`, `prefetch.go`, `live.go` | streaming, reading ahead, FFmpeg live and subtitles |
 | `files.go`, `parts.go` | file changes, jobs, uploads, uploads in parts |
 | `remote.go`, `accounts.go`, `network.go`, `owner.go` | the listener for other devices, accounts, switching it, owner from other devices |
+| `tries.go` | who waits where before a password is checked; known devices |
 | `passkeys.go` | signing in with a passkey, making and deleting them |
 | `second.go` | the second step of the sign-in, streaming passwords |
 | `dav.go` | WebDAV |

@@ -127,9 +127,7 @@ func TestPasskeys(t *testing.T) {
 	add := func(f *face, challenge, name string) m {
 		return m{"what": "add", "name": name, "challenge": challenge, "answer": f.answer("webauthn.create", challenge)}
 	}
-	owner.want(http.StatusConflict, "/api/passkeys", add(phone, c, "Phone"), far) // given out to Anna, and used up by it
-	d.want(http.StatusConflict, "/api/passkeys", add(phone, c, "Phone"), far)
-	c = begin(d, annaWords)
+	owner.want(http.StatusConflict, "/api/passkeys", add(phone, c, "Phone"), far) // given out to Anna, and still good for Anna
 	d.want(http.StatusOK, "/api/passkeys", add(phone, c, "Phone"), far)
 	d.want(http.StatusConflict, "/api/passkeys", add(newFace(t), c, "Again"), far)
 	c = begin(owner, master)

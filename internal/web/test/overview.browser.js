@@ -37,7 +37,11 @@ const post = (page, to, body) => page.evaluate(async ([to, body]) => {
 }, [to, body]);
 const row = (page, name) => page.locator("#entries .entry", { hasText: name }).first();
 const shown = (page) => page.waitForFunction(() => { const i = document.querySelector(".ov-body img"); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 30000 });
-const plays = (page, at) => page.waitForFunction((at) => { const m = document.querySelector("#viewer video"); return m && m.readyState > 1 && Math.abs(m.currentTime - at) < 3; }, at, { timeout: 15000 });
+const plays = (page, at) => page.waitForFunction((at) => { const m = document.querySelector("#viewer video"); return m && m.readyState > 1 && Math.abs(m.currentTime - at) < 3; }, at, { timeout: 15000 }).catch(async (e) => {
+  // It fails once in a while, also without load (0.65: twice in some 50 runs): say what was there.
+  console.error("plays, at " + at + ":", await page.evaluate(() => { const m = document.querySelector("#viewer video"); return m ? { at: m.currentTime, ready: m.readyState, network: m.networkState, seeking: m.seeking, paused: m.paused, error: m.error && m.error.message } : { viewer: !document.getElementById("viewer").hidden, overview: !!document.querySelector(".ov"), lock: !document.getElementById("lock-view").hidden }; }));
+  throw e;
+});
 const secondsOf = (label) => label.match(/[\d:]+$/)[0].split(":").reduce((s, x) => 60 * s + Number(x), 0);
 const fits = async (page, what) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), what + ": wider than the screen");
 

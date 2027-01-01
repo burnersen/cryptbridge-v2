@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"math"
 	"net/http"
 	"sync"
 	"time"
@@ -55,6 +54,15 @@ func (s *sessions) start(w http.ResponseWriter, secure bool) error {
 	return nil
 }
 
+// startOwner signs the owner in; far: on another device.
+func (s *Server) startOwner(w http.ResponseWriter, far bool) error {
+	err := s.sessions.start(w, far)
+	if err == nil && far {
+		s.setKnown(w, "", true)
+	}
+	return err
+}
+
 // valid reports whether the request has a live session and, with touch,
 // counts it as use.
 func (s *sessions) valid(r *http.Request, touch bool) bool {
@@ -94,49 +102,4 @@ func (s *sessions) endAll() {
 	s.mu.Lock()
 	s.byHash = map[string]time.Time{}
 	s.mu.Unlock()
-}
-
-// brake slows down guessing of the master password: from the fifth wrong
-// try on, every try waits twice as long as the one before, up to 5
-// minutes. Only this program can reach the page, so one counter is enough.
-type brake struct {
-	mu     sync.Mutex
-	fails  int
-	until  time.Time
-	now    func() time.Time
-	free   int           // wrong tries without waiting
-	maxGap time.Duration // longest wait
-}
-
-func newBrake() *brake {
-	return &brake{now: time.Now, free: 4, maxGap: 5 * time.Minute}
-}
-
-// wait returns how long the next try must wait, 0 if it may go ahead.
-func (b *brake) wait() time.Duration {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if d := b.until.Sub(b.now()); d > 0 {
-		return d
-	}
-	return 0
-}
-
-func (b *brake) failed() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.fails++
-	if b.fails > b.free {
-		gap := time.Duration(math.Pow(2, float64(b.fails-b.free))) * time.Second
-		if gap > b.maxGap {
-			gap = b.maxGap
-		}
-		b.until = b.now().Add(gap)
-	}
-}
-
-func (b *brake) succeeded() {
-	b.mu.Lock()
-	b.fails, b.until = 0, time.Time{}
-	b.mu.Unlock()
 }

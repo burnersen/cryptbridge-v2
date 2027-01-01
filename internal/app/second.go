@@ -123,6 +123,35 @@ func (a *App) TrustDevice(id string) (string, error) {
 	return token, stepErr(err)
 }
 
+// KnownMac signs the cookie of the browsers id signed in with before; nil:
+// not possible now (locked). It changes with the password, the second step and
+// with everything else that signs the other devices out.
+func (a *App) KnownMac(id string) func(parts ...string) string {
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return nil
+	}
+	stamp := k.Data().OwnerStep.Secret // the key of the keyring changes with the master password
+	if id != "" {
+		acc, ok := a.Account(id)
+		if !ok {
+			return nil
+		}
+		stamp = acc.Stamp()
+	}
+	return func(parts ...string) string { return k.Mac("known devices", append([]string{stamp}, parts...)...) }
+}
+
+// AccountID is the id of the account with this name.
+func (a *App) AccountID(name string) (string, bool) {
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return "", false
+	}
+	acc, ok := access.ByName(k.Data().Accounts, name)
+	return acc.ID, ok
+}
+
 // ForgetDevices asks every device for a code again.
 func (a *App) ForgetDevices(id string) error {
 	return stepErr(a.changeStep(id, func(s *access.SecondStep) error { s.Trusted = nil; return nil }))
@@ -227,24 +256,53 @@ const (
 	PlayerNeedsOwn
 )
 
-// SignInPlayer checks what a video player sent. player is the id of the
-// streaming password, "" for the account's own password.
-func (a *App) SignInPlayer(name, password string) (acc access.Account, player string, v PlayerVerdict) {
+// StreamingPassword checks whether password is a streaming password of name;
+// player is its id. It is quick, and nobody can guess one: no line (gate.go).
+func (a *App) StreamingPassword(name, password string) (acc access.Account, player string, v PlayerVerdict) {
 	k, err := a.keyringOrErr()
 	if err != nil {
 		return access.Account{}, "", PlayerWrong
 	}
-	list := k.Data().Accounts
-	if x, ok := access.ByName(list, name); ok {
-		if p, ok := x.Player(password); ok {
-			if !p.Works(a.now()) {
-				return x, p.ID, PlayerNeedsOwn
-			}
-			a.playerUsed(x.ID, p)
-			return x, p.ID, PlayerOK
-		}
+	x, _ := access.ByName(k.Data().Accounts, name)
+	p, ok := x.Player(password)
+	switch {
+	case !ok:
+		return access.Account{}, "", PlayerWrong
+	case !p.Works(a.now()):
+		return x, p.ID, PlayerNeedsOwn
 	}
-	acc, ok := access.Find(list, name, password)
+	a.playerUsed(x.ID, p)
+	return x, p.ID, PlayerOK
+}
+
+// PlayerState changes when another password may be right for name.
+func (a *App) PlayerState(name string) string {
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return ""
+	}
+	x, ok := access.ByName(k.Data().Accounts, name)
+	if !ok {
+		return ""
+	}
+	state := x.ID + "|" + x.Hash
+	for _, p := range x.Players {
+		state += "|" + p.Hash
+	}
+	return state
+}
+
+// SignInPlayer checks what a video player sent. player is the id of the
+// streaming password, "" for the account's own password.
+func (a *App) SignInPlayer(name, password string) (acc access.Account, player string, v PlayerVerdict) {
+	if acc, player, v = a.StreamingPassword(name, password); v != PlayerWrong {
+		return acc, player, v
+	}
+	k, err := a.keyringOrErr()
+	if err != nil {
+		return access.Account{}, "", PlayerWrong
+	}
+	acc, ok := access.Find(k.Data().Accounts, name, password)
 	switch {
 	case !ok:
 		return access.Account{}, "", PlayerWrong

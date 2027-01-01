@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,9 +45,6 @@ type stepAnswer struct {
 type secondSteps struct {
 	mu      sync.Mutex
 	pending map[string]pendingStep
-	// checking lets one code be checked after the other, so the brakes
-	// count also when many are sent at the same moment.
-	checking sync.Mutex
 }
 
 type pendingStep struct {
@@ -71,40 +67,38 @@ func fromFar(r *http.Request) bool {
 	return far
 }
 
-func errTooMany(wait time.Duration) error {
-	return userr.New(http.StatusTooManyRequests, "Too many wrong tries.", "Wait {seconds} seconds, then try again.").
-		With("seconds", strconv.Itoa(int(wait.Seconds())+1))
-}
-
 func errBadCode(status int) error {
 	return userr.New(status, "The code is not right, or it was used already.", "Wait for the next one in the app, or take a spare code.")
 }
 
-// checkCode takes a code of id, slowed down by the brakes after wrong ones.
-func (s *Server) checkCode(id, code string, status int, brakes ...*brake) error {
-	s.steps.checking.Lock()
-	defer s.steps.checking.Unlock()
-	for _, b := range brakes {
-		if d := b.wait(); d > 0 {
-			return errTooMany(d)
-		}
-	}
-	err := s.app.CheckCode(id, code)
-	if errors.Is(err, access.ErrWrongCode) {
-		for _, b := range brakes {
-			b.failed()
-		}
+// checkCode takes a code of id after the right password (pass). A wrong one
+// counts like a wrong password (access/gate.go).
+func (s *Server) checkCode(pass *access.GatePass, id, code string, status int) error {
+	var err error
+	spare := len(access.Digits(code)) == access.SpareDigits
+	wait := pass.Code(spare, func() bool {
+		err = s.app.CheckCode(id, code)
+		return !errors.Is(err, access.ErrWrongCode)
+	})
+	switch {
+	case wait > 0:
+		pass.Undo()
+		return errTooMany(wait)
+	case errors.Is(err, access.ErrWrongCode):
+		pass.Wrong()
 		return errBadCode(status)
+	case err != nil: // none was typed, for example
+		pass.Undo()
 	}
 	return err
 }
 
 // secondStep is what a sign-in with the right password still has to pass.
-// It answers the request itself when it does not go on: refused is the line
-// of the log fail2ban counts.
-func (rm *remote) secondStep(w http.ResponseWriter, r *http.Request, id string, a stepAnswer, refused string, brakes ...*brake) bool {
+// It answers the request itself when it does not go on.
+func (rm *remote) secondStep(w http.ResponseWriter, r *http.Request, id string, a stepAnswer, pass *access.GatePass) bool {
 	st, err := rm.s.app.StepInfo(id)
 	if err != nil {
+		pass.Undo()
 		rm.s.fail(w, r, err)
 		return false
 	}
@@ -115,12 +109,13 @@ func (rm *remote) secondStep(w http.ResponseWriter, r *http.Request, id string, 
 		return true
 	}
 	if access.Digits(a.Code) == "" {
+		pass.Undo() // not wrong, but it proved nothing either
 		writeJSON(w, map[string]bool{"needsCode": true})
 		return false
 	}
-	if err := rm.s.checkCode(id, a.Code, http.StatusUnauthorized, brakes...); err != nil {
+	if err := rm.s.checkCode(pass, id, a.Code, http.StatusUnauthorized); err != nil {
 		if userr.Status(err) == http.StatusUnauthorized {
-			rm.s.log.Warn(refused, "client", rm.client(r), "why", "code")
+			rm.s.log.Warn("wrong code from another device, after the right password", "client", rm.client(r))
 		}
 		rm.s.fail(w, r, err)
 		return false
@@ -165,39 +160,31 @@ func (s *Server) apiSecondState(w http.ResponseWriter, r *http.Request) {
 }
 
 // ownPassword checks the password of the sender again, before the second
-// step changes. Wrong is 403: a 401 would lock the page.
-func (s *Server) ownPassword(r *http.Request, password string) (brakes []*brake, err error) {
+// step changes. Wrong is 403: a 401 would lock the page. The caller ends the
+// pass: Right, or what checkCode says.
+func (s *Server) ownPassword(r *http.Request, password string) (*access.GatePass, error) {
 	sender := whoOf(r)
-	if sender.owner {
-		brakes = []*brake{s.brake}
-	} else {
-		s.mu.Lock()
-		rm := s.remote
-		s.mu.Unlock()
-		brakes = []*brake{rm.brakes.get("name:" + strings.ToLower(sender.account.Name)), rm.brakes.get("addr:" + rm.client(r))}
+	name := ownerTries
+	if !sender.owner {
+		name = accountTries(sender.account.Name)
 	}
-	for _, b := range brakes {
-		if d := b.wait(); d > 0 {
-			return nil, errTooMany(d)
-		}
+	pass, wait := s.gate.Enter(s.ownLine(r), name)
+	if wait > 0 {
+		return nil, errTooMany(wait)
 	}
-	ok := false
-	if sender.owner {
-		err := s.app.Unlock(password)
-		if err != nil && userr.Status(err) != http.StatusUnauthorized {
-			return nil, err
+	err := tryOn(r, pass, func() error {
+		if sender.owner {
+			return s.app.Unlock(password)
 		}
-		ok = err == nil
-	} else {
-		ok = access.CheckPassword(sender.account.Hash, password)
-	}
-	if !ok {
-		for _, b := range brakes {
-			b.failed()
+		if !access.CheckPassword(sender.account.Hash, password) {
+			return userr.New(http.StatusUnauthorized, "Wrong password.", "")
 		}
+		return nil
+	})
+	if err != nil && userr.Status(err) == http.StatusUnauthorized {
 		return nil, userr.New(http.StatusForbidden, "Wrong password.", "Check the keyboard layout and Caps Lock.")
 	}
-	return brakes, nil
+	return pass, err
 }
 
 // apiSecond changes the second step of the sender. What: "begin" (with the
@@ -244,9 +231,11 @@ func (s *Server) changeSecond(w http.ResponseWriter, r *http.Request, req second
 		if st.On {
 			return nil, changed
 		}
-		if _, err := s.ownPassword(r, password); err != nil {
+		pass, err := s.ownPassword(r, password)
+		if err != nil {
 			return nil, err
 		}
+		pass.Right()
 		secret, err := access.NewSecret()
 		if err != nil {
 			return nil, err
@@ -290,14 +279,14 @@ func (s *Server) changeSecond(w http.ResponseWriter, r *http.Request, req second
 		if what == "off" && st.Must {
 			return nil, userr.New(http.StatusForbidden, "The owner of the program wants a second step for this account.", "Ask them to change that.")
 		}
-		brakes, err := s.ownPassword(r, password)
+		pass, err := s.ownPassword(r, password)
 		if err != nil {
 			return nil, err
 		}
 		// At the computer itself the owner needs no code: the way back when
 		// the phone is gone.
 		if !sender.owner || fromFar(r) {
-			err := s.checkCode(id, code, http.StatusForbidden, brakes...)
+			err := s.checkCode(pass, id, code, http.StatusForbidden)
 			if errors.Is(err, access.ErrNeedsCode) {
 				return nil, userr.New(http.StatusBadRequest, "The code is missing.", "Type the code of the app, or a spare code.")
 			}
@@ -305,9 +294,7 @@ func (s *Server) changeSecond(w http.ResponseWriter, r *http.Request, req second
 				return nil, err
 			}
 		}
-		for _, b := range brakes {
-			b.succeeded()
-		}
+		pass.Right()
 		if what == "spare" {
 			codes, err := s.app.NewSpareCodes(id)
 			return map[string]any{"codes": codes}, err
@@ -383,7 +370,7 @@ func (s *Server) onlyThisDevice(w http.ResponseWriter, r *http.Request) error {
 	sender := whoOf(r)
 	if sender.owner {
 		s.sessions.endAll()
-		return s.sessions.start(w, fromFar(r))
+		return s.startOwner(w, fromFar(r))
 	}
 	s.mu.Lock()
 	rm := s.remote
@@ -392,7 +379,7 @@ func (s *Server) onlyThisDevice(w http.ResponseWriter, r *http.Request) error {
 	if !ok {
 		return errNotShared()
 	}
-	return rm.sessions.start(w, acc, rm.secure(r))
+	return rm.startAccount(w, r, acc)
 }
 
 // stepName is what the app on the phone calls the entry.

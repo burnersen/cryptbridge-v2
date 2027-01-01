@@ -34,11 +34,21 @@ func (l *logText) Write(p []byte) (int, error) {
 	return l.b.Write(p)
 }
 
-// refused counts the lines fail2ban counts (linux/setup.sh).
-func (l *logText) refused() int {
+func (l *logText) count(pattern string) int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return len(regexp.MustCompile(`level=WARN msg="(?:WebDAV sign-in|sign-in from another device|owner sign-in from another device) refused" client=\S+(?:\s|$)`).FindAllString(l.b.String(), -1))
+	return len(regexp.MustCompile(pattern).FindAllString(l.b.String(), -1))
+}
+
+// refused counts the lines the fail2ban rule of 0.64 and before counted: a
+// server whose setup was not run again must not shut anybody out with it.
+func (l *logText) refused() int {
+	return l.count(`level=WARN msg="(?:WebDAV sign-in|sign-in from another device|owner sign-in from another device) refused" client=\S+(?:\s|$)`)
+}
+
+// wrongCodes counts what the owner can read about wrong codes.
+func (l *logText) wrongCodes() int {
+	return l.count(`level=WARN msg="wrong code from another device, after the right password" client=\S+`)
 }
 
 func listen(p *page) *logText {
@@ -163,10 +173,10 @@ func TestSecondStepOfAnAccount(t *testing.T) {
 		t.Fatalf("without a code: %v", a)
 	}
 	other.want(http.StatusUnauthorized, "/api/account/signin", in(m{"password": "wrong words here", "code": spare[0]}), nil)
-	before := log.refused()
+	before := log.wrongCodes()
 	other.want(http.StatusUnauthorized, "/api/account/signin", in(m{"code": "000000000"}), nil)
-	if log.refused() != before+1 {
-		t.Fatal("a wrong code is not in the log for fail2ban")
+	if log.wrongCodes() != before+1 {
+		t.Fatal("a wrong code is not in the log")
 	}
 	other.want(http.StatusUnauthorized, "/api/account/signin", in(m{"code": codeAt(t, secret, 0)}), nil) // used up by switching on
 	other.want(http.StatusOK, "/api/account/signin", in(m{"code": codeAt(t, secret, 30*time.Second)}), nil)
@@ -279,10 +289,10 @@ func TestSecondStepOfTheOwner(t *testing.T) {
 	if a := d.want(http.StatusOK, "/api/owner/unlock", m{"password": master}, far); a["needsCode"] != true || open() {
 		t.Fatalf("without a code: %v", a)
 	}
-	before := log.refused()
+	before := log.wrongCodes()
 	d.want(http.StatusUnauthorized, "/api/owner/unlock", m{"password": master, "code": "000000000"}, far)
-	if log.refused() != before+1 {
-		t.Fatal("a wrong code is not in the log for fail2ban")
+	if log.wrongCodes() != before+1 {
+		t.Fatal("a wrong code is not in the log")
 	}
 	d.want(http.StatusOK, "/api/owner/unlock", m{"password": master, "code": spare[0], "trust": true}, far)
 	if !open() {
@@ -407,8 +417,7 @@ func TestStreamingPasswordOnlyReads(t *testing.T) {
 	}
 
 	// With one it is out at once, although it was checked a moment ago. The
-	// old player that goes on asking is no guess: not for the brakes, not
-	// for fail2ban.
+	// old player that goes on asking is no guess and slows nothing down.
 	d.setUp(annaWords, nil)
 	before := log.refused()
 	for range 12 {

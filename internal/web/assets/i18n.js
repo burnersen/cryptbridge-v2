@@ -497,6 +497,7 @@ const I18N = (() => {
     "The program does not answer.": "Das Programm antwortet nicht.",
     "Check that CryptBridge-v2 is still running, or start it again.": "Prüf, ob CryptBridge-v2 noch läuft, oder starte es neu.",
     "Too many wrong tries.": "Zu viele falsche Versuche.",
+    "In {seconds} seconds it goes on by itself.": "In {seconds} Sekunden geht es von selbst weiter.",
     "Wait {seconds} seconds, then try again.": "Warte {seconds} Sekunden, dann versuch es noch mal.",
     "The request is not valid.": "Die Anfrage ist ungültig.",
     "Reload the page.": "Lade die Seite neu.",

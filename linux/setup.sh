@@ -713,7 +713,6 @@ write_settings_of_program() {
 	set_ini remoteHosts "$CB2_HOST"
 	set_ini trustProxy true
 	set_ini ownerFromOtherDevices true
-	# fail2ban reads the log: it must be there before fail2ban starts.
 	[[ -f "$USER_LOG" ]] || as_user touch "$USER_LOG"
 	ok "$USER_INI"
 	# A start with the desktop of this user would take the same port.
@@ -744,6 +743,10 @@ Restart=always
 RestartSec=5
 # Time to end uploads and unmount the drives.
 TimeoutStopSec=90
+# A folder in memory only (/run): logins yt-dlp has to read as a file never
+# reach the disk (internal/ramdir).
+RuntimeDirectory=${UNIT_NAME%.service}
+RuntimeDirectoryMode=0700
 
 [Install]
 WantedBy=multi-user.target
@@ -939,38 +942,27 @@ setup_firewall() {
 	ok "Firewall active"
 }
 
-write_fail2ban_filter() {
-	cat >"$F2B_FILTER" <<'EOF'
-# Managed by CryptBridge-v2
-# Counts refused sign-ins in the log of the program: accounts on the page,
-# video players over WebDAV and the owner's master password. A WebDAV
-# request without a password (the usual first one of a player) is no
-# refusal, so a video player never bans itself.
-[Definition]
-failregex = level=WARN msg="(?:WebDAV sign-in|sign-in from another device|owner sign-in from another device) refused" client=<HOST>(?:\s|$)
-datepattern = ^time=%%Y-%%m-%%dT%%H:%%M:%%S
-EOF
+# Up to 0.64 fail2ban shut an address out after 8 wrong passwords, and with it
+# everybody behind that router who knew the right one. The program slows wrong
+# tries down itself (access/gate.go). fail2ban stays for SSH.
+drop_fail2ban_rule() {
+	[[ -e "$F2B_JAIL" || -e "$F2B_FILTER" ]] || return 0
+	rm -f "$F2B_JAIL" "$F2B_FILTER"
+	[[ -n "$ROOT" ]] && return 0
+	# The restart takes the jail and its blocks away at once.
+	systemctl reload-or-restart fail2ban >>"$LOG_FILE" 2>&1 || warn "fail2ban did not start again. See: journalctl -u fail2ban"
+	ok "Wrong passwords at the page no longer block an address; the program slows them down itself"
 }
 
-setup_fail2ban() {
-	step "Protection against password guessing (fail2ban)"
-	write_fail2ban_filter
-	cat >"$F2B_JAIL" <<EOF
-$MARKER
-[cryptbridge-v2]
-enabled  = true
-port     = http,https
-filter   = cryptbridge-v2
-backend  = auto
-logpath  = ${USER_LOG#"$ROOT"}
-maxretry = 8
-findtime = 10m
-bantime  = 1h
-EOF
+protect_ssh() {
+	step "Protection of SSH (fail2ban)"
+	drop_fail2ban_rule
 	[[ -n "$ROOT" ]] && return
-	systemctl enable fail2ban >>"$LOG_FILE" 2>&1
-	systemctl reload-or-restart fail2ban >>"$LOG_FILE" 2>&1 || die "fail2ban did not accept the rules. See: journalctl -u fail2ban"
-	ok "8 refused sign-ins within 10 minutes block an address for 1 hour"
+	if systemctl enable --now fail2ban >>"$LOG_FILE" 2>&1 && fail2ban-client status sshd >>"$LOG_FILE" 2>&1; then
+		ok "fail2ban watches the SSH sign-in of this server"
+	else
+		info "fail2ban does not watch SSH here. The page of the program does not need it."
+	fi
 }
 
 # ==========================================================================
@@ -1682,7 +1674,7 @@ setup() {
 		ok "Master password kept (a new one: sudo cryptbridge-v2-setup master)"
 	fi
 	write_settings_of_program
-	setup_fail2ban
+	protect_ssh
 	write_unit
 	install_update_helper
 	take_over
@@ -1717,6 +1709,7 @@ finish_update() {
 	load_settings
 	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
 	load_user
+	drop_fail2ban_rule
 	# The unit of an older setup (Restart=on-failure before 0.23.2).
 	write_unit
 	install_update_helper
@@ -1774,14 +1767,13 @@ status() {
 	printf 'User:      %s\n' "$CB2_USER"
 	printf 'Address:   https://%s/ (%s)\n' "$CB2_HOST" "$CB2_WEB"
 	[[ "$CB2_WEB" == caddy ]] && printf 'Caddy:     %s\n' "$(systemctl is-active caddy 2>/dev/null || true)"
-	printf 'fail2ban:  %s\n' "$(fail2ban-client status cryptbridge-v2 2>/dev/null | awk -F: '/Currently banned/ {gsub(/[ \t]/, "", $2); print $2 " blocked"}' || true)"
 	printf 'Log:       %s\n' "$USER_LOG"
 }
 
 uninstall() {
 	load_settings
 	step "Uninstall"
-	info "Removes the service, the program, its Caddy site, fail2ban rule, network settings and kept master password."
+	info "Removes the service, the program, its Caddy site, network settings and kept master password."
 	info "Stays: your vaults in the clouds and on disk, and the keyring, settings and log of the program"
 	info "in the home of ${CB2_USER:-its user} (~/.config/cryptbridge-v2, ~/.local/state/cryptbridge-v2)."
 	confirm "Uninstall CryptBridge-v2?" n || exit 0
@@ -1799,8 +1791,7 @@ uninstall() {
 	rm -rf "${HELPER_DIR:?}"
 	systemctl daemon-reload || true
 	untune_network
-	rm -f "$F2B_FILTER" "$F2B_JAIL"
-	systemctl reload-or-restart fail2ban >>"$LOG_FILE" 2>&1 || true
+	drop_fail2ban_rule
 	if [[ -f "$CADDY_SITE" ]]; then
 		rm -f "$CADDY_SITE"
 		if grep -qx "$MARKER" "$CADDYFILE" 2>/dev/null; then

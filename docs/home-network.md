@@ -84,7 +84,8 @@ your PC running: a [Linux server](linux-server.md) of your own.
   account ends the access at once.
 - A streaming password never changes anything: file apps that should upload or delete need the password of
   an administrator without a second step, or use the vault as a drive.
-- Wrong passwords slow down per name and per device, as on the page.
+- Wrong passwords slow guesses down, as on the page. A player that had the right password before, or has a
+  streaming password, waits for nobody else.
 - Deleting over WebDAV is for good, as on the page (a cloud may keep it in its own trash for a while).
 - An upload that breaks off (Wi-Fi lost, app closed) leaves nothing behind when the app sent its size;
   file apps that send in chunks may leave a shorter file: check large uploads afterwards.

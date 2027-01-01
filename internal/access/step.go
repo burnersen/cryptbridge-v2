@@ -31,6 +31,8 @@ import (
 const (
 	totpStep   = 30 // seconds a code is valid
 	spareCodes = 8
+	// SpareDigits: a code of the app has 6 to 8.
+	SpareDigits = 12
 	// TrustTime is how long a device that was told to be remembered is not
 	// asked for a code. The password it is asked for always.
 	TrustTime  = 30 * 24 * time.Hour

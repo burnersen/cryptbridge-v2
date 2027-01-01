@@ -5,7 +5,6 @@
 package server
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -13,8 +12,6 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/access"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
@@ -29,49 +26,11 @@ import (
 // Every answer belongs to a challenge that was given out here, counts once
 // and only for some minutes.
 
-const maxChallenges = 1000
+// What a challenge is for (access.Challenges): signing in, or a new passkey
+// of one account.
+const passkeyIn = "sign in"
 
-type passkeyChallenges struct {
-	mu sync.Mutex
-	by map[string]passkeyChallenge
-}
-
-type passkeyChallenge struct {
-	signIn bool
-	id     string // whose new passkey it is for
-	since  time.Time
-}
-
-func (c *passkeyChallenges) give(p passkeyChallenge) (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	text := base64.RawURLEncoding.EncodeToString(b)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.by == nil || len(c.by) >= maxChallenges {
-		fresh := map[string]passkeyChallenge{}
-		for k, v := range c.by {
-			if time.Since(v.since) < access.PasskeyTime && len(fresh) < maxChallenges/2 {
-				fresh[k] = v
-			}
-		}
-		c.by = fresh
-	}
-	p.since = time.Now()
-	c.by[text] = p
-	return text, nil
-}
-
-// take uses a challenge up; ok: it was given out for the same thing.
-func (c *passkeyChallenges) take(text string, signIn bool, id string) (ok bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	p, have := c.by[text]
-	delete(c.by, text)
-	return have && p.signIn == signIn && p.id == id && time.Since(p.since) < access.PasskeyTime
-}
+func passkeyNew(id string) string { return "new passkey " + id }
 
 // passkeyHost is the name passkeys of this address are for, "" where there
 // are none: without HTTPS, or at an address of numbers.
@@ -119,7 +78,7 @@ func (rm *remote) apiPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Challenge == "" {
-		c, err := rm.s.passkeys.give(passkeyChallenge{signIn: true})
+		c, err := rm.s.passkeys.Give(passkeyIn)
 		if err != nil {
 			rm.s.fail(w, r, err)
 			return
@@ -127,22 +86,19 @@ func (rm *remote) apiPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, passkeyAsk(c, host))
 		return
 	}
-	byAddr := rm.brakes.get("passkey:" + rm.client(r))
-	if d := byAddr.wait(); d > 0 {
-		rm.s.fail(w, r, errTooMany(d))
-		return
-	}
 	id, err := "", error(access.ErrPasskey)
-	if rm.s.passkeys.take(req.Challenge, true, "") {
+	if rm.s.passkeys.Good(req.Challenge, passkeyIn) {
 		id, err = rm.s.app.SignInPasskey(req.Answer, req.Challenge, "https://"+r.Host, host)
+		if err == nil && !rm.s.passkeys.Use(req.Challenge) {
+			err = access.ErrPasskey
+		}
 	}
 	if err == nil && id == "" && !rm.opt.Owner {
 		err = access.ErrPasskey
 	}
 	if errors.Is(err, access.ErrPasskey) {
-		byAddr.failed()
-		// Nobody can guess one, and a device goes on offering a deleted one:
-		// not the line fail2ban counts, or it shuts the user's home out.
+		// Nobody can guess one, so nobody waits; and a device goes on offering
+		// a deleted one.
 		rm.s.log.Info("a passkey was not taken", "client", rm.client(r), "err", err)
 		rm.s.fail(w, r, userr.New(http.StatusUnauthorized, "This passkey is not known here.", "It was deleted or is for something else. Sign in with the password."))
 		return
@@ -151,11 +107,10 @@ func (rm *remote) apiPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 		rm.s.fail(w, r, err)
 		return
 	}
-	byAddr.succeeded()
 	if id == "" {
-		err = rm.s.sessions.start(w, true)
+		err = rm.s.startOwner(w, true)
 	} else if acc, ok := rm.s.app.Account(id); ok {
-		err = rm.sessions.start(w, acc, true)
+		err = rm.startAccount(w, r, acc)
 	} else {
 		err = errNotShared()
 	}
@@ -203,7 +158,7 @@ func (s *Server) apiPasskeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.What == "add" {
-		if !s.passkeys.take(req.Challenge, false, id) {
+		if !s.passkeys.Good(req.Challenge, passkeyNew(id)) || !s.passkeys.Use(req.Challenge) {
 			s.fail(w, r, errTookTooLong())
 			return
 		}
@@ -240,12 +195,12 @@ func (s *Server) beginPasskey(r *http.Request, sender who, host, password, code 
 	if err != nil {
 		return nil, err
 	}
-	brakes, err := s.ownPassword(r, password)
+	pass, err := s.ownPassword(r, password)
 	if err != nil {
 		return nil, err
 	}
 	if st.On { // a passkey opens the door without it from then on
-		err := s.checkCode(id, code, http.StatusForbidden, brakes...)
+		err := s.checkCode(pass, id, code, http.StatusForbidden)
 		if errors.Is(err, access.ErrNeedsCode) {
 			return nil, userr.New(http.StatusBadRequest, "The code is missing.", "Type the code of the app, or a spare code.")
 		}
@@ -253,14 +208,12 @@ func (s *Server) beginPasskey(r *http.Request, sender who, host, password, code 
 			return nil, err
 		}
 	}
-	for _, b := range brakes {
-		b.succeeded()
-	}
+	pass.Right()
 	have, err := s.app.Passkeys(id)
 	if err != nil {
 		return nil, err
 	}
-	challenge, err := s.passkeys.give(passkeyChallenge{id: id})
+	challenge, err := s.passkeys.Give(passkeyNew(id))
 	if err != nil {
 		return nil, err
 	}
