@@ -81,7 +81,7 @@ func TestServesThePageAndASecondCopyStepsBack(t *testing.T) {
 	urls := make(chan string, 1)
 	done := make(chan int, 1)
 	go func() {
-		done <- runWith(ctx, []string{"-no-browser"}, io.Discard, io.Discard, func(r running) { urls <- r.URL })
+		done <- runWith(ctx, []string{"-no-browser"}, io.Discard, io.Discard, func(r running) { urls <- r.Page() })
 	}()
 	var url string
 	select {

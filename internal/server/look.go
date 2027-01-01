@@ -31,6 +31,7 @@ type look struct {
 	Resume  string `json:"resume"`  // "" (shown), hidden: no "continue watching" on the start page (0.29.14)
 	Rows    string `json:"rows"`    // "" (normal), small, large, huge: the rows and their preview pictures (0.30.1)
 	Hidden  string `json:"hidden"`  // "" (left out), show: the hidden files of "This computer" (0.62)
+	Recent  string `json:"recent"`  // "" (shown), hidden: the folders used last are not kept and not shown (0.67)
 }
 
 // ownerLook is the key of the owner's look in prefs.Looks; accounts are
@@ -52,7 +53,7 @@ func (l look) valid() bool {
 	return in(l.Theme, "light", "dark", "black") && (l.Accent == "" || accentColour.MatchString(l.Accent)) &&
 		in(l.Bar, "dark") && in(l.Corners, "soft", "square") && in(l.Tiles, "small", "large") && in(l.Actions, "left", "right") && in(l.Folders, "mixed") &&
 		in(l.Resume, "hidden") && in(l.Thumbs, "off") && in(l.Rows, "small", "large", "huge") &&
-		in(l.Hidden, "show")
+		in(l.Hidden, "show") && in(l.Recent, "hidden")
 }
 
 // cleanLooks drops what a damaged settings file may hold.

@@ -13,7 +13,7 @@
 
 const Look = (() => {
   const root = document.documentElement;
-  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"] };
+  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"], recent: ["", "hidden"] };
   // The accent colours to click; "" is the blue the program comes with.
   const NAVY = "#1c3f78";
   const colours = () => [["", T("Blue")], ["#0f766e", T("Teal")], ["#2e7d32", T("Green")], ["#6d3fc4", T("Violet")], ["#c2185b", T("Pink")], ["#b3261e", T("Red")], ["#c2570c", T("Orange")], ["#4b5563", T("Grey")]];
@@ -25,7 +25,7 @@ const Look = (() => {
   // clean keeps only values this page knows (what another version or a
   // damaged entry may hold counts as the standard).
   function clean(raw) {
-    const l = { theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", hidden: "" };
+    const l = { theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", hidden: "", recent: "" };
     if (!raw || typeof raw !== "object") return l;
     for (const k of Object.keys(FIELDS)) if (FIELDS[k].includes(raw[k])) l[k] = raw[k];
     if (/^#[0-9a-f]{6}$/.test(raw.accent || "")) l.accent = raw.accent;
@@ -168,6 +168,12 @@ const Look = (() => {
     const f = root.offsetWidth ? root.getBoundingClientRect().width / root.offsetWidth : 1;
     return v / (f || 1);
   }
+  // inView: where what is seen begins and ends, in the same pixels: without
+  // the bars and the keyboard of a phone, which lie over the page (0.67).
+  function inView() {
+    const vv = window.visualViewport, from = vv ? vv.offsetTop : 0;
+    return [fromView(from), fromView(from + (vv ? Math.min(vv.height, window.innerHeight) : window.innerHeight))];
+  }
   const fromView = (v) => v / (scale / 100);
 
   // ---------- the dialog ----------
@@ -212,11 +218,12 @@ const Look = (() => {
     const actions = select("actions", [T("Bottom"), T("Left"), T("Right")]);
     const folders = select("folders", [T("On top"), T("Among the files")]);
     const resume = select("resume", [T("Show"), T("Hide")]);
+    const recent = select("recent", [T("Show"), T("Neither keep nor show")]);
     const all = h("input", { type: "checkbox", checked: !own || undefined });
     all.addEventListener("change", () => setOwn(!all.checked));
     const reset = h("button", { type: "button", class: "ghost", text: T("Back to the standard") });
     reset.addEventListener("click", () => {
-      change({ theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "" });
+      change({ theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", recent: "" });
       setScale(100);
       closeDialog();
       open();
@@ -232,6 +239,7 @@ const Look = (() => {
       h("div", { class: "grid2" }, field(T("Corners"), corners), field(T("Preview pictures"), thumbs)),
       h("div", { class: "grid2" }, field(T("Actions of a selection"), actions), field(T("Folders in the list"), folders)),
       h("div", { class: "grid2" }, field(T("Size of the rows"), rows), field(T("Continue watching"), resume)),
+      h("div", { class: "grid2" }, field(T("Folders used last"), recent)),
       Thumbs.settingsItem(),
       h("label", { class: "check" }, all, h("span", { text: T("Use this look on all my devices") })),
       h("p", { class: "hint", text: T("Kept with your sign-in: every device you sign in on looks the same. Without the tick, this device keeps a look of its own.") }),
@@ -245,5 +253,5 @@ const Look = (() => {
   // style sheet. The size of the page is chosen under Appearance instead.
   document.addEventListener("gesturestart", (e) => e.preventDefault());
 
-  return { open, load, signedOut, change, setScale, fromRect, fromView, scale: () => scale, hidden: () => look.hidden === "show" };
+  return { open, load, signedOut, change, setScale, fromRect, fromView, inView, scale: () => scale, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
 })();

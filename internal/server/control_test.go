@@ -56,7 +56,7 @@ func TestControlDoorShowsAndSwitches(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !st.Unlocked || st.Setup || len(st.Vaults) != 1 || st.Vaults[0].ID != id || st.Vaults[0].Name != "Films" ||
-		!strings.Contains(st.URL, "?t=") || st.Remote.Set {
+		st.URL != p.base+"/" || st.Remote.Set {
 		t.Fatalf("status: %+v", st)
 	}
 	if line := strings.Join([]string{st.Vaults[0].Where}, ""); line == "" {

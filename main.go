@@ -37,6 +37,7 @@
 //	internal/control     the local door for the commands: a Unix socket only the user opens
 //	internal/web         the page itself (HTML, CSS, JS, icons), built into the program
 //	internal/tray        icon in the notification area or desktop tray
+//	internal/reveal      a file shown in the file manager, opened with another program
 //	internal/browsers    the browsers of this computer, opening the page in one
 //	internal/autostart   start with the computer (Windows Run key, XDG autostart)
 package main
@@ -129,7 +130,7 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 
 // running is what the tray needs from the program once its page runs.
 type running struct {
-	URL     string
+	Page    func() string     // the address of the page as it is now
 	Browser func() string     // the browser chosen in the settings; "" the default
 	Lock    func()            // locks every open page
 	Quit    func() (ask bool) // ends, or reports that the page must ask first

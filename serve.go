@@ -101,7 +101,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		if ours(cfg.Port, filepath.Join(paths.DataDir, "page.key")) {
 			out.Info("The program runs already. Its page opens in the browser.")
 			if cfg.OpenBrowser {
-				openBrowser(srv.URL(), srv.Browser(), logger)
+				openBrowser(srv.Address(), srv.Browser(), logger)
 			} else {
 				out.Info("Address: " + srv.Address())
 			}
@@ -152,7 +152,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		out.Info("Keep this window open while you use the page. Closing it, or Ctrl+C, ends the program.")
 	}
 	if cfg.OpenBrowser {
-		openBrowser(srv.URL(), srv.Browser(), logger)
+		openBrowser(srv.Address(), srv.Browser(), logger)
 	}
 	if service {
 		go watch(ctx, func() []string {
@@ -164,7 +164,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		}, paths.DataDir, paths.LogFile, time.Now(), logger, quit)
 	}
 	if started != nil {
-		started(running{URL: srv.URL(), Browser: srv.Browser, Lock: srv.LockAll, Quit: srv.RequestQuit, Status: srv.Status})
+		started(running{Page: srv.Address, Browser: srv.Browser, Lock: srv.LockAll, Quit: srv.RequestQuit, Status: srv.Status})
 	}
 
 	select {

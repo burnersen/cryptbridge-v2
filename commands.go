@@ -393,8 +393,8 @@ func (c *cli) second(args []string) error {
 	return nil
 }
 
-// openPage opens the page of the running program in the browser, with its
-// key: the lock screen then asks for the master password.
+// openPage opens the page of the running program in the browser: the lock
+// screen, or the door of a new browser, asks for the master password.
 func (c *cli) openPage() error {
 	st, err := c.statusOrErr()
 	if err != nil {

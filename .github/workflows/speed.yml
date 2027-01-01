@@ -36,8 +36,8 @@ jobs:
             tests: phone doubles
           - name: cut
             tests: live cut
-          - name: search, overviews, computer, sign-in
-            tests: search overview computer second
+          - name: search, overviews, computer, sign-in, favorites
+            tests: search overview computer second places
     env:
       PLAYWRIGHT_VERSION: 1.63.0
       TESTS: ${{ matrix.tests }}

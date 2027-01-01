@@ -30,6 +30,7 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
+	"github.com/burnersen/cryptbridge-v2/internal/reveal"
 	"github.com/burnersen/cryptbridge-v2/internal/sheet"
 	"github.com/burnersen/cryptbridge-v2/internal/shrink"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
@@ -127,6 +128,8 @@ type Server struct {
 	// partSlot lets one file handed over by the page go into its vault at a
 	// time (parts.go).
 	partSlot chan struct{}
+	places   places   // favourites and the folders used last (places.go)
+	reveal   revealer // the other programs of this computer (local.go)
 	mu       sync.Mutex
 	prefs    prefs
 	remote   *remote // remote.go: the access from other devices, nil without
@@ -196,6 +199,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	s := &Server{opt: opt, app: a, log: log, guard: g, gate: access.NewGate(time.Now), davGate: access.NewGate(time.Now), passkeys: access.NewChallenges(time.Now), streams: newStreams(), jobs: jobs.New(ctx), stopJobs: stop}
+	s.reveal = revealer{show: reveal.Show, open: reveal.OpenWith}
 	s.prefs = s.loadPrefs()
 	s.tally = s.openTally()
 	s.parts = newParts(opt.DataDir)
@@ -249,17 +253,16 @@ func (s *Server) followFFmpeg(ctx context.Context) {
 	}()
 }
 
-// URL is the address with the key, to open in the browser.
-func (s *Server) URL() string { return s.guard.URL() }
-
-// Address is the address to show: the bare one once there is a master
-// password (a new browser asks for it at the door), before that the one
-// with the key, because the first master password is only chosen there.
+// Address is the address to show and to open in the browser (0.67, the
+// user's wish: no key in the address bar or the history): the bare one once
+// there is a master password (a new browser asks for it at the door, once
+// for 400 days), before that the one with the key, because the first master
+// password is only chosen there.
 func (s *Server) Address() string {
 	if s.app.HasKeyring() {
 		return "http://" + ListenAddr(s.opt.Port) + "/"
 	}
-	return s.URL()
+	return s.guard.URL()
 }
 
 // Browser is the browser chosen to open the page in; "" the default one.
@@ -355,7 +358,7 @@ func (s *Server) savePrefs(p prefs) error {
 
 // Handler is the whole page behind the guard.
 func (s *Server) Handler() http.Handler {
-	return s.guard.wrap(s.ownerMux(), s.door, s.streams.isLink)
+	return s.guard.wrap(s.localMux(s.ownerMux()), s.door, s.streams.isLink)
 }
 
 // ownerMux is the owner's page: behind the guard on this computer, and
@@ -414,6 +417,8 @@ func (s *Server) ownerMux() http.Handler {
 		"GET /api/search":              s.apiSearch,
 		"GET /api/searches":            s.apiSearches,
 		"POST /api/searches":           requireJSON(s.apiSetSearches),
+		"GET /api/places":              s.apiPlaces,
+		"POST /api/places":             requireJSON(s.apiSetPlaces),
 		"POST /api/refresh":            requireJSON(s.apiRefresh),
 		"POST /api/open":               requireJSON(s.apiOpen),
 		"POST /api/link":               requireJSON(s.apiLink),

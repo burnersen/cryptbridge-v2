@@ -63,7 +63,7 @@ const UI = (() => {
     }
     return data;
   }
-  const get = (path, params) => call("GET", params ? path + "?" + new URLSearchParams(params) : path);
+  const get = (path, params, signal) => call("GET", params ? path + "?" + new URLSearchParams(params) : path, undefined, signal);
   const post = (path, body, signal) => call("POST", path, body || {}, signal);
 
   // Shows an error as the house style wants it: message bold, hint below.

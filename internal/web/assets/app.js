@@ -290,6 +290,8 @@
     el("main-view").hidden = false;
     el("brand-tag").textContent = brandTag();
     Look.load(); // the look kept with this sign-in
+    Places.forget(); // whoever was here before
+    placesKnown = false;
     Search.forget(); // so are the saved searches
     route = readRoute();
     render();
@@ -374,9 +376,21 @@
     else render();
     if (!hash) history.replaceState(null, "", location.pathname);
   }
+  // leaving ends what a folder still asks for once one goes on (0.67). A
+  // browser sends six requests to one address at a time; the waiting
+  // /api/changes of the folders before took them all, and the next folder
+  // stayed empty for up to 25 seconds, until F5 (the user, 01.01.2027).
+  // Whatever waits long for a folder takes leaving.signal.
+  let leaving = new AbortController();
   let stepped = false; // the page itself went to the address, not "Back" of the browser
   function render() {
     if (el("main-view").hidden) return;
+    leaving.abort();
+    leaving = new AbortController();
+    Places.left();
+    searchRun++; // an answer for the folder before is no list of this one
+    clearTimeout(searchTimer);
+    clearTimeout(againTimer);
     // Back on the start page the search through all vaults is still there,
     // back in a folder the one in it.
     const back = !stepped && folderSearch.q && folderSearch.at === route.vault + "/" + route.path;
@@ -435,6 +449,7 @@
       ? T("Nothing is shared with this account yet. Ask the owner of CryptBridge-v2 to tick folders for it.")
       : T("No vault yet. Add one with \"Add vault\": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.");
     loadContinue();
+    Places.show();
     Tries.show(el("tries"), !remote());
     if (!driveChecks && !remote()) watchDrives();
   }
@@ -549,19 +564,24 @@
     return v ? v.name : Computer.diskName(id);
   }
 
+  let placesKnown = false; // the star of the first folder needs the favorites
   async function showFolder() {
     el("home-view").hidden = true;
     el("folder-view").hidden = false;
     el("search").hidden = false;
     Search.draw();
-    if (!vaults.length) await loadVaults();
+    const signal = leaving.signal;
+    await Promise.all([vaults.length ? null : loadVaults(), placesKnown ? null : Places.load().then(() => { placesKnown = true; })]);
+    if (signal.aborted) return; // gone on meanwhile
     if (Computer.is(route.vault)) { await Computer.ready(); if (!vaultName(route.vault)) await Computer.load(); } // a stick that came since
+    if (signal.aborted) return;
     const name = vaultName(route.vault);
     if (!name) { go("", ""); return; }
     document.title = (route.path ? route.path.split("/").pop() : name) + " · CryptBridge-v2";
     crumbs(name);
     upRow(name);
     await loadFolder();
+    if (signal.aborted) return;
     if (Search.query() && !hits) search();
     watchFolder();
   }
@@ -577,7 +597,7 @@
   const QUIET_EVERY = 30000;
   let watchRun = 0;
   async function watchFolder() {
-    const run = ++watchRun;
+    const run = ++watchRun, signal = leaving.signal;
     const here = route.vault + "/" + route.path;
     const still = () => run === watchRun && here === route.vault + "/" + route.path && !el("folder-view").hidden;
     let gen = "";
@@ -586,9 +606,9 @@
       if (document.visibilityState !== "visible") { await pause(1000); continue; }
       let res;
       try {
-        res = await get("/api/changes", { vault: route.vault, path: route.path, since: gen });
+        res = await get("/api/changes", { vault: route.vault, path: route.path, since: gen }, signal);
       } catch (err) {
-        if (err.status === 401 || err.status === 403 || err.status === 404) return; // locked, not shared, gone
+        if (signal.aborted || err.status === 401 || err.status === 403 || err.status === 404) return; // locked, not shared, gone
         await pause(5000);
         continue;
       }
@@ -691,6 +711,7 @@
       nodes.push(crumb(part, parts.slice(0, i + 1).join("/")));
     });
     if ((vaults.find((v) => v.id === route.vault) || {}).plain) nodes.push(openMark());
+    nodes.push(Places.star(route.vault, route.path));
     el("crumbs").replaceChildren(...nodes);
   }
 
@@ -700,9 +721,9 @@
     el("folder-empty").hidden = true;
     el("folder-info").textContent = T("Reading …");
     drawRows(el("entries"), [], false);
-    const at = route.vault + "/" + route.path;
+    const at = route.vault + "/" + route.path, signal = leaving.signal;
     try {
-      const res = await get("/api/list", Computer.ask(route.vault, { vault: route.vault, path: route.path }));
+      const res = await get("/api/list", Computer.ask(route.vault, { vault: route.vault, path: route.path }), signal);
       if (at !== route.vault + "/" + route.path) return; // moved on meanwhile
       entries = res.entries;
       hiddenHere = res.hidden;
@@ -711,9 +732,12 @@
       // the page before stayed, and the first row lay under the fixed head).
       window.scrollTo(0, 0);
       focusCameFrom(el("entries"));
+      Places.entered(route.vault, route.path);
     } catch (err) {
+      if (signal.aborted || at !== route.vault + "/" + route.path) return; // the folder shown now has its own answer
       el("folder-info").textContent = "";
       showError(box, err);
+      if (err.status === 404) Places.gone(route.vault, route.path);
       if (err.msg === "This is not the folder the vault was last opened in.") box.append(Drives.useFolderButton(route.vault, loadFolder));
     }
   }
@@ -893,14 +917,14 @@
     sizeWant.push({ vault: vaultOf(e), path: e.path, e, node, show });
   }
   async function askSizes() {
-    const want = sizeWant.filter((w) => w.node.isConnected && w.vault === vaultOf(w.e));
+    const want = sizeWant.filter((w) => w.node.isConnected && w.vault === vaultOf(w.e)), signal = leaving.signal;
     sizeWant = [];
     want.sort((a, b) => (a.vault < b.vault ? -1 : a.vault > b.vault ? 1 : 0)); // one request is for one vault
-    for (let k = 0; k < want.length;) {
+    for (let k = 0; k < want.length && !signal.aborted;) {
       const part = want.slice(k, k + 500).filter((w) => w.vault === want[k].vault);
       k += part.length;
       try {
-        const res = await post("/api/files/sizes", { vault: part[0].vault, paths: part.map((w) => w.path) });
+        const res = await post("/api/files/sizes", { vault: part[0].vault, paths: part.map((w) => w.path) }, signal);
         for (const w of part) { const c = res.sizes[w.path]; if (c) { w.e.dirSize = c.bytes; if (w.node.isConnected) w.show(size(c.bytes)); } }
       } catch (err) { /* no sizes: the rows stay as they are */ }
     }
@@ -995,7 +1019,7 @@
   const FIRST = 500, REST_AFTER = 400; // drive.SearchFirstHits; ms
   const searchFor = async (vault, path, q, deep, all) => {
     const res = await get("/api/search", Computer.ask(vault, { vault, path, q, deep: deep ? "1" : "0", sort: Browse.sort(),
-      mixed: document.documentElement.dataset.folders === "mixed" ? "1" : "0", all: all ? "1" : "0" }));
+      mixed: document.documentElement.dataset.folders === "mixed" ? "1" : "0", all: all ? "1" : "0" }), leaving.signal);
     res.coming = !all && (res.found > res.hits.length || (res.truncated && res.hits.length >= FIRST));
     return res;
   };
@@ -1094,6 +1118,7 @@
     el("home-hits-block").hidden = !on;
     el("vaults-block").hidden = on;
     el("continue-block").hidden = on || el("continue-list").children.length === 0;
+    el("places-block").hidden = on;
     if (route.vault) return;
     if (!on) { drawRows(el("home-hits"), [], true); Files.setShown([]); return; }
     const list = Browse.sorted(home.hits);
@@ -1121,6 +1146,7 @@
     // Look.fromRect, fromView: a scaled page (Appearance) counts places differently.
     m.style.top = Look.fromRect(r.bottom) + 6 + "px";
     m.style.right = Math.max(8, Look.fromView(window.innerWidth) - Look.fromRect(r.right)) + "px";
+    m.style.maxHeight = Look.inView()[1] - Look.fromRect(r.bottom) - 14 + "px"; // it scrolls where the window is too low
     m.hidden = false;
     Servers.show();
     const first = m.querySelector("button:not([hidden])");
@@ -1146,8 +1172,9 @@
       if (e.key === "Escape") UI.closeDialog();
       return;
     }
-    if (Player.isOpen()) { if (Player.key(e)) e.preventDefault(); return; }
     const typing = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT");
+    if (e.key === "?" && !e.ctrlKey && !e.metaKey && (!typing || ["checkbox", "range"].includes(e.target.type))) { e.preventDefault(); Keys.open(); return; }
+    if (Player.isOpen()) { if (Player.key(e)) e.preventDefault(); return; }
     if (e.key === "Escape" && typing && e.target.id === "search") { Search.set(""); search(); return; }
     if (e.key === "ArrowDown" && typing && e.target.id === "search" && rows()[0]) { e.preventDefault(); rows()[0].focus(); return; }
     if (typing && !e.target.classList.contains("pick-box")) return;
@@ -1234,6 +1261,7 @@
 
     Doubles.init({ vaults: () => vaults, vaultName });
     Computer.init({ go, icon });
+    Places.init({ go, icon });
 
     el("lock-form").addEventListener("submit", submitLock);
     for (const id of ["lock-name", "lock-password", "lock-repeat", "lock-code"]) el(id).addEventListener("input", stopWaiting);
@@ -1259,6 +1287,7 @@
     menu("menu-doubles", () => Doubles.start(route.vault, route.path));
     menu("menu-shrink", () => Shrink.settings());
     menu("menu-look", Look.open);
+    menu("menu-keys", Keys.open);
     menu("menu-settings", Dialogs.settings);
     menu("menu-accounts", Dialogs.accounts);
     menu("menu-second", Second.open);

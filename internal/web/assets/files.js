@@ -149,6 +149,8 @@ const Files = (() => {
     download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3",
     move: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 13h7M13 10l3 3-3 3",
     cut: "M8 7.5L20 18M8 16.5L20 6M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+    star: "M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z",
+    away: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
     copy: "M9 9h11v11H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1",
     rename: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
     clean: "M3 21l11-11M15 4V2M15 12v-2M11 7H9M21 7h-2M18.5 3.5l1.4-1.4M18.5 10.5l1.4 1.4M11.5 3.5L10.1 2.1",
@@ -287,22 +289,33 @@ const Files = (() => {
   function rowMenu(e, button, x, y) {
     menuEntry = e;
     if (!selected.has(keyOf(e))) { selected.clear(); showSelection(); }
-    el("row-folder").hidden = selected.size > 1 || (!!route().vault && parent(e.path) === route().path);
-    const m = el("row-menu");
+    const m = el("row-menu"), one = selected.size <= 1, label = (id, text) => { const b = el(id); b.replaceChildren(b.querySelector("svg"), text); };
+    // First what is in the menu, then how high it is (0.67): measured the
+    // other way round it was cut off at the bottom the first time.
+    el("row-folder").hidden = !one || (!!route().vault && parent(e.path) === route().path);
+    el("row-fav").hidden = !one || !e.dir;
+    label("row-fav", Places.starred(inVault(e), e.path) ? T("Remove from the favorites") : T("Add to the favorites"));
+    el("row-show").hidden = !one || !Places.desktop();
+    label("row-show", Places.showText());
+    el("row-with").hidden = !one || e.dir || !Places.desktop();
+    label("row-with", Places.openText());
+    el("row-mp4").hidden = !Convert.useful(e) || !one;
+    el("row-mkv").hidden = !Convert.toMKV(e) || !one;
+    el("row-shrink").hidden = el("row-repair").hidden = el("row-overview").hidden = !(e.dir || e.kind === "video");
+    el("row-doubles").hidden = !e.dir || !one;
+    el("row-info").hidden = !one;
     m.hidden = false;
+    m.scrollTop = 0;
     // Places in the pixels of the style sheet (Look: the page may be scaled).
+    const seen = Look.inView(), low = seen[0] + 8, end = seen[1] - 8;
+    m.style.maxHeight = Math.max(120, end - low) + "px"; // higher than the window: it scrolls
     const r = button ? button.getBoundingClientRect() : null;
     const bottom = r ? Look.fromRect(r.bottom) : Look.fromView(y), right = r ? Look.fromRect(r.right) : Look.fromView(x);
     const w = m.offsetWidth, hgt = m.offsetHeight;
-    m.style.top = Math.max(8, Math.min(bottom + 4, Look.fromView(window.innerHeight) - hgt - 8)) + "px";
+    m.style.top = Math.max(low, Math.min(bottom + 4, end - hgt)) + "px";
     m.style.left = Math.max(8, Math.min(right - w, Look.fromView(window.innerWidth) - w - 8)) + "px";
     m.style.right = "auto";
-    el("row-mp4").hidden = !Convert.useful(e) || selected.size > 1;
-    el("row-mkv").hidden = !Convert.toMKV(e) || selected.size > 1;
-    el("row-shrink").hidden = el("row-repair").hidden = el("row-overview").hidden = !(e.dir || e.kind === "video");
-    el("row-doubles").hidden = !e.dir || selected.size > 1;
-    el("row-info").hidden = selected.size > 1;
-    el("row-open").focus();
+    el("row-open").focus({ preventScroll: true });
   }
 
   function menu0(id, fn) { el(id).addEventListener("click", fn); }
@@ -455,8 +468,8 @@ const Files = (() => {
     let curVault = vault, cur = dir;
     // The vaults and folders of the list, then the drives of the computer.
     // Of a drive the entry closest to the folder open now is the one chosen.
-    const places = [...app.vaults().map((v) => ({ vault: v.id, path: "", name: v.name })), ...Computer.targets()];
-    const near = places.filter((p) => p.vault === vault && (!p.path || dir === p.path || dir.startsWith(p.path + "/"))).sort((a, b) => b.path.length - a.path.length)[0];
+    const places = [...Places.targets(), ...app.vaults().map((v) => ({ vault: v.id, path: "", name: v.name })), ...Computer.targets()];
+    const near = places.filter((p) => !p.star && p.vault === vault && (!p.path || dir === p.path || dir.startsWith(p.path + "/"))).sort((a, b) => b.path.length - a.path.length)[0];
     const vaultSel = h("select", { "aria-label": T("Where") }, places.map((p, i) => h("option", { value: String(i), selected: p === near || undefined, text: p.name })));
     const crumbs = h("nav", { class: "crumbs" });
     const folders = h("ul", { class: "list" });
@@ -1132,7 +1145,7 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", folder: "open", link: "link", download: "download", move: "move", copy: "copy", take: "copy", cut: "cut", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", overview: "overview", doubles: "copy", all: "all" };
+    const icons = { open: "open", folder: "open", link: "link", download: "download", move: "move", copy: "copy", take: "copy", cut: "cut", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", overview: "overview", doubles: "copy", all: "all", fav: "star", show: "open", with: "away" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
@@ -1149,6 +1162,10 @@ const Files = (() => {
     el("select-delete").addEventListener("click", () => remove());
     const menu = (id, fn) => el(id).addEventListener("click", fn);
     menu("row-open", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) app.open(e, shown); });
+    const alone = (id, fn) => menu(id, () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) fn(e); });
+    alone("row-fav", (e) => Places.toggle(inVault(e), e.path));
+    alone("row-show", (e) => Places.local("show", inVault(e), e.path));
+    alone("row-with", (e) => Places.local("open", inVault(e), e.path));
     menu("row-folder", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) app.openAt(e); });
     menu("row-download", download);
     menu("row-mp4", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Convert.start(inVault(e), e); });
