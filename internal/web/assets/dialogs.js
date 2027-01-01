@@ -727,8 +727,9 @@ const Dialogs = (() => {
     let prefs = { lockMinutes: 15 };
     let auto = { supported: false, enabled: false };
     let where = { browsers: [], address: "" };
+    let withUs = { supported: false, enabled: false };
     try {
-      [prefs, auto, where] = await Promise.all([get("/api/settings"), get("/api/autostart"), get("/api/browsers")]);
+      [prefs, auto, where, withUs] = await Promise.all([get("/api/settings"), get("/api/autostart"), get("/api/browsers"), UI.mode.remote ? withUs : get("/api/openwith")]);
     } catch (err) { toast(T(err.msg, err.args), true); return; }
     const browser = h("select", {}, option("", T("The default browser"), !prefs.browser),
       where.browsers.map((b) => option(b.id, b.name, b.id === prefs.browser)));
@@ -742,6 +743,7 @@ const Dialogs = (() => {
       return field(label, h("div", { class: "copyrow" }, box, btn));
     };
     const autostart = h("input", { type: "checkbox", checked: auto.enabled || undefined });
+    const explorer = h("input", { type: "checkbox", id: "set-explorer", checked: withUs.enabled || undefined });
     const lock = h("select", {}, [0, 5, 15, 30, 60, 240].map((m) => option(String(m), m === 0 ? T("Never") : T("{n} minutes", { n: m }), m === prefs.lockMinutes)));
     if (![0, 5, 15, 30, 60, 240].includes(prefs.lockMinutes)) lock.append(option(String(prefs.lockMinutes), T("{n} minutes", { n: prefs.lockMinutes }), true));
     const theme = h("select", {}, ["", "light", "dark", "black"].map((t) => option(t, { "": T("Like the system"), light: T("Light"), dark: T("Dark"), black: T("Black") }[t], UI.themeNow() === t)));
@@ -777,6 +779,7 @@ const Dialogs = (() => {
         if (!(mbps >= 0)) { showError(errBox, { msg: "The upload speed must be between 0.1 and 10000 MB/s.", hint: "Leave it empty for no limit." }); return; }
         await post("/api/settings", { lockMinutes: parseInt(lock.value, 10), uploadsParallel: parseInt(parallel.value, 10) || 0, uploadMaxMBps: mbps, browser: browser.value, nameFilter: nameFilter.value });
         if (auto.supported && autostart.checked !== auto.enabled) await post("/api/autostart", { enabled: autostart.checked });
+        if (withUs.supported && explorer.checked !== withUs.enabled) await post("/api/openwith", { enabled: explorer.checked });
         UI.setTheme(theme.value);
         I18N.set(lang.value);
         closeDialog();
@@ -787,6 +790,8 @@ const Dialogs = (() => {
       field(T("Lock the page after"), lock, T("Only the page locks: films keep playing, the vaults stay open. Unlock with the master password.")),
       auto.supported ? h("label", { class: "check" }, autostart, h("span", { text: T("Start with the computer (waits in the tray)") })) : null,
       auto.supported ? h("p", { class: "hint", text: T("After a restart the program waits in the tray, locked. Click its icon to open the page.") }) : null,
+      withUs.supported ? h("label", { class: "check" }, explorer, h("span", { text: T("\"Open with CryptBridge-v2\" in the menu of the Windows Explorer") })) : null,
+      withUs.supported ? h("p", { class: "hint", text: T("For a file, a folder or a drive. Windows 11 shows it under \"Show more options\". Switch it off before you delete the program.") }) : null,
       h("div", { class: "grid2" }, field(T("Look"), theme), field(T("Language"), lang)),
       h("div", { class: "grid2" }, field(T("Uploads at the same time"), parallel), field(T("Upload speed in MB/s"), speed)),
       h("p", { class: "hint", text: T("For files that go into a cloud, from a drive or this page, for all vaults together. Empty: no limit. A vault in a folder of a cloud app is not slowed down: there the app uploads.") }),

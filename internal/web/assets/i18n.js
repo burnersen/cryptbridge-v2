@@ -53,6 +53,12 @@ const I18N = (() => {
     "The other program did not start.": "Das andere Programm ist nicht gestartet.",
     // the keys (0.67, keys.js)
     "Keyboard shortcuts": "Tastaturkürzel",
+    "\"Open with CryptBridge-v2\" in the menu of the Windows Explorer": "\"Mit CryptBridge-v2 öffnen\" im Menü des Windows Explorers",
+    "For a file, a folder or a drive. Windows 11 shows it under \"Show more options\". Switch it off before you delete the program.": "Für eine Datei, einen Ordner oder ein Laufwerk. Windows 11 zeigt es unter \"Weitere Optionen anzeigen\". Schalte es aus, bevor du das Programm löschst.",
+    "This place is on no drive of this computer.": "Dieser Ort liegt auf keinem Laufwerk dieses Computers.",
+    "A folder of the network needs a drive letter first.": "Ein Ordner im Netzwerk braucht zuerst einen Laufwerksbuchstaben.",
+    "The menu of the Explorer is only there on Windows.": "Das Menü des Explorers gibt es nur unter Windows.",
+    "The menu of the Explorer could not be changed.": "Das Menü des Explorers ließ sich nicht ändern.",
     "Copy to the other window": "Ins andere Fenster kopieren",
     "Open a folder in the other window first.": "Öffne zuerst im anderen Fenster einen Ordner.",
     "Mark files or folders first, then they go into the other window.": "Markiere zuerst Dateien oder Ordner, dann gehen sie ins andere Fenster.",

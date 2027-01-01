@@ -41,6 +41,7 @@ import (
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/control"
+	"github.com/burnersen/cryptbridge-v2/internal/openwith"
 	"github.com/burnersen/cryptbridge-v2/internal/server"
 )
 
@@ -52,14 +53,14 @@ const endLimit = 75 * time.Second
 var errAlreadyRunning = errors.New("already running")
 
 // serve runs the local web page until ctx ends or the page says quit.
-func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger *slog.Logger, debug bool, started func(running)) error {
+func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger *slog.Logger, opts options, started func(running)) error {
 	ctx, quit := context.WithCancel(ctx)
 	defer quit()
 
 	// rclone writes its own lines (retries, cache, errors of a cloud) into
 	// the log file, notices and worse only, unless -debug.
 	min := slog.Level(fs.SlogLevelNotice)
-	if debug {
+	if opts.debug {
 		min = slog.LevelDebug
 	}
 	fs.SetLogger(minLevel{min: min, h: logger.With("from", "rclone").Handler()})
@@ -91,6 +92,9 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	if autostartCtl != nil && !service {
 		opt.Autostart = autostartCtl
 	}
+	if openWith.Exe != "" && openwith.Supported && !service {
+		opt.OpenWith = openWith
+	}
 	srv, err := server.New(opt, a, logger)
 	if err != nil {
 		return userError(err, "The page cannot be prepared", "Check that the program may write to "+paths.DataDir+".")
@@ -101,7 +105,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		if ours(cfg.Port, filepath.Join(paths.DataDir, "page.key")) {
 			out.Info("The program runs already. Its page opens in the browser.")
 			if cfg.OpenBrowser {
-				openBrowser(srv.Address(), srv.Browser(), logger)
+				openBrowser(pageAt(srv.Address(), opts.open), srv.Browser(), logger)
 			} else {
 				out.Info("Address: " + srv.Address())
 			}
@@ -152,7 +156,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 		out.Info("Keep this window open while you use the page. Closing it, or Ctrl+C, ends the program.")
 	}
 	if cfg.OpenBrowser {
-		openBrowser(srv.Address(), srv.Browser(), logger)
+		openBrowser(pageAt(srv.Address(), opts.open), srv.Browser(), logger)
 	}
 	if service {
 		go watch(ctx, func() []string {

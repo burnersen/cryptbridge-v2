@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -146,8 +147,22 @@ func TestLocalPrograms(t *testing.T) {
 	if len(shown) != 2 {
 		t.Fatalf("%q", shown)
 	}
+	// The way back (0.70): what the Explorer opened, as the page names it.
+	for path, want := range map[string]map[string]any{
+		full:                        {"vault": testDisk, "path": onDisk(dir) + "/Films/one, two.mkv", "dir": false},
+		filepath.Join(dir, "Films"): {"vault": testDisk, "path": onDisk(dir) + "/Films", "dir": true},
+	} {
+		if code, b := p.post("/api/local/find", map[string]any{"path": path}); code != http.StatusOK || !reflect.DeepEqual(b, want) {
+			t.Errorf("find %s: %d %v", path, code, b)
+		}
+	}
+	for _, path := range []string{"", "one.mkv", filepath.Join(dir, "none.mkv")} {
+		if code, b := p.post("/api/local/find", map[string]any{"path": path}); code != http.StatusNotFound {
+			t.Errorf("find %q: %d %v", path, code, b)
+		}
+	}
 	// Other devices get the page of the owner without these routes.
-	for _, path := range []string{"/api/local", "/api/local/open"} {
+	for _, path := range []string{"/api/local", "/api/local/open", "/api/local/find", "/api/openwith"} {
 		if code := status(p.srv.ownerMux(), path); code != http.StatusNotFound {
 			t.Errorf("%s from another device: %d", path, code)
 		}

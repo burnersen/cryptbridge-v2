@@ -38,6 +38,9 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | This computer: all disks, without setting anything up | `internal/disks/*` (which there are), `internal/app/disks.go` (opens them, `IsDisk`), `internal/drive/disk.go` (links, hidden files, what is guarded), `internal/server/api.go` (`apiDisks`) | `computer.js`, `files.js` (`pickTarget`, `removeFiles`), `app.js` (`hiddenButton`) | `internal/disks/*_test.go`, `internal/server/disks_test.go`, in a browser: `internal/web/test/computer.browser.js` |
 | Favorites, folders used last | `internal/server/places.go` (sealed, by account) | `places.js`, `app.js` (`crumbs`, `showHome`), `files.js` (row menu, `pickTarget`) | `places_test.go`, in a browser: `internal/web/test/places.browser.js` |
 | Show in Explorer, open with another program | `internal/reveal/*`, `internal/app/localpath.go`, `internal/server/local.go` (only on the page of the computer itself) | `places.js` (`local`) | `local_test.go`, `internal/reveal/reveal_windows_test.go` |
+| The open folder as a window: frame, bar of the places, last line, menus from the bottom | | `window.js` (`Win`), `style.css` (its last part, "The open folder as a window"), `look.js` (`html.phone`, `html.pane`), `index.html` (`#folder-view`, `#row-menu`) | `internal/web/test/windows.browser.js` |
+| Two windows side by side | `internal/server/server.go` (`securityHeaders`: the page may be a frame of itself) | `panes.js`, `files.js` (`sendTo`, `follow`, `fromBeside`), `app.js` (`showTwo`) | `internal/web/test/windows.browser.js` |
+| "Open with CryptBridge-v2" in the Explorer | `internal/openwith/*` (the registry), `main.go` (`-open`, `pageAt`), `internal/app/localpath.go` (`Find`), `internal/server/local.go` (`apiFind`, `apiSetOpenWith`) | `app.js` (`takeWanted`, `openWanted`), `dialogs.js` (`settings`) | `openwith_windows_test.go`, `places_test.go` (`TestLocalPrograms`), `windows.browser.js` (`opened`) |
 | Keyboard shortcuts | | `keys.js` (the list), `app.js` (`keys`), `browse.js` (`step`), `files.js`, `player.js`, `picture.js`, `cut.js` (`key`) | every new key gets its line in `keys.js` |
 | Cloud connections, own apps, sign in | `internal/rcloneconf/*` (`services.go` the app table, `mega.go`, `signinlink.go`), `internal/app/remotes.go`, `cloudapps.go`, `asks.go`, `mega.go`, `remotespace.go`, `internal/server/signinaway.go` | `dialogs.js`, `cloudapps.js` | `asks_test.go`, `signinaway_test.go`, `docs/own-apps.md` |
 | Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `partial.go`, `trash.go`, `openonce.go`, `plain.go`, `disk.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
@@ -173,6 +176,8 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `computer.js` | "This computer": its card, the view of the drives |
 | `disksearch.js` | the search over the whole computer: where to search, the line on the index, its switches |
 | `places.js` | favorites, the folders used last, the other programs of this computer |
+| `window.js` | the open folder as a window: title, bar of the places, last line, sheets of a phone |
+| `panes.js` | two windows side by side, both sides of it: the page around and a frame |
 | `keys.js` | the list of the keys |
 
 ### Other folders

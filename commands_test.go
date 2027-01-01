@@ -225,7 +225,7 @@ func TestFirstCryptBridgeNames(t *testing.T) {
 }
 
 func TestRestartArgsAfterAnUpdate(t *testing.T) {
-	got := restartArgs([]string{"-debug", "--no-browser", "-after-update=7", "-no-tray"}, 4711)
+	got := restartArgs([]string{"-debug", "--no-browser", "-after-update=7", `-open=D:\Film.mkv`, "-no-tray"}, 4711)
 	want := []string{"-after-update=4711", "-no-browser", "-debug", "-no-tray"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("%v", got)

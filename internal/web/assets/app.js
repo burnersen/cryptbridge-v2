@@ -295,8 +295,10 @@
     Places.forget(); // whoever was here before
     placesKnown = false;
     Search.forget(); // so are the saved searches
+    takeWanted();
     route = readRoute();
     render();
+    openWanted();
     if (UI.mode.change) Files.watchJobs(); // jobs that run on from before the lock or a reload
   }
 
@@ -382,6 +384,30 @@
     else render();
     if (!hash) history.replaceState(null, "", location.pathname);
   }
+  // What the Explorer opened with the program (0.70): its path comes behind
+  // the # of the address, waits for the master password if need be, and does
+  // not stay in the history.
+  let wanted = "";
+  function takeWanted() {
+    const path = new URLSearchParams(location.hash.slice(1)).get("open");
+    if (!path || Panes.inside) return false;
+    wanted = path;
+    history.replaceState(null, "", location.pathname);
+    return true;
+  }
+  let playOnce = false; // the file openAt goes to opens as well
+  async function openWanted() {
+    const path = wanted;
+    wanted = "";
+    if (!path || remote()) return;
+    try {
+      const at = await post("/api/local/find", { path });
+      if (at.dir) { go(at.vault, at.path); return; }
+      playOnce = true;
+      openAt(at.vault, parentOf(at), at.path);
+    } catch (err) { toast(T(err.msg, err.args) + (err.hint ? "\n" + T(err.hint) : ""), true); }
+  }
+
   // leaving ends what a folder still asks for once one goes on (0.67). A
   // browser sends six requests to one address at a time; the waiting
   // /api/changes of the folders before took them all, and the next folder
@@ -727,11 +753,15 @@
 
   function focusCameFrom(list) {
     if (!cameFrom) return;
+    if (playOnce && !route.vault) return; // the start page, which is on its way out
     const row = [...list.querySelectorAll("[data-path]")].find((x) => x.dataset.path === cameFrom);
     const block = cameCenter ? "center" : "nearest";
     cameFrom = "";
     cameCenter = false;
+    const play = playOnce;
+    playOnce = false;
     if (row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block }); }
+    if (row && play) openEntry(row._entry, entries);
   }
 
   function crumbs(name) {
@@ -1407,6 +1437,7 @@
     });
     window.addEventListener("hashchange", () => {
       if (Player.isOpen()) Player.close();
+      if (takeWanted()) { if (!el("main-view").hidden) openWanted(); return; }
       route = readRoute();
       render();
     });

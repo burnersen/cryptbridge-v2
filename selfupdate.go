@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/burnersen/cryptbridge-v2/internal/openwith"
 	"github.com/burnersen/cryptbridge-v2/internal/update"
 )
 
@@ -43,7 +44,7 @@ func restartArgs(args []string, pid int) []string {
 	out := []string{afterUpdateFlag + "=" + strconv.Itoa(pid), "-no-browser"}
 	for _, a := range args {
 		name := strings.TrimLeft(a, "-")
-		if strings.HasPrefix(name, "after-update") || name == "no-browser" {
+		if strings.HasPrefix(name, "after-update") || name == "no-browser" || strings.HasPrefix(name, openwith.Flag+"=") {
 			continue
 		}
 		out = append(out, a)

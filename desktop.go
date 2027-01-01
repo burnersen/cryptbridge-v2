@@ -17,12 +17,16 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/autostart"
 	"github.com/burnersen/cryptbridge-v2/internal/browsers"
+	"github.com/burnersen/cryptbridge-v2/internal/openwith"
 	"github.com/burnersen/cryptbridge-v2/internal/tray"
 )
 
 // autostartCtl switches the start with the computer; the page and the tray
 // use it. nil where the program file cannot be found (then not offered).
 var autostartCtl *autostartControl
+
+// openWith is the entry in the menu of the Explorer (package openwith).
+var openWith openwith.Entry
 
 type autostartControl struct {
 	entry   autostart.Entry
@@ -54,6 +58,11 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 		// A moved program file gets its entry back; failing here only means
 		// the old entry stays, which the settings then show.
 		_ = entry.Refresh() // ignore: see above, the settings show the old entry
+		openWith = openwith.Entry{Key: appName, Exe: entry.Exe, Text: "Open with " + appName}
+		if tray.German() {
+			openWith.Text = "Mit " + appName + " öffnen"
+		}
+		_ = openWith.Refresh() // ignore: as above
 	}
 	if !wantsTray(args) || !tray.Available() {
 		return run(args, stdout, stderr)

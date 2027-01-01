@@ -184,3 +184,30 @@ func TestCrashBecomesExitCode(t *testing.T) {
 		t.Fatalf("code %d, stderr %q", code, stderr.String())
 	}
 }
+
+// The Explorer opens a file with the program (0.70): the path goes behind
+// the # of the address and stays out of the log.
+func TestPageForAPath(t *testing.T) {
+	opts, err := parseFlags([]string{`-open=D:\My Films\50% & more #1.mkv`}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := pageAt("http://127.0.0.1:1/", opts.open)
+	u, err := url.Parse(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := url.ParseQuery(u.EscapedFragment())
+	if err != nil || q.Get("open") != opts.open || u.RawQuery != "" {
+		t.Fatalf("%s: %v %v", at, q, err)
+	}
+	if got := pageAt("x", ""); got != "x" {
+		t.Fatal(got)
+	}
+	if got := withoutPaths([]string{"-debug", "-open=secret"}); strings.Join(got, " ") != "-debug -open=..." {
+		t.Fatal(got)
+	}
+	if !wantsTray([]string{"-open=/a b"}) {
+		t.Fatal("no tray for a start from the Explorer")
+	}
+}

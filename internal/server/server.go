@@ -64,9 +64,12 @@ type Options struct {
 
 	// Autostart switches the start with the computer; nil: not offered.
 	Autostart Autostart
+	// OpenWith switches the entry in the menu of the Explorer; nil: none here.
+	OpenWith Autostart
 }
 
-// Autostart is the start with the computer (package autostart).
+// Autostart is a switch outside the program: the start with the computer
+// (package autostart), the menu of the Explorer (package openwith).
 type Autostart interface {
 	Enabled() (bool, error)
 	Set(on bool) error

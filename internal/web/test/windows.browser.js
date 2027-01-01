@@ -177,7 +177,7 @@ async function two(page) {
   await hit.locator(".more").click();
   await right.click("#row-folder");
   await shows(right, "One.txt", "There.txt", "Three.txt", "Two.txt");
-  assert.equal(await page.inputValue("#two-search"), "", "the field is that of the folder again");
+  await until("the field to be that of the folder again", async () => (await page.inputValue("#two-search")) === "");
 
   // F6 goes to the other window, Swap and Same folder do what they say.
   await right.locator("#entries .entry").first().focus();
@@ -228,6 +228,27 @@ async function two(page) {
   assert.equal(await page.locator("iframe").count(), 0);
   await page.setViewportSize({ width: 900, height: 700 });
   await until("no room for two", () => page.isHidden("#win-two"));
+}
+
+// What the Explorer opens with the program: the page goes to its folder and
+// opens it, also when it has to ask for the master password first.
+async function opened(page) {
+  const at = (p) => base + "#open=" + encodeURIComponent(path.join("/", p));
+  await page.goto("about:blank");
+  await page.goto(at(B + "/There.txt"));
+  await page.waitForSelector("#viewer:not([hidden])");
+  assert.match(await page.textContent("#viewer-title"), /There\.txt/);
+  assert.ok(!page.url().includes("open="), "not in the address any more: " + page.url());
+  await page.click("#viewer-close");
+  assert.ok((await names(page)).includes("There.txt"), "its folder under it");
+  await page.click("#menu-button");
+  await page.click("#menu-lock");
+  await page.waitForSelector("#lock-password", { state: "visible" });
+  await page.goto("about:blank");
+  await page.goto(at(A));
+  await page.fill("#lock-password", "only for this test");
+  await page.click("#lock-submit");
+  await until("the folder", async () => (await names(page)).includes("Film.mkv"));
 }
 
 async function phone(page) {
@@ -299,6 +320,7 @@ async function run() {
     await page.waitForSelector("#computer-card .vault-card");
     await one(page);
     await two(page);
+    await opened(page);
     const hand = await browser.newContext({ viewport: { width: 390, height: 717 }, hasTouch: true, isMobile: true, deviceScaleFactor: pictures ? 2 : 1, storageState: await context.storageState() });
     const p = await hand.newPage();
     p.on("pageerror", (e) => { throw e; });
