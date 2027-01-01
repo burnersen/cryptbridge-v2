@@ -76,7 +76,9 @@ func (a *App) Find(path string) (id, p string, dir bool, err error) {
 	}
 	a.mu.Unlock()
 	if id == "" {
-		id = diskID(path)
+		if id = diskID(path); a.opt.DiskRoot != "" { // on Windows, too
+			id = diskRoot
+		}
 		root := a.rootOfDisk(id)
 		rel, ok := inside(root)
 		if root == "" || !ok {
