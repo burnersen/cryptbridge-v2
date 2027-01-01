@@ -79,7 +79,7 @@ The setup asks a few questions (the user, the host name, the master password) an
 - 🔓 **Opens vaults everywhere:** on your PC or a disk, in the folder of a cloud app, or directly in pCloud, Google Drive, OneDrive, Dropbox, MEGA, WebDAV, SFTP, S3 and more.
 - 💽 **Vaults as drives** in Explorer or as folders on Linux, with uploads in the background.
 - 🎬 **Player and viewer** for films, music, pictures, text and PDFs, with subtitles and sound tracks; plays what the browser cannot through FFmpeg.
-- ✂️ **MP4 or MKV in one click, cut films without loss, load videos from the internet** (yt-dlp).
+- ✂️ **MP4s that every browser plays, for one video or whole folders in one go, MKV too, cut films without loss, load videos from the internet** (yt-dlp).
 - 🎞️ **Overviews of films:** the whole film in one picture, in a grid of your choice; tap a moment and the film starts there.
 - 📂 **A file manager** for your vaults and, under *This computer*, for every drive and USB stick with nothing to set up, with Ctrl+C, Ctrl+X and Ctrl+V, with favorites for the folders you use most, with a search through all vaults that finds while you type (by kind, size, date, folder), upload, move, copy and ZIP download, and a search for duplicates that take up space.
 - 📺 **Other devices:** accounts for TV, phone and family, WebDAV for Infuse, Kodi and VLC, a second step at the sign-in (2FA), passkeys (Face ID, Windows Hello) and streaming passwords that only read.

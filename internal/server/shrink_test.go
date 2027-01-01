@@ -83,7 +83,7 @@ func TestShrinkOnlyForAdministrators(t *testing.T) {
 		t.Fatal("user sign in")
 	}
 	videos := map[string]any{"vault": id, "paths": []string{"Films/Film.mkv"}}
-	for _, route := range []string{"/api/shrink/look", "/api/shrink/start"} {
+	for _, route := range []string{"/api/shrink/look", "/api/shrink/start", "/api/mp4/look", "/api/mp4/start"} {
 		if code, _ := user.post(route, videos); code != http.StatusForbidden {
 			t.Errorf("%s as user: %d", route, code)
 		}
