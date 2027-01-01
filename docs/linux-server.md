@@ -425,6 +425,9 @@ A first CryptBridge older than 0.9 (one vault only) is not taken over: run its s
   nobody can shut you out; a device that was signed in before, a passkey and a streaming password never wait
   for others. That leaves about 2,900 guesses a day for one connection: use a good password, and the second
   step. Up to 0.64 fail2ban blocked an address after 8 wrong tries; an update takes that rule away.
+- **Tries of strangers:** the start page says when somebody had the right password but not the code, got it right
+  after many wrong tries, or tried 20 wrong ones and more. It only tells, nobody is blocked. What was counted is in
+  `signin-tries.json` in the data folder (numbers and addresses, never a password), a month at most.
 - **fail2ban** watches the SSH sign-in of the server, nothing of CryptBridge-v2.
 - **Network for streaming:** `/etc/sysctl.d/90-cryptbridge-v2.conf` switches on BBR and keeps a
   connection at full speed after a pause (players ask for films in pieces). It changes only how the

@@ -29,6 +29,7 @@ func withClock(p *page) *gateClock {
 	c := &gateClock{now: time.Now()}
 	now := func() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
 	p.srv.gate, p.srv.davGate = access.NewGate(now), access.NewGate(now)
+	p.srv.tally = access.NewTally(now, nil, func([]byte) {})
 	return c
 }
 

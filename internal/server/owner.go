@@ -7,6 +7,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/burnersen/cryptbridge-v2/internal/access"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
 
@@ -41,13 +42,15 @@ func (rm *remote) apiOwnerUnlock(w http.ResponseWriter, r *http.Request) {
 		rm.s.fail(w, r, userr.New(http.StatusConflict, "There is no master password yet.", "Run the setup on the server first."))
 		return
 	}
-	pass, wait := rm.s.gate.Enter(rm.line(r, "", true), ownerTries)
+	line := rm.line(r, "", true)
+	pass, wait := rm.s.gate.Enter(line, ownerTries)
 	if wait > 0 {
 		rm.s.fail(w, r, errTooMany(wait))
 		return
 	}
 	if err := tryOn(r, pass, func() error { return rm.s.app.Unlock(req.Password) }); err != nil {
 		if userr.Status(err) == http.StatusUnauthorized {
+			rm.s.tally.Wrong(line, access.TallyOwner)
 			rm.s.log.Warn("wrong master password from another device", "client", rm.client(r))
 		}
 		rm.s.fail(w, r, err)
@@ -57,6 +60,7 @@ func (rm *remote) apiOwnerUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pass.Right()
+	rm.s.tally.Right(line, access.TallyOwner, false)
 	if err := rm.s.startOwner(w, true); err != nil {
 		rm.s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "Something went wrong.", "The log has the details."))
 		return

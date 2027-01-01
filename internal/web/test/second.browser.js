@@ -172,6 +172,19 @@ async function owner(browser) {
   await page.goto(site);
   await signIn(page, "", MASTER);
   await page.waitForSelector(".vault-card");
+  // What strangers tried yesterday (run): said on the start page, gone once read.
+  await page.waitForSelector("#tries:not([hidden]) .bad");
+  assert.match(await page.textContent("#tries"), /Jemand hatte das richtige Passwort, aber nicht den Code\.Zuletzt am .*Es war das Masterpasswort\./);
+  await shot(page, "tries");
+  await page.setViewportSize({ width: 390, height: 780 });
+  await fits(page, "the notice on a phone");
+  await shot(page, "tries-phone");
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.click("#tries .primary");
+  await dialog(page, "Einstellungen");
+  await page.keyboard.press("Escape");
+  await page.click("#tries .ghost");
+  await page.waitForSelector("#tries", { state: "hidden" });
   await menu(page, "#menu-second");
   await dialog(page, "Anmeldung und Sicherheit");
   await shot(page, "owner-off");
@@ -312,6 +325,11 @@ async function run() {
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
   fs.mkdirSync(home);
   fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${port}\nremoteAddress = 127.0.0.1:${far}\nremoteHosts = localhost\ntrustProxy = true\nownerFromOtherDevices = true\n`);
+  // Strangers were at the door yesterday: many passwords, and one was right (tally.go).
+  const tried = Math.floor(Date.now() / 1000) - 86400;
+  fs.mkdirSync(path.join(home, "data"), { recursive: true });
+  fs.writeFileSync(path.join(home, "data", "signin-tries.json"), JSON.stringify({ owner: { since: tried, last: tried + 600, tries: [
+    { line: "198.51.100.4", wrong: 40 }, { line: "192.0.2.77", who: "owner", wrong: 3, coded: 3, first: tried, last: tried + 600 }] } }));
   const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
   const caddy = await proxy();
   const browser = await chromium.launch();

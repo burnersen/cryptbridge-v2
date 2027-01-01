@@ -31,6 +31,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Start, flags, exit codes | `main.go`, `serve.go`, `errors.go`, `output.go`, `logging.go`, `paths.go`, `config.go` | | `main_test.go`, `config_test.go` |
 | Lock screen, master password, sessions | `internal/server/session.go`, `api.go` (`apiSetup`, `apiUnlock`, `apiLock`), `internal/keyring/keyring.go` | `app.js` | `server_test.go` |
 | Wrong tries at the sign-in: who waits, never anybody shut out | `internal/access/gate.go` (the rules, the same file in VideoCatcher-v2), `internal/server/tries.go`, `dav.go` (`davAccount`), `internal/app/second.go` (`KnownMac`) | `app.js` (`waitFor`: the countdown) | `internal/access/gate_test.go`, `internal/server/tries_test.go`, `internal/web/test/second.browser.js` |
+| The notice when somebody tries to get in | `internal/access/tally.go` (what is counted and when it is worth a notice, the same file in VideoCatcher-v2), `internal/server/tallies.go` | `tries.js` | `internal/access/tally_test.go`, `internal/server/tallies_test.go`, `internal/web/test/second.browser.js` |
 | Key cookie, door for other browsers | `internal/server/guard.go`, `door.go`, `page.go`, `icons.go` | `index.html`, `sw.js` | `door_test.go`, `icons_test.go` |
 | Vaults: add, create, check, profiles | `internal/vault/*`, `internal/app/vaults.go`, `internal/tuning/tuning.go`, `internal/server/api.go` | `dialogs.js` | `internal/vault/*_test.go` |
 | Folders without encryption, trash of the computer | `internal/app/folders.go`, `internal/drive/plain.go`, `internal/recycle/*` | `dialogs.js` (`addFolder`), `files.js` (`toTrash`), `app.js` (`drawCards`) | `folders_test.go`, `plain_test.go`, `internal/recycle/*_test.go` |
@@ -135,6 +136,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `files.go`, `parts.go` | file changes, jobs, uploads, uploads in parts |
 | `remote.go`, `accounts.go`, `network.go`, `owner.go` | the listener for other devices, accounts, switching it, owner from other devices |
 | `tries.go` | who waits where before a password is checked; known devices |
+| `tallies.go` | the notice about tries to get in |
 | `passkeys.go` | signing in with a passkey, making and deleting them |
 | `second.go` | the second step of the sign-in, streaming passwords |
 | `dav.go` | WebDAV |
@@ -158,7 +160,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `clipboard.js` | copy, cut and paste of entries, files pasted from the computer |
 | `dialogs.js` | vaults, connections, accounts, settings, export |
 | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js`, `picture.js` | the viewer |
-| `thumbs.js`, `status.js`, `drives.js`, `look.js`, `servers.js`, `update.js`, `firststeps.js`, `cloudapps.js` | one feature each |
+| `thumbs.js`, `status.js`, `drives.js`, `look.js`, `servers.js`, `update.js`, `firststeps.js`, `tries.js`, `cloudapps.js` | one feature each |
 | `convert.js`, `cut.js`, `shrink.js`, `repair.js`, `overview.js`, `cleanname.js`, `fetch.js` | the FFmpeg and yt-dlp features |
 | `doubles.js` | finding duplicates |
 | `computer.js` | "This computer": its card, the view of the drives |
@@ -202,6 +204,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | `/api/accounts*` | `accounts.go` |
 | `/api/passkey`, `/api/passkeys` | `passkeys.go` |
 | `/api/second`, `/api/players/*` | `second.go` |
+| `/api/tries` | `tallies.go` |
 | `/api/network`, `/api/firewall*` | `network.go` |
 | `/api/look` | `look.go` |
 | `/api/search`, `/api/searches` | `search.go` |

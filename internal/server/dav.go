@@ -311,11 +311,14 @@ func (rm *remote) davAccount(w http.ResponseWriter, r *http.Request) (who, bool)
 			}
 			if verdict == app.PlayerWrong {
 				pass.Wrong()
+				id, _ := rm.s.app.AccountID(name) // "": no such account
+				rm.s.tally.Wrong(line, id)
 				rm.davAuth.refuse(key, state)
 				rm.s.log.Warn("WebDAV: wrong name or password", "client", rm.client(r))
 				return refuse("Wrong name or password.")
 			}
 			pass.Right()
+			rm.s.tally.Right(line, acc.ID, false)
 		}
 		if verdict == app.PlayerNeedsOwn { // a player still set up as before asks again and again
 			rm.s.log.Info("WebDAV: a player needs a streaming password", "account", acc.ID, "client", rm.client(r))

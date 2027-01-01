@@ -80,8 +80,9 @@ type Server struct {
 	sessions  *sessions
 	gate      *access.Gate // tries.go
 	davGate   *access.Gate
-	oldLogins sync.Once   // the folder in memory was emptied (fetch.go)
-	steps     secondSteps // second steps being set up (second.go)
+	tally     *access.Tally // tallies.go
+	oldLogins sync.Once     // the folder in memory was emptied (fetch.go)
+	steps     secondSteps   // second steps being set up (second.go)
 	passkeys  *access.Challenges
 	streams   *streams
 	parts     *parts // uploads in parts (parts.go)
@@ -196,6 +197,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	ctx, stop := context.WithCancel(context.Background())
 	s := &Server{opt: opt, app: a, log: log, guard: g, gate: access.NewGate(time.Now), davGate: access.NewGate(time.Now), passkeys: access.NewChallenges(time.Now), streams: newStreams(), jobs: jobs.New(ctx), stopJobs: stop}
 	s.prefs = s.loadPrefs()
+	s.tally = s.openTally()
 	s.parts = newParts(opt.DataDir)
 	s.parts.sweep(time.Now())
 	a.SetArriving(s.parts.Arriving)
@@ -483,6 +485,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/update/install":     requireJSON(s.apiUpdateInstall),
 		"POST /api/update/back":        requireJSON(s.apiUpdateBack),
 		"POST /api/servers":            requireJSON(s.apiSetServers),
+		"POST /api/tries":              requireJSON(s.apiTries),
 		"GET /api/firststeps":          s.apiFirstSteps,
 		"POST /api/firststeps":         requireJSON(s.apiSetFirstSteps),
 		"GET /api/logins":              s.apiLogins,

@@ -435,6 +435,7 @@
       ? T("Nothing is shared with this account yet. Ask the owner of CryptBridge-v2 to tick folders for it.")
       : T("No vault yet. Add one with \"Add vault\": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.");
     loadContinue();
+    Tries.show(el("tries"), !remote());
     if (!driveChecks && !remote()) watchDrives();
   }
 
