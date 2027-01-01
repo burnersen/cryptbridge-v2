@@ -34,6 +34,12 @@ type Place struct {
 	// -1: not known, or not said in time.
 	Label       string
 	Total, Free int64
+	// Serial tells one volume from another one at the same letter ("": not
+	// known). Unplugs: it may be pulled out, so no folder on it is held open.
+	// Slow: not a disk of this computer but something that looks like one (a
+	// cloud's own drive, another computer, a disc), where every folder costs.
+	Serial        string
+	Unplugs, Slow bool
 }
 
 // lookTime is how long one disk may take: a network drive whose server is
@@ -100,7 +106,8 @@ func List(own func(mount string) bool) []Place {
 // reader without a card).
 func look(p Place) (Place, bool) {
 	p.Total, p.Free = -1, -1
-	p.Label = label(p)
+	p.Slow, p.Unplugs = p.Kind == Network, p.Kind == Removable
+	describe(&p)
 	total, free, err := Space(p.Path)
 	if err != nil {
 		return p, p.Kind != Removable

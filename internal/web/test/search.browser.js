@@ -36,6 +36,7 @@ async function fill(page) {
       return r.json();
     };
     await post("/api/setup", { password: "only for this test" });
+    await post("/api/disks/search", { on: false }); // only the vaults (the disks: disksearch.browser.js)
     for (const [vaultName, tree] of Object.entries(trees)) {
       const { vault } = await post("/api/vaults/create", { name: vaultName, location: { path: root + "/" + vaultName }, crypt, keys: { password: "vault password", salt: "vault salt" }, profile: "films" });
       await post("/api/files/mkdir", { vault: vault.id, dir: "", name: "Empty" });

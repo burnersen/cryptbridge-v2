@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/burnersen/cryptbridge-v2/internal/app"
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
@@ -45,7 +46,7 @@ func (s *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.Wrap(err, http.StatusNotFound, "This folder could not be read.", "It may have been moved or deleted. Go one folder up or read afresh."))
 		return
 	}
-	if !who.owner {
+	if !who.owner && !app.IsDisk(id) {
 		res.Files = 0 // how much is in the vault is not theirs to know
 	}
 	if how.All && strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
@@ -165,4 +166,47 @@ func (s *Server) keepSearches(id string, list []keptSearch) error {
 	}
 	p.Searches = all
 	return s.savePrefs(p)
+}
+
+// diskSearch is what the owner chose for the search over the whole computer
+// (0.69). On a server the vaults are what one searches, and its memory is
+// small: there it waits to be switched on.
+func (s *Server) diskSearch() app.DiskSearch {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c := s.prefs.DiskSearch; c != nil {
+		return *c
+	}
+	return app.DiskSearch{On: !s.opt.Service}
+}
+
+// apiDiskSearch: GET /api/disks/search: how far the indexes are.
+func (s *Server) apiDiskSearch(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, s.app.DiskSearchState())
+}
+
+// apiSetDiskSearch: POST /api/disks/search {on, system, network}: the owner.
+func (s *Server) apiSetDiskSearch(w http.ResponseWriter, r *http.Request) {
+	var c app.DiskSearch
+	if err := readJSON(r, &c); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.mu.Lock()
+	p := s.prefs
+	s.mu.Unlock()
+	p.DiskSearch = &c
+	if err := s.savePrefs(p); err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The settings could not be saved.", "The log has the details."))
+		return
+	}
+	s.app.SetDiskSearch(c, s.yield.Streaming)
+	writeJSON(w, s.app.DiskSearchState())
+}
+
+// apiCheckDisks: POST /api/disks/check: compares the disks with the indexes
+// now; also for administrators, who search there too.
+func (s *Server) apiCheckDisks(w http.ResponseWriter, _ *http.Request) {
+	s.app.CheckDisks()
+	writeJSON(w, s.app.DiskSearchState())
 }

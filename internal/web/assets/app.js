@@ -396,7 +396,7 @@
     const back = !stepped && folderSearch.q && folderSearch.at === route.vault + "/" + route.path;
     stepped = false;
     Search.set(route.vault ? (back ? folderSearch.q : "") : home.q);
-    el("search").placeholder = route.vault ? T("Search in this folder") : T("Search in all vaults");
+    el("search").placeholder = route.vault ? T("Search in this folder") : DiskSearch.placeholder();
     hits = null;
     el("computer-view").hidden = !route.computer;
     if (route.vault) showFolder(); else if (route.computer) showComputer(); else showHome();
@@ -430,9 +430,15 @@
     el("folder-view").hidden = true;
     Files.clear();
     document.title = "CryptBridge-v2";
+    // Nobody waits for the disks: one that hangs answers late.
+    const disks = DiskSearch.ids().join();
+    DiskSearch.load().then(() => {
+      if (route.vault || route.computer || el("main-view").hidden) return;
+      showSearch();
+      if (home.q && DiskSearch.ids().join() !== disks) searchAll(home.q, true);
+    });
     await loadVaults();
-    el("search").hidden = vaults.length === 0;
-    Search.draw();
+    showSearch();
     drawCards();
     window.scrollTo(0, 0);
     // A search through all vaults that was cut short by another search runs again.
@@ -452,6 +458,13 @@
     Places.show();
     Tries.show(el("tries"), !remote());
     if (!driveChecks && !remote()) watchDrives();
+  }
+
+  // The field of the start page: there is something to search.
+  function showSearch() {
+    el("search").hidden = vaults.length === 0 && !DiskSearch.ready();
+    el("search").placeholder = DiskSearch.placeholder();
+    Search.draw();
   }
 
   // The vaults, and below them the ordinary folders (0.42).
@@ -990,7 +1003,8 @@
       e.overview ? overviewDot() : null,
       nameCell(e),
       metaOf(e),
-      e.vault ? h("span", { class: "in", text: T("in {folder}", { folder: vaultName(e.vault) + (parent ? " › " + parent.split("/").join(" › ") : "") }) })
+      e.vault && Computer.is(e.vault) ? h("span", { class: "in", text: T("in {folder}", { folder: Computer.where(e.vault, parent) }) })
+        : e.vault ? h("span", { class: "in", text: T("in {folder}", { folder: vaultName(e.vault) + (parent ? " › " + parent.split("/").join(" › ") : "") }) })
         : found && parent !== route.path ? h("span", { class: "in", text: T("in {folder}", { folder: parent || vaultName(route.vault) }) }) : null);
     li._entry = e;
     Files.decorate(li, e);
@@ -1083,15 +1097,19 @@
     const mine = home;
     if (!quiet) { showHomeHits(); window.scrollTo(0, 0); }
     if (!q) return;
-    let left = vaults.length;
-    await Promise.all(vaults.map(async (v) => {
+    // The vaults, and the disks of this computer (disksearch.js).
+    const sources = [...DiskSearch.vaults(vaults).map((v) => v.id), ...DiskSearch.ids()];
+    for (const id of mine.per.keys()) if (!sources.includes(id)) mine.per.delete(id);
+    let left = sources.length;
+    mine.done = left === 0;
+    await Promise.all(sources.map(async (id) => {
       let res = null;
-      const had = quiet && mine.per.get(v.id);
-      try { res = await searchFor(v.id, "", q, true, rest || (had && had.hits.length > FIRST)); } catch (err) { res = null; } // a vault that cannot be read now: the others still count
+      const had = quiet && mine.per.get(id);
+      try { res = await searchFor(id, "", q, true, rest || (had && had.hits.length > FIRST)); } catch (err) { res = null; } // a vault that cannot be read now: the others still count
       if (run !== searchRun) return;
       left--;
-      if (res) mine.per.set(v.id, Object.assign(res, { hits: res.hits.map((e) => Object.assign({}, e, { vault: v.id })) }));
-      else mine.per.delete(v.id);
+      if (res) mine.per.set(id, Object.assign(res, { hits: res.hits.map((e) => Object.assign({}, e, { vault: id })) }));
+      else mine.per.delete(id);
       mine.done = left === 0;
       if (quiet && !mine.done) return;
       const old = mine.hits;
@@ -1108,8 +1126,10 @@
 
   function homeInfo() {
     const all = [...home.per.values()];
+    const index = DiskSearch.about([...home.per].filter(([id]) => Computer.is(id)).map(([, x]) => x));
     el("home-hits-info").textContent = home.done ? foundText(home.hits.length, {
-      found: all.reduce((n, x) => n + x.found, 0), updating: all.some((x) => x.updating), coming: all.some((x) => x.coming), cut: all.some((x) => x.truncated && x.found <= x.hits.length) }) : T("Searching …");
+      found: all.reduce((n, x) => n + x.found, 0), updating: all.some((x) => x.updating), coming: all.some((x) => x.coming), cut: all.some((x) => x.truncated && x.found <= x.hits.length) }) + (index && " · " + index) : T("Searching …");
+    DiskSearch.draw();
   }
 
   // The start page shows either the vaults or the hits of the search.
@@ -1261,6 +1281,7 @@
 
     Doubles.init({ vaults: () => vaults, vaultName });
     Computer.init({ go, icon });
+    DiskSearch.init({ search: () => searchAll(Search.query()), home: () => { home = NO_SEARCH; go("", ""); el("search").hidden = false; el("search").focus(); } });
     Places.init({ go, icon });
 
     el("lock-form").addEventListener("submit", submitLock);
@@ -1307,7 +1328,7 @@
     el("search").addEventListener("input", searchSoon);
     // The index of the search gets ready while one still types (api: no text).
     el("search").addEventListener("focus", () => {
-      for (const v of route.vault ? [route.vault] : vaults.map((x) => x.id)) get("/api/search", { vault: v, path: "", q: "", deep: "1" }).catch(() => { /* the search says it */ });
+      for (const v of route.vault ? [route.vault] : [...DiskSearch.vaults(vaults).map((x) => x.id), ...DiskSearch.ids()]) get("/api/search", { vault: v, path: "", q: "", deep: "1" }).catch(() => { /* the search says it */ });
     });
     el("search-clear").addEventListener("click", () => { Search.set(""); search(); el("search").focus(); });
     el("search-help").addEventListener("click", searchHelp);

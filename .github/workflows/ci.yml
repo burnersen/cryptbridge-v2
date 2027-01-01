@@ -261,6 +261,10 @@ jobs:
         if: matrix.part != 'program'
         shell: bash
         run: bash .github/ci/gotest.sh $PART # two words
+      - name: times on a real disk
+        if: matrix.part == 'internal/drive'
+        shell: bash
+        run: CRYPTBRIDGE_V2_TEST_DISK='C:\' go test $TEST_FLAGS ./internal/drive -run TestLiveDiskIndex -v -timeout 8m # two words
       - name: build
         if: matrix.part == 'program'
         run: go build -tags cmount -trimpath -ldflags "-H windowsgui" -o cryptbridge-v2.exe .

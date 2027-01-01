@@ -1,0 +1,197 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// Drives the search over the whole computer of the real program in a real
+// browser (Chromium, through Playwright): hits of the disks beside those of
+// a vault, what other programs do meanwhile, the choice of the place, the
+// button, a restart, the switches; on a computer and, in German, on a phone.
+// The disk is the real one of whoever runs this: it is only read, and what
+// is written lies in a folder of this test.
+//
+//   node internal/web/test/disksearch.browser.js [FOLDER FOR PICTURES]
+"use strict";
+
+const assert = require("node:assert/strict");
+const { execFileSync, spawn } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const repo = path.join(__dirname, "..", "..", "..");
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cb2-disksearch-")));
+const pictures = process.argv[2] || "";
+const mine = path.join(root, "Mine");
+const port = 31000 + process.pid % 1000;
+const word = "Zebra" + process.pid; // on no disk before
+
+const shot = async (page, name) => { if (pictures) await page.screenshot({ path: path.join(pictures, name + ".png") }); };
+async function hits(page, want) {
+  const now = () => page.$$eval("#home-hits > .entry", (rows) => rows.map((r) => r.querySelector(".name-text").textContent + " " + r.querySelector(".in").textContent).sort());
+  for (let i = 0; ; i++) {
+    const is = await now();
+    if (JSON.stringify(is) === JSON.stringify([...want].sort())) return;
+    if (i > 150) assert.deepEqual(is, [...want].sort());
+    await page.waitForTimeout(100);
+  }
+}
+const until = async (what, fn) => {
+  for (let i = 0; i < 300; i++) { if (await fn()) return; await new Promise((ok) => setTimeout(ok, 100)); }
+  throw new Error("waited for: " + what);
+};
+const sheep = word + " one.mp4 in " + mine, goat = word + " two.txt in " + path.join(mine, "Deep"), vault = word + " vault.mp4 in Films";
+
+async function desktop(page) {
+  await until("the placeholder", async () => /on this computer/.test(await page.getAttribute("#search", "placeholder")) || (await page.reload(), await page.waitForTimeout(900), false));
+  await page.fill("#search", word);
+  await hits(page, [sheep, goat, vault]);
+  assert.equal(await page.textContent("#home-hits-title"), "Found in vaults and on this computer");
+  await until("the line on the index", async () => /^3 found · Index: [\d,]{3,} entries, checked (just now|a minute ago) · without system folders$/.test(await page.textContent("#home-hits-info")));
+  await shot(page, "computer-search");
+
+  // Another program works on the disk: the next search knows it.
+  fs.renameSync(path.join(mine, word + " one.mp4"), path.join(mine, "Deep", word + " three.mp4"));
+  await page.waitForTimeout(2100);
+  await page.fill("#search", word + " two|three|tea");
+  const moved = word + " three.mp4 in " + path.join(mine, "Deep");
+  await hits(page, [goat, moved]);
+  fs.writeFileSync(path.join(mine, word + " tea.txt"), "x");
+  await page.click("#disks-check");
+  await hits(page, [goat, moved, word + " tea.txt in " + mine]);
+
+  // Where to search, kept on this device.
+  await page.fill("#search", word);
+  await page.selectOption("#home-hits-where select", "vaults");
+  await hits(page, [vault]);
+  await page.reload();
+  await page.waitForSelector(".vault-card");
+  await page.fill("#search", word);
+  await hits(page, [vault]);
+  await page.selectOption("#home-hits-where select", "computer");
+  await hits(page, [goat, moved, word + " tea.txt in " + mine]);
+
+  // To the folder of a hit.
+  await page.locator("#home-hits .entry", { hasText: "three" }).locator(".more").click();
+  await page.click("#row-folder");
+  await page.waitForFunction((name) => document.activeElement.title === name, word + " three.mp4");
+  await page.goBack();
+  await hits(page, [goat, moved, word + " tea.txt in " + mine]);
+}
+
+// The page "This computer": the switches, and the way from there to the search.
+async function panel(page) {
+  await page.click("#search-clear");
+  await page.click("#computer-card .vault-card");
+  await until("the state", async () => /Index: [\d,]+ entries, checked/.test(await page.textContent("#computer-search").catch(() => "")));
+  await shot(page, "computer-switches");
+  await page.click("#disks-search");
+  await page.waitForFunction(() => document.activeElement.id === "search");
+  assert.equal(await page.getAttribute("#search", "placeholder"), "Search on this computer");
+  await page.goBack();
+  const kept = () => fs.readdirSync(path.join(root, "home", "data", "index")).filter((f) => f.startsWith("disk-")).length;
+  await until("the index to be kept", () => kept() === 1);
+  await page.uncheck("#computer-search [data-key=on]");
+  await until("the switch", async () => !(await page.isVisible("#disks-check-here")));
+  await until("the index to go", () => kept() === 0);
+  await page.click("#computer-up");
+  await page.waitForSelector(".vault-card");
+  await until("only vaults", async () => (await page.getAttribute("#search", "placeholder")) === "Search in all vaults");
+  await page.fill("#search", word);
+  await hits(page, [vault]);
+  assert.equal(await page.isVisible("#home-hits-where"), false);
+  await page.click("#search-clear");
+  await page.click("#computer-card .vault-card");
+  await page.check("#computer-search [data-key=on]");
+  await until("it to be read again", async () => /entries, checked/.test(await page.textContent("#computer-search")));
+}
+
+// After a restart one finds at once, from what was kept.
+async function again(page, restart) {
+  await restart();
+  await page.goto(page.url().split("#")[0]);
+  await page.fill("#lock-password", "only for this test");
+  await page.click("#lock-submit");
+  await page.waitForSelector(".vault-card");
+  await page.click("#computer-card .vault-card");
+  await until("the index", async () => (await page.$("#disks-search")) !== null);
+  await page.click("#disks-search");
+  const began = Date.now();
+  await page.fill("#search", word + " two");
+  await hits(page, [goat]);
+  assert.ok(Date.now() - began < 3000, "found after " + (Date.now() - began) + " ms");
+}
+
+async function phone(browser, context) {
+  const small = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: pictures ? 2 : 1, locale: "de-DE", storageState: await context.storageState() });
+  await small.addCookies([{ name: "cb2_lang", value: "de", url: `http://127.0.0.1:${port}` }]);
+  const page = await small.newPage();
+  page.setDefaultTimeout(15000);
+  page.on("pageerror", (e) => { throw e; });
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.waitForSelector(".vault-card");
+  await page.fill("#search", word);
+  await until("the hits", async () => (await page.$$("#home-hits > .entry")).length > 0);
+  await until("the line", async () => /Index: [\d.]+ Einträge, .*geprüft/.test(await page.textContent("#home-hits-info")));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "wider than the screen");
+  await page.waitForTimeout(pictures ? 400 : 0);
+  await shot(page, "computer-search-phone");
+  await page.goto(`http://127.0.0.1:${port}/#v=disks`);
+  await page.waitForSelector("#disks-check-here");
+  await page.locator("#disks-check-here").scrollIntoViewIfNeeded();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "wider than the screen");
+  await shot(page, "computer-switches-phone");
+  await small.close();
+}
+
+async function run() {
+  const home = path.join(root, "home"), exe = path.join(root, "cryptbridge-v2");
+  if (pictures) fs.mkdirSync(pictures, { recursive: true });
+  execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
+  fs.mkdirSync(home);
+  fs.mkdirSync(path.join(mine, "Deep"), { recursive: true });
+  fs.writeFileSync(path.join(mine, word + " one.mp4"), "1");
+  fs.writeFileSync(path.join(mine, "Deep", word + " two.txt"), "2");
+  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${port}\n`);
+  let program;
+  const begin = () => {
+    program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+    return new Promise((resolve, reject) => {
+      let out = "";
+      program.stdout.on("data", (d) => { out += d; const m = out.match(/http:\S+/); if (m) resolve(m[0]); });
+      program.on("exit", () => reject(new Error("the program ended: " + out)));
+    });
+  };
+  const end = () => new Promise((r) => { if (program.exitCode !== null || program.signalCode) { r(); return; } program.on("exit", r); program.kill(); });
+  const browser = await chromium.launch();
+  let page;
+  try {
+    const url = await begin();
+    const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: pictures ? 2 : 1 });
+    page = await context.newPage();
+    page.on("pageerror", (e) => { throw e; });
+    page.setDefaultTimeout(15000);
+    await page.goto(url);
+    await page.evaluate(async ([place, name]) => {
+      const post = async (to, body) => { const r = await fetch(to, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (!r.ok) throw new Error(to + " " + await r.text()); return r.json(); };
+      await post("/api/setup", { password: "only for this test" });
+      const { vault } = await post("/api/vaults/create", { name: "Films", location: { path: place }, crypt: { filenameEncryption: "standard", directoryNameEncryption: true, filenameEncoding: "base32", suffix: ".bin" }, keys: { password: "vault password", salt: "vault salt" }, profile: "films" });
+      await fetch("/api/upload?" + new URLSearchParams({ vault: vault.id, path: name, mode: "", modified: "1700000000000" }), { method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: new Uint8Array(9000) });
+    }, [path.join(root, "Vault"), word + " vault.mp4"]);
+    await page.reload();
+    await page.waitForSelector(".vault-card");
+    await desktop(page);
+    await panel(page);
+    await again(page, async () => { await end(); await begin(); });
+    await phone(browser, context);
+    console.log("disksearch.browser: ok");
+  } catch (e) {
+    if (pictures && page) await shot(page, "failed").catch(() => {});
+    throw e;
+  } finally {
+    await browser.close();
+    await end();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+run().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -116,6 +116,9 @@ func (d *Drive) KeepIndex(s IndexStore) { d.index.store = s }
 
 // mark notes that p changed: it came, went or has another content.
 func (ix *index) mark(paths ...string) {
+	if of := ix.d.disk.Load(); of != nil {
+		of.touch(paths)
+	}
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
 	if len(ix.dirs) == 0 && ix.reading == nil {
@@ -390,22 +393,27 @@ func (ix *index) knows(dir string) bool {
 	return ix.dirs[dir] != nil
 }
 
-// each hands over every entry below dir, and whether it is an empty folder.
-func (ix *index) each(dir string, fn func(dir string, x indexed, empty bool)) {
+// each hands over every folder from dir on down (only dir itself without
+// deep) with what is in it. empty says of an entry whether it is an empty
+// folder.
+func (ix *index) each(dir string, deep bool, fn func(dir string, list []indexed, empty func(x indexed) bool)) {
 	ix.mu.RLock()
 	defer ix.mu.RUnlock()
 	queue := []string{dir}
 	for len(queue) > 0 {
 		dir := queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
-		for _, x := range ix.dirs[dir] {
-			empty := false
-			if x.dir {
-				p := path.Join(dir, x.name)
-				empty = len(ix.dirs[p]) == 0 && ix.dirs[p] != nil && !ix.marked[p] && !ix.at.IsZero()
-				queue = append(queue, p)
+		fn(dir, ix.dirs[dir], func(x indexed) bool {
+			if !x.dir {
+				return false
 			}
-			fn(dir, x, empty)
+			p := path.Join(dir, x.name)
+			return len(ix.dirs[p]) == 0 && ix.dirs[p] != nil && !ix.marked[p] && !ix.at.IsZero()
+		})
+		for _, x := range ix.dirs[dir] {
+			if x.dir && deep {
+				queue = append(queue, path.Join(dir, x.name))
+			}
 		}
 	}
 }

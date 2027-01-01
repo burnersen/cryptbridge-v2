@@ -178,6 +178,9 @@ type prefs struct {
 	Shrink *shrink.Settings `json:"shrink,omitempty"`
 	// Sheet are the settings of the overviews (overview.go); nil: the standard.
 	Sheet *sheet.Settings `json:"sheet,omitempty"`
+	// DiskSearch is the search over the whole computer (search.go); nil: on,
+	// but not on a server.
+	DiskSearch *app.DiskSearch `json:"diskSearch,omitempty"`
 	// NameFilter are the words clean names leave out behind the title, as
 	// the owner typed them (names.go); nil: CloudForge's list.
 	NameFilter *string `json:"nameFilter,omitempty"`
@@ -211,6 +214,7 @@ func New(opt Options, a *app.App, log *slog.Logger) (*Server, error) {
 	s.shrinkSlot = make(chan struct{}, 1)
 	s.repairLooks = make(chan struct{}, looksAtOnce)
 	s.yield = yield.New()
+	a.SetDiskSearch(s.diskSearch(), s.yield.Streaming)
 	shrink.Prepare(ffmpeg.Adopt)
 	s.liveSlot = make(chan struct{}, maxLive)
 	s.ytdlp = ytdlp.New(filepath.Join(opt.DataDir, "yt-dlp"), log)
@@ -416,6 +420,9 @@ func (s *Server) ownerMux() http.Handler {
 		"GET /api/changes":             s.apiChanges,
 		"GET /api/search":              s.apiSearch,
 		"GET /api/searches":            s.apiSearches,
+		"GET /api/disks/search":        s.apiDiskSearch,
+		"POST /api/disks/search":       requireJSON(s.apiSetDiskSearch),
+		"POST /api/disks/check":        requireJSON(s.apiCheckDisks),
 		"POST /api/searches":           requireJSON(s.apiSetSearches),
 		"GET /api/places":              s.apiPlaces,
 		"POST /api/places":             requireJSON(s.apiSetPlaces),
