@@ -727,9 +727,9 @@ const Dialogs = (() => {
     let prefs = { lockMinutes: 15 };
     let auto = { supported: false, enabled: false };
     let where = { browsers: [], address: "" };
-    let withUs = { supported: false, enabled: false };
+    let withUs = { supported: false, enabled: false }; // stays so on other devices: there is no such route there
     try {
-      [prefs, auto, where, withUs] = await Promise.all([get("/api/settings"), get("/api/autostart"), get("/api/browsers"), UI.mode.remote ? withUs : get("/api/openwith")]);
+      [prefs, auto, where, withUs] = await Promise.all([get("/api/settings"), get("/api/autostart"), get("/api/browsers"), get("/api/openwith").catch(() => withUs)]);
     } catch (err) { toast(T(err.msg, err.args), true); return; }
     const browser = h("select", {}, option("", T("The default browser"), !prefs.browser),
       where.browsers.map((b) => option(b.id, b.name, b.id === prefs.browser)));
