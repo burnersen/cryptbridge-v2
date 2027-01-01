@@ -1236,6 +1236,11 @@ html { touch-action: pan-x pan-y; }
 
 /* Converting videos (0.35, shrink.js): the window before a start uses the
    rows of clean names; the live state sits in the row of the job. */
+/* Many films into MP4s (0.68, convert.js). */
+.mp4-kinds { gap: 4px 14px; flex-wrap: wrap; justify-content: flex-start; margin: 8px 0 0; }
+.mp4-note { margin: 2px 0 4px; font-size: 13px; }
+.transfer .mp4-failed { grid-column: 1 / 3; list-style: none; margin: 4px 0 0; padding: 0; }
+.transfer .mp4-failed li { display: flex; flex-direction: column; font-size: 12.5px; overflow-wrap: anywhere; padding: 2px 0; }
 .shrink-head { font-size: 14px; margin: 12px 0 2px; }
 .shrink-what { font-size: 12px; }
 .shrink-expert summary { cursor: pointer; font-weight: 600; color: var(--navy); margin: 4px 0 10px; }

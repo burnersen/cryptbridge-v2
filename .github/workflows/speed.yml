@@ -32,8 +32,8 @@ jobs:
             tests: speed:player
           - name: speed of the cut
             tests: speed:cut
-          - name: phone, duplicates, whole computer
-            tests: phone doubles disksearch
+          - name: phone, duplicates, MP4, whole computer
+            tests: phone doubles mp4 disksearch
           - name: cut
             tests: live cut
           - name: search, overviews, computer, sign-in, favorites

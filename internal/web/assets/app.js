@@ -419,8 +419,9 @@
     Files.clear();
     document.title = Computer.title() + " · CryptBridge-v2";
     window.scrollTo(0, 0);
+    const signal = leaving.signal;
     await Computer.show(true);
-    focusCameFrom(el("computer-list"));
+    if (!signal.aborted) focusCameFrom(el("computer-list"));
   }
 
   // ---------- start page ----------
@@ -430,14 +431,16 @@
     el("folder-view").hidden = true;
     Files.clear();
     document.title = "CryptBridge-v2";
+    const signal = leaving.signal;
     // Nobody waits for the disks: one that hangs answers late.
     const disks = DiskSearch.ids().join();
     DiskSearch.load().then(() => {
-      if (route.vault || route.computer || el("main-view").hidden) return;
+      if (signal.aborted || route.vault || route.computer || el("main-view").hidden) return;
       showSearch();
       if (home.q && DiskSearch.ids().join() !== disks) searchAll(home.q, true);
     });
     await loadVaults();
+    if (signal.aborted) return; // in a folder meanwhile: without a vault its search field went away (0.68)
     showSearch();
     drawCards();
     window.scrollTo(0, 0);

@@ -133,6 +133,27 @@ async function keys(page) {
   await page.keyboard.press("Escape");
 }
 
+// The start page whose vaults come late changes nothing in the folder one is
+// in by then (0.68: the search field went away while one typed).
+async function lateStart(page) {
+  let answer = null; // only the first answer waits, that of the start page
+  const asked = new Promise((ok) => page.route("**/api/vaults", async (r) => {
+    if (!answer) { const late = new Promise((go) => { answer = go; }); ok(); await late; }
+    await r.continue();
+  }));
+  await page.click("#home-button");
+  await asked;
+  await to(page, mine + "/F3");
+  await shows(page, mine + "/F3");
+  await page.focus("#search");
+  const came = page.waitForResponse("**/api/vaults");
+  answer();
+  await came;
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "search", "the search field stays");
+  await page.unroute("**/api/vaults");
+}
+
 async function run() {
   const home = path.join(root, "home"), exe = path.join(root, "cryptbridge-v2");
   if (pictures) fs.mkdirSync(pictures, { recursive: true });
@@ -174,6 +195,7 @@ async function run() {
     await folders(page);
     await favorites(page);
     await keys(page);
+    await lateStart(page);
 
     // A browser the program does not know: the address alone is enough.
     const other = await open();
