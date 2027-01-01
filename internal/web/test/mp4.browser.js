@@ -52,6 +52,7 @@ const ready = (page) => page.waitForFunction(() => { const s = document.querySel
 
 async function folder(page) {
   await row(page, "Mixed").locator(".more").click();
+  if (await page.evaluate(() => !document.documentElement.classList.contains("phone"))) await page.hover("#row-video"); // one step further with a mouse (0.70)
   await page.click("#row-mp4");
   await page.waitForSelector(".dialog .clean-row");
   await ready(page);
@@ -93,6 +94,7 @@ async function sounds(page, dir, name) {
 async function alone(page, id, base) {
   await page.evaluate((h) => { location.hash = h; }, `#v=${id}&p=` + encodeURIComponent(base + "/Mixed"));
   await row(page, "Good.mp4").locator(".more").click();
+  if (await page.evaluate(() => !document.documentElement.classList.contains("phone"))) await page.hover("#row-video"); // one step further with a mouse (0.70)
   await page.click("#row-mp4");
   await page.waitForSelector(".dialog .clean-row");
   await ready(page);
@@ -108,6 +110,7 @@ async function phone(browser, context, hash) {
   const page = await (await browser.newContext({ storageState: await context.storageState(), viewport: { width: 390, height: 717 }, isMobile: true, hasTouch: true, locale: "de-DE", deviceScaleFactor: pictures ? 2 : 1 })).newPage();
   await page.goto(`http://127.0.0.1:${port}/${hash}`);
   await row(page, "Mixed").locator(".more").click();
+  if (await page.evaluate(() => !document.documentElement.classList.contains("phone"))) await page.hover("#row-video"); // one step further with a mouse (0.70)
   await page.click("#row-mp4");
   await page.waitForSelector(".dialog .clean-row");
   await page.waitForFunction(() => { const s = document.querySelector(".dialog .shrink-status"); return !/Lese|Schaue|…|von/.test(s.textContent); });

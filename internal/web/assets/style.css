@@ -1410,7 +1410,7 @@ body:has(#folder-view:not([hidden])), .two-open body { background: var(--win-out
   min-height: calc(100vh / var(--zoom, 1) - var(--topbar-h, 60px) - 2 * var(--win-gap)); min-height: calc(100dvh / var(--zoom, 1) - var(--topbar-h, 60px) - 2 * var(--win-gap)); }
 #folder-view .folder-top { top: calc(var(--topbar-h, 60px) + var(--win-gap)); display: flex; flex-wrap: wrap; align-items: center; margin: 0; padding: 0; background: var(--card); }
 #folder-view .folder-top::before { content: ""; position: absolute; z-index: -1; left: -2px; right: -2px; top: calc(-2px - var(--win-gap)); height: calc(var(--win-gap) + 16px); background: var(--win-out); }
-.folder-top > :is(.win-cap, .drive-bar, .clip-bar, .up-row, .head-line) { flex: 0 0 100%; }
+.folder-top > :is(.win-cap, .drive-bar, .clip-bar, .up-row, .head-line) { flex: 0 0 100%; min-width: 0; }
 #folder-view .entry { scroll-margin-top: calc(var(--topbar-h, 60px) + var(--folder-top-h, 0px) + var(--win-gap) + 4px); }
 .win-cap { display: flex; min-width: 0; align-items: center; gap: 8px; box-sizing: border-box; height: 42px; margin: -2px -2px 0; flex-basis: calc(100% + 4px) !important; padding: 2px 8px 0 16px; border-radius: 12px 12px 0 0; background: var(--navy); color: var(--on-navy); }
 .win-title { flex: 1; min-width: 0; line-height: 1.2; }
@@ -1535,7 +1535,9 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
 .phone .win-phone { display: grid !important; }
 .phone .new-pop .win-phone { display: block !important; }
 .phone .win-slot:not(:empty) { display: flex !important; align-items: center; }
-.phone .win-title small { display: block !important; font-size: 12px; opacity: .88; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone .win-title small { display: flex !important; font-size: 12px; opacity: .88; white-space: nowrap; }
+.phone .win-title small > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.phone .win-title #win-where { flex-shrink: 3; min-width: 50px; }
 .phone .on-wide, .phone .win-two, .phone #crumbs, .phone .folder-bar, .phone .up-row { display: none !important; }
 .phone body:has(#search-bar:not([hidden])) .folder-bar { display: flex !important; flex: 0 0 100%; flex-direction: row; box-sizing: border-box; }
 .phone body:has(#search-bar:not([hidden])) .folder-tools { display: flex; flex: 1; }
@@ -1609,3 +1611,7 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
 .phone .menu .lang { justify-self: start; margin: 6px 0; }
 .phone .menu .lang button { min-height: 38px; }
 .phone .menu :is(.menu-servers, .menu-h, .menu-note) { max-width: none; }
+@media (max-width: 380px) {
+  .phone #folder-view .entry-head .col { padding-inline: 6px; font-size: 13px; }
+  .phone #win-select .ghost { padding-inline: 8px; font-size: 13px; }
+}

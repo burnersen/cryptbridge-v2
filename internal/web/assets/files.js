@@ -651,11 +651,17 @@ const Files = (() => {
 
   async function startJob(path, body) {
     const res = await post(path, body);
-    knownJobs.set(res.job, "running");
+    follow(res.job);
+    return res.job;
+  }
+
+  // follow shows a job that was started here, or in one of two windows.
+  function follow(id) {
+    knownJobs.set(id, "running");
+    if (Panes.inside) { Panes.jobs(id); return; } // the page around shows them, once for both windows
     dismissed = false;
     el("transfers").hidden = false;
     watchJobs();
-    return res.job;
   }
 
   function jobTitle(j) {
@@ -865,7 +871,7 @@ const Files = (() => {
   let look = 0;
   let resting = false; // all that runs rests: look seldom, and it does not count as using the page
   async function watchJobs() {
-    if (Panes.inside) { Panes.jobs(); return; } // the page around shows them, once for both windows
+    if (Panes.inside) { Panes.jobs(); return; }
     clearTimeout(jobsTimer);
     const mine = ++look;
     let list;
@@ -890,7 +896,7 @@ const Files = (() => {
         if (j.state === "done" && j.kind === "cut") toast(j.live && j.live.subs ? T("The cut is ready, next to the original. The subtitles lie beside it.") : T("The cut is ready, next to the original."));
         if (j.state === "done" && j.kind === "fetch") toast(j.count > 1 ? T("The videos are loaded and in their folder.") : T("The video is loaded and in its folder."));
         if (j.state === "done" && j.kind === "repair") toast(T("The repair has ended. The repaired videos are in their folder."));
-        if (j.kind === "overview") Overview.ended(j);
+        if (j.kind === "overview") { Overview.ended(j); Panes.ended(j); }
         if (j.state === "done" && j.kind === "rename") toast(T("The names are clean."));
         if (j.state === "done" && j.kind === "shrink") toast(T("Converting has ended. The results are next to the originals."));
       }
@@ -1267,11 +1273,15 @@ const Files = (() => {
     // With two windows an entry dropped anywhere in the other one goes into
     // the folder that is open there.
     const fromBeside = (ev) => Panes.inside && UI.mode.change && open() && !dragged && !ev.defaultPrevented && [...ev.dataTransfer.types].includes(DRAG_TYPE);
-    const lit = (on) => el("folder-view").classList.toggle("drop-in", on);
+    let dark = 0; // a drag that goes on over the page around says nothing any more
+    const lit = (on) => {
+      clearTimeout(dark);
+      el("folder-view").classList.toggle("drop-in", on);
+      if (on) dark = setTimeout(lit, 600, false);
+    };
     view.addEventListener("dragover", (ev) => {
       if (fromBeside(ev)) { lit(true); ev.preventDefault(); ev.dataTransfer.dropEffect = ev.ctrlKey || ev.altKey ? "copy" : "move"; }
     });
-    view.addEventListener("dragleave", (ev) => { if (!ev.relatedTarget) lit(false); });
     for (const what of ["dragover", "drop"]) view.addEventListener(what, () => lit(false), true); // a row that takes it says so itself
     view.addEventListener("dragstart", () => { dragged = true; });
     view.addEventListener("dragend", () => { dragged = false; lit(false); });
@@ -1312,5 +1322,5 @@ const Files = (() => {
   // uploading: this page is handing files over just now.
   const uploading = () => uploads.some((u) => u.state === "running");
 
-  return { init, uploading, sendTo, count: () => selected.size, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, removeFiles, showPanel, nameDialog, relabel: renderPanel, actIcon };
+  return { init, follow, uploading, sendTo, count: () => selected.size, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, removeFiles, showPanel, nameDialog, relabel: renderPanel, actIcon };
 })();

@@ -119,6 +119,7 @@ const Panes = (() => {
     el("two").classList.toggle("from-right", now.active === "right");
     for (const id of ["mid-copy", "mid-move"]) el(id).classList.toggle("ready", now.marked[now.active] > 0);
     const a = api(now.active);
+    el("two-search").placeholder = (a && a.hint && a.hint()) || T("Search in this window");
     if (document.activeElement !== el("two-search")) el("two-search").value = a && a.searched ? a.searched() : "";
     document.title = (now.names[now.active].textContent || "CryptBridge-v2") + " · CryptBridge-v2";
   }
@@ -141,7 +142,7 @@ const Panes = (() => {
     marks: (side, n) => { if (now) { now.marked[side] = n; paint(); } },
     // A film or a picture takes the whole window, not one half of it.
     full: (side, on) => { if (now) { now.frames[side].classList.toggle("full", on); document.documentElement.classList.toggle("pane-full", on); } },
-    jobs: () => app.jobs(),
+    jobs: (side, id) => app.jobs(id),
     panel: () => app.panel(),
     locked: () => app.locked(),
     find: () => el("two-search").focus(),
@@ -165,6 +166,8 @@ const Panes = (() => {
       searched: () => el("search").value,
       list: () => app.focusList(),
       reload: () => app.reload(),
+      ended: (job) => Overview.ended(job),
+      hint: () => el("search").placeholder,
     } : heard;
     if (inside) {
       for (const what of ["pointerdown", "focusin", "keydown"]) document.addEventListener(what, () => tell("active"), true);
@@ -196,7 +199,8 @@ const Panes = (() => {
     // named, marked: the open folder of this page changed.
     named: (name) => tell("moved", name),
     marked: (n) => tell("marks", n),
-    jobs: () => tell("jobs"),
+    jobs: (id) => tell("jobs", id),
+    ended: (job) => { if (now) for (const s of SIDES) { const a = api(s); if (a) a.ended(job); } },
     panel: () => tell("panel"),
     locked: () => tell("locked"),
     find: () => tell("find"),

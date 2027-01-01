@@ -1295,7 +1295,7 @@
       route: () => route, reload: () => reloadShown(), count: Files.count, sendTo: Files.sendTo, uploading: Files.uploading,
       search: (q) => { el("search").value = q; for (const type of ["focus", "input"]) el("search").dispatchEvent(new Event(type)); },
       focusList: () => { const first = rows()[0]; if (first) first.focus(); },
-      jobs: () => Files.watchJobs(), panel: Files.showPanel, locked: () => { Panes.leave(); watchLock(true); },
+      jobs: (id) => (id ? Files.follow(id) : Files.watchJobs()), panel: Files.showPanel, locked: () => { Panes.leave(); watchLock(true); },
     });
     Player.init({ vaultName });
     Picture.init();
@@ -1318,7 +1318,7 @@
     Computer.init({ go, icon });
     DiskSearch.init({ search: () => searchAll(Search.query()), home: () => {
       // The field once the start page is drawn: that empties it, and whoever typed at once typed for nothing.
-      window.addEventListener("hashchange", () => { el("search").hidden = false; el("search").focus(); }, { once: true });
+      window.addEventListener("hashchange", () => { el("search").hidden = false; if (Panes.inside) Panes.find(); else el("search").focus(); }, { once: true });
       goHome();
     } });
     Places.init({ go, icon });

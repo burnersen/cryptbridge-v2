@@ -58,8 +58,10 @@ async function folders(page) {
 // The menu of a row is whole the first time, or scrolls to its last entry.
 async function menu(page, name, file) {
   await row(page, file).locator(".more").click();
-  const at = await page.evaluate(() => {
-    const m = document.getElementById("row-menu"), r = m.getBoundingClientRect();
+  const at = await page.evaluate(async () => {
+    const m = document.getElementById("row-menu");
+    await Promise.all(m.getAnimations().map((a) => a.finished)); // on a phone it comes from the bottom
+    const r = m.getBoundingClientRect();
     return { top: r.top, bottom: r.bottom, high: innerHeight, scrolls: m.scrollHeight > m.clientHeight + 1 };
   });
   await shot(page, name);
