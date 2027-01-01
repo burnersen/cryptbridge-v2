@@ -151,6 +151,17 @@ async function alone(page, way, sideways) {
   const paused = () => page.evaluate(() => document.querySelector("#viewer video").paused);
   const high = () => page.evaluate(() => document.getElementById("viewer-body").getBoundingClientRect().height);
   await page.evaluate(() => { const v = document.querySelector("#viewer video"); v.currentTime = 5; return v.play(); });
+  // Two taps on the right go 10 s ahead, on the left back, without an option
+  // switched on first; neither stops it or takes the bars away.
+  const box = await page.locator("#viewer video").boundingBox();
+  const at = () => page.evaluate(() => document.querySelector("#viewer video").currentTime);
+  for (const [x, least, most] of [[0.9, 14, 19], [0.1, 4, 10]]) {
+    for (let i = 0; i < 2; i++) await page.touchscreen.tap(box.x + box.width * x, box.y + box.height / 2);
+    await page.waitForTimeout(600);
+    const t = await at();
+    assert.ok(t > least && t < most, `${way}: a double tap at ${x} leads to ${t}`);
+    assert.ok(!await paused() && await page.isVisible(".viewer-bar"), way + ": a double tap only skips");
+  }
   const was = await high();
   await page.locator("#viewer video").tap();
   await page.waitForTimeout(500);

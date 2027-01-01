@@ -106,6 +106,7 @@ async function menus(page, f, what, out) {
   for (const [sel, open] of list) {
     const [by, close] = ways[i++ % ways.length], hash = await f.evaluate(() => location.hash);
     await open();
+    await f.waitForSelector(sel, { state: "visible" });
     const whole = (s) => f.evaluate((x) => {
       const m = document.querySelector(x), r = m.getBoundingClientRect();
       return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && m.scrollHeight <= m.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth;
@@ -164,6 +165,53 @@ async function size(page) {
   await page.locator("#places-menu .menu-name").first().click({ button: "right" });
   await page.locator("#ctx-menu button", { hasText: "Remove from the favorites" }).click();
   await until("no star", async () => (await page.textContent("#crumbs .star")) === "☆");
+}
+
+// The cards of the start page have the slider, too, the hits of a search the
+// one of the rows; and a vault that became a drive meanwhile is known as one.
+async function start(page) {
+  await page.evaluate(() => { location.hash = "#"; });
+  await page.waitForSelector("#vault-list .vault-card");
+  const card = () => box(page, "#vault-list .vault-card");
+  const before = await card();
+  await page.focus("#cards-range");
+  await page.keyboard.press("Home");
+  await until("small cards", async () => (await card()).w < before.w * 0.8 && (await card()).h < before.h * 0.7);
+  await shot(page, "start-small");
+  await page.reload();
+  await page.waitForSelector("#vault-list .vault-card");
+  assert.ok((await card()).h < before.h * 0.7, "kept");
+  await page.fill("#search", "nothing has this name");
+  await page.waitForSelector("#home-hits-block:not([hidden])");
+  await until("the slider of the rows", async () => (await page.getAttribute("#cards-range", "max")) === "96");
+  await page.fill("#search", "");
+  await until("the slider of the cards", async () => (await page.getAttribute("#cards-range", "max")) === "140");
+  for (let i = 0; i < 10; i++) await page.click("#cards-more");
+  await until("as before", async () => Math.abs((await card()).h - before.h) < 1);
+  await to(page, A);
+  await row(page, "Film.mkv").waitFor();
+  const vault = page.locator("#drive-bar button", { hasText: "Vault" }), entry = (text) => page.locator("#ctx-menu button", { hasText: text });
+  await vault.click({ button: "right" });
+  await entry("Connect as drive").waitFor();
+  await page.keyboard.press("Escape");
+  // Connected behind the back of this page: from another window or the tray.
+  const call = (what, more) => page.evaluate(async ([to, body]) => {
+    const id = (await (await fetch("/api/vaults")).json()).vaults[0].id;
+    return (await fetch("/api/drives/" + to, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ...body }) })).ok;
+  }, [what, more]);
+  if (process.platform !== "linux" || !(await call("connect", { point: path.join(root, "drive") }))) { console.log("no FUSE here: the drive is left out"); return; }
+  await vault.click({ button: "right" });
+  await entry("Disconnect the drive").click();
+  await until("no drive any more", () => page.evaluate(async () => !(await (await fetch("/api/vaults")).json()).vaults[0].drive));
+  await vault.click({ button: "right" });
+  await entry("Connect as drive").click();
+  await page.waitForSelector(".dialog");
+  await page.fill(".dialog input[type=text]", path.join(root, "drive"));
+  await page.click(".dialog .primary");
+  await page.waitForSelector(".dialog", { state: "hidden" });
+  await vault.click({ button: "right" });
+  await entry("Disconnect the drive").click();
+  await until("no drive again", () => page.evaluate(async () => !(await (await fetch("/api/vaults")).json()).vaults[0].drive));
 }
 
 async function two(page) {
@@ -384,8 +432,31 @@ async function phone(page) {
   await shot(page, "phone-main");
   assert.ok(await page.isVisible("#menu-add"));
   await page.touchscreen.tap(wide / 2, 20);
+  // From folder to folder the title keeps one star and the plus (until 0.71
+  // the second folder had "null" there), and the plus still works.
+  const title = async (what) => {
+    assert.equal(await page.locator("#win-slot .star").count(), 1, what + ": one star");
+    assert.equal((await page.textContent("#win-slot")).replace(/\s+/g, " ").trim().replace("★", "☆"), "☆ + New", what);
+    await page.tap("#new-button");
+    await page.waitForSelector("#new-pop", { state: "visible" });
+    await page.waitForTimeout(250);
+    await page.touchscreen.tap(wide / 2, 20);
+    await until("New to go", () => page.isHidden("#new-pop"));
+  };
+  await title("the first folder");
   await page.tap("#win-up");
   await until("one folder up", async () => (await names(page)).includes("Long"));
+  await title("the second folder");
+  await row(page, "B").tap();
+  await until("the third", async () => (await names(page)).includes("There.txt"));
+  await title("the third folder");
+  await page.tap("#win-slot .star");
+  await until("a favorite", async () => (await page.textContent("#win-slot .star")) === "★");
+  await page.setViewportSize({ width: 820, height: 717 }); // turned, or a window made wider: all go back to their places
+  await until("the star by the path", () => page.evaluate(() => !!document.querySelector("#crumbs .star") && !!document.querySelector("#folder-tools .new-menu") && !document.querySelector("#win-slot").textContent));
+  await page.setViewportSize({ width: wide, height: high });
+  await until("the star in the title again", () => page.evaluate(() => !!document.querySelector("#win-slot .star") && !!document.querySelector("#win-slot .new-menu")));
+  await title("narrow again");
 }
 
 async function run() {
@@ -420,6 +491,7 @@ async function run() {
     await page.waitForSelector("#computer-card .vault-card");
     await one(page);
     await size(page);
+    await start(page);
     await two(page);
     await opened(page);
     const hand = await browser.newContext({ viewport: { width: 390, height: 717 }, hasTouch: true, isMobile: true, deviceScaleFactor: pictures ? 2 : 1, storageState: await context.storageState() });

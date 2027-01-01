@@ -41,10 +41,12 @@ const Win = (() => {
   // the star and "New" into the title, the count beside the path, "Select"
   // at the end of the head of the list.
   function place() {
-    const small = phone.matches, star = document.querySelector("#folder-top .star"), slot = el("win-slot");
-    if (star) { if (small) slot.replaceChildren(star); else el("crumbs").append(star); }
+    const small = phone.matches, slot = el("win-slot"), add = document.querySelector(".new-menu");
+    // The newest star is that of the path; on a phone the one of the folder before still stands in the title.
+    const star = document.querySelector("#crumbs .star") || slot.querySelector(".star");
+    for (const old of slot.querySelectorAll(".star")) if (old !== star) old.remove();
+    if (star) { if (small) slot.prepend(star); else el("crumbs").append(star); }
     const into = (node, parent, before) => { if (node.parentElement !== parent) parent.insertBefore(node, before || null); };
-    const add = document.querySelector(".new-menu");
     if (small) slot.append(add); else into(add, el("folder-tools"), el("folder-tools").firstChild);
     into(el("select-button"), small ? el("win-select") : el("folder-tools"), small ? null : el("deep-label"));
     into(el("folder-info"), small ? el("win-count") : el("win-foot"), small ? null : el("win-foot").firstChild);

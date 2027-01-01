@@ -21,8 +21,11 @@ const PlayerBar = (() => {
     get(key) { try { return localStorage.getItem("cb2.player." + key); } catch (e) { return null; } },
     set(key, value) { try { localStorage.setItem("cb2.player." + key, String(value)); } catch (e) { /* only for this film */ } },
   };
-  // Options, all off until switched on in the panel.
-  const opt = (name) => store.get(name) === "1";
+  // Options, off until switched on in the panel; only the double tap of a
+  // finger is there from the start (0.71.1, the user's wish: a browser that
+  // forgets its storage had him switch it on again and again).
+  const ON = { doubletap: true };
+  const opt = (name) => { const v = store.get(name); return v === null ? !!ON[name] : v === "1"; };
 
   // iPhone and iPad keep the volume to the buttons of the device: a page
   // that sets it reads 1 back. Then a volume slider would do nothing.
@@ -285,7 +288,7 @@ const PlayerBar = (() => {
     const peekBox = media.tagName === "VIDEO" ? peek(c, seek) : null;
 
     // A click on the film plays or pauses it, a double click goes full
-    // screen. With the option "double tap" a finger tapping twice on the
+    // screen. With the option "double tap" (on from the start) a finger tapping twice on the
     // left or right third skips 10 seconds; the middle stays as it is.
     // Held sideways a tap of a finger shows the film alone and brings the bars
     // back (0.63, the user's choice): there they take half of the height.
