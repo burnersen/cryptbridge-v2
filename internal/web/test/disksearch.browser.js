@@ -32,7 +32,11 @@ async function hits(page, want) {
   for (let i = 0; ; i++) {
     const is = await now();
     if (JSON.stringify(is) === JSON.stringify([...want].sort())) return;
-    if (i > 150) assert.deepEqual(is, [...want].sort());
+    if (i > 150) {
+      console.error("what the page says:", await page.evaluate(async () => [document.getElementById("search").value, location.hash, document.getElementById("home-hits-info").textContent, document.getElementById("home-hits-block").hidden]));
+      console.error("what the program says:", await page.evaluate(async () => Promise.all(["/api/disks/search", "/api/search?deep=1&vault=disk-root&q=" + encodeURIComponent(document.getElementById("search").value)].map(async (a) => (await (await fetch(a)).text()).slice(0, 600)))));
+      assert.deepEqual(is, [...want].sort());
+    }
     await page.waitForTimeout(100);
   }
 }
