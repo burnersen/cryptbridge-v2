@@ -1584,26 +1584,36 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
 /* Menus from the bottom: what the menu is about, the four used most as
    large keys, the rest in two columns, "Delete" alone at the end. */
 .phone .sheet-back.on { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(8, 14, 30, .45); touch-action: none; animation: fade .15s; }
-.phone body > .menu:not([hidden]) { position: fixed; top: auto !important; bottom: 0; left: 0 !important; right: 0 !important; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 6px; align-content: start; box-sizing: border-box; width: auto; max-width: 560px; min-width: 0; max-height: 88vh !important; max-height: calc(88dvh / var(--zoom, 1)) !important; margin: 0 auto; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); border: 0; border-radius: 18px 18px 0 0; animation: sheet .18s ease-out; }
+.phone body > .menu:not([hidden]) { position: fixed; top: auto !important; bottom: 0; left: 0 !important; right: 0 !important; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; align-content: start; box-sizing: border-box; width: auto; max-width: 560px; min-width: 0; max-height: 88vh !important; max-height: calc(88dvh / var(--zoom, 1)) !important; margin: 0 auto; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); border: 0; background: color-mix(in srgb, var(--navy) 9%, var(--bg)); border-radius: 18px 18px 0 0; animation: sheet .18s ease-out; }
 @keyframes sheet { from { transform: translateY(40px); opacity: .3; } }
 .phone .menu > * { grid-column: 1 / -1; }
-.phone .menu .sheet-head { display: block !important; order: -3; padding: 0 4px 10px; }
+.phone .menu .sheet-head { display: block !important; order: -3; padding: 0 4px 4px; }
 .sheet-grip { display: block; width: 38px; height: 4px; margin: 0 auto 10px; border-radius: 9px; background: color-mix(in srgb, var(--muted) 45%, var(--card)); }
 .sheet-head strong { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-head small { color: var(--muted); font-size: 12.5px; }
 .phone .menu hr, .phone .menu .menu-key { display: none; }
-.phone .menu :is(button, a)[role="menuitem"]:not([hidden]) { grid-column: span 2; display: flex; align-items: center; min-height: 43px; padding: 4px 6px; border-top: 1px solid var(--border); border-radius: 0; font-size: 14px; line-height: 1.2; }
-.phone .menu .tile[role="menuitem"]:not([hidden]) { order: -2; grid-column: span 1; flex-direction: column; justify-content: center; gap: 5px; min-height: 58px; margin-bottom: 8px; padding: 8px 2px; border: 0; border-radius: 11px; background: color-mix(in srgb, var(--navy) 10%, var(--card)); color: var(--accent-text); font-size: 12px; font-weight: 650; text-align: center; }
-.phone #row-menu .tile .act-icon { width: 21px; height: 21px; }
+/* Every entry is a button one sees as one (0.73, the user's choice from two
+   pictures): white with an edge on a tinted ground, the four large ones and
+   the chosen language filled. */
+.phone .menu :is(button, a)[role="menuitem"]:not([hidden]) { grid-column: span 2; display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 4px 10px; border: 1px solid color-mix(in srgb, var(--navy) 22%, var(--border)); border-radius: 11px; background: var(--card); box-shadow: 0 1.5px 0 color-mix(in srgb, var(--navy) 26%, var(--border)); font-size: 13.5px; font-weight: 600; line-height: 1.2; }
+.phone .menu :is(button, a)[role="menuitem"]:active { box-shadow: none; transform: translateY(1px); }
+/* No stronger than the marks data-owner and data-remote, which hide what is not for this page. */
+.phone .on-phone:where([role="menuitem"]) { display: flex !important; }
+.phone .menu :is(.act-icon, .icon), .phone #row-menu .act-icon { color: var(--accent-text); }
+html:not(.phone) #menu .act-icon { display: none; }
+.phone .menu .tile[role="menuitem"]:not([hidden]) { order: -2; grid-column: span 1; flex-direction: column; justify-content: center; gap: 5px; min-height: 58px; padding: 8px 2px; border: 0; background: var(--navy); color: #fff; font-size: 12px; font-weight: 650; text-align: center; }
+.phone #row-menu .tile .act-icon { width: 21px; height: 21px; color: inherit; }
 .phone .sub:not([hidden]), .phone .sub > .sub-pop { display: contents; }
-.phone .menu .sub > #row-video { order: 1; grid-column: 1 / -1; min-height: 0; padding: 12px 4px 4px; border: 0; background: transparent; color: var(--muted); font-size: 12px; font-weight: 700; pointer-events: none; }
+.phone .menu .sub > #row-video { order: 1; grid-column: 1 / -1; min-height: 0; padding: 5px 4px 0; border: 0; background: transparent; box-shadow: none; color: var(--muted); font-size: 12px; font-weight: 700; pointer-events: none; }
 .phone #row-video::after, .phone #row-video .act-icon { display: none; }
 .phone .sub-pop > button { order: 2; }
-.phone .menu #row-delete[role="menuitem"]:not([hidden]) { order: 3; grid-column: 1 / -1; justify-content: center; margin-top: 10px; border: 0; border-radius: 11px; background: var(--danger-soft); color: var(--danger); font-weight: 650; }
+.phone .menu #row-delete[role="menuitem"]:not([hidden]) { order: 3; grid-column: 1 / -1; justify-content: center; margin-top: 3px; border-color: var(--danger); box-shadow: none; color: var(--danger); font-weight: 650; }
 .phone #places-menu button[role="menuitem"]:not([hidden]) { grid-column: 1 / -1; }
-.phone .menu .lang { justify-self: start; margin: 6px 0; }
+.phone #row-delete .act-icon { color: inherit; }
+.phone .menu .lang { justify-self: start; margin: 0; }
 .phone .menu .lang button { min-height: 38px; }
 .phone .menu :is(.menu-servers, .menu-h, .menu-note) { max-width: none; }
+.phone .menu-servers:not([hidden]) { gap: 7px; }
 @media (max-width: 380px) {
   .phone #folder-view .entry-head .col { padding-inline: 6px; font-size: 13px; }
   .phone #win-select .ghost { padding-inline: 8px; font-size: 13px; }

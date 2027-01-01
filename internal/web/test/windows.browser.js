@@ -392,6 +392,22 @@ async function opened(page) {
   await until("the folder", async () => (await names(page)).includes("Film.mkv"));
 }
 
+// buttons: every entry of a sheet is seen as a button (0.73): an edge all
+// around, a symbol, room to the next one, high enough for a finger.
+async function buttons(page, sheet) {
+  const bad = await page.evaluate((sel) => {
+    const ground = getComputedStyle(document.querySelector(sel)).backgroundColor;
+    const list = [...document.querySelectorAll(sel + ' [role="menuitem"]')].filter((b) => b.id !== "row-video" && b.offsetParent);
+    const boxes = list.map((b) => b.getBoundingClientRect());
+    return list.filter((b, i) => {
+      const c = getComputedStyle(b), r = boxes[i];
+      const near = boxes.some((o, k) => k !== i && o.left < r.right + 5 && o.right > r.left - 5 && o.top < r.bottom + 5 && o.bottom > r.top - 5);
+      return near || r.height < 44 || c.backgroundColor === ground || parseFloat(c.borderRadius) < 8 || !b.querySelector("svg") || b.scrollWidth > b.clientWidth + 1;
+    }).map((b) => b.id || b.textContent);
+  }, sheet);
+  assert.deepEqual(bad, [], sheet + ": not seen as buttons");
+}
+
 async function phone(page) {
   await page.goto(base + "#v=disk-root&p=" + encodeURIComponent(A));
   await until("the folder", async () => (await names(page)).includes("Film.mkv"));
@@ -409,6 +425,7 @@ async function phone(page) {
   assert.equal(await page.textContent("#row-name"), "Film.mkv");
   for (const id of ["row-open", "row-move", "row-copy", "row-rename"]) assert.ok((await box(page, "#" + id)).h >= 56, id + " is a large key");
   assert.ok(await page.isVisible("#row-mp4"), "what changes a film is in the sheet");
+  await buttons(page, "#row-menu");
   const last = await box(page, "#row-delete");
   assert.ok(last.end <= high && last.w > wide - 40, "delete alone at the end");
   await shot(page, "phone-menu");
@@ -431,6 +448,15 @@ async function phone(page) {
   await page.waitForTimeout(300);
   await shot(page, "phone-main");
   assert.ok(await page.isVisible("#menu-add"));
+  assert.equal(await page.isVisible("#menu-signout"), false, "signing out is for other devices");
+  await buttons(page, "#menu");
+  // Another language takes the words only, not the symbols and keys.
+  for (const [lang, word] of [["de", "Einstellungen"], ["en", "Settings"]]) {
+    await page.tap(`#menu [data-lang="${lang}"]`);
+    await until("the words in " + lang, async () => (await page.textContent("#menu-settings")).trim() === word);
+    await buttons(page, "#menu");
+    assert.equal(await page.locator("#row-move svg, #row-move kbd").count(), 2);
+  }
   await page.touchscreen.tap(wide / 2, 20);
   // From folder to folder the title keeps one star and the plus (until 0.71
   // the second folder had "null" there), and the plus still works.
