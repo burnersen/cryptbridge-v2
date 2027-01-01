@@ -124,6 +124,9 @@ const Places = (() => {
     rows();
   }
 
+  // lists: for the bar of the open folder (window.js).
+  const lists = () => ({ favorites: all.favorites, recent: Look.recentOff() ? [] : all.recent.filter((p) => !starred(p.vault, p.path)).slice(0, 8) });
+
   // targets are the favorites as places files can be moved and copied to.
   const targets = () => all.favorites.map((p) => ({ vault: p.vault, path: p.path, name: "★ " + p.name + " (" + p.where + ")", star: true }));
 
@@ -141,6 +144,6 @@ const Places = (() => {
     el("recent-clear").addEventListener("click", () => change({ do: "clear" }));
   }
 
-  return { init, load, show, draw, star, starred, toggle, entered, left, gone, targets, desktop: () => desktop, showText, openText, local,
+  return { init, load, show, draw, star, starred, toggle, entered, left, gone, lists, targets, desktop: () => desktop, showText, openText, local,
     forget: () => { all = { favorites: [], recent: [] }; desktop = ""; } };
 })();

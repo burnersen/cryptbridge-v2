@@ -208,5 +208,11 @@ const Status = (() => {
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") look(); });
   }
 
-  return { init, look, paint, pending, quit };
+  // spaceOf: how full the cloud or disk of a vault is, as the last look saw it.
+  function spaceOf(id) {
+    const v = ((app && app.admin() ? space : last && last.status.vaults) || []).find((x) => x.id === id);
+    return v ? v.space || null : null;
+  }
+
+  return { init, look, paint, pending, quit, space: spaceOf };
 })();

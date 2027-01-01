@@ -92,6 +92,7 @@ const Files = (() => {
     const headBox = document.querySelector(route().vault ? "#entries-head .head-box" : "#home-hits-head .head-box");
     const most = n ? sameVault(picked()[0]).length : shown.length;
     if (headBox) { headBox.checked = n > 0 && n === most; headBox.indeterminate = n > 0 && n < most; }
+    Win.marked(picked());
     el("select-count").textContent = n === 1 ? T("1 selected") : T("{n} selected", { n });
     for (const id of ["select-download", "select-move", "select-copy", "select-delete", "select-link", "select-clean"]) el(id).disabled = n === 0;
     el("select-mp4").disabled = el("select-shrink").disabled = el("select-repair").disabled = el("select-overview").disabled = !picked().some((e) => e.dir || e.kind === "video");
@@ -241,6 +242,7 @@ const Files = (() => {
     });
   }
 
+  let dragged = false; // what is being dragged comes from this window
   async function dropped(ev, dir) {
     if (!UI.mode.change) return;
     const raw = ev.dataTransfer.getData(DRAG_TYPE);
@@ -303,6 +305,12 @@ const Files = (() => {
     el("row-mp4").hidden = el("row-shrink").hidden = el("row-repair").hidden = el("row-overview").hidden = !(e.dir || e.kind === "video");
     el("row-doubles").hidden = !e.dir || !one;
     el("row-info").hidden = !one;
+    el("row-over").hidden = el("row-across").hidden = !Panes.beyond();
+    el("row-sub").hidden = ["mp4", "mkv", "shrink", "repair"].every((k) => el("row-" + k).hidden);
+    // What the menu is about, on the sheet of a phone.
+    const many = !one && picked().length;
+    el("row-name").textContent = many ? T("{n} items", { n: many }) : e.name;
+    el("row-facts").textContent = many ? "" : [e.modified ? date(e.modified) : "", e.dir ? (e.dirSize === undefined ? "" : size(e.dirSize)) : size(e.size)].filter(Boolean).join(" · ");
     m.hidden = false;
     m.scrollTop = 0;
     // Places in the pixels of the style sheet (Look: the page may be scaled).
@@ -315,6 +323,16 @@ const Files = (() => {
     m.style.left = Math.max(8, Math.min(right - w, Look.fromView(window.innerWidth) - w - 8)) + "px";
     m.style.right = "auto";
     el("row-open").focus({ preventScroll: true });
+  }
+
+  // sendTo moves or copies what is marked, or the row of the menu, into a
+  // folder of the other window (panes.js).
+  async function sendTo(to, moving) {
+    const list = targets();
+    if (!list.length || !to) return;
+    const vault = inVault(list[0]), paths = list.map((e) => e.path).filter((p) => !(vault === to.vault && (parent(p) === to.path || p === to.path)));
+    if (!paths.length) { toast(T("It is in this folder already.")); return; }
+    await transfer(vault, paths, to.vault, to.path, moving);
   }
 
   function menu0(id, fn) { el(id).addEventListener("click", fn); }
@@ -833,6 +851,7 @@ const Files = (() => {
   // showPanel brings the panel back (the menu: "Running tasks"), also
   // after it was closed while something runs, and when nothing runs.
   function showPanel() {
+    if (Panes.inside) { Panes.panel(); return; }
     asked = true;
     dismissed = false;
     el("transfers").hidden = false;
@@ -846,6 +865,7 @@ const Files = (() => {
   let look = 0;
   let resting = false; // all that runs rests: look seldom, and it does not count as using the page
   async function watchJobs() {
+    if (Panes.inside) { Panes.jobs(); return; } // the page around shows them, once for both windows
     clearTimeout(jobsTimer);
     const mine = ++look;
     let list;
@@ -862,7 +882,7 @@ const Files = (() => {
     for (const j of list) {
       const before = knownJobs.get(j.id);
       if (before === "running" && j.state !== "running") {
-        if (!r.vault || j.vault === r.vault || j.target === r.vault) changed = true;
+        if (r.two || !r.vault || j.vault === r.vault || j.target === r.vault) changed = true;
         if (j.by) { knownJobs.set(j.id, j.state); continue; } // someone else's: no message
         if (stayed(j)) toast(T("{n} not moved: the name is there already.", { n: stayed(j) }), true);
         if (j.state === "done" && j.kind === "mp4") toast(T("The MP4 is ready, next to the original."));
@@ -1150,7 +1170,7 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", folder: "open", link: "link", download: "download", move: "move", copy: "copy", take: "copy", cut: "cut", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", overview: "overview", doubles: "copy", all: "all", fav: "star", show: "open", with: "away" };
+    const icons = { open: "open", folder: "open", link: "link", download: "download", move: "move", copy: "copy", take: "copy", over: "move", across: "copy", video: "mp4", cut: "cut", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", overview: "overview", doubles: "copy", all: "all", fav: "star", show: "open", with: "away" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
@@ -1184,6 +1204,8 @@ const Files = (() => {
     menu("row-doubles", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) Doubles.start(inVault(e), e.path); });
     menu("row-move", () => moveOrCopy(true));
     menu("row-copy", () => moveOrCopy(false));
+    menu("row-over", () => sendTo(Panes.beyond(), true));
+    menu("row-across", () => sendTo(Panes.beyond(), false));
     menu("row-take", () => Clip.take(false, targets()));
     menu("row-cut", () => Clip.take(true, targets()));
     Clip.init({
@@ -1242,6 +1264,22 @@ const Files = (() => {
     view.addEventListener("dragover", (ev) => {
       if (UI.mode.change && open() && [...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); ev.dataTransfer.dropEffect = "copy"; }
     });
+    // With two windows an entry dropped anywhere in the other one goes into
+    // the folder that is open there.
+    const fromBeside = (ev) => Panes.inside && UI.mode.change && open() && !dragged && !ev.defaultPrevented && [...ev.dataTransfer.types].includes(DRAG_TYPE);
+    const lit = (on) => el("folder-view").classList.toggle("drop-in", on);
+    view.addEventListener("dragover", (ev) => {
+      if (fromBeside(ev)) { lit(true); ev.preventDefault(); ev.dataTransfer.dropEffect = ev.ctrlKey || ev.altKey ? "copy" : "move"; }
+    });
+    view.addEventListener("dragleave", (ev) => { if (!ev.relatedTarget) lit(false); });
+    for (const what of ["dragover", "drop"]) view.addEventListener(what, () => lit(false), true); // a row that takes it says so itself
+    view.addEventListener("dragstart", () => { dragged = true; });
+    view.addEventListener("dragend", () => { dragged = false; lit(false); });
+    view.addEventListener("drop", (ev) => {
+      if (!fromBeside(ev)) return;
+      ev.preventDefault();
+      dropped(ev, route().path);
+    });
     view.addEventListener("drop", (ev) => {
       depth = 0;
       el("drop-hint").hidden = true;
@@ -1274,5 +1312,5 @@ const Files = (() => {
   // uploading: this page is handing files over just now.
   const uploading = () => uploads.some((u) => u.state === "running");
 
-  return { init, uploading, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, removeFiles, showPanel, nameDialog, relabel: renderPanel, actIcon };
+  return { init, uploading, sendTo, count: () => selected.size, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, removeFiles, showPanel, nameDialog, relabel: renderPanel, actIcon };
 })();

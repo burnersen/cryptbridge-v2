@@ -45,6 +45,8 @@
   <script src="/assets/doubles.js" defer></script>
   <script src="/assets/computer.js" defer></script>
   <script src="/assets/places.js" defer></script>
+  <script src="/assets/window.js" defer></script>
+  <script src="/assets/panes.js" defer></script>
   <script src="/assets/keys.js" defer></script>
   <script src="/assets/cut.js" defer></script>
   <script src="/assets/fetch.js" defer></script>
@@ -84,6 +86,7 @@
         <span><span class="brand-name">CryptBridge-v2</span><br><span class="brand-tag" id="brand-tag"></span></span>
       </button>
       <div class="search"><input type="search" id="search" data-t-placeholder="Search in this folder" aria-label="Search" hidden><button type="button" class="search-clear" id="search-clear" data-t-title="Clear the search" title="Clear the search" aria-label="Clear the search">×</button><button type="button" class="search-help" id="search-help" data-t-title="How to search" title="How to search" aria-label="How to search">?</button></div>
+      <input type="search" id="two-search" class="two-search" data-t-placeholder="Search in this window" aria-label="Search" hidden>
       <div class="actions">
         <button type="button" class="tool status-chip" id="uploads-chip" data-change hidden></button>
         <button type="button" class="tool accent" id="add-vault-button" data-owner>+ <span data-t>Add vault</span></button>
@@ -139,10 +142,16 @@
 
       <section id="folder-view" hidden>
         <div class="folder-top" id="folder-top">
+          <div class="win-cap">
+            <button type="button" class="win-btn win-phone" id="win-up" data-t-title="One folder up" title="One folder up" aria-label="One folder up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <div class="win-title"><strong id="win-name"></strong><small><span id="win-where"></span><span id="win-count"></span></small></div>
+            <span id="win-slot" class="win-slot"></span>
+            <button type="button" class="win-two" id="win-two" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM12 4v16"/></svg><span data-t>Two windows</span></button>
+          </div>
+          <nav class="drive-bar" id="drive-bar" aria-label="Places"></nav>
           <nav class="crumbs" id="crumbs" aria-label="Path"></nav>
           <div class="folder-bar">
-            <span id="folder-info" class="muted"></span>
-            <div class="folder-tools">
+            <div class="folder-tools" id="folder-tools">
               <div class="new-menu" data-change>
                 <button type="button" class="ghost new-button" id="new-button" aria-haspopup="true" aria-expanded="false"><span aria-hidden="true">+</span> <span data-t>New</span></button>
                 <div class="new-pop" id="new-pop" hidden>
@@ -150,6 +159,7 @@
                   <button type="button" id="upload-button" data-t>Upload files</button>
                   <button type="button" id="upload-folder-button" data-t>Upload a folder</button>
                   <button type="button" id="fetch-button" data-t>Load from the internet</button>
+                  <button type="button" class="win-phone" id="new-refresh" data-t>Read afresh</button>
                 </div>
                 <input type="file" id="upload-files" multiple hidden>
                 <input type="file" id="upload-folder" webkitdirectory hidden>
@@ -161,14 +171,16 @@
           </div>
           <div id="clip-bar" class="clip-bar" hidden></div>
           <button type="button" class="up-row" id="up-row" hidden><span class="up-arrow" aria-hidden="true">↑</span><span id="up-name"></span></button>
-          <div id="entries-head" class="entries-head"></div>
+          <div class="head-line"><div id="entries-head" class="entries-head"></div><span id="win-select"></span></div>
         </div>
         <div id="folder-error" class="error-box" hidden></div>
         <ul id="entries" class="entries"></ul>
         <p id="folder-empty" class="note empty-note" hidden></p>
         <div id="drop-hint" class="drop-hint" hidden><span data-t>Drop here to upload into this folder</span></div>
+        <div class="win-foot" id="win-foot"><span id="folder-info"></span><strong id="win-picked"></strong><span id="win-free"></span></div>
       </section>
     </main>
+    <div id="two" class="two" hidden></div>
   </div>
 
   <div id="viewer" class="viewer" hidden tabindex="-1" role="dialog" aria-labelledby="viewer-title">
@@ -198,7 +210,11 @@
 
   <div id="overlay" class="overlay" hidden><div class="dialog" id="dialog" role="dialog" aria-modal="true"></div></div>
   <div id="menu" class="menu" role="menu" hidden>
+    <div class="sheet-head"><span class="sheet-grip" aria-hidden="true"></span><strong>CryptBridge-v2</strong><small id="menu-tag"></small></div>
     <div id="menu-server-list" class="menu-servers" hidden></div>
+    <button type="button" role="menuitem" class="on-phone" id="menu-add" data-owner data-t>Add vault</button>
+    <button type="button" role="menuitem" class="on-phone" id="menu-theme"></button>
+    <nav class="lang on-phone" aria-label="Language"><button type="button" data-lang="en">English</button><button type="button" data-lang="de">Deutsch</button></nav>
     <button type="button" role="menuitem" id="menu-first" data-owner data-t>First steps</button>
     <button type="button" role="menuitem" id="menu-clouds" data-owner data-t>Cloud connections</button>
     <button type="button" role="menuitem" id="menu-transfer" data-owner data-t>Export and import vaults</button>
@@ -219,28 +235,41 @@
     <button type="button" role="menuitem" id="menu-quit" data-owner data-desktop data-t>End the program</button>
   </div>
   <div id="row-menu" class="menu" role="menu" hidden>
-    <button type="button" role="menuitem" id="row-open" data-t>Open</button>
-    <button type="button" role="menuitem" id="row-folder" data-t hidden>Open the folder</button>
-    <button type="button" role="menuitem" id="row-fav" hidden></button>
+    <div class="sheet-head"><span class="sheet-grip" aria-hidden="true"></span><strong id="row-name"></strong><small id="row-facts"></small></div>
+    <button type="button" role="menuitem" class="tile" id="row-open" data-t>Open</button>
     <button type="button" role="menuitem" id="row-with" hidden></button>
     <button type="button" role="menuitem" id="row-show" hidden></button>
+    <button type="button" role="menuitem" id="row-folder" data-t hidden>Open the folder</button>
+    <button type="button" role="menuitem" id="row-fav" hidden></button>
+    <hr>
+    <button type="button" role="menuitem" id="row-cut"><span class="on-wide" data-t>Cut out</span><span class="on-phone" data-t>Cut out, paste later</span></button>
+    <button type="button" role="menuitem" id="row-take"><span class="on-wide" data-t>Copy</span><span class="on-phone" data-t>Copy, paste later</span></button>
+    <button type="button" role="menuitem" id="row-over" data-t hidden>Move to the other window</button>
+    <button type="button" role="menuitem" id="row-across" data-t hidden>Copy to the other window</button>
+    <button type="button" role="menuitem" class="tile" id="row-move" data-t>Move to …</button>
+    <button type="button" role="menuitem" class="tile" id="row-copy" data-t>Copy to …</button>
+    <hr>
+    <div class="sub" id="row-sub">
+      <button type="button" role="menuitem" id="row-video" aria-haspopup="menu" aria-expanded="false"><span data-t>Edit the video</span></button>
+      <div class="sub-pop" id="row-sub-pop" role="menu">
+        <button type="button" role="menuitem" id="row-mp4" data-t hidden>Convert to MP4</button>
+        <button type="button" role="menuitem" id="row-mkv" data-t hidden>Convert to MKV</button>
+        <button type="button" role="menuitem" id="row-shrink" data-t hidden>Convert to H.265 or AV1</button>
+        <button type="button" role="menuitem" id="row-repair" data-t hidden>Check and repair</button>
+      </div>
+    </div>
+    <button type="button" role="menuitem" id="row-overview" data-t hidden>Overview</button>
     <button type="button" role="menuitem" id="row-link" data-t>Copy link</button>
     <button type="button" role="menuitem" id="row-download" data-t>Download</button>
-    <button type="button" role="menuitem" id="row-overview" data-t hidden>Overview</button>
-    <button type="button" role="menuitem" id="row-mp4" data-t hidden>Convert to MP4</button>
-    <button type="button" role="menuitem" id="row-mkv" data-t hidden>Convert to MKV</button>
-    <button type="button" role="menuitem" id="row-shrink" data-t hidden>Convert to H.265 or AV1</button>
-    <button type="button" role="menuitem" id="row-repair" data-t hidden>Check and repair</button>
     <button type="button" role="menuitem" id="row-doubles" data-t hidden>Find duplicates</button>
-    <button type="button" role="menuitem" id="row-rename" data-t>Rename</button>
+    <hr>
+    <button type="button" role="menuitem" class="tile" id="row-rename" data-t>Rename</button>
     <button type="button" role="menuitem" id="row-clean" data-t>Clean up names</button>
-    <button type="button" role="menuitem" id="row-cut" data-t>Cut out</button>
-    <button type="button" role="menuitem" id="row-take" data-t>Copy</button>
-    <button type="button" role="menuitem" id="row-move" data-t>Move to …</button>
-    <button type="button" role="menuitem" id="row-copy" data-t>Copy to …</button>
     <button type="button" role="menuitem" id="row-info" data-t>Info</button>
+    <hr>
     <button type="button" role="menuitem" id="row-delete" class="danger" data-t>Delete</button>
   </div>
+  <div id="sheet-back" class="sheet-back"></div>
   <div id="select-bar" class="select-bar" hidden>
     <button type="button" class="select-x" id="select-x">×</button>
     <span id="select-count"></span>

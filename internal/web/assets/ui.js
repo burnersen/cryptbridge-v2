@@ -326,6 +326,8 @@ const UI = (() => {
   function showTheme() {
     const label = el("theme-label");
     if (label) label.textContent = themeName(themeNow());
+    const item = el("menu-theme"); // on a phone it is in the menu (0.70)
+    if (item) item.textContent = T("Theme: {name}", { name: themeName(themeNow()) });
   }
   function nextTheme() {
     const t = THEMES[(THEMES.indexOf(themeNow()) + 1) % THEMES.length];
