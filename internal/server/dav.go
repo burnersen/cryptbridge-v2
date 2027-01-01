@@ -13,6 +13,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -45,14 +46,25 @@ import (
 const (
 	davPrefix   = "/dav"
 	davAuthKeep = 10 * time.Minute
-	davRealm    = `Basic realm="CryptBridge-v2", charset="UTF-8"`
+	// davProved: a player that had the right password keeps a line of its own
+	// for so long (access/gate.go).
+	davProved = 30 * 24 * time.Hour
+	davWrongs = 1000 // refused pairs kept
+	davRealm  = `Basic realm="CryptBridge-v2", charset="UTF-8"`
 )
 
 type davAuth struct {
 	mu    sync.Mutex
 	salt  []byte
 	byKey map[string]davAuthEntry
+	wrong map[string]davWrong      // a player with an old password asks again and again
+	busy  map[string]chan struct{} // being checked now
 	now   func() time.Time
+}
+
+type davWrong struct {
+	state string // app.PlayerState when it was wrong
+	until time.Time
 }
 
 type davAuthEntry struct {
@@ -66,7 +78,7 @@ type davAuthEntry struct {
 func newDavAuth() *davAuth {
 	salt := make([]byte, 32)
 	_, _ = rand.Read(salt) // never fails (Go 1.24 and newer)
-	return &davAuth{salt: salt, byKey: map[string]davAuthEntry{}, now: time.Now}
+	return &davAuth{salt: salt, byKey: map[string]davAuthEntry{}, wrong: map[string]davWrong{}, busy: map[string]chan struct{}{}, now: time.Now}
 }
 
 func (a *davAuth) key(name, password string) string {
@@ -114,11 +126,80 @@ func (a *davAuth) remember(key string, acc access.Account, player string, refuse
 	defer a.mu.Unlock()
 	now := a.now()
 	for k, e := range a.byKey { // small: one entry per device and account
-		if now.After(e.until) {
+		if now.After(e.until.Add(davProved)) {
 			delete(a.byKey, k)
 		}
 	}
 	a.byKey[key] = davAuthEntry{account: acc.ID, hash: acc.Hash, player: player, refused: refused, until: now.Add(davAuthKeep)}
+}
+
+// proved: the pair was right before, for the account as it is now.
+func (a *davAuth) proved(key string, lookup func(id string) (access.Account, bool)) bool {
+	a.mu.Lock()
+	e, ok := a.byKey[key]
+	a.mu.Unlock()
+	if !ok {
+		return false
+	}
+	acc, found := lookup(e.account)
+	return found && acc.Hash == e.hash
+}
+
+// refused: the pair was wrong a moment ago, and nothing changed since.
+func (a *davAuth) refused(key, state string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	w, ok := a.wrong[key]
+	if !ok || w.state != state || a.now().After(w.until) {
+		return false
+	}
+	w.until = a.now().Add(davAuthKeep)
+	a.wrong[key] = w
+	return true
+}
+
+func (a *davAuth) refuse(key, state string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := a.now()
+	if len(a.wrong) >= davWrongs {
+		for k, w := range a.wrong {
+			if now.After(w.until) {
+				delete(a.wrong, k)
+			}
+		}
+	}
+	if len(a.wrong) >= davWrongs { // somebody guesses: never grows without end
+		a.wrong = map[string]davWrong{}
+	}
+	a.wrong[key] = davWrong{state: state, until: now.Add(davAuthKeep)}
+}
+
+// turn lets the requests with the same password be checked one after the
+// other: a player begins with several at once, and only the first needs the
+// slow check. ok is false when the request is over.
+func (a *davAuth) turn(ctx context.Context, key string) (done func(), ok bool) {
+	for {
+		a.mu.Lock()
+		other := a.busy[key]
+		if other == nil {
+			mine := make(chan struct{})
+			a.busy[key] = mine
+			a.mu.Unlock()
+			return func() {
+				a.mu.Lock()
+				delete(a.busy, key)
+				a.mu.Unlock()
+				close(mine)
+			}, true
+		}
+		a.mu.Unlock()
+		select {
+		case <-other:
+		case <-ctx.Done():
+			return nil, false
+		}
+	}
 }
 
 // serveDAV answers everything under /dav/.
@@ -202,28 +283,42 @@ func (rm *remote) davAccount(w http.ResponseWriter, r *http.Request) (who, bool)
 	key := rm.davAuth.key(name, password)
 	acc, player, verdict := rm.davAuth.known(key, rm.s.app.Account)
 	if verdict == app.PlayerWrong {
-		byName := rm.brakes.get("name:" + strings.ToLower(strings.TrimSpace(name)))
-		byAddr := rm.brakes.get("addr:" + rm.client(r))
-		if d := max(byName.wait(), byAddr.wait()); d > 0 {
-			w.Header().Set("Retry-After", strconv.Itoa(int(d.Seconds())+1))
-			http.Error(w, "Too many wrong tries. Wait a moment.", http.StatusTooManyRequests)
-			return who{}, false
+		done, ok := rm.davAuth.turn(r.Context(), key)
+		if !ok {
+			return who{}, false // nobody waits for the answer any more
 		}
-		acc, player, verdict = rm.s.app.SignInPlayer(name, password)
-		switch verdict {
-		case app.PlayerWrong:
-			byName.failed()
-			byAddr.failed()
-			rm.s.log.Warn("WebDAV sign-in refused", "client", rm.client(r))
+		defer done()
+		acc, player, verdict = rm.davAuth.known(key, rm.s.app.Account)
+	}
+	if verdict == app.PlayerWrong {
+		state := rm.s.app.PlayerState(name)
+		if rm.davAuth.refused(key, state) {
 			return refuse("Wrong name or password.")
-		case app.PlayerNeedsOwn:
-			// Not a guess: a player still set up as before asks again and
-			// again. No brake, and other words in the log than fail2ban
-			// waits for, or the whole home of its owner would be shut out.
+		}
+		if acc, player, verdict = rm.s.app.StreamingPassword(name, password); verdict == app.PlayerWrong {
+			line := access.LineOf(rm.client(r))
+			if rm.davAuth.proved(key, rm.s.app.Account) {
+				line = access.SessionLine(key)
+			}
+			pass, wait := rm.s.davGate.Enter(line, accountTries(name))
+			if wait == 0 && pass.Check(r.Context(), func() { acc, player, verdict = rm.s.app.SignInPlayer(name, password) }) != nil {
+				wait = busyWait
+			}
+			if wait > 0 {
+				w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+				http.Error(w, "Too many wrong tries. Wait a moment.", http.StatusTooManyRequests)
+				return who{}, false
+			}
+			if verdict == app.PlayerWrong {
+				pass.Wrong()
+				rm.davAuth.refuse(key, state)
+				rm.s.log.Warn("WebDAV: wrong name or password", "client", rm.client(r))
+				return refuse("Wrong name or password.")
+			}
+			pass.Right()
+		}
+		if verdict == app.PlayerNeedsOwn { // a player still set up as before asks again and again
 			rm.s.log.Info("WebDAV: a player needs a streaming password", "account", acc.ID, "client", rm.client(r))
-		default:
-			byName.succeeded()
-			byAddr.succeeded()
 		}
 		rm.davAuth.remember(key, acc, player, verdict == app.PlayerNeedsOwn)
 	}

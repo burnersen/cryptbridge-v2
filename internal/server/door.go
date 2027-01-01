@@ -46,14 +46,12 @@ func (s *Server) door(w http.ResponseWriter, r *http.Request) {
 		doorPage(w, r, true, pick(de, "The request is not valid.", "Die Anfrage ist ungültig."))
 		return
 	}
-	if d := s.brake.wait(); d > 0 {
-		n := int(d.Seconds()) + 1
-		doorPage(w, r, true, fmt.Sprintf(pick(de, "Too many wrong tries. Wait %d seconds, then try again.", "Zu viele falsche Versuche. Warte %d Sekunden und versuche es dann noch einmal."), n))
-		return
-	}
-	if err := s.app.Unlock(r.PostFormValue("password")); err != nil {
+	if err := s.tryMaster(r, func() error { return s.app.Unlock(r.PostFormValue("password")) }); err != nil {
+		if ue, ok := userr.As(err); ok && ue.Status == http.StatusTooManyRequests {
+			doorPage(w, r, true, fmt.Sprintf(pick(de, "Too many wrong tries. Wait %s seconds, then try again.", "Zu viele falsche Versuche. Warte %s Sekunden und versuche es dann noch einmal."), ue.Args["seconds"]))
+			return
+		}
 		if userr.Status(err) == http.StatusUnauthorized {
-			s.brake.failed()
 			s.log.Warn("wrong master password at the door")
 			doorPage(w, r, true, pick(de, "Wrong master password. Check the keyboard layout and Caps Lock.", "Falsches Masterpasswort. Prüfe Tastaturbelegung und Feststelltaste."))
 			return
@@ -62,8 +60,7 @@ func (s *Server) door(w http.ResponseWriter, r *http.Request) {
 		doorPage(w, r, true, pick(de, "The keyring could not be opened. The log has the details.", "Der Schlüsselbund ließ sich nicht öffnen. Details stehen im Log."))
 		return
 	}
-	s.brake.succeeded()
-	if err := s.sessions.start(w, false); err != nil {
+	if err := s.startOwner(w, false); err != nil {
 		s.log.Error("door: session", "err", err)
 		doorPage(w, r, true, pick(de, "Something went wrong. The log has the details.", "Etwas ist schiefgegangen. Details stehen im Log."))
 		return

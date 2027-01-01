@@ -8,8 +8,7 @@
 #
 #   bash linux/tests/setup_test.sh
 #
-# With caddy and fail2ban installed it also checks the Caddyfile with
-# Caddy and the fail2ban filter against log lines of the program.
+# With caddy installed it also checks the Caddyfile with Caddy.
 
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -68,7 +67,7 @@ trustProxy=true
 ownerFromOtherDevices=true" "$(cat "$USER_INI")"
 write_settings_of_program >/dev/null
 check "settings again: nothing doubled" 8 "$(wc -l <"$USER_INI")"
-check "log there for fail2ban" yes "$(yes_no test -f "$USER_LOG")"
+check "log there" yes "$(yes_no test -f "$USER_LOG")"
 check "start with the desktop off" "no yes" "$(yes_no test -e "$USER_AUTOSTART") $(yes_no test -e "$USER_AUTOSTART.off")"
 
 # --- the answers of the setup: read back as values only ----------------------
@@ -81,6 +80,7 @@ CB2_WEB=caddy
 
 # --- the service ---------------------------------------------------------
 write_unit >/dev/null
+check "a folder in memory for logins" "RuntimeDirectory=cryptbridge-v2 RuntimeDirectoryMode=0700" "$(grep ^RuntimeDirectory "$UNIT" | paste -sd' ')"
 unit="$(cat "$UNIT")"
 check "service user" yes "$(yes_no grep -qx 'User=me' <<<"$unit")"
 check "service start" yes "$(yes_no grep -qx "ExecStart=/usr/local/bin/cryptbridge-v2 -no-browser -no-tray" <<<"$unit")"
@@ -113,30 +113,22 @@ if command -v caddy >/dev/null; then
 fi
 
 # --- fail2ban -----------------------------------------------------------------
-setup_fail2ban >/dev/null
-check "jail reads the log of the program" yes "$(yes_no grep -qx 'logpath  = /home/me/.local/state/cryptbridge-v2/cryptbridge-v2.log' "$F2B_JAIL")"
-if command -v fail2ban-regex >/dev/null; then
-	cat >"$CB2_TEST_ROOT/sample.log" <<'EOF'
-time=2026-12-07T10:00:00.123+01:00 level=WARN msg="WebDAV sign-in refused" client=198.51.100.9
-time=2026-12-07T10:00:01.123+01:00 level=WARN msg="sign-in from another device refused" client=198.51.100.10
-time=2026-12-07T10:00:02.123+01:00 level=WARN msg="owner sign-in from another device refused" client=2001:db8::5
-time=2026-12-07T10:00:03.123+01:00 level=INFO msg="signed in from another device" account=abc client=198.51.100.11
-time=2026-12-07T10:00:04.123+01:00 level=WARN msg="door: a form from another site was refused" origin=http://x
-EOF
-	out="$(fail2ban-regex "$CB2_TEST_ROOT/sample.log" "$F2B_FILTER" 2>&1)"
-	check "fail2ban counts the refusals only" "Lines: 5 lines, 0 ignored, 3 matched, 2 missed" "$(grep -o 'Lines: .* missed' <<<"$out")"
-fi
-# The program writes exactly these messages (internal/server).
-for msg in "WebDAV sign-in refused" "sign-in from another device refused" "owner sign-in from another device refused"; do
-	check "the program logs: $msg" yes "$(yes_no grep -rqF "\"$msg\"" "$here/../../internal/server")"
-done
+# The rule of 0.64 and before shut out who knew the password: an update takes
+# it away, and nothing of others.
+touch "$F2B_JAIL" "$F2B_FILTER" "$(dirname "$F2B_JAIL")/defaults-debian.conf"
+drop_fail2ban_rule >/dev/null
+check "fail2ban: our rule is gone" "defaults-debian.conf" "$(find "$(dirname "$F2B_JAIL")" "$(dirname "$F2B_FILTER")" -name '*.conf' -printf '%f\n')"
+drop_fail2ban_rule >/dev/null
+check "fail2ban: an update and a setup do it" "2" "$(declare -f finish_update protect_ssh | grep -c drop_fail2ban_rule)"
+check "nobody is shut out: the program writes no line the old rule counted" no \
+	"$(yes_no grep -rqE --include='*.go' --exclude='*_test.go' '(WebDAV sign-in|sign-in from another device) refused' "$here/../../internal")"
 
 # --- the desktop: icons, bookmark, thumbnails, tray icon -------------------
 USER_MOUNT_DIR="$CB2_HOME/CryptBridge-v2"
 TRAY_AUTOSTART="$CB2_TEST_ROOT$CB2_HOME/.config/autostart/$TRAY_AUTOSTART_NAME"
 BOOKMARKS="$CB2_TEST_ROOT$CB2_HOME/.config/gtk-3.0/bookmarks"
 TUMBLER_RC="$CB2_TEST_ROOT$CB2_HOME/.config/tumbler/tumbler.rc"
-out="$(setup_desktop)"
+setup_desktop >/dev/null
 check "no desktop: nothing made" "no no" "$(yes_no test -e "$TRAY_AUTOSTART") $(yes_no test -e "$CB2_TEST_ROOT$CB2_HOME/Desktop")"
 mkdir -p "$CB2_TEST_ROOT/usr/share/xsessions" "$CB2_TEST_ROOT/etc/xdg/tumbler"
 : >"$CB2_TEST_ROOT/usr/share/xsessions/xfce.desktop"

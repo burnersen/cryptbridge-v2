@@ -369,6 +369,28 @@ async function run() {
     await here.fill("#dialog input", MASTER);
     await submit(here);
     await here.waitForSelector("#dialog .primary:has-text('Einschalten')");
+
+    // Wrong again and again on a new device: the page counts down, and the
+    // right password goes in by itself once the wait is over (tries.go).
+    const late = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "de-DE", ignoreHTTPSErrors: true })).newPage();
+    late.setDefaultTimeout(40000);
+    await late.goto(site);
+    const counts = () => /In \d+ Sekunden geht es von selbst weiter/.test(document.getElementById("lock-error").textContent);
+    const settled = () => !document.getElementById("lock-submit").disabled && !document.getElementById("lock-error").hidden;
+    await late.click("#lock-owner");
+    for (let i = 0; !(await late.evaluate(counts)); i++) {
+      assert.ok(i < 9, "nothing slows wrong passwords down");
+      await late.fill("#lock-password", "wrong wrong " + i);
+      await late.click("#lock-submit");
+      await late.waitForFunction(settled);
+    }
+    await fits(late, "the countdown");
+    await shot(late, "countdown");
+    await late.fill("#lock-password", MASTER);
+    assert.equal(await late.isVisible("#lock-error"), false, "goes on counting for the password of before");
+    await late.click("#lock-submit");
+    await late.waitForFunction(counts);
+    await late.waitForSelector(".vault-card"); // nobody pressed anything
     console.log("second.browser: ok");
   } finally {
     await browser.close();

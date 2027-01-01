@@ -22,11 +22,11 @@ package server
 //   - The session cookie of an account: HttpOnly, SameSite=Strict, Secure
 //     over HTTPS; kept as SHA-256 only, ends after 30 days without use,
 //     when the account is removed or its password changes.
-//   - Wrong passwords are slowed down per name and per address.
+//   - Wrong passwords cost time, never the way in (tries.go).
 //   - The routes of an account: users read and watch, and every vault,
 //     folder and file is checked against the ticks of the account.
 //   - WebDAV for players and file apps at /dav/ (dav.go): HTTP Basic with
-//     the same accounts and brakes, and refused from other web pages.
+//     the same accounts, and refused from other web pages.
 
 import (
 	"context"
@@ -35,7 +35,6 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -186,37 +185,11 @@ func (s *accountSessions) end(w http.ResponseWriter, r *http.Request, secure boo
 	http.SetCookie(w, &http.Cookie{Name: accountCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode})
 }
 
-// remoteBrakes slow down guessing: one brake per account name and one per
-// address of the device, so neither many names from one device nor many
-// devices on one name get far.
-type remoteBrakes struct {
-	mu sync.Mutex
-	by map[string]*brake
-}
-
-func (b *remoteBrakes) get(key string) *brake {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.by == nil {
-		b.by = map[string]*brake{}
-	}
-	if len(b.by) > 10000 { // never grows without end
-		b.by = map[string]*brake{}
-	}
-	x := b.by[key]
-	if x == nil {
-		x = newBrake()
-		b.by[key] = x
-	}
-	return x
-}
-
 // remote is the access from other devices.
 type remote struct {
 	s        *Server
 	opt      RemoteOptions
 	sessions *accountSessions
-	brakes   remoteBrakes
 	owner    http.Handler      // the owner's page, with Owner (owner.go)
 	davAuth  *davAuth          // WebDAV sign-ins checked a moment ago (dav.go)
 	locks    webdav.LockSystem // WebDAV locks of file apps
@@ -262,7 +235,7 @@ func (rm *remote) secure(r *http.Request) bool {
 	return rm.fromProxy(r) && strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
 
-// client is the address of the device, for the brake and the log.
+// client is the address of the device, for its line (tries.go) and the log.
 func (rm *remote) client(r *http.Request) string {
 	if rm.fromProxy(r) {
 		if f := r.Header.Get("X-Forwarded-For"); f != "" {
@@ -498,32 +471,46 @@ func (rm *remote) apiSignIn(w http.ResponseWriter, r *http.Request) {
 		rm.s.fail(w, r, userr.New(http.StatusServiceUnavailable, "The program is locked on its computer.", "Ask its owner to unlock it."))
 		return
 	}
-	byName := rm.brakes.get("name:" + strings.ToLower(strings.TrimSpace(req.Name)))
-	byAddr := rm.brakes.get("addr:" + rm.client(r))
-	if d := max(byName.wait(), byAddr.wait()); d > 0 {
-		rm.s.fail(w, r, userr.New(http.StatusTooManyRequests, "Too many wrong tries.", "Wait {seconds} seconds, then try again.").
-			With("seconds", strconv.Itoa(int(d.Seconds())+1)))
+	id, have := rm.s.app.AccountID(req.Name)
+	pass, wait := rm.s.gate.Enter(rm.line(r, id, have), accountTries(req.Name))
+	if wait > 0 {
+		rm.s.fail(w, r, errTooMany(wait))
 		return
 	}
-	acc, ok := rm.s.app.SignIn(req.Name, req.Password)
-	if !ok {
-		byName.failed()
-		byAddr.failed()
-		rm.s.log.Warn("sign-in from another device refused", "client", rm.client(r))
-		rm.s.fail(w, r, userr.New(http.StatusUnauthorized, "Wrong name or password.", ""))
+	var acc access.Account
+	err := tryOn(r, pass, func() error {
+		var ok bool
+		if acc, ok = rm.s.app.SignIn(req.Name, req.Password); !ok {
+			return userr.New(http.StatusUnauthorized, "Wrong name or password.", "")
+		}
+		return nil
+	})
+	if err != nil {
+		if userr.Status(err) == http.StatusUnauthorized {
+			rm.s.log.Warn("wrong name or password from another device", "client", rm.client(r))
+		}
+		rm.s.fail(w, r, err)
 		return
 	}
-	if !rm.secondStep(w, r, acc.ID, req.stepAnswer, "sign-in from another device refused", byName, byAddr) {
+	if !rm.secondStep(w, r, acc.ID, req.stepAnswer, pass) {
 		return
 	}
-	byName.succeeded()
-	byAddr.succeeded()
-	if err := rm.sessions.start(w, acc, rm.secure(r)); err != nil {
+	pass.Right()
+	if err := rm.startAccount(w, r, acc); err != nil {
 		rm.s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The sign-in could not be finished.", "Try again."))
 		return
 	}
 	rm.s.log.Info("signed in from another device", "account", acc.ID, "client", rm.client(r))
 	writeJSON(w, map[string]any{"ok": true, "name": acc.Name, "admin": acc.Admin})
+}
+
+// startAccount signs this device in.
+func (rm *remote) startAccount(w http.ResponseWriter, r *http.Request, acc access.Account) error {
+	err := rm.sessions.start(w, acc, rm.secure(r))
+	if err == nil {
+		rm.s.setKnown(w, acc.ID, rm.secure(r))
+	}
+	return err
 }
 
 func (rm *remote) apiSignOut(w http.ResponseWriter, r *http.Request) {

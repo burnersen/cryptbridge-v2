@@ -31,6 +31,7 @@ import (
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/jobs"
 	"github.com/burnersen/cryptbridge-v2/internal/probe"
+	"github.com/burnersen/cryptbridge-v2/internal/ramdir"
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
 )
@@ -349,13 +350,42 @@ func (s *Server) portalPage(ctx context.Context, work string, u *url.URL, steps 
 	return page, err
 }
 
+// loginDirs are the folders for the logins of one run of yt-dlp, which takes
+// them only as plain files: in memory where there is such a folder, or when
+// that is full in work. dropWork removes both.
+func (s *Server) loginDirs(work string) []string {
+	if ram := ramdir.RamFolder("cryptbridge-v2", s.opt.DataDir); ram != "" {
+		s.oldLogins.Do(func() { ramdir.EmptyFolder(ram) }) // what a crash left
+		dir := filepath.Join(ram, filepath.Base(work))
+		if err := os.MkdirAll(dir, 0o700); err == nil {
+			return []string{dir, work}
+		}
+	}
+	return []string{work}
+}
+
+// dropWork removes the folder of newWork and its logins in memory.
+func (s *Server) dropWork(work string) {
+	_ = os.RemoveAll(work) // ignore: emptied at the next start
+	if ram := ramdir.RamFolder("cryptbridge-v2", s.opt.DataDir); ram != "" {
+		_ = os.RemoveAll(filepath.Join(ram, filepath.Base(work))) // ignore: in memory only
+	}
+}
+
 // loginsFor are the logins for the site of host, in the order they are
 // tried: the kept cookies when there are some of this site, else Firefox's
 // (when the user allowed them) first.
 func (s *Server) loginsFor(work, host string) (list []ytdlp.Login, err error) {
+	dirs := s.loginDirs(work)
 	if cookies := s.app.CookieFile(); cookies != "" { // all of them: a player can come from another site
-		l := ytdlp.Login{Cookies: filepath.Join(work, "cookies.txt"), Agent: s.app.LoginAgent(host)}
-		if err := os.WriteFile(l.Cookies, []byte(cookies), 0o600); err != nil {
+		l := ytdlp.Login{Agent: s.app.LoginAgent(host)}
+		for _, dir := range dirs {
+			l.Cookies = filepath.Join(dir, "cookies.txt")
+			if err = os.WriteFile(l.Cookies, []byte(cookies), 0o600); err == nil {
+				break
+			}
+		}
+		if err != nil {
 			return nil, err
 		}
 		list = append(list, l)
@@ -366,7 +396,12 @@ func (s *Server) loginsFor(work, host string) (list []ytdlp.Login, err error) {
 	if !firefox {
 		return list, nil
 	}
-	l, err := ytdlp.FirefoxLogin(filepath.Join(work, "firefox"))
+	var l ytdlp.Login
+	for _, dir := range dirs {
+		if l, err = ytdlp.FirefoxLogin(filepath.Join(dir, "firefox")); err != nil || l.Browser != "firefox" {
+			break // a copy was made, or there is no Firefox
+		}
+	}
 	if err != nil {
 		s.log.Warn("the logins of Firefox cannot be used", "err", err)
 		return list, nil
@@ -425,7 +460,7 @@ func (s *Server) lookAt(ctx context.Context, address, quality string, list bool)
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(work) // ignore the error: emptied at the next start
+	defer s.dropWork(work)
 	page, err := s.portalPage(ctx, work, u, func(string, float64) {})
 	if err != nil {
 		return nil, err
@@ -502,7 +537,7 @@ func (s *Server) checkLoads(ctx context.Context, address string, item int, quali
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(work) // ignore the error: emptied at the next start
+	defer s.dropWork(work)
 	page, err := s.portalPage(ctx, work, u, func(string, float64) {})
 	if err != nil {
 		return err

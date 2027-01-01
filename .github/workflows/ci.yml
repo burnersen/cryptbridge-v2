@@ -206,8 +206,8 @@ jobs:
       - name: go test
         run: bash .github/ci/gotest.sh $PART # two words
 
-  # The setup of a Linux server. With Caddy and fail2ban installed the
-  # test checks the Caddyfile and the fail2ban filter with the real tools.
+  # The setup of a Linux server. With Caddy installed the test
+  # checks the Caddyfile with the real tool.
   setup:
     name: server setup script
     needs: known
@@ -219,7 +219,7 @@ jobs:
       - run: shellcheck -x -S warning linux/setup.sh linux/tests/setup_test.sh .github/ci/*.sh
       - uses: ./.github/actions/packages
         with:
-          packages: caddy fail2ban
+          packages: caddy
       - run: bash linux/tests/setup_test.sh
 
   # The real program in a real browser, against the last release: an update

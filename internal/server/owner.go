@@ -6,7 +6,6 @@ package server
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
@@ -17,7 +16,7 @@ import (
 // owner then gets the whole page, as on the computer itself: vaults,
 // clouds, accounts, settings. The session is the owner's session of the
 // page (session.go): it locks after the set idle time, and its cookie is
-// Secure. Wrong master passwords slow down per address and in all. With a
+// Secure. Wrong master passwords cost time, never the way in (tries.go). With a
 // second step (second.go) a code is asked for too.
 
 // ownerHere reports whether the request comes from the signed-in owner.
@@ -42,27 +41,23 @@ func (rm *remote) apiOwnerUnlock(w http.ResponseWriter, r *http.Request) {
 		rm.s.fail(w, r, userr.New(http.StatusConflict, "There is no master password yet.", "Run the setup on the server first."))
 		return
 	}
-	byAddr := rm.brakes.get("owner:" + rm.client(r))
-	if d := max(byAddr.wait(), rm.s.brake.wait()); d > 0 {
-		rm.s.fail(w, r, userr.New(http.StatusTooManyRequests, "Too many wrong tries.", "Wait {seconds} seconds, then try again.").
-			With("seconds", strconv.Itoa(int(d.Seconds())+1)))
+	pass, wait := rm.s.gate.Enter(rm.line(r, "", true), ownerTries)
+	if wait > 0 {
+		rm.s.fail(w, r, errTooMany(wait))
 		return
 	}
-	if err := rm.s.app.Unlock(req.Password); err != nil {
+	if err := tryOn(r, pass, func() error { return rm.s.app.Unlock(req.Password) }); err != nil {
 		if userr.Status(err) == http.StatusUnauthorized {
-			byAddr.failed()
-			rm.s.brake.failed()
-			rm.s.log.Warn("owner sign-in from another device refused", "client", rm.client(r))
+			rm.s.log.Warn("wrong master password from another device", "client", rm.client(r))
 		}
 		rm.s.fail(w, r, err)
 		return
 	}
-	if !rm.secondStep(w, r, "", req.stepAnswer, "owner sign-in from another device refused", byAddr, rm.s.brake) {
+	if !rm.secondStep(w, r, "", req.stepAnswer, pass) {
 		return
 	}
-	byAddr.succeeded()
-	rm.s.brake.succeeded()
-	if err := rm.s.sessions.start(w, true); err != nil {
+	pass.Right()
+	if err := rm.s.startOwner(w, true); err != nil {
 		rm.s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "Something went wrong.", "The log has the details."))
 		return
 	}

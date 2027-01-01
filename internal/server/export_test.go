@@ -17,7 +17,6 @@ func TestExportThroughThePage(t *testing.T) {
 	if code, _ := p.post("/api/vaults/export", map[string]any{"ids": []string{id}, "master": "wrong", "password": "file password 1"}); code != http.StatusUnauthorized {
 		t.Fatalf("wrong master password: %d", code)
 	}
-	p.srv.brake.succeeded() // no waiting in the test
 	out := p.mustPost("/api/vaults/export", map[string]any{"ids": []string{id}, "master": master, "password": "file password 1"})
 	name, _ := out["name"].(string)
 	file, _ := out["content"].(string)

@@ -7,10 +7,7 @@ package server
 
 import (
 	"net/http"
-	"strconv"
 	"time"
-
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
 )
 
 // exportFileName is the name the page saves the file under.
@@ -19,8 +16,8 @@ func exportFileName(now time.Time) string {
 }
 
 // apiExport: POST /api/vaults/export {ids, master, password} gives the
-// sealed file. The master password goes through the brake of the
-// emergency sheet: the file holds the keys of the vaults.
+// sealed file. The master password waits like the one of the
+// emergency sheet (tries.go): the file holds the keys of the vaults.
 func (s *Server) apiExport(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IDs      []string `json:"ids"`
@@ -31,20 +28,15 @@ func (s *Server) apiExport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if d := s.brake.wait(); d > 0 {
-		s.fail(w, r, userr.New(http.StatusTooManyRequests, "Too many wrong tries.", "Wait {seconds} seconds, then try again.").
-			With("seconds", strconv.Itoa(int(d.Seconds())+1)))
-		return
-	}
-	raw, err := s.app.ExportVaults(req.IDs, req.Master, req.Password, s.opt.Version)
+	var raw []byte
+	err := s.tryMaster(r, func() (err error) {
+		raw, err = s.app.ExportVaults(req.IDs, req.Master, req.Password, s.opt.Version)
+		return err
+	})
 	if err != nil {
-		if userr.Status(err) == http.StatusUnauthorized {
-			s.brake.failed()
-		}
 		s.fail(w, r, err)
 		return
 	}
-	s.brake.succeeded()
 	writeJSON(w, map[string]string{"name": exportFileName(time.Now()), "content": string(raw)})
 }
 

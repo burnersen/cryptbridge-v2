@@ -43,8 +43,8 @@ type Player struct {
 	Expires int64  `json:"expires,omitempty"` // 0: never
 	Used    int64  `json:"used,omitempty"`    // the day it was last used
 	// Gone marks one that was taken back. It is kept for a while to tell
-	// a player that goes on asking with it from someone who guesses: the
-	// brakes and fail2ban would shut out the whole home of its owner.
+	// a player that goes on asking with it from someone who guesses:
+	// counting it would only slow down the home of its owner.
 	Gone bool `json:"gone,omitempty"`
 }
 

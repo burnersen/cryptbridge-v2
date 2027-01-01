@@ -465,7 +465,7 @@ func (dl *download) load(ctx context.Context, t fetchTask, item *fetchItem, rele
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(work) // ignore the error: emptied at the next start
+	defer s.dropWork(work)
 	dir := dl.folderOf(item)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err

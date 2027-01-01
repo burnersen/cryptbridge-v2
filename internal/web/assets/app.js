@@ -109,6 +109,7 @@
   }
 
   function showLock() {
+    stopWaiting();
     if (remote()) { showSignIn(); return; }
     const setup = !state || state.setup;
     el("lock-view").hidden = false;
@@ -180,6 +181,39 @@
       () => { UI.closeDialog(); signOut(); });
   }
 
+  // After wrong tries the program asks to wait, half a minute at most; then
+  // the page sends the same once more by itself, until somebody types.
+  let waiting = 0;
+  function stopWaiting() {
+    if (!waiting) return;
+    clearInterval(waiting);
+    waiting = 0;
+    showError(el("lock-error"), null);
+  }
+  // False when err is something else.
+  function waitFor(err, again) {
+    const seconds = err.status === 429 ? Number(err.args && err.args.seconds) : 0;
+    if (!(seconds > 0)) return false;
+    stopWaiting();
+    const until = Date.now() + seconds * 1000;
+    let shown = 0;
+    const tick = () => {
+      if (el("lock-view").hidden) { stopWaiting(); return; }
+      const left = Math.ceil((until - Date.now()) / 1000);
+      if (left > 0) {
+        if (left !== shown) showError(el("lock-error"), new UI.ApiError(429, { error: { msg: err.msg, hint: "In {seconds} seconds it goes on by itself.", args: { seconds: left } } }));
+        shown = left;
+        return;
+      }
+      stopWaiting();
+      if (el("lock-code").value && seconds > 15) askCode(true); // the one typed is not good any more
+      else again();
+    };
+    waiting = setInterval(tick, 250);
+    tick();
+    return true;
+  }
+
   async function signedIn() {
     state = await askState();
     el("lock-password").value = "";
@@ -192,6 +226,7 @@
 
   // Face ID, a finger or Windows Hello in the place of all the fields.
   async function passkeySignIn() {
+    stopWaiting();
     const box = el("lock-error");
     showError(box, null);
     await UI.busy(el("lock-passkey"), T("Checking …"), async () => {
@@ -211,6 +246,7 @@
         if (res.needsCode) { askCode(true); return; }
         await signedIn();
       } catch (err) {
+        if (waitFor(err, submitSignIn)) return;
         showError(box, err);
         el(el("lock-code-field").hidden ? "lock-password" : "lock-code").select();
       }
@@ -219,7 +255,11 @@
 
   async function submitLock(e) {
     e.preventDefault();
-    if (remote()) { submitSignIn(); return; }
+    stopWaiting();
+    if (remote()) submitSignIn(); else unlock();
+  }
+
+  async function unlock() {
     const setup = state && state.setup;
     const box = el("lock-error");
     showError(box, null);
@@ -238,6 +278,7 @@
         el("lock-password").value = el("lock-repeat").value = "";
         showMain();
       } catch (err) {
+        if (waitFor(err, unlock)) return;
         showError(box, err);
         el("lock-password").select();
       }
@@ -1194,6 +1235,7 @@
     Computer.init({ go, icon });
 
     el("lock-form").addEventListener("submit", submitLock);
+    for (const id of ["lock-name", "lock-password", "lock-repeat", "lock-code"]) el(id).addEventListener("input", stopWaiting);
     el("lock-owner").addEventListener("click", () => { asOwner = !asOwner; showSignIn(); });
     el("lock-passkey").addEventListener("click", passkeySignIn);
     el("lock-forgot").addEventListener("click", () => Dialogs.forgot(async () => {

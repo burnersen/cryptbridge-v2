@@ -71,25 +71,18 @@ func (s *Server) apiUnlock(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if d := s.brake.wait(); d > 0 {
-		s.fail(w, r, userr.New(http.StatusTooManyRequests, "Too many wrong tries.", "Wait {seconds} seconds, then try again.").
-			With("seconds", strconv.Itoa(int(d.Seconds())+1)))
-		return
-	}
-	if err := s.app.Unlock(req.Password); err != nil {
+	if err := s.tryMaster(r, func() error { return s.app.Unlock(req.Password) }); err != nil {
 		if userr.Status(err) == http.StatusUnauthorized {
-			s.brake.failed()
 			s.log.Warn("wrong master password")
 		}
 		s.fail(w, r, err)
 		return
 	}
-	s.brake.succeeded()
 	s.startSession(w, r)
 }
 
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request) {
-	if err := s.sessions.start(w, fromFar(r)); err != nil {
+	if err := s.startOwner(w, fromFar(r)); err != nil {
 		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "Something went wrong.", "The log file has the details."))
 		return
 	}
@@ -250,20 +243,15 @@ func (s *Server) apiSheet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if d := s.brake.wait(); d > 0 {
-		s.fail(w, r, userr.New(http.StatusTooManyRequests, "Too many wrong tries.", "Wait {seconds} seconds, then try again.").
-			With("seconds", strconv.Itoa(int(d.Seconds())+1)))
-		return
-	}
-	sheet, err := s.app.Sheet(req.ID, req.Password)
+	var sheet any
+	err := s.tryMaster(r, func() (err error) {
+		sheet, err = s.app.Sheet(req.ID, req.Password)
+		return err
+	})
 	if err != nil {
-		if userr.Status(err) == http.StatusUnauthorized {
-			s.brake.failed()
-		}
 		s.fail(w, r, err)
 		return
 	}
-	s.brake.succeeded()
 	writeJSON(w, sheet)
 }
 
@@ -948,19 +936,10 @@ func (s *Server) apiChangeMaster(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if d := s.brake.wait(); d > 0 {
-		s.fail(w, r, userr.New(http.StatusTooManyRequests, "Too many wrong tries.", "Wait {seconds} seconds, then try again.").
-			With("seconds", strconv.Itoa(int(d.Seconds())+1)))
-		return
-	}
-	if err := s.app.ChangeMaster(req.Old, req.New); err != nil {
-		if userr.Status(err) == http.StatusUnauthorized {
-			s.brake.failed()
-		}
+	if err := s.tryMaster(r, func() error { return s.app.ChangeMaster(req.Old, req.New) }); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.brake.succeeded()
 	// Other open pages must sign in with the new password.
 	s.sessions.endAll()
 	if s.opt.Service {
