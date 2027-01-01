@@ -223,7 +223,7 @@ func (d *Drive) walk(ctx context.Context, dir string, what walk.ListType, fn fun
 	if d.guard == nil {
 		return walk.ListR(ctx, d.Fs(), dir, true, -1, what, fn)
 	}
-	return d.walkDisk(ctx, dir, what == walk.ListAll, fn)
+	return d.walkDisk(ctx, dir, what == walk.ListAll, false, fn)
 }
 
 // bare is the file system below the program's own layers.

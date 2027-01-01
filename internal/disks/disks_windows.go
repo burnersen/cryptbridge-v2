@@ -67,6 +67,40 @@ func Exists(root string) bool {
 	return err == nil && len(root) == 3 && root[0] >= 'A' && root[0] <= 'Z' && mask&(1<<(root[0]-'A')) != 0
 }
 
+// Mounted says which volume is mounted at the folder full (a disk can be given
+// a folder in the place of a letter, or beside it). Root is the name of the
+// volume, Name its letter if it has one too.
+func Mounted(full string) (Place, bool) {
+	at, err := windows.UTF16PtrFromString(strings.TrimSuffix(full, `\`) + `\`)
+	if err != nil {
+		return Place{}, false
+	}
+	var volume [64]uint16
+	if err := windows.GetVolumeNameForVolumeMountPoint(at, &volume[0], uint32(len(volume))); err != nil {
+		return Place{}, false // a junction, a link, an ordinary folder
+	}
+	p := Place{Kind: Fixed, Root: windows.UTF16ToString(volume[:]), Path: full}
+	switch windows.GetDriveType(&volume[0]) {
+	case windows.DRIVE_REMOVABLE, windows.DRIVE_CDROM:
+		p.Kind, p.Unplugs = Removable, true
+	case windows.DRIVE_REMOTE:
+		p.Kind, p.Slow = Network, true
+	}
+	describe(&p)
+	var names [4096]uint16 // one after the other, each with a zero
+	var n uint32
+	if windows.GetVolumePathNamesForVolumeName(&volume[0], &names[0], uint32(len(names)), &n) == nil {
+		for rest := names[:min(int(n), len(names))]; len(rest) > 0 && rest[0] != 0; {
+			name := windows.UTF16ToString(rest)
+			if len(name) == 3 && name[1] == ':' {
+				p.Name = name[:2]
+			}
+			rest = rest[min(len(windows.StringToUTF16(name)), len(rest)):]
+		}
+	}
+	return p, true
+}
+
 // describe adds what the volume says about itself.
 func describe(p *Place) {
 	root, err := windows.UTF16PtrFromString(p.Root)
@@ -92,7 +126,11 @@ func describe(p *Place) {
 // onUSB reports whether the drive is plugged in: an external hard disk says
 // it is a fixed one. No right is needed to ask.
 func onUSB(root string) bool {
-	name, err := windows.UTF16PtrFromString(`\\.\` + strings.TrimSuffix(root, `\`))
+	device := strings.TrimSuffix(root, `\`)
+	if !strings.HasPrefix(device, `\\`) { // a letter, not the name of a volume
+		device = `\\.\` + device
+	}
+	name, err := windows.UTF16PtrFromString(device)
 	if err != nil {
 		return false
 	}
