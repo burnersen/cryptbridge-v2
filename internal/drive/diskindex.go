@@ -23,6 +23,7 @@ import (
 	rfs "github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/lib/encoder"
 
+	"github.com/burnersen/cryptbridge-v2/internal/disks"
 	"github.com/burnersen/cryptbridge-v2/internal/watchdir"
 )
 
@@ -43,6 +44,11 @@ import (
 //     only what differs is taken (pass). One searches in what is known
 //     meanwhile. Nobody waiting: it takes its time, and nearly stops while a
 //     film plays.
+//
+// On Windows a disk can be mounted at a folder of another one (C:\Disk3). It
+// belongs to that folder (0.70, the user keeps his disks so), each once,
+// for they can lead in circles; and since a disk reports only its own
+// changes, each is watched by itself (watchMount).
 //
 // Never in it: what the Guard keeps away, links, folders vaults lie in (only
 // unreadable names). Folders left out (Leave) are in it themselves, but not
@@ -69,6 +75,10 @@ type DiskIndexOptions struct {
 	// Watch: ask the system to report changes. Not for what is unplugged:
 	// Windows would say the stick is in use.
 	Watch bool
+	// Slow: also the disks mounted at a folder that are none of this computer.
+	Slow bool
+	// Mounted is disks.Mounted, but for tests.
+	Mounted func(full string) (disks.Place, bool)
 	// Busy reports whether something plays now.
 	Busy func() bool
 	// Mark tells this disk from another one at the same letter.
@@ -114,6 +124,7 @@ type node struct {
 	stamp  int64   // the date of the folder when it was listed
 	seq    uint64  // the listing it is from: an older one never takes its place
 	hidden bool
+	letter bool // a disk mounted here that has a letter of its own, too
 	left   bool // not looked into
 	read   bool
 	gone   bool
@@ -150,6 +161,14 @@ type DiskIndex struct {
 	partial  bool
 	leftSome bool
 	closed   bool
+	mounts   map[string]*mount // the disks mounted at folders, by full path
+}
+
+type mount struct {
+	disks.Place
+	live   bool // its changes are reported
+	asked  time.Time
+	cancel context.CancelFunc
 }
 
 // NewDiskIndex makes the index of a disk of "This computer" and begins.
@@ -160,8 +179,11 @@ func NewDiskIndex(ctx context.Context, d *Drive, opt DiskIndexOptions) *DiskInde
 	if opt.Busy == nil {
 		opt.Busy = func() bool { return false }
 	}
+	if opt.Mounted == nil {
+		opt.Mounted = disks.Mounted
+	}
 	ctx, cancel := context.WithCancel(ctx)
-	ix := &DiskIndex{d: d, opt: opt, root: real(d.plain), ctx: ctx, cancel: cancel,
+	ix := &DiskIndex{mounts: map[string]*mount{}, d: d, opt: opt, root: real(d.plain), ctx: ctx, cancel: cancel,
 		wake: make(chan struct{}, 1), top: &node{}, marked: map[*node]bool{}, asked: true}
 	ix.wg.Add(1)
 	go ix.run()
@@ -327,7 +349,7 @@ func (ix *DiskIndex) look(full string, places diskPlaces) (*listing, error) {
 		return nil, err
 	}
 	special := places[samePath(full)]
-	top := full == ix.root
+	top := full == ix.root || ix.mountAt(full) != nil
 	var names, folds strings.Builder
 	l.items = make([]item, 0, len(entries))
 	for _, e := range entries {
@@ -336,8 +358,12 @@ func (ix *DiskIndex) look(full string, places diskPlaces) (*listing, error) {
 		if (known && !left) || (top && systemFolder(name)) {
 			continue
 		}
+		mounted := false
 		if elsewhere(mode) {
-			if isLink(filepath.Join(full, name), mode) {
+			var reached bool
+			if mounted, reached = ix.mounted(filepath.Join(full, name)); mounted {
+				left = left || !reached
+			} else if isLink(filepath.Join(full, name), mode) {
 				continue
 			}
 			// Kept by a cloud's program for later: a file as any other.
@@ -354,7 +380,7 @@ func (ix *DiskIndex) look(full string, places diskPlaces) (*listing, error) {
 				continue // gone meanwhile
 			}
 			it.modified = nanos(info.ModTime())
-			if e.IsDir() {
+			if e.IsDir() || mounted {
 				it.what = itemDir
 			} else {
 				it.what = uint64(min(max(info.Size(), 0), 1<<48-1))<<16 | uint64(kindNumber(std))<<8
@@ -379,6 +405,133 @@ func (ix *DiskIndex) look(full string, places diskPlaces) (*listing, error) {
 	}
 	l.names, l.folds = strings.Clone(names.String()), strings.Clone(folds.String())
 	return l, nil
+}
+
+// mounted says whether a disk is mounted at the folder full, and whether to
+// look into it: each disk once, and only those of this computer.
+func (ix *DiskIndex) mounted(full string) (is, reached bool) {
+	p, is := ix.opt.Mounted(full)
+	if !is {
+		return false, false
+	}
+	if p.Slow && !ix.opt.Slow {
+		return true, false
+	}
+	if own, ok := ix.opt.Mounted(ix.root); ok && own.Root == p.Root {
+		return true, false
+	}
+	ix.mu.Lock()
+	var other string
+	for at, m := range ix.mounts {
+		if m.Root == p.Root && at != full {
+			other = at
+		}
+	}
+	ix.mu.Unlock()
+	if other != "" {
+		if o, ok := ix.opt.Mounted(other); ok && o.Root == p.Root {
+			return true, false
+		}
+	}
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	if other != "" {
+		ix.unmount(other)
+	}
+	if m := ix.mounts[full]; m != nil && m.Root != p.Root { // another disk in its place
+		ix.unmount(full)
+	}
+	if m := ix.mounts[full]; m != nil {
+		m.Place = p
+		return true, true
+	}
+	for _, m := range ix.mounts { // another worker was faster
+		if m.Root == p.Root {
+			return true, false
+		}
+	}
+	ix.mounts[full] = &mount{Place: p}
+	return true, true
+}
+
+// unmount forgets the disk mounted at full; ix.mu is held.
+func (ix *DiskIndex) unmount(full string) {
+	if m := ix.mounts[full]; m != nil && m.cancel != nil {
+		m.cancel()
+	}
+	delete(ix.mounts, full)
+}
+
+func (ix *DiskIndex) mountAt(full string) *mount {
+	ix.mu.RLock()
+	defer ix.mu.RUnlock()
+	return ix.mounts[full]
+}
+
+// watchMount asks for the changes of the disk mounted at full, before it is
+// read.
+func (ix *DiskIndex) watchMount(n *node, full string) {
+	m := ix.mountAt(full)
+	if m == nil {
+		return
+	}
+	ix.mu.Lock()
+	n.letter = m.Name != ""
+	m.asked = time.Now()
+	wanted := ix.opt.Watch && !m.Unplugs && !m.Slow && m.cancel == nil && !ix.closed
+	if !wanted {
+		ix.mu.Unlock()
+		return
+	}
+	ctx, cancel := context.WithCancel(ix.ctx)
+	m.cancel = cancel
+	ix.wg.Add(1)
+	ix.mu.Unlock()
+	w, err := watchdir.Open(full)
+	if err != nil {
+		cancel()
+		ix.wg.Done()
+		if !errors.Is(err, watchdir.ErrNone) {
+			rfs.Logf(nil, "the changes of %s are not reported: %v", full, err)
+		}
+		return // looked through anew now and then, as a stick
+	}
+	ix.mu.Lock()
+	m.live = true
+	ix.mu.Unlock()
+	rel, _ := filepath.Rel(ix.root, full) // ignore: it lies below it
+	go func() {
+		defer ix.wg.Done()
+		defer cancel()
+		_ = w.Run(ctx, func(changes []watchdir.Change, lost bool) { // ignore: what follows is the same for each end
+			for i := range changes {
+				changes[i].Path = filepath.Join(rel, changes[i].Path)
+			}
+			ix.report(changes, false)
+			if lost {
+				ix.again(full)
+			}
+		})
+		ix.mu.Lock()
+		if m.live, m.cancel = false, nil; ix.mounts[full] == m {
+			m.asked = time.Time{}
+		}
+		ix.mu.Unlock()
+	}()
+}
+
+// again marks everything on the disk mounted at full.
+func (ix *DiskIndex) again(full string) {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	ix.markMount(full)
+}
+
+func (ix *DiskIndex) markMount(full string) {
+	rel, _ := filepath.Rel(ix.root, full) // ignore: it lies below it
+	if n, ok := ix.at(encoder.OS.ToStandardPath(filepath.ToSlash(rel))); ok && !n.left {
+		ix.marked[n] = true
+	}
 }
 
 func nanos(t time.Time) int64 {
@@ -552,6 +705,7 @@ func (ix *DiskIndex) list(t task, places diskPlaces) []task {
 	ix.seq++
 	seq := ix.seq
 	ix.mu.Unlock()
+	ix.watchMount(t.n, t.full)
 	l, err := ix.look(t.full, places)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) && t.n.up != nil {
@@ -592,6 +746,18 @@ func (ix *DiskIndex) pass() {
 	ix.partial, ix.leftSome = false, false
 	clear(ix.marked) // all of them are listed
 	first := !ix.whole
+	ix.mu.Unlock()
+	gone := []string{}
+	ix.mu.RLock()
+	for at := range ix.mounts {
+		gone = append(gone, at)
+	}
+	ix.mu.RUnlock()
+	gone = slices.DeleteFunc(gone, func(at string) bool { _, ok := ix.opt.Mounted(at); return ok })
+	ix.mu.Lock()
+	for _, at := range gone {
+		ix.unmount(at)
+	}
 	ix.mu.Unlock()
 	ix.work([]task{{ix.top, ix.root, true}}, true)
 	ix.hurry.Store(false)
@@ -762,6 +928,14 @@ func (ix *DiskIndex) refresh(ctx context.Context) bool {
 	if !ix.live && !ix.reading && ix.whole && ((dates && age > diskUnreported) || (!dates && age > diskUnplugged)) {
 		ix.asked = true
 	}
+	if ix.whole && !ix.reading && !dates {
+		for at, m := range ix.mounts {
+			if !m.live && time.Since(m.asked) > diskUnplugged {
+				m.asked = time.Now()
+				ix.markMount(at)
+			}
+		}
+	}
 	live, settle := ix.live, ix.whole && !ix.closed
 	if settle {
 		ix.wg.Add(1)
@@ -809,7 +983,7 @@ func (ix *DiskIndex) search(ctx context.Context, dir string, q *Query, how Searc
 	walk = func(n *node) {
 		nodes = append(nodes, n)
 		for _, s := range n.subs {
-			if s.read && (how.Hidden || !s.hidden) {
+			if s.read && (how.Hidden || !s.hidden) && !(how.Once && s.letter) {
 				walk(s)
 			}
 		}

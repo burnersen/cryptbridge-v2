@@ -149,7 +149,7 @@ func (a *App) syncDiskSearch() {
 		}
 		d.KeepDiskIndex(drive.NewDiskIndex(a.ctx, d, drive.DiskIndexOptions{
 			Leave: func() []string { return a.leftOut(p, c) },
-			Watch: !p.Unplugs, Busy: busy,
+			Watch: !p.Unplugs, Slow: c.Network, Busy: busy,
 			Mark:  strings.Join([]string{p.Serial, p.Root}, " "),
 			Store: a.indexStore(k, id),
 		}))

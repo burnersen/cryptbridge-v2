@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/burnersen/cryptbridge-v2/internal/disks"
 	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 )
 
@@ -288,5 +289,68 @@ func TestBestKeepsTheFirst(t *testing.T) {
 				t.Fatalf("%+v", few.Hits[:2])
 			}
 		}
+	}
+}
+
+// A disk mounted at a folder is searched with the disk it is mounted in, once
+// and never in circles. Links stand in for mounted disks here; the real thing
+// is TestMountedDisk.
+func TestDiskIndexMounts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need a right there")
+	}
+	dir, other, cloud := t.TempDir(), t.TempDir(), t.TempDir()
+	write(t, dir, "own film.txt")
+	write(t, other, "Deep/disk film.txt")
+	write(t, cloud, "cloud film.txt")
+	places := map[string]disks.Place{dir: {Root: "own"}}
+	link := func(to, at, root string, slow bool) {
+		t.Helper()
+		full := filepath.Join(dir, at)
+		if err := os.Symlink(to, full); err != nil {
+			t.Fatal(err)
+		}
+		places[full] = disks.Place{Root: root, Name: map[string]string{"third": "E:"}[root], Slow: slow}
+	}
+	link(other, "Disk3", "third", false)
+	link(other, "Disk3 again", "third", false)
+	link(cloud, "Cloud", "cloud", true)
+	if err := os.Symlink(dir, filepath.Join(dir, "circle")); err != nil {
+		t.Fatal(err)
+	}
+	places[filepath.Join(dir, "circle")] = disks.Place{Root: "own"}
+	if err := os.Symlink(cloud, filepath.Join(dir, "only a link")); err != nil {
+		t.Fatal(err)
+	}
+	mounted := func(full string) (disks.Place, bool) { p, ok := places[full]; return p, ok }
+	d := diskOf(t, dir, &Guard{})
+	make := func(slow bool) {
+		d.KeepDiskIndex(NewDiskIndex(t.Context(), d, DiskIndexOptions{Mounted: mounted, Slow: slow}))
+		indexReady(t, d)
+	}
+	make(false)
+	names := func(how SearchHow) (out []string) {
+		t.Helper()
+		how.Deep = true
+		res, err := d.Search(t.Context(), "", "film", how)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range res.Hits {
+			out = append(out, e.Path)
+		}
+		slices.Sort(out)
+		return out
+	}
+	got := names(SearchHow{})
+	if len(got) != 2 || !strings.HasPrefix(got[0], "Disk3") || !strings.HasSuffix(got[0], "/Deep/disk film.txt") || got[1] != "own film.txt" {
+		t.Fatalf("%q", got)
+	}
+	if got := names(SearchHow{Once: true}); !slices.Equal(got, []string{"own film.txt"}) {
+		t.Fatalf("its letter is searched beside it: %q", got)
+	}
+	make(true)
+	if got := names(SearchHow{}); len(got) != 3 || got[0] != "Cloud/cloud film.txt" {
+		t.Fatalf("with the slow ones: %q", got)
 	}
 }

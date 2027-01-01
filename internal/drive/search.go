@@ -32,7 +32,10 @@ type SearchHow struct {
 	All   bool   // up to SearchMaxHits, not only the first
 	// Hidden: also what the system hides (a disk).
 	Hidden bool
-	May    func(p string) bool // nil: everything may be seen
+	// Once: not what lies on a disk mounted at a folder that has a letter,
+	// too; the one who asks searches that letter beside this disk.
+	Once bool
+	May  func(p string) bool // nil: everything may be seen
 	// Overview tells whether a film has its overview (overview:yes, overview:no);
 	// nil: none has.
 	Overview func(Entry) bool

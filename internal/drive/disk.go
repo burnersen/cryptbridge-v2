@@ -366,11 +366,42 @@ func placeLinks(src rfs.Fs, dir string, dst rfs.Fs, to string, moving bool) {
 
 var errStop = errors.New("enough")
 
+// mountsIn are the disks mounted at folders of dir (Windows), which rclone
+// takes for links. seen are the disks looked through already: they can lead
+// in circles.
+func (d *Drive) mountsIn(dir string, seen map[string]bool) (out rfs.DirEntries) {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	full := d.diskPath(dir)
+	if len(seen) == 0 {
+		own, _ := disks.Mounted(d.plain) // ignore: then it has no name
+		seen[own.Root] = true
+	}
+	there, _ := os.ReadDir(full) // ignore: the listing itself says it
+	for _, e := range there {
+		at := filepath.Join(full, e.Name())
+		if !elsewhere(e.Type()) || insideAny(at, d.guard.places().mounts) {
+			continue
+		}
+		if p, ok := disks.Mounted(at); ok && !p.Slow && !seen[p.Root] {
+			seen[p.Root] = true
+			var when time.Time
+			if info, err := e.Info(); err == nil {
+				when = info.ModTime()
+			}
+			out = append(out, rfs.NewDir(path.Join(dir, encoder.OS.ToStandardName(e.Name())), when))
+		}
+	}
+	return out
+}
+
 // walkDisk hands the entries of dir and of every folder below it to fn,
 // folder by folder; what the system hides only with all. No link is
-// followed. A folder that may not be read is passed by, only dir itself has
+// followed; the disks mounted at folders only with mounts. A folder that may not be read is passed by, only dir itself has
 // to be readable. errStop of fn ends it.
-func (d *Drive) walkDisk(ctx context.Context, dir string, all bool, fn func(rfs.DirEntries) error) error {
+func (d *Drive) walkDisk(ctx context.Context, dir string, all, mounts bool, fn func(rfs.DirEntries) error) error {
+	seen := map[string]bool{}
 	queue := []string{dir}
 	for len(queue) > 0 {
 		if err := ctx.Err(); err != nil {
@@ -387,6 +418,9 @@ func (d *Drive) walkDisk(ctx context.Context, dir string, all bool, fn func(rfs.
 				return err
 			}
 			continue
+		}
+		if mounts {
+			entries = append(entries, d.mountsIn(at, seen)...)
 		}
 		if !all {
 			marks := d.marks(at)
@@ -416,7 +450,7 @@ func (d *Drive) walkDisk(ctx context.Context, dir string, all bool, fn func(rfs.
 func (d *Drive) searchDisk(ctx context.Context, dir string, q *Query, how SearchHow) (SearchResult, error) {
 	var res SearchResult
 	seen := 0
-	err := d.walkDisk(ctx, dir, how.Hidden, func(entries rfs.DirEntries) error {
+	err := d.walkDisk(ctx, dir, how.Hidden, true, func(entries rfs.DirEntries) error {
 		for _, x := range entries {
 			seen++
 			_, isDir := x.(rfs.Directory)
