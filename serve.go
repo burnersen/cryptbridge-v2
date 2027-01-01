@@ -72,7 +72,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	atexit.IgnoreSignals()
 	defer atexit.Run()
 
-	a := app.New(ctx, app.Options{DataDir: paths.DataDir, CacheMax: int64(cfg.CacheMaxGB) << 30, MountDir: paths.MountDir}, logger)
+	a := app.New(ctx, app.Options{DataDir: paths.DataDir, CacheMax: int64(cfg.CacheMaxGB) << 30, MountDir: paths.MountDir, IndexDisks: true}, logger)
 	defer a.Close()
 	service := unlockUnattended(a, logger, out)
 	// The access from other devices (remote.go of the server) opens and

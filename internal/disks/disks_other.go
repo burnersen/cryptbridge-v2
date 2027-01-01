@@ -35,6 +35,25 @@ func find(own func(string) bool) []Place {
 	return out
 }
 
+// Drives is for Windows: here the one disk is always there.
+func Drives() string { return "" }
+
+// Networks are the places file systems of other computers and of clouds are
+// mounted at.
+func Networks() []string {
+	raw, err := os.ReadFile("/proc/self/mountinfo")
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, p := range mounted(string(raw), "") {
+		if p.Kind == Network {
+			out = append(out, p.Path)
+		}
+	}
+	return out
+}
+
 // Exists reports whether root is a disk of this computer now.
 func Exists(root string) bool { return root == "/" }
 
@@ -89,7 +108,7 @@ func unescape(s string) string {
 	return strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`).Replace(s)
 }
 
-func label(Place) string { return "" }
+func describe(*Place) {}
 
 // Space tells the room of the disk the folder path lies on.
 func Space(path string) (total, free int64, err error) {

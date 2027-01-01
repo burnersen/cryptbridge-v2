@@ -42,6 +42,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Cloud connections, own apps, sign in | `internal/rcloneconf/*` (`services.go` the app table, `mega.go`, `signinlink.go`), `internal/app/remotes.go`, `cloudapps.go`, `asks.go`, `mega.go`, `remotespace.go`, `internal/server/signinaway.go` | `dialogs.js`, `cloudapps.js` | `asks_test.go`, `signinaway_test.go`, `docs/own-apps.md` |
 | Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `partial.go`, `trash.go`, `openonce.go`, `plain.go`, `disk.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
 | Search | `internal/drive/query.go` (what can be typed), `index.go` (names, sizes and dates of the vault in memory), `search.go`, `internal/server/search.go`, `internal/app/app.go` (`indexStore`) | `search.js` (field and buttons), `app.js` (`search`, `searchAll`, `searchHelp`) | `query_test.go`, `index_test.go`, `search_test.go`, `search_check.js` |
+| Search over the whole computer | `internal/drive/diskindex.go` (the index of a disk, reading, comparing, searching), `diskindexfile.go` (kept over a restart), `internal/watchdir/*` (what Windows reports), `internal/app/diskindex.go` (which disks, what is left out), `internal/disks/*`, `internal/server/search.go` (`apiDiskSearch`, `apiCheckDisks`) | `disksearch.js`, `app.js` (`searchAll`) | `diskindex_test.go`, `diskindex_live_test.go`, `internal/server/disksearch_test.go`, `internal/watchdir/*_test.go`, in a browser: `internal/web/test/disksearch.browser.js` |
 | Changes made elsewhere (live list) | `internal/drive/notify.go`, `internal/server/api.go` (`apiChanges`) | `app.js` (`watchFolder`, `quietReload`) | `notify_test.go`, `changes_test.go`, `waiting_test.go` |
 | **Streaming films and music** | `internal/server/stream.go` (`/stream/`), `prefetch.go` (reading ahead by playing time for Safari and WebDAV players), `live.go` (FFmpeg live, subtitles), `internal/ffmpeg/live.go`, `internal/drive/drive.go` (`OpenFile`), `internal/drive/reading.go` (what the VFS loads from a cloud: connections, stop after a jump, a player that waits goes first), `internal/tuning/tuning.go` (VFS values per profile), `internal/yield/yield.go` (background work gives way) | `player.js`, `playerbar.js`, `tracks.js`, `playcheck.js` | `prefetch_test.go`, `internal/drive/reading_test.go`; Caddy in front on a server: `write_caddy`, network: `tune_network` in `linux/setup.sh` |
 | Player: bar, keys, subtitles, sound tracks; the buttons above the film, the page under a finger | | `player.js`, `playerbar.js` (`peek`, `bare`), `tracks.js`, `picture.js`, `style.css` (`.viewer-bar`, the last block: nothing to mark), `app.js` (`headroom`) | `internal/web/test/phone.browser.js` |
@@ -126,6 +127,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `update` | the update on a click |
 | `userr` | errors the user can act on |
 | `vault` | open, check, find, create vaults |
+| `watchdir` | what changes below a folder, as Windows reports it |
 | `web` | the page, embedded (`internal/web/assets/`) |
 | `yield` | background work gives way to streaming |
 | `ytdlp` | videos from the internet: yt-dlp checked by signature, loading (`load.go`), what is tried after a failure (`ways.go`), live streams (`live.go`), a look before it (`look.go`), Deno for YouTube (`deno.go`, `deno.json`), the forms cookies are copied in (`cookieformats.go`), Firefox's logins (`firefox.go`), the closer look at pages (`plugin.go`; the rules are VideoCatcher's package `plugin`, a module) |
@@ -169,6 +171,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `convert.js`, `cut.js`, `shrink.js`, `repair.js`, `overview.js`, `cleanname.js`, `fetch.js` | the FFmpeg and yt-dlp features |
 | `doubles.js` | finding duplicates |
 | `computer.js` | "This computer": its card, the view of the drives |
+| `disksearch.js` | the search over the whole computer: where to search, the line on the index, its switches |
 | `places.js` | favorites, the folders used last, the other programs of this computer |
 | `keys.js` | the list of the keys |
 
@@ -202,6 +205,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | `/api/places` | `places.go` |
 | `/api/local...` | `local.go` |
 | `/api/disks` | `api.go` (`apiDisks`) |
+| `/api/disks/search`, `/api/disks/check` | `search.go` |
 | `/api/doubles` (`/look`) | `doubles.go` |
 | `/api/shrink/*` | `shrink.go` |
 | `/api/repair/*` | `repair.go` |
@@ -238,6 +242,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | FFmpeg live at once | `internal/server/live.go` (`maxLive`) |
 | Background work while streaming | `internal/yield/yield.go` (`Linger`, `Crawl`) |
 | Listings kept, cloud asked every n seconds | `internal/tuning/tuning.go` (`notifiedDirCacheTime`, `pollInterval`), `internal/drive/notify.go` |
+| Index of the disks: how long an answer waits for changes, how often everything is compared | `internal/drive/diskindex.go` (`diskSettle`, `diskUnreported`, `diskReported`), `internal/app/diskindex.go` (`diskSearchAfter`, `diskSearchLook`) |
 | Preview pictures at once, cache size | `internal/server/thumbs.go` (`thumbCacheMax`, the gate) |
 | Pictures of an overview at once, cache size | `internal/server/overview.go` (`shotsAtOnce`, `sheetsAtOnce`, `sheetCacheMax`) |
 | Proxy in front on a server | `write_caddy` in `linux/setup.sh` (`flush_interval -1`, no HTTP/3) |

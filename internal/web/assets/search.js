@@ -127,10 +127,12 @@ const Search = (() => {
     app = opts;
     el("search").addEventListener("focus", show);
     el("search").addEventListener("input", draw);
-    // Nothing is searched for and the user goes on elsewhere: they go.
-    document.addEventListener("pointerdown", (ev) => {
+    // Nothing is searched for and the user goes on elsewhere: they go. Only
+    // after the click (0.69): on the way down the page moved up under the
+    // mouse, and a card one clicked on did not open.
+    document.addEventListener("click", (ev) => {
       if (open && !query() && !ev.target.closest(".topbar") && !UI.dialogOpen()) { open = false; draw(); }
-    });
+    }, true);
   }
 
   return { init, query, set, draw, split, join, forget: () => { saved = null; open = false; } };

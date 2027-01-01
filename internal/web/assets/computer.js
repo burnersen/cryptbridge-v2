@@ -47,6 +47,10 @@ const Computer = (() => {
   // ask is what a list or a search of the disk id is asked with: also for
   // the hidden files, if they are to be seen (Look, by account).
   const ask = (id, query) => (is(id) && Look.hidden() ? Object.assign(query, { hidden: "1" }) : query);
+  // letters: the disks have letters (Windows).
+  const letters = () => info.disks.some((d) => d.name.endsWith(":"));
+  // where is the full path of the folder path, as the system writes it.
+  const where = (id, path) => { const d = whole(id); return !d ? path : letters() ? d.where + path.replaceAll("/", "\\") : d.where.replace(/\/$/, "") + "/" + path; };
   // targets are the places files can be moved and copied to.
   const targets = () => (allowed() ? info.disks.map((d) => ({ vault: d.id, path: d.path, name: title() + ": " + nameOf(d) })) : []);
 
@@ -76,6 +80,7 @@ const Computer = (() => {
     const here = () => !el("computer-view").hidden && !el("main-view").hidden;
     if (first) drawn = "";
     await load();
+    if (first) DiskSearch.panel(true);
     if (!here()) return;
     const now = JSON.stringify([I18N.lang(), info]);
     if (now !== drawn) {
@@ -97,5 +102,5 @@ const Computer = (() => {
     document.addEventListener("cb2-hidden", () => { el("computer-hidden").checked = Look.hidden(); });
   }
 
-  return { init, is, allowed, title, load, ready, diskName, place, ask, targets, card, show };
+  return { init, is, allowed, title, load, ready, diskName, place, ask, letters, where, targets, card, show };
 })();

@@ -85,6 +85,7 @@ func (a *App) Disks() []DiskInfo {
 	if root := a.opt.DiskRoot; root != "" {
 		return append(out, DiskInfo{ID: diskRoot, Kind: disks.System, Where: root, Trash: true})
 	}
+	a.pokeDiskSearch() // what is shown now can be searched soon
 	for _, p := range disks.List(a.isOwnDrive) {
 		d := DiskInfo{ID: diskID(p.Root), Kind: p.Kind, Name: p.Name, Label: p.Label, Where: p.Path,
 			Trash: p.Kind != disks.Removable && p.Kind != disks.Network}

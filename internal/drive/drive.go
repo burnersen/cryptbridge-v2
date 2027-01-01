@@ -48,8 +48,9 @@ type Drive struct {
 	sizes   sizes // counted folder sizes (sizes.go)
 	// follower listens to the cloud's reports of changes (notify.go).
 	follower *follower
-	news     news   // the changes counted for waiting pages (notify.go)
-	index    *index // of the search (index.go)
+	news     news                      // the changes counted for waiting pages (notify.go)
+	index    *index                    // of the search (index.go)
+	disk     atomic.Pointer[DiskIndex] // the one of a disk (diskindex.go); nil: none
 }
 
 // Sending is the number of uploads of the page on their way into the vault.
@@ -104,6 +105,7 @@ func (d *Drive) VFS() *vfs.VFS { return d.vfs }
 func (d *Drive) Close() {
 	d.follower.stop()
 	d.index.cancel()
+	d.KeepDiskIndex(nil)
 	d.vfs.WaitForWriters(10 * time.Second)
 	waiting := d.Waiting()
 	d.vfs.Shutdown()
@@ -129,6 +131,7 @@ func (d *Drive) Close() {
 func (d *Drive) Abandon() {
 	d.follower.stop()
 	d.index.cancel()
+	d.KeepDiskIndex(nil)
 	d.vfs.Shutdown()
 }
 

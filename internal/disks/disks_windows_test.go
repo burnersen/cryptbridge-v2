@@ -16,7 +16,7 @@ func TestList(t *testing.T) {
 		}
 		home = home || p.Kind == Home
 		if p.Path == `C:\` {
-			c = p.Kind == Fixed && p.Name == "C:" && p.Total > 0 && p.Free > 0
+			c = p.Kind == Fixed && p.Name == "C:" && p.Total > 0 && p.Free > 0 && !p.Slow && !p.Unplugs && p.Serial != ""
 		}
 	}
 	if !home || !c {

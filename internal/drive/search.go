@@ -5,6 +5,7 @@
 package drive
 
 import (
+	"cmp"
 	"context"
 	"path"
 	"slices"
@@ -51,6 +52,10 @@ type SearchResult struct {
 	Truncated bool    `json:"truncated"` // not all are in Hits, or not all of the vault was looked at
 	Updating  bool    `json:"updating"`  // the index is being read: ask again in a moment
 	Files     int     `json:"files"`     // how many entries the index knows
+	// Of the index of a disk: when it was last compared with the disk (Unix
+	// seconds), and whether folders of the system are left out of it.
+	Checked int64 `json:"checked,omitempty"`
+	LeftOut bool  `json:"leftOut,omitempty"`
 }
 
 // takes is what decides beside the query itself.
@@ -75,7 +80,12 @@ func (d *Drive) Search(ctx context.Context, dir, query string, how SearchHow) (S
 		return res, nil
 	}
 	if d.guard != nil && how.Deep {
-		return d.searchDisk(ctx, dir, q, how)
+		if ix := d.disk.Load(); ix != nil {
+			if res, ok := ix.search(ctx, dir, q, how); ok {
+				return res, nil
+			}
+		}
+		return d.searchDisk(ctx, dir, q, how) // no index, or not of this folder
 	}
 	if !how.Deep && (!q.NeedsTree() || d.guard != nil) {
 		entries, err := d.ListAll(dir)
@@ -100,26 +110,33 @@ func (d *Drive) Search(ctx context.Context, dir, query string, how SearchHow) (S
 		}
 		return d.walkSearch(ctx, dir, q, how) // new, and not read yet
 	}
-	d.index.each(dir, func(in string, x indexed, empty bool) {
-		if !how.Deep && in != dir {
+	most := newBest(how)
+	d.index.each(dir, how.Deep, func(in string, list []indexed, empty func(indexed) bool) {
+		if !q.inFolder(in) {
 			return
 		}
-		e := x.entry(in)
-		if q.match(e, in, x.fold, empty) && how.takes(q, e) {
-			res.Hits = append(res.Hits, e)
+		for _, x := range list {
+			if q.fits(facts{name: x.name, folded: x.fold, dir: x.dir, empty: q.empty && empty(x), size: x.size, modified: x.modified}) {
+				if e := x.entry(in); how.takes(q, e) {
+					most.add(e)
+				}
+			}
 		}
 	})
+	most.into(&res)
 	d.index.mu.RLock()
-	res.Files, res.Truncated = d.index.count, d.index.partial
+	res.Files, res.Truncated = d.index.count, res.Truncated || d.index.partial
 	d.index.mu.RUnlock()
-	how.cut(&res)
 	return res, nil
 }
 
 // WarmSearch gets the index ready, so the first search has it.
 func (d *Drive) WarmSearch() {
 	if d.guard != nil {
-		return // a disk has no index
+		if ix := d.disk.Load(); ix != nil {
+			ix.Hurry()
+		}
+		return
 	}
 	go func() { _, _ = d.index.ready(d.index.ctx) }() // ignore: the search says it
 }
@@ -160,37 +177,117 @@ func (d *Drive) walkSearch(ctx context.Context, dir string, q *Query, how Search
 
 // cut sorts the hits as the page does and keeps the first of them.
 func (how SearchHow) cut(res *SearchResult) {
-	res.Found = len(res.Hits)
-	by, down := strings.CutSuffix(how.Sort, "-desc")
-	by = strings.TrimSuffix(by, "-asc")
-	name := func(a, b Entry) int { return strings.Compare(strings.ToLower(a.Path), strings.ToLower(b.Path)) }
-	slices.SortStableFunc(res.Hits, func(a, b Entry) int {
-		if a.Dir != b.Dir && !how.Mixed {
-			if a.Dir {
-				return -1
-			}
-			return 1
-		}
-		c := 0
-		switch by {
-		case "size":
-			c = int(max(-1, min(1, a.Size-b.Size)))
-		case "date":
-			c = a.Modified.Compare(b.Modified)
-		case "type":
-			c = strings.Compare(a.Kind+path.Ext(a.Name), b.Kind+path.Ext(b.Name))
-		case "name":
-			c = strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
-		}
-		if down {
-			c = -c
-		}
-		if c == 0 {
-			c = name(a, b)
-		}
-		return c
-	})
-	if most := how.most(); len(res.Hits) > most {
-		res.Hits, res.Truncated = res.Hits[:most:most], true
+	most := newBest(how)
+	for _, e := range res.Hits {
+		most.add(e)
 	}
+	most.into(res)
+}
+
+// best takes hits one by one and keeps the first ones in the order of the
+// page. However many there are (a single letter finds half of a disk), only
+// those kept are compared with each other.
+type best struct {
+	how   SearchHow
+	by    string
+	down  bool
+	most  int
+	found int
+	kept  []ranked // a heap once it is full: the last one in the order on top
+}
+
+type ranked struct {
+	e   Entry
+	key string // what the order compares, for a name or a type
+}
+
+func newBest(how SearchHow) *best {
+	by, down := strings.CutSuffix(how.Sort, "-desc")
+	return &best{how: how, by: strings.TrimSuffix(by, "-asc"), down: down, most: how.most()}
+}
+
+func (b *best) compare(x, y ranked) int {
+	if x.e.Dir != y.e.Dir && !b.how.Mixed {
+		if x.e.Dir {
+			return -1
+		}
+		return 1
+	}
+	c := 0
+	switch b.by {
+	case "size":
+		c = cmp.Compare(x.e.Size, y.e.Size)
+	case "date":
+		c = x.e.Modified.Compare(y.e.Modified)
+	case "type", "name":
+		c = strings.Compare(x.key, y.key)
+	}
+	if b.down {
+		c = -c
+	}
+	if c == 0 {
+		c = strings.Compare(strings.ToLower(x.e.Path), strings.ToLower(y.e.Path))
+	}
+	return c
+}
+
+func (b *best) add(e Entry) {
+	b.found++
+	x := ranked{e: e}
+	switch b.by {
+	case "type":
+		x.key = e.Kind + path.Ext(e.Name)
+	case "name":
+		x.key = strings.ToLower(e.Name)
+	}
+	b.put(x)
+}
+
+func (b *best) put(x ranked) {
+	switch {
+	case len(b.kept) < b.most:
+		b.kept = append(b.kept, x)
+		if len(b.kept) == b.most {
+			for i := len(b.kept)/2 - 1; i >= 0; i-- {
+				b.sink(i)
+			}
+		}
+	case b.compare(x, b.kept[0]) < 0:
+		b.kept[0] = x
+		b.sink(0)
+	}
+}
+
+func (b *best) sink(i int) {
+	for {
+		last := i
+		for _, c := range []int{2*i + 1, 2*i + 2} {
+			if c < len(b.kept) && b.compare(b.kept[c], b.kept[last]) > 0 {
+				last = c
+			}
+		}
+		if last == i {
+			return
+		}
+		b.kept[i], b.kept[last] = b.kept[last], b.kept[i]
+		i = last
+	}
+}
+
+// join adds what another one found.
+func (b *best) join(other *best) {
+	b.found += other.found
+	for _, x := range other.kept {
+		b.put(x)
+	}
+}
+
+// into puts the hits into res, in their order.
+func (b *best) into(res *SearchResult) {
+	slices.SortFunc(b.kept, b.compare)
+	res.Found, res.Hits = b.found, nil
+	for _, x := range b.kept {
+		res.Hits = append(res.Hits, x.e)
+	}
+	res.Truncated = res.Truncated || b.found > len(b.kept)
 }

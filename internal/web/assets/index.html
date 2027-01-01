@@ -44,6 +44,7 @@
   <script src="/assets/repair.js" defer></script>
   <script src="/assets/doubles.js" defer></script>
   <script src="/assets/computer.js" defer></script>
+  <script src="/assets/disksearch.js" defer></script>
   <script src="/assets/places.js" defer></script>
   <script src="/assets/keys.js" defer></script>
   <script src="/assets/cut.js" defer></script>
@@ -123,7 +124,7 @@
           </div>
         </div>
         <div id="home-hits-block" hidden>
-          <div class="section-title"><h2 data-t>Found in all vaults</h2><span id="home-hits-info" class="muted"></span><button type="button" class="ghost" id="home-select" data-change data-t>Select</button></div>
+          <div class="section-title"><h2 id="home-hits-title"></h2><span id="home-hits-info" class="muted"></span><span id="home-hits-where" class="hits-where" hidden></span><button type="button" class="ghost" id="home-select" data-change data-t>Select</button></div>
           <div id="home-hits-head" class="entries-head"></div>
           <ul id="home-hits" class="entries"></ul>
           <p id="home-hits-empty" class="note empty-note" hidden data-t>Nothing found.</p>
@@ -135,6 +136,7 @@
         <div class="section-title"><h2 id="computer-title"></h2><span class="muted" id="computer-host"></span></div>
         <ul id="computer-list" class="cards"></ul>
         <label class="check"><input type="checkbox" id="computer-hidden"><span data-t>Show hidden files and folders</span></label>
+        <div id="computer-search" class="computer-search" hidden></div>
       </section>
 
       <section id="folder-view" hidden>

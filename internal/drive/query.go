@@ -42,14 +42,15 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
 
 // Query is a parsed search query.
 type Query struct {
-	words   []*regexp.Regexp // in order, on the folded name
-	phrases []string         // anywhere, on the plainly folded name
+	words   []word   // in order, on the folded name
+	phrases []string // anywhere, on the plainly folded name
 	not     []func(string) bool
 	kinds   map[string]bool // "folder", "file" or a kind of KindOf
 	exts    map[string]bool // endings without the dot, lower case
@@ -60,6 +61,53 @@ type Query struct {
 	// overview: "yes", "no" or "" (not asked); only films. Who searches knows
 	// which have one (SearchHow.Overview).
 	overview string
+}
+
+// word is one word of a query: most are plain text, which is found many times
+// faster than a pattern.
+type word struct {
+	text string // "": re
+	re   *regexp.Regexp
+}
+
+func newWord(w string) (word, bool) {
+	if !strings.ContainsAny(w, "*?") {
+		text := fold(w)
+		return word{text: text}, text != ""
+	}
+	re := wordPattern(w)
+	return word{re: re}, re != nil
+}
+
+// end is where the first place of the word in s ends; -1: it is not there.
+func (w word) end(s string) int {
+	if w.text != "" {
+		if i := strings.Index(s, w.text); i >= 0 {
+			return i + len(w.text)
+		}
+		return -1
+	}
+	if loc := w.re.FindStringIndex(s); loc != nil {
+		return loc[1]
+	}
+	return -1
+}
+
+// needle is a text every folded name that fits has in it, the longest one
+// known; "": there is none. The index of a disk jumps from one to the next.
+func (q *Query) needle() string {
+	best := ""
+	for _, w := range q.words {
+		if len(w.text) > len(best) {
+			best = w.text
+		}
+	}
+	for _, p := range q.phrases {
+		if f := fold(p); len(f) > len(best) {
+			best = f
+		}
+	}
+	return best
 }
 
 // NeedsTree reports whether the query asks for what only the index knows.
@@ -76,6 +124,36 @@ func (q *Query) Empty() bool {
 // separators (space, dot, underscore, dash) one space; other characters
 // stay as they are.
 func fold(s string) string {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return foldAll(s)
+		}
+	}
+	// Most names: the same as foldAll, without looking up every character.
+	b := make([]byte, 0, len(s))
+	space := true
+	for i := range len(s) {
+		c := s[i]
+		switch {
+		case c == ' ' || (c >= '\t' && c <= '\r') || c == '.' || c == '_' || c == '-':
+			if !space {
+				b = append(b, ' ')
+			}
+			space = true
+			continue
+		case c >= 'A' && c <= 'Z':
+			c += 'a' - 'A'
+		}
+		b = append(b, c)
+		space = false
+	}
+	if n := len(b); n > 0 && b[n-1] == ' ' {
+		b = b[:n-1]
+	}
+	return string(b)
+}
+
+func foldAll(s string) string {
 	var b strings.Builder
 	space := true
 	for _, r := range norm.NFD.String(s) {
@@ -176,15 +254,15 @@ func ParseQuery(text string) *Query {
 			}
 			test = func(name string) bool { return strings.Contains(plain(name), p) }
 		} else {
-			re := wordPattern(t)
-			if re == nil {
+			w, ok := newWord(t)
+			if !ok {
 				continue
 			}
 			if !neg {
-				q.words = append(q.words, re)
+				q.words = append(q.words, w)
 				continue
 			}
-			test = func(name string) bool { return re.MatchString(fold(name)) }
+			test = func(name string) bool { return w.end(fold(name)) >= 0 }
 		}
 		q.not = append(q.not, test)
 	}
@@ -210,7 +288,7 @@ func either(t string, neg bool, q *Query) bool {
 		return false
 	}
 	if !neg && len(words) == len(tests) { // in the order of the other words
-		q.words = append(q.words, regexp.MustCompile("(?:"+strings.Join(words, "|")+")"))
+		q.words = append(q.words, word{re: regexp.MustCompile("(?:" + strings.Join(words, "|") + ")")})
 		return true
 	}
 	q.not = append(q.not, func(name string) bool {
@@ -506,67 +584,88 @@ func (q *Query) date(op, value string) bool {
 	return true
 }
 
-// Match reports whether an entry fits the query.
-func (q *Query) Match(e Entry) bool {
-	return q.match(e, parentOf(e.Path), fold(e.Name), false)
+// facts is what a query looks at; what costs time is asked for only when the
+// query wants it.
+type facts struct {
+	name, folded string
+	dir, empty   bool // empty: a folder with nothing in it
+	size         int64
+	modified     int64     // Unix nanoseconds; 0: not known, or in at
+	at           time.Time // the same, for an entry of a list
+	kind         string    // "": by the name
 }
 
-// match is Match for an entry of the index: dir is its folder, folded its
-// name as the search compares it, empty whether it is an empty folder.
-func (q *Query) match(e Entry, dir, folded string, empty bool) bool {
-	if q.Empty() || (q.empty && !empty) {
-		return false
-	}
-	if q.overview != "" && (e.Dir || KindOf(e.Name) != "video") {
-		return false
-	}
-	if len(q.kinds) > 0 {
-		k := KindOf(e.Name)
-		if e.Dir {
-			k = "folder"
-		}
-		if !q.kinds[k] && !(q.kinds["file"] && !e.Dir) {
-			return false
-		}
-	}
-	if len(q.exts) > 0 {
-		if e.Dir || !q.exts[strings.ToLower(strings.TrimPrefix(path.Ext(e.Name), "."))] {
-			return false
-		}
-	}
-	if len(q.sizes) > 0 {
-		if e.Dir {
-			return false
-		}
-		for _, test := range q.sizes {
-			if !test(e.Size) {
-				return false
-			}
-		}
-	}
-	for _, test := range q.dates {
-		if e.Modified.IsZero() || !test(e.Modified) {
-			return false
-		}
-	}
+// Match reports whether an entry fits the query.
+func (q *Query) Match(e Entry) bool {
+	return !q.Empty() && q.inFolder(parentOf(e.Path)) &&
+		q.fits(facts{name: e.Name, folded: fold(e.Name), dir: e.Dir, size: e.Size, at: e.Modified})
+}
+
+// inFolder reports whether what lies in the folder dir may fit.
+func (q *Query) inFolder(dir string) bool {
 	for _, test := range q.folders {
 		if !test(dir) {
 			return false
 		}
 	}
-	if len(q.words) > 0 {
-		n := folded
-		at := 0
-		for _, re := range q.words {
-			loc := re.FindStringIndex(n[at:])
-			if loc == nil {
+	return true
+}
+
+// fits is Match for what is in a folder inFolder agreed to; the query is not
+// Empty.
+func (q *Query) fits(x facts) bool {
+	if q.empty && !x.empty {
+		return false
+	}
+	at := 0
+	for _, w := range q.words {
+		n := w.end(x.folded[at:])
+		if n < 0 {
+			return false
+		}
+		at += n
+	}
+	if len(q.sizes) > 0 {
+		if x.dir {
+			return false
+		}
+		for _, test := range q.sizes {
+			if !test(x.size) {
 				return false
 			}
-			at += loc[1]
+		}
+	}
+	if len(q.kinds) > 0 || q.overview != "" {
+		k := x.kind
+		if x.dir {
+			k = "folder"
+		} else if k == "" {
+			k = KindOf(x.name)
+		}
+		if q.overview != "" && k != "video" {
+			return false
+		}
+		if len(q.kinds) > 0 && !q.kinds[k] && !(q.kinds["file"] && !x.dir) {
+			return false
+		}
+	}
+	if len(q.exts) > 0 {
+		if x.dir || !q.exts[strings.ToLower(strings.TrimPrefix(path.Ext(x.name), "."))] {
+			return false
+		}
+	}
+	if len(q.dates) > 0 {
+		if x.at.IsZero() && x.modified != 0 {
+			x.at = time.Unix(0, x.modified)
+		}
+		for _, test := range q.dates {
+			if x.at.IsZero() || !test(x.at) {
+				return false
+			}
 		}
 	}
 	if len(q.phrases) > 0 {
-		n := plain(e.Name)
+		n := plain(x.name)
 		for _, p := range q.phrases {
 			if !strings.Contains(n, p) {
 				return false
@@ -574,7 +673,7 @@ func (q *Query) match(e Entry, dir, folded string, empty bool) bool {
 		}
 	}
 	for _, test := range q.not {
-		if test(e.Name) {
+		if test(x.name) {
 			return false
 		}
 	}

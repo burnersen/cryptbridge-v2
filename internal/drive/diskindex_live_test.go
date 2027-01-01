@@ -1,0 +1,65 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package drive
+
+import (
+	"os"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/burnersen/cryptbridge-v2/internal/tuning"
+)
+
+// How long a real disk takes, to be measured by hand; it only reads:
+// CRYPTBRIDGE_V2_TEST_DISK=/ (or C:\) go test ./internal/drive -run TestLiveDiskIndex -v
+func TestLiveDiskIndex(t *testing.T) {
+	root := os.Getenv("CRYPTBRIDGE_V2_TEST_DISK")
+	if root == "" {
+		t.Skip("CRYPTBRIDGE_V2_TEST_DISK is not set")
+	}
+	ctx := t.Context()
+	none := func() []string { return nil }
+	f, err := Disk(ctx, root, &Guard{Mounts: none, Closed: none, Keep: none, System: []string{"/proc", "/sys", "/dev"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := Open(ctx, f, tuning.Of(tuning.Films, nil).VFS(false, false, 1<<30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	took := func(what string, do func()) {
+		began := time.Now()
+		do()
+		t.Logf("%-28s %8.3f s", what, time.Since(began).Seconds())
+	}
+	var ix *DiskIndex
+	wait := func() {
+		for ix.State().Reading {
+			ix.Hurry()
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	took("read the first time", func() {
+		ix = NewDiskIndex(ctx, d, DiskIndexOptions{Watch: true})
+		d.KeepDiskIndex(ix)
+		wait()
+	})
+	var m runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&m)
+	t.Logf("%d entries, reported: %v, %d MB in use", ix.State().Files, ix.State().Live, m.HeapAlloc>>20)
+	took("compared again", func() { ix.Check(); wait() })
+	for _, query := range []string{"readme.md", "a", "type:video", "nothing is called so"} {
+		took("search: "+query, func() {
+			res, err := d.Search(ctx, "", query, SearchHow{Deep: true})
+			if err != nil {
+				t.Error(err)
+			}
+			t.Log("found", res.Found)
+		})
+	}
+}
