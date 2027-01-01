@@ -110,11 +110,13 @@ func (rm *remote) secondStep(w http.ResponseWriter, r *http.Request, id string, 
 	}
 	if access.Digits(a.Code) == "" {
 		pass.Undo() // not wrong, but it proved nothing either
+		rm.s.tally.NoCode(rm.line(r, id, true), tallyWho(id))
 		writeJSON(w, map[string]bool{"needsCode": true})
 		return false
 	}
 	if err := rm.s.checkCode(pass, id, a.Code, http.StatusUnauthorized); err != nil {
 		if userr.Status(err) == http.StatusUnauthorized {
+			rm.s.tally.WrongCode(rm.line(r, id, true), tallyWho(id))
 			rm.s.log.Warn("wrong code from another device, after the right password", "client", rm.client(r))
 		}
 		rm.s.fail(w, r, err)

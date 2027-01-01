@@ -1149,6 +1149,12 @@ html { touch-action: pan-x pan-y; }
 .first-steps h2 { margin: 0 32px 6px 0; }
 .first-steps .drop { position: absolute; top: 10px; right: 10px; border: 0; background: transparent; color: var(--muted); font-size: 18px; padding: 2px 8px; border-radius: 6px; }
 .first-steps .drop:hover { background: var(--navy-soft); color: var(--fg); }
+/* Somebody tried to get in (tries.js, 0.66). */
+.tries { margin: 6px 0 18px; padding: 16px 20px; }
+.tries h2 { margin: 0 0 6px; font-size: 16px; }
+.tries p { margin: 0 0 12px; }
+.tries.bad { background: var(--danger-soft); }
+.tries.bad h2 { color: var(--danger); }
 .first-buttons { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 10px; }
 .steps-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 10px; }
 .steps-list li { display: flex; align-items: center; gap: 12px; }
@@ -1226,7 +1232,7 @@ select.chip option { background: var(--card); color: var(--fg); }
 @media (pointer: coarse) { .chip { min-height: 44px; padding: 4px 16px; font-size: 14px; } }
 @media (pointer: coarse) and (max-height: 500px) { .chip { min-height: 38px; } }
 /* While one searches on the start page: only what was found. */
-#home-view:has(#home-hits-block:not([hidden])) #first-steps { display: none; }
+#home-view:has(#home-hits-block:not([hidden])) :is(#first-steps, #tries) { display: none; }
 #home-hits-info { margin: 0 auto 0 12px; }
 .entry > .in { padding-left: 6px; }
 /* A phone has little room: while one searches, the bar at the top keeps only

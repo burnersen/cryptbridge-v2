@@ -118,6 +118,7 @@ func (rm *remote) apiPasskeySignIn(w http.ResponseWriter, r *http.Request) {
 		rm.s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The sign-in could not be finished.", "Try again."))
 		return
 	}
+	rm.s.tally.Right(access.LineOf(rm.client(r)), tallyWho(id), true)
 	rm.s.log.Info("signed in with a passkey", "account", id, "client", rm.client(r)) // "": the owner
 	writeJSON(w, map[string]bool{"ok": true, "owner": id == ""})
 }

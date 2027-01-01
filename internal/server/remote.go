@@ -319,6 +319,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/players/add":    requireJSON(s.apiAddPlayer),
 		"POST /api/players/remove": requireJSON(s.apiRemovePlayer),
 		"GET /api/thumb":           s.apiThumb,
+		"POST /api/tries":          requireJSON(s.apiTries),
 		"POST /api/overview":       requireJSON(s.apiOverview),
 		"POST /api/position":       requireJSON(s.apiPosition),
 		"GET /api/continue":        s.apiContinue,
@@ -472,7 +473,8 @@ func (rm *remote) apiSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, have := rm.s.app.AccountID(req.Name)
-	pass, wait := rm.s.gate.Enter(rm.line(r, id, have), accountTries(req.Name))
+	line := rm.line(r, id, have)
+	pass, wait := rm.s.gate.Enter(line, accountTries(req.Name))
 	if wait > 0 {
 		rm.s.fail(w, r, errTooMany(wait))
 		return
@@ -487,6 +489,7 @@ func (rm *remote) apiSignIn(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		if userr.Status(err) == http.StatusUnauthorized {
+			rm.s.tally.Wrong(line, id)
 			rm.s.log.Warn("wrong name or password from another device", "client", rm.client(r))
 		}
 		rm.s.fail(w, r, err)
@@ -496,6 +499,7 @@ func (rm *remote) apiSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pass.Right()
+	rm.s.tally.Right(line, acc.ID, false)
 	if err := rm.startAccount(w, r, acc); err != nil {
 		rm.s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The sign-in could not be finished.", "Try again."))
 		return
