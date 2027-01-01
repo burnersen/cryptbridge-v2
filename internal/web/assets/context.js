@@ -12,7 +12,7 @@
 
 const Context = (() => {
   const { h, el, post, toast } = UI;
-  let app = null; // { go, openAt, route, vaults, render, refresh }
+  let app = null; // { go, openAt, route, vaults, fresh, render, refresh }
 
   const say = (err) => toast([err.msg || "Something went wrong.", err.hint].filter(Boolean).map((x) => T(x, err.args)).join(" "), true);
   const mine = () => !UI.mode.remote; // at the computer itself
@@ -113,19 +113,24 @@ const Context = (() => {
 
   function init(hooks) {
     app = hooks;
-    document.addEventListener("contextmenu", (ev) => {
+    document.addEventListener("contextmenu", async (ev) => {
       const t = ev.target;
       if (ev.defaultPrevented || ev.shiftKey || !t.closest || !el("lock-view").hidden || UI.dialogOpen() || Player.isOpen()) return;
       if (t.closest("input, textarea, select, .entry, .win-foot, .select-bar, .transfers")) return;
       const at = { x: ev.clientX, y: ev.clientY }, on = t.closest("[data-place]");
       if (t.closest(".menu") && !on) { ev.preventDefault(); return; } // nothing of the browser over a menu
+      const head = t.closest(".entry-head"), list = !el("folder-view").hidden && t.closest("#folder-view, .content");
+      if (!on && !head && !list) return;
+      ev.preventDefault();
+      if (!on && head) { Browse.colMenu(at); return; }
+      // Whether a vault is a drive now can have changed anywhere: here, in the
+      // other window, in the tray. So it is asked for, not remembered.
+      const id = on ? on.dataset.place : app.route().vault;
+      if (mine() && !Computer.is(id)) await app.fresh();
       if (on) {
         const [vault, path, what] = [on.dataset.place, on.dataset.at || "", on.dataset.what];
         if (what === "fav") favorite(vault, path, at); else if (what === "film") film(on, vault, path, at); else if (path) folder(vault, path, at); else place(vault, at);
-      } else if (t.closest(".entry-head")) Browse.colMenu(at);
-      else if (!el("folder-view").hidden && t.closest("#folder-view, .content")) free(at);
-      else return;
-      ev.preventDefault();
+      } else free(at);
     });
   }
 

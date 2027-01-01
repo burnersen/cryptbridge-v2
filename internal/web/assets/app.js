@@ -1356,7 +1356,7 @@
       goHome();
     } });
     Places.init({ go, icon });
-    Context.init({ go, openAt, route: () => route, vaults: () => vaults, render, refresh: () => el("refresh-button").click() });
+    Context.init({ go, openAt, route: () => route, vaults: () => vaults, fresh: loadVaults, render, refresh: () => el("refresh-button").click() });
 
     el("lock-form").addEventListener("submit", submitLock);
     for (const id of ["lock-name", "lock-password", "lock-repeat", "lock-code"]) el(id).addEventListener("input", stopWaiting);

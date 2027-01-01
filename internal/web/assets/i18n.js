@@ -38,7 +38,10 @@ const I18N = (() => {
     "Go on watching": "Weiterschauen",
     "Cut the video": "Schneiden",
     "Smaller rows, more of them": "Kleinere Zeilen, mehr davon",
+    "Smaller": "Kleiner",
+    "Larger": "Größer",
     "Larger rows": "Größere Zeilen",
+    "Size of what this page shows": "Größe von allem auf dieser Seite",
     "Size of the rows and of all around them": "Größe der Zeilen und von allem drumherum",
     // favorites, the folders used last, other programs (0.67, places.js)
     "Favorites": "Favoriten",

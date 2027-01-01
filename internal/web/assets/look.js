@@ -20,7 +20,7 @@ const Look = (() => {
   // A frame is no phone, however narrow it is.
   const narrow = window.matchMedia("(max-width: 700px), (pointer: coarse) and (max-height: 520px)"); // or a phone held sideways
   const showNarrow = () => root.classList.toggle("phone", !pane && narrow.matches);
-  narrow.addEventListener("change", () => { showNarrow(); dense(); });
+  narrow.addEventListener("change", () => { showNarrow(); dense(); showCards(); });
   showNarrow();
   const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"], recent: ["", "hidden"] };
   // The accent colours to click; "" is the blue the program comes with.
@@ -124,9 +124,37 @@ const Look = (() => {
     write("rowh", String(rowH));
     document.dispatchEvent(new Event("cb2-folders")); // a list of hits counts with the height of its rows
   }
+  // The cards of the start page and of the drives in percent (0.71.1, the
+  // user's wish: the slider on every screen), kept on this device, too.
+  const FEW = 50, MANY = 140;
+  const readCards = () => { const n = parseInt(read("cards"), 10); return n >= FEW && n <= MANY ? n : 100; };
+  let cards = readCards();
+  const showCards = () => root.style.setProperty("--cards", root.classList.contains("phone") ? "1" : String(cards / 100));
+  function setCards(n, done) {
+    cards = Math.min(MANY, Math.max(FEW, Math.round(n)));
+    showCards();
+    if (done) write("cards", String(cards));
+  }
+  // Its slider: while the start page shows the hits of a search, it is that
+  // of their rows.
+  function cardSlider() {
+    const s = document.getElementById("cards-range"), block = document.getElementById("home-hits-block");
+    const hits = () => !block.hidden && !document.getElementById("home-view").hidden;
+    const sync = () => { s.min = hits() ? LOW : FEW; s.max = hits() ? HIGH : MANY; s.value = hits() ? row() : cards; };
+    const set = (n, done) => { if (hits()) setRow(n, done); else setCards(n, done); if (done) sync(); };
+    s.addEventListener("input", () => set(Number(s.value)));
+    s.addEventListener("change", () => { set(Number(s.value), true); s.blur(); });
+    document.getElementById("cards-less").addEventListener("click", () => { if (hits()) stepRow(-1); else setCards(cards - 5, true); sync(); });
+    document.getElementById("cards-more").addEventListener("click", () => { if (hits()) stepRow(1); else setCards(cards + 5, true); sync(); });
+    for (const node of [block, document.getElementById("home-view")]) new MutationObserver(sync).observe(node, { attributes: true, attributeFilter: ["hidden"] });
+    window.addEventListener("storage", (e) => { if (e.key === "cb2.cards") { cards = readCards(); showCards(); } if (e.key === "cb2.cards" || e.key === "cb2.rowh") sync(); });
+    sync();
+  }
+  const stepRow = (by) => setRow(row() + by * (row() + (by < 0 ? -1 : 0) >= 40 ? 8 : 2), true);
   // The slider in the last line of the open folder.
   function slider() {
-    const s = document.getElementById("rows-range"), step = (by) => setRow(row() + by * (row() + (by < 0 ? -1 : 0) >= 40 ? 8 : 2), true);
+    cardSlider();
+    const s = document.getElementById("rows-range"), step = stepRow;
     s.min = LOW; s.max = HIGH; s.step = 1; s.value = row();
     s.addEventListener("input", () => setRow(Number(s.value)));
     s.addEventListener("change", () => { setRow(Number(s.value), true); s.blur(); });
@@ -136,6 +164,7 @@ const Look = (() => {
 
   function apply() {
     dense();
+    showCards();
     const z = zoom() / 100;
     root.style.zoom = z === 1 ? "" : String(z);
     root.style.setProperty("--zoom", String(z));
