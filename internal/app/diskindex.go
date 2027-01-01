@@ -113,6 +113,9 @@ func (a *App) syncDiskSearch() {
 	}
 	for _, p := range places {
 		id := diskID(p.Root)
+		if a.opt.DiskRoot != "" { // on Windows, too
+			id = diskRoot
+		}
 		switch {
 		case !c.On || p.Path != p.Root:
 		case p.Slow && !c.Network:

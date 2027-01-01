@@ -79,6 +79,8 @@ async function desktop(page) {
   await hits(page, [goat, moved, word + " tea.txt in " + mine]);
 }
 
+const kept = () => fs.readdirSync(path.join(root, "home", "data", "index")).filter((f) => f.startsWith("disk-")).length;
+
 // The page "This computer": the switches, and the way from there to the search.
 async function panel(page) {
   await page.click("#search-clear");
@@ -89,7 +91,6 @@ async function panel(page) {
   await page.waitForFunction(() => document.activeElement.id === "search");
   assert.equal(await page.getAttribute("#search", "placeholder"), "Search on this computer");
   await page.goBack();
-  const kept = () => fs.readdirSync(path.join(root, "home", "data", "index")).filter((f) => f.startsWith("disk-")).length;
   await until("the index to be kept", () => kept() === 1);
   await page.uncheck("#computer-search [data-key=on]");
   await until("the switch", async () => !(await page.isVisible("#disks-check-here")));
@@ -104,6 +105,7 @@ async function panel(page) {
   await page.click("#computer-card .vault-card");
   await page.check("#computer-search [data-key=on]");
   await until("it to be read again", async () => /entries, checked/.test(await page.textContent("#computer-search")));
+  await until("it to be kept again", () => kept() === 1);
 }
 
 // After a restart one finds at once, from what was kept.
