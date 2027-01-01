@@ -33,8 +33,8 @@ const names = (page) => page.$$eval("#entries .entry .name-text", (l) => l.map((
 const to = (page, p) => page.evaluate((x) => { location.hash = "#v=disk-root&p=" + encodeURIComponent(x); }, p);
 const box = (page, sel) => page.$eval(sel, (x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, end: r.bottom }; });
 const colour = (loc) => loc.evaluate((x) => getComputedStyle(x).backgroundColor);
-const until = async (what, fn) => {
-  for (let i = 0; i < 120; i++) { if (await fn()) return; await new Promise((ok) => setTimeout(ok, 100)); }
+const until = async (what, fn, tenths = 120) => {
+  for (let i = 0; i < tenths; i++) { if (await fn()) return; await new Promise((ok) => setTimeout(ok, 100)); }
   throw new Error("waited for: " + what);
 };
 const there = (dir, name) => fs.existsSync(path.join("/", dir, name));
@@ -172,7 +172,11 @@ async function two(page) {
   await until("the field to say what it searches", async () => /on this computer/.test(await page.getAttribute("#two-search", "placeholder")) || (await page.click("[data-side=left] .pane-cap"), await page.click("[data-side=right] .pane-cap"), false));
   const hit = right.locator("#home-hits .entry", { hasText: "Three.txt" }).filter({ hasText: "/" + B });
   await page.fill("#two-search", "three.txt");
-  await until("the hit", async () => (await hit.count()) === 1);
+  // The first index of the real disk may take its time (a computer of GitHub
+  // fetches its disk from the network), only then the hit has to be there.
+  const info = () => right.textContent("#home-hits-info");
+  await until("the index", async () => /entries, checked/.test(await info()), 900);
+  await until("the hit", async () => (await hit.count()) === 1).catch(async (e) => { throw new Error(`${e.message}: ${await info()} ${await right.locator("#home-hits").innerText()}`); });
   await shot(page, "two-search");
   await hit.locator(".more").click();
   await right.click("#row-folder");
