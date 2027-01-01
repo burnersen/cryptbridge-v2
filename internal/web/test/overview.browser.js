@@ -40,6 +40,7 @@ const shown = (page) => page.waitForFunction(() => { const i = document.querySel
 const plays = (page, at) => page.waitForFunction((at) => { const m = document.querySelector("#viewer video"); return m && m.readyState > 1 && Math.abs(m.currentTime - at) < 3; }, at, { timeout: 15000 }).catch(async (e) => {
   // It fails once in a while, also without load (0.65: twice in some 50 runs): say what was there.
   console.error("plays, at " + at + ":", await page.evaluate(() => { const m = document.querySelector("#viewer video"); return m ? { at: m.currentTime, ready: m.readyState, network: m.networkState, seeking: m.seeking, paused: m.paused, error: m.error && m.error.message } : { viewer: !document.getElementById("viewer").hidden, overview: !!document.querySelector(".ov"), lock: !document.getElementById("lock-view").hidden }; }));
+  console.error("the finger before:", await page.evaluate(() => (window.touched || []).slice(-40)));
   throw e;
 });
 const secondsOf = (label) => label.match(/[\d:]+$/)[0].split(":").reduce((s, x) => 60 * s + Number(x), 0);
@@ -344,6 +345,12 @@ async function phone(browser, desktop, way, viewport) {
   const context = await browser.newContext({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: scale, locale: "de-DE", storageState: await desktop.context().storageState() });
   const page = await context.newPage();
   page.on("pageerror", (e) => { throw e; });
+  await page.addInitScript(() => {
+    window.touched = [];
+    for (const t of ["touchstart", "touchend", "touchcancel", "pointerdown", "pointerup", "pointercancel", "click", "scroll"]) {
+      document.addEventListener(t, (e) => { touched.push([Math.round(performance.now()), t, e.target.className || e.target.nodeName, Math.round(e.clientX || 0), Math.round(e.clientY || 0)].join(" ")); }, true);
+    }
+  });
   await page.goto(desktop.url());
   await row(page, "Two.mp4").waitFor();
   await row(page, "Two.mp4").locator("button").last().tap();
@@ -365,6 +372,11 @@ async function phone(browser, desktop, way, viewport) {
   const box = await tile.boundingBox();
   assert.ok(box.width >= 140 && box.height >= 80, "large enough for a finger: " + JSON.stringify(box));
   const sec = secondsOf(await tile.locator("span").last().textContent());
+  // tap() scrolls the picture into view and taps within a millisecond of it.
+  // Chromium then sometimes makes no click of the tap (pointer and touch
+  // arrive, seen in the log of 0.68). A hand sees the picture first.
+  await tile.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
   await tile.tap();
   await plays(page, sec);
   await page.locator("#viewer-overview").scrollIntoViewIfNeeded();

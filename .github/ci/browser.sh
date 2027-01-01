@@ -19,7 +19,8 @@ for test in "$@"; do
 	[[ "$test" == *:* ]] && args=("${test#*:}")
 	echo "::group::$test"
 	if [[ "$name" == live ]]; then
-		CRYPTBRIDGE_V2_TEST_FFMPEG=mirror go test -count=1 -v -run 'TestLiveKeyTimes|TestLiveStills' ./internal/ffmpeg
+		CRYPTBRIDGE_V2_TEST_FFMPEG=mirror go test -count=1 -v -run 'TestLiveKeyTimes|TestLiveStills|TestLiveToMP4' ./internal/ffmpeg &&
+			CRYPTBRIDGE_V2_TEST_FFMPEG="$(command -v ffmpeg)" go test -count=1 -v -run 'TestToMP4' ./internal/server
 	else
 		node "internal/web/test/$name.browser.js" "${args[@]}"
 	fi
