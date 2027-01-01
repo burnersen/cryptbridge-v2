@@ -161,6 +161,15 @@ const Files = (() => {
     overview: "M3 4h7v6H3zM14 4h7v6h-7zM3 14h7v6H3zM14 14h7v6h-7z",
     shrink: "M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7",
     repair: "M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.7 2.7-2.4-.6-.6-2.4z",
+    // Only in the menus of the right button (context.js).
+    beside: "M3 4h18v16H3zM12 4v16M15 12h3",
+    tab: "M3 20V6h7l2 4h9v10z",
+    eject: "M6 14l6-8 6 8zM6 18h12",
+    disk: "M4 5h16v14H4zM4 14h16M8 16.5h.01M11 16.5h5",
+    fresh: "M20 12a8 8 0 1 1-2.5-5.8M20 3v4h-4",
+    gear: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5",
+    paste: "M9 4h6v3H9zM9 5H5v16h14V5h-4M9 14l3 3 3-3M12 10v7",
+    up: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 8l5-5 5 5M12 3v12",
     all: "M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
   };
   function actIcon(name) {
@@ -192,7 +201,7 @@ const Files = (() => {
       showSelection();
     });
     const more = h("button", { type: "button", class: "more", "aria-label": T("More"), text: "⋯" });
-    more.addEventListener("click", (ev) => { ev.stopPropagation(); rowMenu(e, more); });
+    more.addEventListener("click", (ev) => { ev.stopPropagation(); if (!el("row-menu").hidden && menuEntry === e) hideMenu(); else rowMenu(e, more); });
     // Shown when the mouse is over the row (style.css: .quick).
     const quick = h("span", { class: "quick" });
     const act = (name, label, fn) => {
@@ -297,31 +306,27 @@ const Files = (() => {
     el("row-folder").hidden = !one || (!!route().vault && parent(e.path) === route().path);
     el("row-fav").hidden = !one || !e.dir;
     label("row-fav", Places.starred(inVault(e), e.path) ? T("Remove from the favorites") : T("Add to the favorites"));
+    el("row-beside").hidden = !one || !e.dir || !Panes.beside();
+    label("row-beside", Panes.inside ? T("Open in the other window") : T("Open beside it, in a second window"));
+    el("row-path").hidden = !one || !Computer.is(inVault(e));
     el("row-show").hidden = !one || !Places.desktop();
     label("row-show", Places.showText());
     el("row-with").hidden = !one || e.dir || !Places.desktop();
     label("row-with", Places.openText());
     el("row-mkv").hidden = !Convert.toMKV(e) || !one;
     el("row-mp4").hidden = el("row-shrink").hidden = el("row-repair").hidden = el("row-overview").hidden = !(e.dir || e.kind === "video");
+    el("row-snip").hidden = e.kind !== "video" || !one;
     el("row-doubles").hidden = !e.dir || !one;
     el("row-info").hidden = !one;
     el("row-over").hidden = el("row-across").hidden = !Panes.beyond();
-    el("row-sub").hidden = ["mp4", "mkv", "shrink", "repair"].every((k) => el("row-" + k).hidden);
+    el("row-sub").hidden = ["snip", "mp4", "mkv", "shrink", "repair"].every((k) => el("row-" + k).hidden);
     // What the menu is about, on the sheet of a phone.
     const many = !one && picked().length;
     el("row-name").textContent = many ? T("{n} items", { n: many }) : e.name;
     el("row-facts").textContent = many ? "" : [e.modified ? date(e.modified) : "", e.dir ? (e.dirSize === undefined ? "" : size(e.dirSize)) : size(e.size)].filter(Boolean).join(" · ");
     m.hidden = false;
     m.scrollTop = 0;
-    // Places in the pixels of the style sheet (Look: the page may be scaled).
-    const seen = Look.inView(), low = seen[0] + 8, end = seen[1] - 8;
-    m.style.maxHeight = Math.max(120, end - low) + "px"; // higher than the window: it scrolls
-    const r = button ? button.getBoundingClientRect() : null;
-    const bottom = r ? Look.fromRect(r.bottom) : Look.fromView(y), right = r ? Look.fromRect(r.right) : Look.fromView(x);
-    const w = m.offsetWidth, hgt = m.offsetHeight;
-    m.style.top = Math.max(low, Math.min(bottom + 4, end - hgt)) + "px";
-    m.style.left = Math.max(8, Math.min(right - w, Look.fromView(window.innerWidth) - w - 8)) + "px";
-    m.style.right = "auto";
+    Menus.place(m, button || { x, y }, !!button);
     el("row-open").focus({ preventScroll: true });
   }
 
@@ -338,6 +343,8 @@ const Files = (() => {
   function menu0(id, fn) { el(id).addEventListener("click", fn); }
 
   function hideRowMenu() { el("row-menu").hidden = true; }
+  // hideMenu: closed without a choice (menus.js).
+  function hideMenu() { hideRowMenu(); menuEntry = null; }
 
   // The entries an action works on: the selection, or the row of the menu.
   function targets() {
@@ -1103,7 +1110,6 @@ const Files = (() => {
   function key(ev) {
     if (ev.key.toLowerCase() === "v" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) return showOverview();
     if (!UI.mode.change) return false;
-    if (!el("row-menu").hidden && ev.key === "Escape") { hideRowMenu(); menuEntry = null; return true; }
     if (ev.key === "Escape" && (selected.size || selecting)) { clear(); return true; }
     if (ev.key === "Delete" && selected.size) { remove(); return true; }
     if (ev.key === "F2" && selected.size === 1) { rename(); return true; }
@@ -1151,11 +1157,12 @@ const Files = (() => {
     app = opts;
     // "New": a menu of its own (0.29); a choice or a click elsewhere closes it.
     const pop = el("new-pop"), newBtn = el("new-button");
-    const showPop = (on) => { pop.hidden = !on; newBtn.setAttribute("aria-expanded", String(on)); };
-    newBtn.addEventListener("click", (ev) => { ev.stopPropagation(); showPop(pop.hidden); });
-    pop.addEventListener("click", () => showPop(false));
-    document.addEventListener("click", (ev) => { if (!pop.hidden && !ev.target.closest(".new-menu")) showPop(false); });
-    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !pop.hidden) { showPop(false); newBtn.focus(); } });
+    newBtn.addEventListener("click", () => {
+      pop.hidden = !pop.hidden;
+      if (!pop.hidden) { Menus.place(pop, newBtn); pop.querySelector("button").focus({ preventScroll: true }); }
+    });
+    new MutationObserver(() => newBtn.setAttribute("aria-expanded", String(!pop.hidden))).observe(pop, { attributes: true, attributeFilter: ["hidden"] });
+    pop.addEventListener("click", (ev) => { if (ev.target.closest("button")) pop.hidden = true; });
     el("new-folder-button").addEventListener("click", newFolder);
     el("fetch-button").addEventListener("click", () => { const r = route(); Fetch.load(r.vault, r.path); });
     el("upload-button").addEventListener("click", () => el("upload-files").click());
@@ -1176,10 +1183,11 @@ const Files = (() => {
     el("select-info").addEventListener("click", info);
     menu0("row-link", copyLink);
     menu0("row-info", info);
-    const icons = { open: "open", folder: "open", link: "link", download: "download", move: "move", copy: "copy", take: "copy", over: "move", across: "copy", video: "mp4", cut: "cut", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", overview: "overview", doubles: "copy", all: "all", fav: "star", show: "open", with: "away" };
+    const icons = { open: "open", folder: "open", link: "link", download: "download", move: "move", copy: "copy", take: "copy", over: "move", across: "copy", video: "mp4", cut: "cut", snip: "cut", beside: "beside", path: "copy", rename: "rename", clean: "clean", info: "info", delete: "delete", mp4: "mp4", mkv: "mp4", shrink: "shrink", repair: "repair", overview: "overview", doubles: "copy", all: "all", fav: "star", show: "open", with: "away" };
     for (const [k, name] of Object.entries(icons)) {
       for (const id of ["select-" + k, "row-" + k]) { const b = document.getElementById(id); if (b) b.prepend(actIcon(name)); }
     }
+    for (const [id, name] of [["new-folder-button", "open"], ["upload-button", "up"], ["upload-folder-button", "up"], ["fetch-button", "download"], ["new-refresh", "fresh"]]) el(id).prepend(actIcon(name));
     const keys = { "row-delete": T("Del"), "row-rename": "F2", "row-move": T("Ctrl+M"), "row-take": T("Ctrl+C"), "row-cut": T("Ctrl+X"), "row-overview": "V" };
     for (const [id, k] of Object.entries(keys)) el(id).append(h("kbd", { class: "menu-key", text: k }));
     el("select-download").addEventListener("click", download);
@@ -1195,6 +1203,9 @@ const Files = (() => {
     const menu = (id, fn) => el(id).addEventListener("click", fn);
     menu("row-open", () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) app.open(e, shown); });
     const alone = (id, fn) => menu(id, () => { const e = menuEntry; hideRowMenu(); menuEntry = null; if (e) fn(e); });
+    alone("row-beside", (e) => Panes.beside("#" + new URLSearchParams({ v: inVault(e), p: e.path })));
+    alone("row-path", (e) => UI.copyText(Computer.where(inVault(e), e.path)));
+    alone("row-snip", (e) => app.open(e, shown, { cut: true }));
     alone("row-fav", (e) => Places.toggle(inVault(e), e.path));
     alone("row-show", (e) => Places.local("show", inVault(e), e.path));
     alone("row-with", (e) => Places.local("open", inVault(e), e.path));
@@ -1233,9 +1244,6 @@ const Files = (() => {
       },
     });
     menu("row-delete", () => remove());
-    document.addEventListener("click", (ev) => {
-      if (!el("row-menu").hidden && !el("row-menu").contains(ev.target)) { hideRowMenu(); menuEntry = null; }
-    });
     el("transfers-list").addEventListener("click", panelClick);
     // A browser hands over files only while the page is open.
     window.addEventListener("beforeunload", (ev) => {
@@ -1322,5 +1330,5 @@ const Files = (() => {
   // uploading: this page is handing files over just now.
   const uploading = () => uploads.some((u) => u.state === "running");
 
-  return { init, follow, uploading, sendTo, count: () => selected.size, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, removeFiles, showPanel, nameDialog, relabel: renderPanel, actIcon };
+  return { hideMenu, init, follow, uploading, sendTo, count: () => selected.size, setShown, mark, selectAll, shiftTo, decorate, rowClick, dropTarget, key, clear, watchJobs, runNow, startJob, toTrash, removeFiles, showPanel, nameDialog, relabel: renderPanel, actIcon };
 })();

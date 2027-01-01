@@ -99,5 +99,5 @@ const Clip = (() => {
   }
 
   // locked: whoever unlocks next need not see what was taken.
-  return { init, take, paste, isCut, show, locked: () => { if (held) set(null); } };
+  return { init, held: () => !!held, take, paste, isCut, show, locked: () => { if (held) set(null); } };
 })();

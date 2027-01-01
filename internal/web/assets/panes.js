@@ -17,7 +17,7 @@ const Panes = (() => {
   const SIDES = ["left", "right"];
   const ROOM = 1000; // px of the window, in the pixels of the style sheet
   const other = (side) => (side === "left" ? "right" : "left");
-  const ICON = { copy: "M4 12h15M13 6l6 6-6 6", move: "M3 7h6v10H3zM12 12h9M17 8l4 4-4 4", swap: "M4 8h15l-4-4M20 16H5l4 4", same: "M5 9h14M5 15h14" };
+  const ICON = { copy: "M7 7V4h9v11h-3M4 7h9v13H4zM17 12h5M20 9l3 3-3 3", move: "M12 15v5H3V4h9v5M8 12h13M17 8l4 4-4 4", swap: "M4 8h15l-4-4M20 16H5l4 4", same: "M3 19V5h6l2 3h10v11zM8.5 12h7M8.5 15h7" };
   let app = null;  // what this page lends the others: { go, route, reload, render, sendTo, search, focusList, uploading, locked, rows }
   let now = null;  // around: { frames, caps, mid, active, marked }
 
@@ -73,12 +73,13 @@ const Panes = (() => {
       now.names[side] = name;
       return h("section", { class: "pane-box", "data-side": side }, cap, f);
     };
-    const mid = (what, text, title, act) => h("button", { type: "button", id: "mid-" + what, title, onclick: act }, icon(ICON[what]), h("span", { text }));
+    // Symbols only (0.71, the user's wish); what they do is said by the mouse.
+    const mid = (what, title, act) => h("button", { type: "button", id: "mid-" + what, title, "aria-label": title, onclick: act }, icon(ICON[what]));
     el("two").replaceChildren(pane("left", to.l), h("div", { class: "pane-mid", role: "toolbar", "aria-label": T("Between the windows") },
-      mid("copy", T("Copy"), T("Copy what is marked into the other window"), () => across(false)),
-      mid("move", T("Move"), T("Move what is marked into the other window"), () => across(true)),
-      mid("swap", T("Swap"), T("Swap the two windows"), swap),
-      mid("same", T("Same folder"), T("Open the folder of this window in the other one, too"), () => send(other(now.active), hashOf(now.active) || "#"))), pane("right", to.r));
+      mid("copy", T("Copy what is marked into the other window"), () => across(false)),
+      mid("move", T("Move what is marked into the other window"), () => across(true)),
+      mid("swap", T("Swap the two windows"), swap),
+      mid("same", T("Open the folder of this window in the other one, too"), () => { send(other(now.active), hashOf(now.active) || "#"); focus(now.active); })), pane("right", to.r));
     document.documentElement.classList.add("two-open");
     el("two").hidden = false;
     el("two-search").hidden = false;
@@ -102,7 +103,7 @@ const Panes = (() => {
   }
 
   const send = (side, hash) => { const a = api(side); if (a) a.to(hash); };
-  function swap() { const l = hashOf("left") || "#", r = hashOf("right") || "#"; send("left", r); send("right", l); }
+  function swap() { const l = hashOf("left") || "#", r = hashOf("right") || "#"; send("left", r); send("right", l); focus(now.active); }
 
   async function across(moving) {
     const a = api(now.active), b = api(other(now.active));
@@ -129,6 +130,16 @@ const Panes = (() => {
     paint();
     now.frames[side].contentWindow.focus();
   }
+  // beside opens an address in the other window, or makes it the second one.
+  function beside(hash) {
+    if (inside) tell("put", hash); else location.hash = address(location.hash || "#", hash);
+  }
+  // step goes to a window with the keys: they work in its list at once.
+  function step(side) {
+    focus(side);
+    const a = api(side);
+    if (a) a.keys();
+  }
 
   // What the frames tell the page around.
   const heard = {
@@ -146,7 +157,10 @@ const Panes = (() => {
     panel: () => app.panel(),
     locked: () => app.locked(),
     find: () => el("two-search").focus(),
-    step: (side) => focus(other(side)),
+    step: (side) => step(other(side)),
+    put: (side, hash) => send(other(side), hash),
+    // A press or Esc in one window closes the menus of all three pages.
+    shut: (side) => { const b = api(other(side)), here = Menus.shut(); return !!(b && b.shut()) || here; },
     // The folder in the other window, for the menu of a row.
     beyond: (side) => { const b = api(other(side)); const r = b && b.route(); return r && r.vault ? r : null; },
   };
@@ -165,6 +179,8 @@ const Panes = (() => {
       search: (q) => app.search(q),
       searched: () => el("search").value,
       list: () => app.focusList(),
+      keys: () => { if (document.activeElement === document.body) app.focusList(); },
+      shut: () => Menus.shut(),
       reload: () => app.reload(),
       ended: (job) => Overview.ended(job),
       hint: () => el("search").placeholder,
@@ -204,7 +220,12 @@ const Panes = (() => {
     panel: () => tell("panel"),
     locked: () => tell("locked"),
     find: () => tell("find"),
-    step: () => tell("step"),
+    step: () => { if (inside) tell("step"); else if (now) step(document.activeElement === el("two-search") ? now.active : other(now.active)); },
+    // takesTab: Tab in the page around goes to a window, but not from its buttons.
+    takesTab: (t) => !!now && (t === document.body || t === el("two-search")),
+    shut: () => { if (inside) return !!tell("shut"); let was = false; if (now) for (const s of SIDES) { const a = api(s); if (a && a.shut()) was = true; } return was; },
+    // beside(): is there a place for another window? beside(hash): open it there.
+    beside: (hash) => (hash ? beside(hash) : inside || room()),
     beyond: () => tell("beyond") || null,
     reload: () => { for (const s of SIDES) { const a = api(s); if (a) a.reload(); } },
     again: () => { if (now) for (const s of SIDES) now.frames[s].contentWindow.location.reload(); },

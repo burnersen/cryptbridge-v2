@@ -47,7 +47,8 @@ const Player = (() => {
     finish();
     if (first && !(history.state && history.state.cb2Viewer)) history.pushState({ cb2Viewer: true }, "");
     const c = { vault, entry, list: (list || []).filter((e) => !e.dir), opts: Object.assign({}, opts), media: null, controls: null,
-      saved: 0, ended: false, closed: false, at: opts && opts.at };
+      saved: 0, ended: false, closed: false, at: opts && opts.at, cut: !!(opts && opts.cut) };
+    delete c.opts.cut;
     delete c.opts.at; // counts for this film only, not for the next one
     if (entry.kind !== "video") PlayerBar.bare(false);
     const kinds = steppable(entry.kind);
@@ -212,6 +213,7 @@ const Player = (() => {
     if (video) addSubtitles(c);
     el("viewer-cut").hidden = !video;
     el("viewer-thumb").hidden = el("viewer-overview").hidden = !video;
+    if (c.cut && video) { c.cut = null; m.autoplay = false; Cut.toggle(c); return; } // "Cut" in the menu of the row: at once, and it stands still
     m.play().catch(() => { /* autoplay refused: the user presses play */ });
   }
 

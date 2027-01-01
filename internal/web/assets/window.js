@@ -59,7 +59,7 @@ const Win = (() => {
     const now = JSON.stringify([I18N.lang(), vault, disks.map((d) => [d.id, d.name, d.space && d.space.free]), vaults.map((v) => [v.id, v.name])]);
     if (now === drawn) return;
     drawn = now;
-    const button = (id, kind, text, more) => h("button", { type: "button", class: id === vault ? "on" : "", "aria-current": id === vault ? "true" : undefined, title: more || text, onclick: () => { if (id !== vault || path) app.go(id, ""); } },
+    const button = (id, kind, text, more) => h("button", { type: "button", "data-place": id, class: id === vault ? "on" : "", "aria-current": id === vault ? "true" : undefined, title: more || text, onclick: () => { if (id !== vault || path) app.go(id, ""); } },
       app.icon(kind), h("span", { text }));
     const kinds = { stick: "stick", net: "net" };
     const list = [
@@ -76,24 +76,19 @@ const Win = (() => {
   // places: the favorites and the folders used last, under the button.
   function places(button) {
     const old = document.getElementById("places-menu");
-    if (old) { old.remove(); back(); return; }
+    if (old) { old.remove(); return; }
     const { favorites, recent } = Places.lists();
-    const item = (p, star) => h("button", { type: "button", role: "menuitem", title: p.where, onclick: () => { menu.remove(); back(); app.go(p.vault, p.path); } },
+    const item = (p, star) => h("button", { type: "button", role: "menuitem", title: p.where, "data-place": p.vault, "data-at": p.path, "data-what": "fav", onclick: () => { menu.remove(); app.go(p.vault, p.path); } },
       star ? h("span", { class: "menu-star", text: "★" }) : app.icon(p.plain ? "dir" : "vault"), h("span", { class: "menu-name" }, p.name, h("small", { text: p.where })));
     const menu = h("div", { id: "places-menu", class: "menu", role: "menu" },
       h("div", { class: "sheet-head" }, h("span", { class: "sheet-grip", "aria-hidden": "true" }), h("strong", { text: T("Favorites") })),
       favorites.length ? favorites.map((p) => item(p, true)) : h("p", { class: "menu-note", text: T("No favorites yet. The star beside the path makes one.") }),
       recent.length ? [h("div", { class: "menu-h", text: T("Used last") }), recent.map((p) => item(p, false))] : null);
     document.body.insertBefore(menu, el("sheet-back"));
-    const r = button.getBoundingClientRect(), view = Look.inView();
-    menu.style.top = Look.fromRect(r.bottom) + 4 + "px";
-    menu.style.left = Math.max(8, Math.min(Look.fromRect(r.left), Look.fromView(window.innerWidth) - menu.offsetWidth - 8)) + "px";
-    menu.style.maxHeight = Math.max(120, view[1] - Look.fromRect(r.bottom) - 14) + "px";
-    back();
+    Menus.place(menu, button);
     const first = menu.querySelector("button");
     if (first) first.focus();
   }
-  function closePlaces() { const m = document.getElementById("places-menu"); if (m) { m.remove(); back(); return true; } return false; }
 
   // ---------- the line at the bottom ----------
 
@@ -125,10 +120,7 @@ const Win = (() => {
     sub.classList.toggle("open", on);
     b.setAttribute("aria-expanded", String(on));
     if (!on || phone.matches) return;
-    const r = el("row-menu").getBoundingClientRect(), at = b.getBoundingClientRect();
-    const w = pop.offsetWidth, right = Look.fromRect(r.right) + 2, wide = Look.fromView(window.innerWidth);
-    pop.style.left = (right + w > wide - 8 ? Math.max(8, Look.fromRect(r.left) - w - 2) : right) + "px";
-    pop.style.top = Math.max(8, Math.min(Look.fromRect(at.top) - 6, Look.inView()[1] - pop.offsetHeight - 8)) + "px";
+    Menus.beside(pop, el("row-menu"), b);
   }
 
   // A sheet goes down with the finger.
@@ -161,9 +153,8 @@ const Win = (() => {
       bar();
       showSub(false);
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    document.addEventListener("click", (ev) => { const m = document.getElementById("places-menu"); if (m && !m.contains(ev.target)) closePlaces(); });
-    document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && closePlaces()) { ev.stopPropagation(); document.getElementById("bar-places").focus(); } }, true);
-    for (const id of ["menu", "row-menu"]) new MutationObserver(() => { back(); if (el("row-menu").hidden) showSub(false); }).observe(el(id), { attributes: true, attributeFilter: ["hidden"] });
+    new MutationObserver(back).observe(document.body, { childList: true }); // the menus that are made when they open
+    for (const id of ["menu", "row-menu", "new-pop"]) new MutationObserver(() => { back(); if (el("row-menu").hidden) showSub(false); }).observe(el(id), { attributes: true, attributeFilter: ["hidden"] });
     document.addEventListener("touchstart", drag, { passive: true });
     el("row-video").addEventListener("click", (ev) => { ev.stopPropagation(); showSub(!el("row-sub").classList.contains("open") || (mouse.matches && !phone.matches)); });
     el("row-video").addEventListener("keydown", (ev) => { if (ev.key === "ArrowRight") { showSub(true); const b = el("row-sub-pop").querySelector("button:not([hidden])"); if (b) b.focus(); } });
@@ -171,5 +162,5 @@ const Win = (() => {
     el("row-menu").addEventListener("mouseover", (ev) => { if ((mouse.matches && !phone.matches) && ev.target.closest("button")) showSub(!!ev.target.closest(".sub")); });
   }
 
-  return { init, show, place, bar, marked, free, closePlaces, phone: () => phone.matches };
+  return { init, show, place, bar, marked, free, phone: () => phone.matches };
 })();
