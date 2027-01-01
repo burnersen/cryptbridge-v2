@@ -28,6 +28,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"sync"
@@ -211,9 +212,13 @@ func (c childActivityWriter) Write(p []byte) (int, error) {
 // RunTool runs another helper program of this program (yt-dlp) the way
 // FFmpeg runs: no window, its children end with it, lowest priority, and
 // it is stopped after silence without a line of output, unless alive (may
-// be nil) says that it works all the same.
-func RunTool(ctx context.Context, stdout, stderr io.Writer, silence time.Duration, alive func() bool, dir, program string, args ...string) error {
-	return runChild(ctx, childOptions{Stdout: stdout, Stderr: stderr, Silence: silence, Alive: alive, Idle: true, Group: true, Dir: dir}, program, args...)
+// be nil) says that it works all the same. env (may be nil) is added to the
+// environment of this program.
+func RunTool(ctx context.Context, stdout, stderr io.Writer, silence time.Duration, alive func() bool, dir string, env []string, program string, args ...string) error {
+	if env != nil {
+		env = append(os.Environ(), env...)
+	}
+	return runChild(ctx, childOptions{Stdout: stdout, Stderr: stderr, Silence: silence, Alive: alive, Idle: true, Group: true, Dir: dir, Env: env}, program, args...)
 }
 
 // Adopt makes a child that another package started (CloudForge's core)
