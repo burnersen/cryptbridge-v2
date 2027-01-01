@@ -1284,7 +1284,11 @@
 
     Doubles.init({ vaults: () => vaults, vaultName });
     Computer.init({ go, icon });
-    DiskSearch.init({ search: () => searchAll(Search.query()), home: () => { home = NO_SEARCH; go("", ""); el("search").hidden = false; el("search").focus(); } });
+    DiskSearch.init({ search: () => searchAll(Search.query()), home: () => {
+      // The field once the start page is drawn: that empties it, and whoever typed at once typed for nothing.
+      window.addEventListener("hashchange", () => { el("search").hidden = false; el("search").focus(); }, { once: true });
+      goHome();
+    } });
     Places.init({ go, icon });
 
     el("lock-form").addEventListener("submit", submitLock);
