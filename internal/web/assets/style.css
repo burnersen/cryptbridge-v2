@@ -1275,6 +1275,19 @@ select.chip option { background: var(--card); color: var(--fg); }
 /* While one searches on the start page: only what was found. */
 #home-view:has(#home-hits-block:not([hidden])) :is(#first-steps, #tries) { display: none; }
 #home-hits-info { margin: 0 auto 0 12px; }
+.hits-where { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+.hits-where[hidden] { display: none; }
+.hits-where > * { flex: none; white-space: nowrap; }
+.hits-where select { width: auto; padding: 5px 8px; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--card); color: var(--fg); }
+/* With the disks there is more to say: a line of its own. */
+#home-hits-block .section-title:has(.hits-where:not([hidden])) { flex-wrap: wrap; row-gap: 4px; }
+#home-hits-block .section-title:has(.hits-where:not([hidden])) h2 { flex: 1 1 auto; }
+#home-hits-block .section-title:has(.hits-where:not([hidden])) #home-hits-info { order: 3; flex: 0 0 100%; margin: 0; }
+.computer-search { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); max-width: 760px; }
+.computer-search h3 { margin: 0 0 6px; }
+.disk-search-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 10px; }
+.disk-search-line .ghost { padding: 6px 12px; font-size: 13.5px; }
+@media (pointer: coarse) { .disk-search-line .ghost, .hits-where > * { min-height: 44px; } }
 .entry > .in { padding-left: 6px; }
 /* A phone has little room: while one searches, the bar at the top keeps only
    the name and the menu beside the field and its buttons. */
@@ -1282,6 +1295,8 @@ select.chip option { background: var(--card); color: var(--fg); }
   .topbar:has(.search-bar:not([hidden])) :is(#add-vault-button, #theme-button, .lang) { display: none; }
 }
 @media (max-width: 700px) {
+  #disks-check .long { display: none; }
+  #disks-check { min-width: 44px; }
   #home-hits-block .section-title { flex-wrap: wrap; }
   #home-hits-info { order: 3; flex: 0 0 100%; margin: 0; }
 }

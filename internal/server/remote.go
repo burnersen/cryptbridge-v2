@@ -380,6 +380,8 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"GET /api/jobs":               s.apiJobs,
 		"GET /api/space":              rm.apiSpace,
 		"GET /api/disks":              s.apiDisks, // 0.60, the user's choice
+		"GET /api/disks/search":       s.apiDiskSearch,
+		"POST /api/disks/check":       requireJSON(s.apiCheckDisks),
 		"POST /api/vaults/count":      requireJSON(rm.apiCount),
 		"POST /api/vaults/count/stop": requireJSON(rm.apiCountStop),
 		"POST /api/jobs/cancel":       requireJSON(s.apiCancelJob),

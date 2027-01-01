@@ -46,6 +46,9 @@ type Options struct {
 	// DiskRoot is for tests only: this folder is the one disk of "This
 	// computer", so none of them ever deletes on a real one.
 	DiskRoot string
+	// IndexDisks: the search may read the disks of this computer
+	// (diskindex.go). Never in a test without a DiskRoot.
+	IndexDisks bool
 }
 
 // App is the program's state.
@@ -81,6 +84,17 @@ type App struct {
 	// computer in pieces before they go into the vault (server: parts.go).
 	// Set once at the start, before any request.
 	arriving func() map[string]int
+
+	// The search over the disks (diskindex.go): diskMu keeps its changes
+	// one at a time, the values are under mu.
+	diskMu     sync.Mutex
+	diskPoke   chan struct{}
+	diskSearch DiskSearch
+	diskBusy   func() bool
+	searched   []searchedDisk
+	skipped    map[string]string // left out, and the kind
+	diskWatch  sync.Once
+	diskEnd    bool // under diskMu
 }
 
 // SetArriving tells the status where to count the files arriving in
@@ -97,7 +111,7 @@ func (a *App) arrivingNow() map[string]int {
 // New makes the app. ctx lives as long as the program.
 func New(ctx context.Context, opt Options, log *slog.Logger) *App {
 	return &App{ctx: ctx, opt: opt, log: log, now: time.Now, open: map[string]*drive.Drive{},
-		mounts: map[string]*mount.Mounted{}, driveErrs: map[string]*Problem{}, runs: map[string]*driveRun{}, identify: folderid.Of}
+		mounts: map[string]*mount.Mounted{}, driveErrs: map[string]*Problem{}, runs: map[string]*driveRun{}, identify: folderid.Of, diskPoke: make(chan struct{}, 1)}
 }
 
 // MountDir is the folder the drives go into on Linux ("" elsewhere).
@@ -182,6 +196,7 @@ func (a *App) opened(k *keyring.Keyring) error {
 	a.mu.Unlock()
 	a.log.Info("keyring opened", "vaults", len(k.Data().Vaults), "remotes", len(k.Data().Remotes))
 	a.watching.Do(func() { go a.watch() })
+	a.diskWatch.Do(func() { go a.watchDiskSearch() })
 	go a.autoConnect(k.Data())
 	a.mu.Lock()
 	then := a.whenOpen
@@ -263,6 +278,7 @@ func (a *App) ResetMaster() error {
 // Close removes the drives and ends all opened vaults (waits briefly for
 // running writes).
 func (a *App) Close() {
+	a.endDiskSearch()
 	a.mountMu.Lock()
 	a.closed = true
 	a.mu.Lock()

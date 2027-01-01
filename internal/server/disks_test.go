@@ -432,6 +432,13 @@ func TestDisksForAdministratorsOnly(t *testing.T) {
 		}
 		code, _ := d.get("/api/disks")
 		look("disks", code)
+		code, _ = d.get("/api/disks/search")
+		look("search over the computer", code)
+		code, _ = d.post("/api/disks/check", map[string]any{})
+		look("check", code)
+		if code, _ = d.post("/api/disks/search", map[string]any{"on": true}); code == http.StatusOK {
+			t.Errorf("%s switches the search over the computer", name)
+		}
 		code, _ = d.get("/api/list?" + url.Values{"vault": {testDisk}, "path": {base}}.Encode())
 		look("list", code)
 		for _, file := range []string{"/a.txt", "/ticked.txt"} {

@@ -49,6 +49,9 @@ type fakeAutostart struct{ on bool }
 func (f *fakeAutostart) Enabled() (bool, error) { return f.on, nil }
 func (f *fakeAutostart) Set(on bool) error      { f.on = on; return nil }
 
+// indexDisks: the pages made now read their disk for the search.
+var indexDisks bool
+
 func start(t *testing.T) *page { return startWith(t, nil) }
 
 func startWith(t *testing.T, auto Autostart) *page { return startIn(t, t.TempDir(), auto) }
@@ -65,7 +68,7 @@ func startIn(t *testing.T, dir string, auto Autostart) *page {
 	log := slog.New(slog.DiscardHandler)
 	ctx, cancel := context.WithCancel(context.Background())
 	// The disk of the tests is the folder of this one test.
-	a := app.New(ctx, app.Options{DataDir: dir, CacheMax: 1 << 30, MountDir: filepath.Join(dir, "drives"), DiskRoot: filepath.Dir(t.TempDir())}, log)
+	a := app.New(ctx, app.Options{DataDir: dir, CacheMax: 1 << 30, MountDir: filepath.Join(dir, "drives"), DiskRoot: filepath.Dir(t.TempDir()), IndexDisks: indexDisks}, log)
 	s, err := New(Options{Port: port, DataDir: dir, Version: "test", Autostart: auto}, a, log)
 	if err != nil {
 		t.Fatal(err)

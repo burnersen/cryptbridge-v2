@@ -5,8 +5,12 @@
 package disks
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -47,25 +51,69 @@ func find(own func(string) bool) []Place {
 	return out
 }
 
+// Drives says which letters there are, without asking a disk: when it is the
+// same as before, no drive came or went.
+func Drives() string {
+	mask, err := windows.GetLogicalDrives()
+	return fmt.Sprint(mask, err)
+}
+
+// Networks is for Linux: here every network drive is a disk of its own.
+func Networks() []string { return nil }
+
 // Exists reports whether root is a drive of this computer now.
 func Exists(root string) bool {
 	mask, err := windows.GetLogicalDrives()
 	return err == nil && len(root) == 3 && root[0] >= 'A' && root[0] <= 'Z' && mask&(1<<(root[0]-'A')) != 0
 }
 
-func label(p Place) string {
-	if p.Kind == Home {
-		return ""
-	}
+// describe adds what the volume says about itself.
+func describe(p *Place) {
 	root, err := windows.UTF16PtrFromString(p.Root)
 	if err != nil {
-		return ""
+		return
 	}
-	var name [windows.MAX_PATH + 1]uint16
-	if err := windows.GetVolumeInformation(root, &name[0], uint32(len(name)), nil, nil, nil, nil, 0); err != nil {
-		return ""
+	var name, system [windows.MAX_PATH + 1]uint16
+	var serial uint32
+	if err := windows.GetVolumeInformation(root, &name[0], uint32(len(name)), &serial, nil, nil, &system[0], uint32(len(system))); err != nil {
+		return
 	}
-	return windows.UTF16ToString(name[:])
+	if p.Kind != Home {
+		p.Label = windows.UTF16ToString(name[:])
+	}
+	p.Serial = fmt.Sprintf("%08x", serial)
+	// The drives of clouds and of other programs have systems of their own.
+	if !slices.Contains([]string{"NTFS", "REFS", "FAT", "FAT32", "EXFAT"}, strings.ToUpper(windows.UTF16ToString(system[:]))) {
+		p.Slow = true
+	}
+	p.Unplugs = p.Unplugs || onUSB(p.Root)
+}
+
+// onUSB reports whether the drive is plugged in: an external hard disk says
+// it is a fixed one. No right is needed to ask.
+func onUSB(root string) bool {
+	name, err := windows.UTF16PtrFromString(`\\.\` + strings.TrimSuffix(root, `\`))
+	if err != nil {
+		return false
+	}
+	h, err := windows.CreateFile(name, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(h)
+	const queryProperty = 0x2d1400 // IOCTL_STORAGE_QUERY_PROPERTY
+	var question [3]uint32         // StorageDeviceProperty, PropertyStandardQuery
+	var answer [256]uint32         // STORAGE_DEVICE_DESCRIPTOR: BusType is its eighth number
+	var n uint32
+	if err := windows.DeviceIoControl(h, queryProperty, (*byte)(unsafe.Pointer(&question)), uint32(unsafe.Sizeof(question)),
+		(*byte)(unsafe.Pointer(&answer)), uint32(unsafe.Sizeof(answer)), &n, nil); err != nil || n < 32 {
+		return false
+	}
+	switch answer[7] {
+	case 4, 7, 12, 13: // FireWire, USB, SD, MMC
+		return true
+	}
+	return false
 }
 
 // Space tells the room of the disk the folder path lies on.
