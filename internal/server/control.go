@@ -39,7 +39,7 @@ func (s *Server) ctlStatus(w http.ResponseWriter, r *http.Request) {
 		Setup:    !s.app.HasKeyring(),
 		Unlocked: s.app.Unlocked(),
 		Service:  s.opt.Service,
-		URL:      s.guard.URL(),
+		URL:      s.Address(),
 		MountDir: s.app.MountDir(),
 		Vaults:   []control.Vault{},
 		Remote:   s.remoteView(),

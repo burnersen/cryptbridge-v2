@@ -88,13 +88,13 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 		OpenIn:    text("Open in", "Öffnen in"),
 		Browsers:  browserChoices(),
 		OnOpen: func() {
-			if r := now(); r.URL != "" {
-				openBrowser(r.URL, r.Browser(), quiet)
+			if r := now(); r.Page != nil {
+				openBrowser(r.Page(), r.Browser(), quiet)
 			}
 		},
 		OnOpenIn: func(id string) {
-			if r := now(); r.URL != "" {
-				openBrowser(r.URL, id, quiet)
+			if r := now(); r.Page != nil {
+				openBrowser(r.Page(), id, quiet)
 			}
 		},
 		OnLock: func() {
@@ -111,7 +111,7 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 				return
 			}
 			if r.Quit() {
-				openBrowser(r.URL, r.Browser(), quiet)
+				openBrowser(r.Page(), r.Browser(), quiet)
 			}
 		},
 		AutostartOn: func() bool {

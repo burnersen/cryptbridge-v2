@@ -152,6 +152,7 @@ func (s *Server) positionsMoved(fromVault, from, toVault, to string) {
 		}
 	}
 	s.app.TicksMoved(fromVault, drive.MustClean(from), toVault, to)
+	s.placesMoved(fromVault, drive.MustClean(from), toVault, to)
 }
 
 // startJob answers with the id of a new job.
@@ -514,7 +515,9 @@ func (s *Server) apiSizes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), countTime)
+	// Counted to the end also when the page went on (0.67, app.js leaving):
+	// the count is kept, so the next look at this folder has it at once.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), countTime)
 	defer cancel()
 	out := map[string]drive.Count{}
 	for _, p := range req.Paths {

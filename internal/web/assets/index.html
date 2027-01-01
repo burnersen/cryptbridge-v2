@@ -44,6 +44,8 @@
   <script src="/assets/repair.js" defer></script>
   <script src="/assets/doubles.js" defer></script>
   <script src="/assets/computer.js" defer></script>
+  <script src="/assets/places.js" defer></script>
+  <script src="/assets/keys.js" defer></script>
   <script src="/assets/cut.js" defer></script>
   <script src="/assets/fetch.js" defer></script>
   <script src="/assets/servers.js" defer></script>
@@ -98,6 +100,16 @@
         <div id="continue-block" hidden>
           <div class="section-title"><h2 data-t>Continue watching</h2><button type="button" id="continue-clear" class="ghost" data-t>Clear the list</button></div>
           <ul id="continue-list" class="continue"></ul>
+        </div>
+        <div id="places-block" class="none">
+          <div id="favorites-part" hidden>
+            <div class="section-title"><h2 data-t>Favorites</h2><button type="button" id="favorites-arrange" class="ghost" data-t>Arrange</button></div>
+            <ul id="favorites-list" class="cards fav-cards"></ul>
+          </div>
+          <div id="recent-part" hidden>
+            <div class="section-title"><h2 data-t>Used last</h2><button type="button" id="recent-clear" class="ghost" data-t>Clear the list</button></div>
+            <ul id="recent-list" class="recent"></ul>
+          </div>
         </div>
         <div id="first-steps" hidden></div>
         <div id="vaults-block">
@@ -198,6 +210,7 @@
     <button type="button" role="menuitem" id="menu-doubles" data-change data-t>Find duplicates</button>
     <button type="button" role="menuitem" id="menu-shrink" data-change data-t>Converting videos</button>
     <button type="button" role="menuitem" id="menu-look" data-t>Appearance</button>
+    <button type="button" role="menuitem" id="menu-keys" data-t>Keyboard shortcuts</button>
     <button type="button" role="menuitem" id="menu-settings" data-owner data-t>Settings</button>
     <button type="button" role="menuitem" id="menu-update" data-owner data-t>Updates</button>
     <button type="button" role="menuitem" id="menu-install" data-t hidden>Install as app</button>
@@ -208,6 +221,9 @@
   <div id="row-menu" class="menu" role="menu" hidden>
     <button type="button" role="menuitem" id="row-open" data-t>Open</button>
     <button type="button" role="menuitem" id="row-folder" data-t hidden>Open the folder</button>
+    <button type="button" role="menuitem" id="row-fav" hidden></button>
+    <button type="button" role="menuitem" id="row-with" hidden></button>
+    <button type="button" role="menuitem" id="row-show" hidden></button>
     <button type="button" role="menuitem" id="row-link" data-t>Copy link</button>
     <button type="button" role="menuitem" id="row-download" data-t>Download</button>
     <button type="button" role="menuitem" id="row-overview" data-t hidden>Overview</button>

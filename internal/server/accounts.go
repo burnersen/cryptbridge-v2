@@ -136,6 +136,7 @@ func (s *Server) apiRemoveAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.forgetLook(req.ID)
+	s.forgetPlaces(req.ID)
 	if err := s.keepSearches(req.ID, nil); err != nil {
 		s.log.Warn("the searches of a removed account stay in the settings", "err", err)
 	}

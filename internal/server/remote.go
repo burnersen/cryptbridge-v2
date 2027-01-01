@@ -309,6 +309,8 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"GET /api/search":          s.apiSearch,
 		"GET /api/searches":        s.apiSearches,
 		"POST /api/searches":       requireJSON(s.apiSetSearches),
+		"GET /api/places":          s.apiPlaces,
+		"POST /api/places":         requireJSON(s.apiSetPlaces),
 		"POST /api/refresh":        requireJSON(s.apiRefresh),
 		"POST /api/open":           requireJSON(s.apiOpen),
 		"POST /api/link":           requireJSON(s.apiLink),

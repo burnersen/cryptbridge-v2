@@ -303,6 +303,42 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .folder-bar .check { white-space: nowrap; align-items: center; }
 .section-title .ghost { padding: 4px 10px; font-size: 13px; }
 :root[data-resume="hidden"] #continue-block { display: none; }
+/* A menu higher than the window scrolls (0.67). */
+.menu { overflow-y: auto; overscroll-behavior: contain; }
+.menu > * { flex: none; }
+/* The keys (0.67, keys.js). */
+.dialog:has(.keys-groups) { width: min(820px, 100%); }
+.keys-groups { columns: 2; column-gap: 28px; }
+.keys-groups section { break-inside: avoid; margin-bottom: 14px; }
+.keys-groups h3 { margin: 0 0 6px; font-size: 14px; }
+.keys-groups dl { display: grid; grid-template-columns: minmax(104px, max-content) 1fr; gap: 5px 12px; margin: 0; font-size: 13.5px; align-items: baseline; }
+.keys-groups dt { display: flex; flex-wrap: wrap; gap: 4px; max-width: 190px; }
+.keys-groups dd { margin: 0; color: var(--muted); }
+.keys-groups kbd { font: 600 12px var(--font); background: var(--navy-soft); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+@media (max-width: 760px) { .keys-groups { columns: 1; } }
+/* Favorites and the folders used last (0.67, places.js). */
+#places-block.none { display: none; }
+#places-block:not([hidden]) { margin-bottom: 22px; }
+#places-block h2 { margin: 0; }
+#favorites-part:not([hidden]) + #recent-part { margin-top: 20px; }
+.fav-cards { grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 10px; margin-top: 10px; }
+.fav-card { padding: 10px 8px 10px 14px; gap: 2px; }
+.fav-card .title { font-size: 15px; }
+.fav-card .where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.star { border: 0; background: transparent; color: var(--muted); font-size: 19px; line-height: 1; padding: 4px 8px; border-radius: 7px; flex: none; }
+.star:hover { background: var(--navy-soft); }
+.crumbs .star { font-weight: 400; color: var(--muted); max-width: none; }
+.star.on, .crumbs .star.on { color: var(--warn); }
+.recent { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 10px 0 0; padding: 0; }
+.recent li { min-width: 0; max-width: 100%; }
+.recent button { display: flex; align-items: center; gap: 7px; max-width: min(280px, 100%); }
+.recent button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent svg { width: 17px; height: 17px; flex: none; stroke: var(--navy); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fav-order li { display: flex; align-items: center; gap: 6px; }
+.fav-order .fav-name { flex: 1; min-width: 0; }
+.fav-order input { width: 100%; }
+.fav-order .muted { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 560px) { .fav-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* The table of a folder (0.30: the one view, as in a file manager): every
    entry one row; box or icon, name, row symbols, type, date, size, menu.
    The widths of type, date and size come from browse.js (--w-type ...;

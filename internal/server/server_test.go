@@ -84,7 +84,7 @@ func startIn(t *testing.T, dir string, auto Autostart) *page {
 // enter opens the address with the key, as the browser does on start.
 func (p *page) enter() {
 	p.t.Helper()
-	if code, _ := p.get(strings.TrimPrefix(p.srv.URL(), p.base)); code != http.StatusOK {
+	if code, _ := p.get(strings.TrimPrefix(p.srv.guard.URL(), p.base)); code != http.StatusOK {
 		p.t.Fatalf("entering with the key: %d", code)
 	}
 }

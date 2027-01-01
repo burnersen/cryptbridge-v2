@@ -36,6 +36,9 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Vaults: add, create, check, profiles | `internal/vault/*`, `internal/app/vaults.go`, `internal/tuning/tuning.go`, `internal/server/api.go` | `dialogs.js` | `internal/vault/*_test.go` |
 | Folders without encryption, trash of the computer | `internal/app/folders.go`, `internal/drive/plain.go`, `internal/recycle/*` | `dialogs.js` (`addFolder`), `files.js` (`toTrash`), `app.js` (`drawCards`) | `folders_test.go`, `plain_test.go`, `internal/recycle/*_test.go` |
 | This computer: all disks, without setting anything up | `internal/disks/*` (which there are), `internal/app/disks.go` (opens them, `IsDisk`), `internal/drive/disk.go` (links, hidden files, what is guarded), `internal/server/api.go` (`apiDisks`) | `computer.js`, `files.js` (`pickTarget`, `removeFiles`), `app.js` (`hiddenButton`) | `internal/disks/*_test.go`, `internal/server/disks_test.go`, in a browser: `internal/web/test/computer.browser.js` |
+| Favorites, folders used last | `internal/server/places.go` (sealed, by account) | `places.js`, `app.js` (`crumbs`, `showHome`), `files.js` (row menu, `pickTarget`) | `places_test.go`, in a browser: `internal/web/test/places.browser.js` |
+| Show in Explorer, open with another program | `internal/reveal/*`, `internal/app/localpath.go`, `internal/server/local.go` (only on the page of the computer itself) | `places.js` (`local`) | `local_test.go`, `internal/reveal/reveal_windows_test.go` |
+| Keyboard shortcuts | | `keys.js` (the list), `app.js` (`keys`), `browse.js` (`step`), `files.js`, `player.js`, `picture.js`, `cut.js` (`key`) | every new key gets its line in `keys.js` |
 | Cloud connections, own apps, sign in | `internal/rcloneconf/*` (`services.go` the app table, `mega.go`, `signinlink.go`), `internal/app/remotes.go`, `cloudapps.go`, `asks.go`, `mega.go`, `remotespace.go`, `internal/server/signinaway.go` | `dialogs.js`, `cloudapps.js` | `asks_test.go`, `signinaway_test.go`, `docs/own-apps.md` |
 | Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `partial.go`, `trash.go`, `openonce.go`, `plain.go`, `disk.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
 | Search | `internal/drive/query.go` (what can be typed), `index.go` (names, sizes and dates of the vault in memory), `search.go`, `internal/server/search.go`, `internal/app/app.go` (`indexStore`) | `search.js` (field and buttons), `app.js` (`search`, `searchAll`, `searchHelp`) | `query_test.go`, `index_test.go`, `search_test.go`, `search_check.js` |
@@ -111,6 +114,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `rcloneconf` | rclone's configuration in memory, services, MEGA, sign-in links |
 | `repair` | what is wrong with a video and how it is put right; the same copy as in VideoCatcher and ShrinkForge |
 | `report` | the problem report, cleaned |
+| `reveal` | shows a file in the file manager of this computer, opens it with another program |
 | `rescue` | the embedded rescue file |
 | `server` | the web page, guard, API, streams, WebDAV, jobs (see below) |
 | `sheet` | draws the overview of a film |
@@ -164,6 +168,8 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `convert.js`, `cut.js`, `shrink.js`, `repair.js`, `overview.js`, `cleanname.js`, `fetch.js` | the FFmpeg and yt-dlp features |
 | `doubles.js` | finding duplicates |
 | `computer.js` | "This computer": its card, the view of the drives |
+| `places.js` | favorites, the folders used last, the other programs of this computer |
+| `keys.js` | the list of the keys |
 
 ### Other folders
 
@@ -191,6 +197,8 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | `/api/files/names/*` | `cleanname.go` |
 | `/api/files/mp4`, `/api/ffmpeg` | `convert.go`; `/api/ffmpeg/install` in `live.go` |
 | `/api/files/cut` | `cut.go` |
+| `/api/places` | `places.go` |
+| `/api/local...` | `local.go` |
 | `/api/disks` | `api.go` (`apiDisks`) |
 | `/api/doubles` (`/look`) | `doubles.go` |
 | `/api/shrink/*` | `shrink.go` |

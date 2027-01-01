@@ -122,6 +122,18 @@ func (d *Drive) diskPath(p string) string {
 	return fullPath(d.plain, p)
 }
 
+// LocalPath is the same for the other programs of this computer; the folder
+// of the program stays closed.
+func (d *Drive) LocalPath(p string) (string, error) {
+	if !d.Plain() {
+		return "", ErrNotFound
+	}
+	if d.closed(p) {
+		return "", d.refused()
+	}
+	return d.diskPath(p), nil
+}
+
 // deletePlain puts one file or folder into the trash of the computer, or
 // deletes it where there is none. Whoever asks the user before says which
 // of both it will be (recycle.Has).
