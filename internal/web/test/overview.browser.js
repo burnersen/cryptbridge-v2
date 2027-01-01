@@ -372,6 +372,11 @@ async function phone(browser, desktop, way, viewport) {
   const box = await tile.boundingBox();
   assert.ok(box.width >= 140 && box.height >= 80, "large enough for a finger: " + JSON.stringify(box));
   const sec = secondsOf(await tile.locator("span").last().textContent());
+  // tap() scrolls the picture into view and taps within a millisecond of it.
+  // Chromium then sometimes makes no click of the tap (pointer and touch
+  // arrive, seen in the log of 0.68). A hand sees the picture first.
+  await tile.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
   await tile.tap();
   await plays(page, sec);
   await page.locator("#viewer-overview").scrollIntoViewIfNeeded();
