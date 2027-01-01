@@ -397,12 +397,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 /* Preview pictures (0.30, thumbs.js): a small picture where the symbol
    stands, a larger one beside it while the pointer rests on it. */
 :root { --row-h: 34px; --row-pad: 3px; --thumb-w: 42px; --thumb-h: 28px; }
-/* Size of the rows (Appearance, 0.30.1): the preview picture grows with them. */
-:root[data-rows="small"] { --row-h: 28px; --row-pad: 1px; --thumb-w: 34px; --thumb-h: 22px; }
-:root[data-rows="large"] { --row-h: 52px; --row-pad: 4px; --thumb-w: 72px; --thumb-h: 44px; }
-:root[data-rows="huge"] { --row-h: 84px; --row-pad: 5px; --thumb-w: 128px; --thumb-h: 74px; }
-:root[data-rows="large"] .entry, :root[data-rows="huge"] .entry { font-size: 15px; }
-:root[data-rows="small"] .entry { font-size: 13.5px; }
+/* The size of the rows, and all that goes with it, comes from look.js (dense). */
 :root:not([data-thumbs="off"]) { --c1: calc(var(--thumb-w) + 6px); }
 .entry > .thumb { display: grid; place-items: center; width: var(--thumb-w); height: var(--thumb-h); border-radius: 4px; overflow: hidden; }
 .entry > .thumb.has-pic { background: var(--stage); box-shadow: 0 0 0 1px var(--border); }
@@ -437,7 +432,7 @@ body { min-height: calc(100vh / var(--zoom, 1)); padding-bottom: env(safe-area-i
 .col-grip::after { content: ""; position: absolute; left: 5px; top: 25%; bottom: 25%; width: 2px; border-radius: 1px; background: var(--border); }
 .col-grip:hover::after, .col-resizing .col-grip::after { background: var(--navy); }
 .col-resizing, .col-resizing * { cursor: col-resize !important; user-select: none; }
-.col-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 25; min-width: 190px; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-s); box-shadow: 0 8px 28px rgba(0, 0, 0, .18); font-weight: 400; }
+.col-menu { gap: 4px; padding: 10px 12px; }
 .col-menu-title { font-weight: 650; margin-bottom: 2px; }
 .col-menu .check { margin: 0; }
 .col-menu .link { align-self: flex-start; padding: 4px 0 0; }
@@ -1123,10 +1118,6 @@ html { touch-action: pan-x pan-y; }
 .folder-tools .icon-only { width: 38px; padding: 0; font-size: 18px; line-height: 1; }
 .new-menu { position: relative; }
 .new-menu .new-button { font-weight: 650; white-space: nowrap; }
-.new-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 220px; display: flex; flex-direction: column; padding: 6px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-s); box-shadow: 0 8px 28px rgba(0, 0, 0, .18); }
-.new-pop[hidden] { display: none; }
-.new-pop button { text-align: left; border: 0; background: transparent; color: var(--fg); padding: 10px 12px; border-radius: 6px; }
-.new-pop button:hover, .new-pop button:focus-visible { background: var(--navy-soft); }
 @media (max-width: 700px) {
   .folder-bar { flex-direction: column; align-items: stretch; }
   .folder-tools { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "new sel deep fresh"; gap: 8px; }
@@ -1473,7 +1464,7 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
 .menu-name small { display: block; max-width: 300px; overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .menu-star { width: 18px; text-align: center; color: var(--warn); }
 #row-menu { min-width: 270px; }
-#row-menu .act-icon, #places-menu svg { width: 17px; height: 17px; flex: none; color: var(--navy); stroke: currentColor; fill: none; stroke-width: 1.8; }
+#row-menu .act-icon, #new-pop .act-icon, #ctx-menu .act-icon, #places-menu svg { width: 17px; height: 17px; flex: none; color: var(--navy); stroke: currentColor; fill: none; stroke-width: 1.8; }
 #row-menu .danger .act-icon { color: inherit; }
 .sub[hidden] { display: none; }
 .sub > button { width: 100%; }
@@ -1489,7 +1480,7 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
 .two-open body { overflow: hidden; }
 .two-open #main-view { display: flex; flex-direction: column; height: calc(100vh / var(--zoom, 1)); height: calc(100dvh / var(--zoom, 1)); }
 .two-open #main-view > .content, .two-open .topbar .search { display: none; }
-.two-open .two { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 98px minmax(0, 1fr); padding: 12px 14px; }
+.two-open .two { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) calc(52px * var(--k)) minmax(0, 1fr); padding: 12px 14px; }
 .two-open .two-search { display: block; flex: 1; min-width: 180px; max-width: 460px; width: auto; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .18); color: var(--on-navy); }
 .two-search::placeholder { color: rgba(255, 255, 255, .65); }
 .pane-box { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border: 2px solid color-mix(in srgb, var(--muted) 70%, var(--card)); border-radius: 12px; background: var(--card); }
@@ -1499,8 +1490,8 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
 .pane-box.on .pane-cap { background: var(--navy); color: var(--on-navy); }
 .pane-box iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--card); }
 .pane-box iframe.full { position: fixed; inset: 0; z-index: 50; width: 100%; height: 100%; }
-.pane-mid { display: flex; flex-direction: column; justify-content: center; gap: 9px; padding: 0 8px; }
-.pane-mid button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 2px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--fg); font-size: 11.5px; font-weight: 650; line-height: 1.25; text-align: center; cursor: pointer; }
+.pane-mid { display: flex; flex-direction: column; justify-content: center; gap: 9px; padding: 0 6px; }
+.pane-mid button { display: grid; place-items: center; height: calc(40px * var(--k)); padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--fg); cursor: pointer; }
 .pane-mid button:hover { border-color: var(--navy); }
 .pane-mid svg { width: 22px; height: 22px; }
 .pane-mid button.ready { border-color: var(--amber); }
@@ -1513,8 +1504,10 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
 .pane .win-foot { margin: auto 0 0; }
 .pane .win-foot::after { border-width: 1px 0 0; border-radius: 0; }
 .pane .search-bar { padding: 8px 10px; }
-.pane { --w-type: 0px !important; }
-.pane :is(.entry > .type, .entry-head .col-type) { display: none; }
+@media (max-width: 760px) {
+  .pane { --w-type: 0px !important; }
+  .pane :is(.entry > .type, .entry-head .col-type) { display: none; }
+}
 .pane .folder-bar { flex-direction: row; }
 .pane .folder-tools { display: flex; }
 .pane #select-button { display: none; } /* the boxes of the rows mark */
@@ -1533,7 +1526,6 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
 .phone .topbar .actions .tool { height: 40px; }
 .phone .on-phone { display: revert !important; }
 .phone .win-phone { display: grid !important; }
-.phone .new-pop .win-phone { display: block !important; }
 .phone .win-slot:not(:empty) { display: flex !important; align-items: center; }
 .phone .win-title small { display: flex !important; font-size: 12px; opacity: .88; white-space: nowrap; }
 .phone .win-title small > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
@@ -1550,7 +1542,6 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
 .phone .win-slot .star { font-size: 24px; }
 .phone .win-slot .new-button { font-size: 27px; font-weight: 400; line-height: 1; }
 .phone .win-slot .new-button > span:last-child { display: none; }
-.phone .new-pop { left: auto; right: 0; z-index: 25; }
 .phone .drive-bar { flex-wrap: nowrap; gap: 7px; padding: 6px 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .phone .drive-bar::-webkit-scrollbar { display: none; }
 .phone .drive-bar button { flex: none; min-height: 32px; padding: 4px 12px; border-radius: 99px; }
@@ -1616,3 +1607,58 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
   .phone #win-select .ghost { padding-inline: 8px; font-size: 13px; }
 }
 .pane .search-bar { background: var(--navy); }
+
+/* ---------- Menus that always show whole (0.71, menus.js) ---------- */
+.menu[hidden] { display: none; }
+:is(#new-pop, #ctx-menu) button { display: flex; align-items: center; gap: 10px; }
+:is(#new-pop, #ctx-menu) button[hidden], html:not(.phone) #new-refresh { display: none; }
+html:not(.phone) :is(.menu, .sub, .sub-pop) > button { white-space: nowrap; }
+.menu.tight { padding: 3px; }
+.menu.tight button { padding-top: 3px; padding-bottom: 3px; }
+.menu.tight hr { margin: 2px 8px; }
+/* Still too high: two columns. */
+.menu.wide { max-width: calc(100% - 16px); box-sizing: border-box; display: grid; grid-template-columns: auto auto; column-gap: 4px; }
+.menu.wide .menu-key { display: none; }
+html:not(.phone) .menu.wide button { white-space: normal; padding-inline: 8px; font-size: 12.5px; }
+.menu.wide > :is(hr, .menu-h, .menu-note, .menu-servers, .sheet-head, .lang) { grid-column: 1 / -1; }
+
+/* ---------- How close everything stands (0.71, the user's wish) ----------
+   One slider in the last line of the folder sets the height of a row;
+   look.js works out --k (letters, symbols) and --kp (the room between), so
+   bars, buttons and menus go with it. Both are 1 from the normal height on,
+   and a phone keeps its own sizes. */
+:root { --k: 1; --kp: 1; --row-f: 14px; }
+html:not(.phone) {
+  --win-gap: calc(12px * var(--kp));
+}
+html.pane { --win-gap: 0px; }
+html:not(.phone) .entry { font-size: var(--row-f); padding-block: var(--row-pad); }
+html:not(.phone) .entry > :is(.type, .date, .size), html:not(.phone) .entry .when { font-size: calc(12.5px * var(--k)); }
+html:not(.phone) .entry .icon { width: calc(18px * var(--k)); height: calc(18px * var(--k)); }
+html:not(.phone) .entry .pick-box { width: calc(18px * var(--k)); height: calc(18px * var(--k)); }
+html:not(.phone) .entry > :is(.more, .quick) { margin-block: -4px; }
+html:not(.phone) .entry-head { padding-block: calc(4px * var(--kp)); }
+html:not(.phone) .entry-head .col { padding-block: calc(4px * var(--kp)); font-size: calc(12.5px * var(--k)); }
+html:not(.phone) .win-cap { height: calc(42px * (.3 + .7 * var(--kp))); border-radius: 10px 10px 0 0; }
+html:not(.phone) .win-title strong, .pane-cap strong { font-size: calc(15px * var(--k)); }
+html:not(.phone) .win-two { padding-block: calc(4px * var(--kp)); font-size: calc(13px * var(--k)); }
+html:not(.phone) .drive-bar { gap: calc(6px * var(--kp) + 1px); padding-block: calc(8px * var(--kp)); }
+html:not(.phone) .drive-bar button { padding: calc(5px * var(--kp)) calc(11px * var(--k)); font-size: calc(13px * var(--k)); line-height: 1.35; }
+html:not(.phone) #folder-view .crumbs { padding-block: calc(6px * var(--kp)); font-size: calc(14px * var(--k)); }
+html:not(.phone) #folder-view .crumbs button { padding-block: calc(4px * var(--kp)); }
+html:not(.phone) #folder-view .folder-bar { padding-block: calc(5px * var(--kp)); }
+html:not(.phone) #folder-view .folder-tools :is(.ghost, #deep-label) { min-height: calc(32px * (.4 + .6 * var(--kp))); font-size: calc(13.5px * var(--k)); }
+html:not(.phone) #folder-view .up-row { line-height: 1.3; padding-block: calc(5px * var(--kp)); font-size: calc(14px * var(--k)); }
+html:not(.phone) .win-foot { min-height: calc(34px * (.45 + .55 * var(--kp))); padding-block: calc(5px * var(--kp)) calc(7px * var(--kp)); font-size: calc(13px * var(--k)); }
+html:not(.phone) body:has(#folder-view:not([hidden])) .topbar, .two-open .topbar { padding-block: calc(10px * var(--kp)); }
+html:not(.phone) .menu button, html:not(.phone) .menu a, html:not(.phone) .sub-pop button { padding-block: calc(8px * (.25 + .75 * var(--kp))); font-size: calc(13.5px * var(--k)); }
+html:not(.phone) .menu.tight button { padding-block: 2px; }
+html:not(.phone) .up-arrow { font-size: calc(18px * (.5 + .5 * var(--kp))); line-height: 1; }
+html:not(.phone) #folder-view .up-row { min-height: calc(36px * (.3 + .7 * var(--kp))); }
+html:not(.phone) body:has(#folder-view:not([hidden])) .topbar :is(.tool, .search input), .two-open .topbar :is(.tool, .two-search) { padding-block: calc(9px * (.3 + .7 * var(--kp))); }
+.two-open .two { padding: calc(12px * var(--kp)) calc(14px * var(--kp)); }
+.pane-cap { height: calc(40px * (.3 + .7 * var(--kp))); }
+.row-size { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.row-size button { display: grid; place-items: center; width: 22px; height: 20px; padding: 0; border: 1px solid var(--border); border-radius: 5px; background: var(--card); color: var(--fg); font-size: 15px; line-height: 1; }
+.row-size button:hover { border-color: var(--navy); }
+.row-size input { width: 84px; height: 16px; margin: 0; padding: 0; accent-color: var(--navy); }

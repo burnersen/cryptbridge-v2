@@ -552,7 +552,7 @@
     if (remote()) {
       // Another device learns only the name of a vault; an administrator
       // also sees how full it and its cloud are (0.29.12).
-      const card = h("li", { class: "card vault-card", tabindex: "0", "data-path": v.id, onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.target === card && e.key === "Enter") go(v.id, ""); } },
+      const card = h("li", { class: "card vault-card", tabindex: "0", "data-path": v.id, "data-place": v.id, onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.target === card && e.key === "Enter") go(v.id, ""); } },
         h("div", { class: "title" }, icon(v.plain ? "dir" : "vault"), h("span", { text: v.name }), v.plain ? openMark() : null),
         UI.mode.change ? h("div", { class: "vault-status", "data-id": v.id }) : null);
       return card;
@@ -561,7 +561,7 @@
       e.stopPropagation();
       Dialogs.vaultSettings(v, render);
     } });
-    const card = h("li", { class: "card vault-card", tabindex: "0", "data-path": v.id, onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.target === card && e.key === "Enter") go(v.id, ""); } },
+    const card = h("li", { class: "card vault-card", tabindex: "0", "data-path": v.id, "data-place": v.id, onclick: () => go(v.id, ""), onkeydown: (e) => { if (e.target === card && e.key === "Enter") go(v.id, ""); } },
       h("div", { class: "title" }, icon(v.plain ? "dir" : "vault"), h("span", { text: v.name }), more),
       h("div", { class: "where", text: v.where }),
       h("div", { class: "drive-row" }, v.plain ? openMark() : Drives.chip(v, render)),
@@ -597,7 +597,7 @@
     el("continue-list").replaceChildren(...items.map((it) => {
       const share = it.duration > 0 ? Math.round((it.position / it.duration) * 10) : 0;
       const open = () => openFromContinue(it);
-      return h("li", { class: "card", tabindex: "0", onclick: open, onkeydown: (e) => { if (e.key === "Enter") open(); } },
+      return h("li", { class: "card", tabindex: "0", "data-place": it.vault, "data-at": it.path, "data-what": "film", onclick: open, onkeydown: (e) => { if (e.key === "Enter") open(); } },
         h("div", { class: "name", title: it.name, text: it.name }),
         h("div", { class: "meta", text: vaultName(it.vault) + " · " + UI.clock(it.position) + (it.duration ? " / " + UI.clock(it.duration) : "") }),
         h("div", { class: "bar" }, h("span", { class: "bar-" + Math.min(10, Math.max(0, share)) })),
@@ -767,7 +767,7 @@
   function crumbs(name) {
     const parts = route.path ? route.path.split("/") : [];
     const crumb = (text, p) => {
-      const b = h("button", { type: "button", text, onclick: () => go(route.vault, p) });
+      const b = h("button", { type: "button", text, "data-place": route.vault, "data-at": p, onclick: () => go(route.vault, p) });
       Files.dropTarget(b, () => p); // drop entries here to move them up
       return b;
     };
@@ -836,10 +836,10 @@
 
   // openEntry opens a folder or shows a file. A hit of a search from
   // another folder gets "Open the folder" in the viewer.
-  function openEntry(e, list) {
+  function openEntry(e, list, more) {
     const vault = vaultOf(e);
     if (e.dir) { go(vault, e.path); return; }
-    Player.open(vault, e, list.filter((x) => vaultOf(x) === vault), e.vault || parentOf(e) !== route.path ? { folder: () => openAt(vault, parentOf(e), e.path) } : {});
+    Player.open(vault, e, list.filter((x) => vaultOf(x) === vault), Object.assign(e.vault || parentOf(e) !== route.path ? { folder: () => openAt(vault, parentOf(e), e.path) } : {}, more));
   }
   const vaultOf = (e) => e.vault || route.vault; // a hit of the start page carries its vault
   const parentOf = (e) => (e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "");
@@ -1217,13 +1217,9 @@
     const m = el("menu");
     el("menu-tag").textContent = brandTag();
     if (!m.hidden) { m.hidden = true; return; }
-    const r = el("menu-button").getBoundingClientRect();
-    // Look.fromRect, fromView: a scaled page (Appearance) counts places differently.
-    m.style.top = Look.fromRect(r.bottom) + 6 + "px";
-    m.style.right = Math.max(8, Look.fromView(window.innerWidth) - Look.fromRect(r.right)) + "px";
-    m.style.maxHeight = Look.inView()[1] - Look.fromRect(r.bottom) - 14 + "px"; // it scrolls where the window is too low
     m.hidden = false;
     Servers.show();
+    Menus.place(m, el("menu-button"), true);
     const first = m.querySelector("button:not([hidden])");
     if (first) first.focus();
   }
@@ -1242,7 +1238,6 @@
 
   function keys(e) {
     if (!el("lock-view").hidden) return;
-    if (e.key === "Escape" && !el("menu").hidden) { el("menu").hidden = true; return; }
     if (UI.dialogOpen()) {
       if (e.key === "Escape") UI.closeDialog();
       return;
@@ -1251,6 +1246,13 @@
     const typing = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT");
     if (e.key === "?" && !e.ctrlKey && !e.metaKey && (!typing || ["checkbox", "range"].includes(e.target.type))) { e.preventDefault(); Keys.open(); return; }
     if (Player.isOpen()) { if (Player.key(e)) e.preventDefault(); return; }
+    // Tab goes from one window to the other (0.71, the user's wish), as in a
+    // file manager; Shift+Tab still goes through the buttons of this page.
+    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (Panes.inside || Panes.takesTab(e.target)) && !(e.target.closest && e.target.closest(".menu"))) {
+      e.preventDefault();
+      Panes.step();
+      return;
+    }
     if (route.two) return; // the keys belong to the two windows
     if (e.key === "Escape" && typing && e.target.id === "search") { Search.set(""); search(); return; }
     if (e.key === "ArrowDown" && typing && e.target.id === "search" && rows()[0]) { e.preventDefault(); rows()[0].focus(); return; }
@@ -1320,6 +1322,8 @@
     UI.setCollatorLang(I18N.lang());
     UI.showTheme();
     UI.onLocked = locked;
+    Menus.init();
+    Look.slider();
     Win.init({ go, icon, route: () => route, vaults: () => vaults, vaultName, up: goUp });
     Panes.init({
       route: () => route, reload: () => reloadShown(), count: Files.count, sendTo: Files.sendTo, uploading: Files.uploading,
@@ -1352,6 +1356,7 @@
       goHome();
     } });
     Places.init({ go, icon });
+    Context.init({ go, openAt, route: () => route, vaults: () => vaults, render, refresh: () => el("refresh-button").click() });
 
     el("lock-form").addEventListener("submit", submitLock);
     for (const id of ["lock-name", "lock-password", "lock-repeat", "lock-code"]) el(id).addEventListener("input", stopWaiting);
@@ -1368,8 +1373,7 @@
     el("add-folder-button").addEventListener("click", () => Dialogs.addFolder(() => render()));
     el("theme-button").addEventListener("click", UI.nextTheme);
     el("menu-theme").addEventListener("click", UI.nextTheme); // stays open: three taps through three themes
-    el("menu-button").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
-    document.addEventListener("click", (e) => { if (!el("menu").hidden && !el("menu").contains(e.target)) el("menu").hidden = true; });
+    el("menu-button").addEventListener("click", toggleMenu);
     const menu = (id, fn) => el(id).addEventListener("click", () => { el("menu").hidden = true; fn(); });
     menu("menu-add", () => Dialogs.addVault(() => render()));
     menu("menu-first", () => FirstSteps.reopen(goHome));

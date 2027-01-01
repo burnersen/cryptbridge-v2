@@ -90,6 +90,82 @@ async function one(page) {
   await page.keyboard.press("Escape");
 }
 
+// Every menu shows whole and goes again (0.71): with Esc, with a press beside
+// it, and with one in the other window. f: the page or one of its windows.
+async function menus(page, f, what, out) {
+  const ways = [["Esc", () => page.keyboard.press("Escape")], ["beside", () => f.locator("#win-foot").click({ position: { x: 4, y: 8 } })]];
+  if (out) ways.push(["the other window", out]);
+  const right = { button: "right" }, rows = f.locator("#entries .entry"), last = rows.last();
+  const list = [
+    ["#new-pop", () => f.click("#new-button")], ["#places-menu", () => f.click("#bar-places")], [".col-menu", () => f.click("#entries-head .col-more")],
+    [".col-menu", () => f.click("#entries-head .col-name", right)], ["#ctx-menu", () => f.locator("#drive-bar button", { hasText: "Vault" }).click(right)],
+    ["#ctx-menu", () => f.locator("#crumbs [data-place]").last().click(right)],
+    ["#row-menu", () => last.click(right)], ["#row-menu", () => last.locator(".more").click()], ["#row-menu", () => row(f, "Film.mkv").click(right)],
+  ];
+  let i = 0;
+  for (const [sel, open] of list) {
+    const [by, close] = ways[i++ % ways.length], hash = await f.evaluate(() => location.hash);
+    await open();
+    const whole = (s) => f.evaluate((x) => {
+      const m = document.querySelector(x), r = m.getBoundingClientRect();
+      return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && m.scrollHeight <= m.clientHeight + 1 && document.documentElement.scrollWidth <= innerWidth;
+    }, s);
+    assert.ok(await whole(sel), `${what}: ${sel} is cut off`);
+    if (sel === "#row-menu" && await f.isVisible("#row-video")) {
+      await f.hover("#row-video");
+      assert.ok(await whole("#row-sub-pop"), what + ": the second menu is cut off");
+    }
+    await close();
+    await until(`${what}: ${sel} to go (${by})`, () => f.evaluate((x) => { const m = document.querySelector(x); return !m || m.hidden; }, sel), 20);
+    assert.equal(await f.evaluate(() => location.hash), hash, "the press only closed the menu");
+  }
+}
+
+// The slider at the bottom: rows as low as in a file manager, and all around
+// them goes with it; kept on this device.
+async function size(page) {
+  await to(page, A);
+  await row(page, "Film.mkv").waitFor();
+  const before = [(await box(page, "#entries .entry")).h, (await box(page, ".win-cap")).h, (await box(page, "#drive-bar")).h, (await box(page, "#win-foot")).h];
+  await page.focus("#rows-range");
+  await page.keyboard.press("Home");
+  await until("low rows", async () => (await box(page, "#entries .entry:nth-child(2)")).h <= 22);
+  const after = [(await box(page, "#entries .entry")).h, (await box(page, ".win-cap")).h, (await box(page, "#drive-bar")).h, (await box(page, "#win-foot")).h];
+  after.forEach((h, i) => assert.ok(h < before[i], `smaller, too: ${after} of ${before}`));
+  await page.setViewportSize({ width: 1000, height: 560 });
+  await menus(page, page, "low rows");
+  await page.reload();
+  await row(page, "Film.mkv").waitFor();
+  assert.ok((await box(page, "#entries .entry:nth-child(2)")).h <= 22, "kept");
+  await shot(page, "low");
+  for (let i = 0; i < 7; i++) await page.click("#rows-more");
+  await until("as before", async () => Math.abs((await box(page, "#entries .entry")).h - before[0]) < 1);
+  await menus(page, page, "one window");
+  await page.setViewportSize({ width: 1280, height: 860 });
+
+  // "Cut the video" of a row opens the film with the bar of the cut.
+  await row(page, "Film.mkv").click({ button: "right" });
+  await page.hover("#row-video");
+  await page.click("#row-snip");
+  await page.waitForSelector("#viewer-cut-panel:not([hidden])");
+  await page.click("#viewer-close");
+
+  // The free place under the list has a menu, and a favorite one as well;
+  // the folders used last are names, not "[object ...]".
+  await page.locator("#folder-view").click({ button: "right", position: { x: 600, y: 500 } });
+  await page.locator("#ctx-menu button", { hasText: "Add to the favorites" }).click();
+  await until("the star", async () => (await page.textContent("#crumbs .star")) === "★");
+  await page.evaluate(() => fetch("/api/places", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do: "visit", vault: "disk-root", path: decodeURIComponent(location.hash.split("p=")[1].replaceAll("+", " ")).replace(/A$/, "Long") }) }));
+  await page.reload();
+  await row(page, "Film.mkv").waitFor();
+  await page.click("#bar-places");
+  const text = await page.innerText("#places-menu");
+  assert.ok(!text.includes("[object") && /Used last\s+Long/.test(text), text);
+  await page.locator("#places-menu .menu-name").first().click({ button: "right" });
+  await page.locator("#ctx-menu button", { hasText: "Remove from the favorites" }).click();
+  await until("no star", async () => (await page.textContent("#crumbs .star")) === "☆");
+}
+
 async function two(page) {
   await to(page, A);
   await until("the folder", async () => (await names(page)).includes("Film.mkv"));
@@ -107,6 +183,19 @@ async function two(page) {
     assert.ok(l.end > size.height - 20 && l.end <= size.height && r.x + r.w > size.width - 20, "they fill the screen");
     assert.equal(await left.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no scrolling sideways at " + size.width);
   }
+
+  await page.setViewportSize({ width: 1000, height: 620 });
+  await menus(page, left, "left", () => right.locator("#win-foot").click({ position: { x: 4, y: 8 } }));
+  await menus(page, right, "right", () => page.click("#mid-same"));
+  await page.setViewportSize({ width: 1280, height: 860 });
+  // Tab goes to and fro, and the arrow keys work there at once.
+  await row(left, "One.txt").focus();
+  await page.keyboard.press("Tab");
+  await isOn("right");
+  await page.keyboard.press("ArrowDown");
+  assert.ok(await right.evaluate(() => document.activeElement.classList.contains("entry")), "a row has the keys");
+  await page.keyboard.press("Tab");
+  await isOn("left");
 
   // The other folder on the right, through its bar and its path.
   await to(right, B);
@@ -278,6 +367,13 @@ async function phone(page) {
   await page.touchscreen.tap(wide / 2, 20);
   await until("the menu to go", () => page.isHidden("#row-menu"));
   assert.equal(await page.evaluate(() => location.hash.includes("p=")), true, "the tap beside it did nothing else");
+  await page.tap("#new-button");
+  await page.waitForTimeout(300);
+  await shot(page, "phone-new");
+  const sheet = await box(page, "#new-pop");
+  assert.ok(sheet.w === wide && Math.abs(sheet.end - high) < 1, "New is a sheet, too");
+  await page.touchscreen.tap(wide / 2, 20);
+  await until("New to go", () => page.isHidden("#new-pop"));
   await page.tap("#win-select .ghost");
   await row(page, "One.txt").tap();
   await until("one marked", () => page.isVisible("#select-bar"));
@@ -323,6 +419,7 @@ async function run() {
     await page.reload();
     await page.waitForSelector("#computer-card .vault-card");
     await one(page);
+    await size(page);
     await two(page);
     await opened(page);
     const hand = await browser.newContext({ viewport: { width: 390, height: 717 }, hasTouch: true, isMobile: true, deviceScaleFactor: pictures ? 2 : 1, storageState: await context.storageState() });

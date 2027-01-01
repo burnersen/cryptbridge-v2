@@ -70,7 +70,7 @@ const Computer = (() => {
 
   function diskCard(d) {
     const s = d.space;
-    return openBy(h("li", { class: "card vault-card", tabindex: "0", "data-path": d.id + "/" + d.path },
+    return openBy(h("li", { class: "card vault-card", tabindex: "0", "data-place": d.id, "data-at": d.path, "data-path": d.id + "/" + d.path },
       h("div", { class: "title" }, app.icon(d.kind === "home" ? "dir" : d.kind === "stick" ? "stick" : d.kind === "net" ? "net" : "disk"), h("span", { text: nameOf(d) })),
       h("div", { class: "where", text: d.where }),
       s ? h("div", { class: "vs-space" },

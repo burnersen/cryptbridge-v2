@@ -39,6 +39,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Favorites, folders used last | `internal/server/places.go` (sealed, by account) | `places.js`, `app.js` (`crumbs`, `showHome`), `files.js` (row menu, `pickTarget`) | `places_test.go`, in a browser: `internal/web/test/places.browser.js` |
 | Show in Explorer, open with another program | `internal/reveal/*`, `internal/app/localpath.go`, `internal/server/local.go` (only on the page of the computer itself) | `places.js` (`local`) | `local_test.go`, `internal/reveal/reveal_windows_test.go` |
 | The open folder as a window: frame, bar of the places, last line, menus from the bottom | | `window.js` (`Win`), `style.css` (its last part, "The open folder as a window"), `look.js` (`html.phone`, `html.pane`), `index.html` (`#folder-view`, `#row-menu`) | `internal/web/test/windows.browser.js` |
+| Menus: closing, placing, the right button; the size of the rows and all around them | | `menus.js` (`Menus`), `context.js` (`Context`), `look.js` (`dense`, `slider`), the last two parts of `style.css` | `internal/web/test/windows.browser.js` (`menus`, `size`) |
 | Two windows side by side | `internal/server/server.go` (`securityHeaders`: the page may be a frame of itself) | `panes.js`, `files.js` (`sendTo`, `follow`, `fromBeside`), `app.js` (`showTwo`) | `internal/web/test/windows.browser.js` |
 | "Open with CryptBridge-v2" in the Explorer | `internal/openwith/*` (the registry), `main.go` (`-open`, `pageAt`), `internal/app/localpath.go` (`Find`), `internal/server/local.go` (`apiFind`, `apiSetOpenWith`) | `app.js` (`takeWanted`, `openWanted`), `dialogs.js` (`settings`) | `openwith_windows_test.go`, `places_test.go` (`TestLocalPrograms`), `windows.browser.js` (`opened`) |
 | Keyboard shortcuts | | `keys.js` (the list), `app.js` (`keys`), `browse.js` (`step`), `files.js`, `player.js`, `picture.js`, `cut.js` (`key`) | every new key gets its line in `keys.js` |
@@ -178,6 +179,8 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `disksearch.js` | the search over the whole computer: where to search, the line on the index, its switches |
 | `places.js` | favorites, the folders used last, the other programs of this computer |
 | `window.js` | the open folder as a window: title, bar of the places, last line, sheets of a phone |
+| `menus.js` | what all menus share: closing them (Esc, a press beside them, both windows) and placing them whole |
+| `context.js` | the menus of the right button beside the rows: vaults, drives, path, favorites, free place |
 | `panes.js` | two windows side by side, both sides of it: the page around and a frame |
 | `keys.js` | the list of the keys |
 

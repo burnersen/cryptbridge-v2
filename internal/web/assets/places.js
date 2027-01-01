@@ -80,11 +80,11 @@ const Places = (() => {
     el("favorites-part").hidden = !all.favorites.length;
     el("recent-part").hidden = !recent.length;
     block.classList.toggle("none", !all.favorites.length && !recent.length);
-    el("favorites-list").replaceChildren(...all.favorites.map((p) => openBy(h("li", { class: "card vault-card fav-card", tabindex: "0", title: p.where, "data-path": "fav:" + p.vault + "/" + p.path },
+    el("favorites-list").replaceChildren(...all.favorites.map((p) => openBy(h("li", { class: "card vault-card fav-card", tabindex: "0", title: p.where, "data-place": p.vault, "data-at": p.path, "data-what": "fav", "data-path": "fav:" + p.vault + "/" + p.path },
       h("div", { class: "title" }, app.icon(kind(p)), h("span", { text: p.name }),
         h("button", { type: "button", class: "star on", text: "★", title: T("Remove from the favorites"), "aria-label": T("Remove from the favorites"), onclick: (e) => { e.stopPropagation(); toggle(p.vault, p.path); } })),
       h("div", { class: "where", text: p.where })), () => app.go(p.vault, p.path))));
-    el("recent-list").replaceChildren(...recent.map((p) => h("li", {}, h("button", { type: "button", class: "ghost", title: p.where, onclick: () => app.go(p.vault, p.path) }, app.icon(kind(p)), h("span", { text: p.name })))));
+    el("recent-list").replaceChildren(...recent.map((p) => h("li", {}, h("button", { type: "button", class: "ghost", title: p.where, "data-place": p.vault, "data-at": p.path, "data-what": "fav", onclick: () => app.go(p.vault, p.path) }, app.icon(kind(p)), h("span", { text: p.name })))));
   }
 
   async function show() { await load(); draw(); }
@@ -145,5 +145,5 @@ const Places = (() => {
   }
 
   return { init, load, show, draw, star, starred, toggle, entered, left, gone, lists, targets, desktop: () => desktop, showText, openText, local,
-    forget: () => { all = { favorites: [], recent: [] }; desktop = ""; } };
+    arrange, forget: () => { all = { favorites: [], recent: [] }; desktop = ""; } };
 })();

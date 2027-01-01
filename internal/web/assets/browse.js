@@ -135,7 +135,7 @@ const Browse = (() => {
     const old = document.querySelector(".col-menu");
     if (old) { old.remove(); return; }
     const labels = { type: T("Type"), date: T("Changed"), size: T("Size") };
-    const menu = h("div", { class: "col-menu", role: "menu" },
+    const menu = h("div", { class: "menu col-menu", role: "menu" },
       h("div", { class: "col-menu-title", text: T("Columns") }),
       Object.keys(COLS).map((name) => {
         const box = h("input", { type: "checkbox", checked: !cols.hide.includes(name) || undefined });
@@ -150,18 +150,15 @@ const Browse = (() => {
         menu.remove();
       } }),
       extra ? extra() : null);
-    button.after(menu);
-    const away = (ev) => {
-      if (menu.contains(ev.target) || ev.target === button) return;
-      menu.remove();
-      document.removeEventListener("pointerdown", away, true);
-    };
-    document.addEventListener("pointerdown", away, true);
+    document.body.insertBefore(menu, document.getElementById("sheet-back"));
+    Menus.place(menu, button, !!button.getBoundingClientRect);
   }
 
   // The head of the table: a click sorts by that column, a second click
   // turns the order round. Built like a row, so the columns line up.
+  let lastExtra = null; // what the head shown last adds to the menu of the columns
   function head(redraw, extra) {
+    lastExtra = extra;
     const col = (name, text, first, second) => {
       const on = sort === first || sort === second;
       const b = h("button", {
@@ -208,5 +205,5 @@ const Browse = (() => {
   }
 
   applyCols();
-  return { sorted, setSort, head, step, bySize, typeOf, sort: () => sort };
+  return { sorted, setSort, head, colMenu: (at) => colMenu(at, lastExtra), step, bySize, typeOf, sort: () => sort };
 })();

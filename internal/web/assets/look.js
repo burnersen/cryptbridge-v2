@@ -20,13 +20,17 @@ const Look = (() => {
   // A frame is no phone, however narrow it is.
   const narrow = window.matchMedia("(max-width: 700px), (pointer: coarse) and (max-height: 520px)"); // or a phone held sideways
   const showNarrow = () => root.classList.toggle("phone", !pane && narrow.matches);
-  narrow.addEventListener("change", showNarrow);
+  narrow.addEventListener("change", () => { showNarrow(); dense(); });
   showNarrow();
   const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"], recent: ["", "hidden"] };
   // The accent colours to click; "" is the blue the program comes with.
   const NAVY = "#1c3f78";
   const colours = () => [["", T("Blue")], ["#0f766e", T("Teal")], ["#2e7d32", T("Green")], ["#6d3fc4", T("Violet")], ["#c2185b", T("Pink")], ["#b3261e", T("Red")], ["#c2570c", T("Orange")], ["#4b5563", T("Grey")]];
   const MIN = 70, MAX = 150;
+  // The height of a row in px (0.71, the user's wish: smaller, more of them,
+  // and all around them with it), set at the bottom of the open folder and
+  // kept on this device; 0: what "Size of the rows" says.
+  const LOW = 20, HIGH = 96, ROWS = { small: 28, "": 34, large: 52, huge: 84 };
 
   const read = (key) => { try { return localStorage.getItem("cb2." + key); } catch (e) { return null; } };
   const write = (key, value) => { try { localStorage.setItem("cb2." + key, value); } catch (e) { /* private mode: only until the page closes */ } };
@@ -45,6 +49,8 @@ const Look = (() => {
   let look = clean(stored());
   look.theme = root.dataset.theme || ""; // the cookie the program read is what this device shows
   let scale = Math.min(MAX, Math.max(MIN, parseInt(read("scale"), 10) || 100));
+  const readRow = () => { const n = parseInt(read("rowh"), 10); return n >= LOW && n <= HIGH ? n : 0; };
+  let rowH = readRow();
   let own = read("look.own") === "1";
   let signedIn = false, pushTimer = 0;
 
@@ -94,7 +100,42 @@ const Look = (() => {
     try { const w = window.frameElement.clientWidth; return w && Math.abs(window.innerWidth / w - 1) < 0.02 ? 100 : scale; } catch (e) { return scale; }
   }
 
+  const row = () => rowH || ROWS[look.rows];
+  // dense works out everything that goes with the height of a row: picture,
+  // letters, and below the normal height also the bars, buttons and menus
+  // (--k for what has letters, --kp for the room between). A phone has sizes
+  // of its own (style.css).
+  function dense() {
+    const phone = root.classList.contains("phone"), r = row(), set = (name, v) => { if (phone) root.style.removeProperty(name); else root.style.setProperty(name, v); };
+    const t = Math.min(1, (r - LOW) / (ROWS[""] - LOW)), pad = r < 26 ? 0 : r < 32 ? 1 : r < 44 ? 3 : 4, pic = r - 2 * Math.max(1, pad) - (r < 32 ? 2 : 1);
+    set("--row-h", r + "px");
+    set("--row-pad", pad + "px");
+    set("--thumb-h", pic + "px");
+    set("--thumb-w", Math.round(pic * (1.5 + 0.25 * Math.min(1, Math.max(0, (r - 34) / 50)))) + "px");
+    set("--row-f", (r <= 34 ? 12 + 2 * t : Math.min(15, 14 + (r - 34) / 18)).toFixed(2) + "px");
+    set("--k", (0.86 + 0.14 * t).toFixed(3));
+    set("--kp", (0.35 + 0.65 * t).toFixed(3));
+    for (const s of document.querySelectorAll("#rows-range")) s.value = r;
+  }
+  function setRow(n, done) {
+    rowH = Math.min(HIGH, Math.max(LOW, Math.round(n)));
+    dense();
+    if (!done) return;
+    write("rowh", String(rowH));
+    document.dispatchEvent(new Event("cb2-folders")); // a list of hits counts with the height of its rows
+  }
+  // The slider in the last line of the open folder.
+  function slider() {
+    const s = document.getElementById("rows-range"), step = (by) => setRow(row() + by * (row() + (by < 0 ? -1 : 0) >= 40 ? 8 : 2), true);
+    s.min = LOW; s.max = HIGH; s.step = 1; s.value = row();
+    s.addEventListener("input", () => setRow(Number(s.value)));
+    s.addEventListener("change", () => { setRow(Number(s.value), true); s.blur(); });
+    document.getElementById("rows-less").addEventListener("click", () => step(-1));
+    document.getElementById("rows-more").addEventListener("click", () => step(1));
+  }
+
   function apply() {
+    dense();
     const z = zoom() / 100;
     root.style.zoom = z === 1 ? "" : String(z);
     root.style.setProperty("--zoom", String(z));
@@ -133,6 +174,7 @@ const Look = (() => {
   /** Changes parts of the look, shows them at once and keeps them. */
   function change(patch) {
     look = clean(Object.assign({}, look, patch));
+    if ("rows" in patch) { rowH = 0; write("rowh", "0"); }
     if ("theme" in patch) setTheme(look.theme);
     apply();
     keep();
@@ -264,7 +306,9 @@ const Look = (() => {
 
   apply();
   // The other window or the page around changed the look: the same here.
-  if (pane) window.addEventListener("storage", (e) => {
+  window.addEventListener("storage", (e) => {
+    if (e.key === "cb2.rowh") { rowH = readRow(); dense(); document.dispatchEvent(new Event("cb2-folders")); return; }
+    if (!pane) return;
     if (e.key !== "cb2.look" && e.key !== "cb2.scale") return;
     const before = look.hidden;
     look = clean(stored());
@@ -279,5 +323,5 @@ const Look = (() => {
   // style sheet. The size of the page is chosen under Appearance instead.
   document.addEventListener("gesturestart", (e) => e.preventDefault());
 
-  return { open, load, signedOut, change, setScale, fromRect, fromView, inView, scale: zoom, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
+  return { open, slider, load, signedOut, change, setScale, fromRect, fromView, inView, scale: zoom, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
 })();
