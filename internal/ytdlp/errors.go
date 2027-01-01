@@ -52,6 +52,8 @@ func explain(said string) error {
 	low := strings.ToLower(said)
 	const status = http.StatusUnprocessableEntity
 	switch {
+	case has(low, "failed to extract entry:", "decompression resulted in return code", "create temporary directory"): // it unpacks itself at every start (unpack.go)
+		return userr.Wrap(cause, http.StatusInsufficientStorage, "yt-dlp could not start: there is no room to unpack it.", "It needs about 100 MB on the disk CryptBridge-v2 keeps its data on. Free some space there and try again.")
 	case has(low, "not a bot"):
 		return userr.Wrap(fmt.Errorf("%w: %w", errLogin, cause), status, "The site takes this internet connection for a robot.", "Wait an hour, or save the cookies of the site under Menu > Portal logins. Servers in a data center often need that.")
 	case has(low, "sign in to confirm", "login required", "http error 401", "unauthorized", "requires authentication",
@@ -76,7 +78,7 @@ func explain(said string) error {
 		return userr.Wrap(cause, status, "The site refused the download.", "Cookies of the site under Menu > Portal logins can help.")
 	case has(low, "video unavailable", "is unavailable", "has been removed", "does not exist", "http error 404", "no longer available"):
 		return userr.Wrap(cause, status, "The video is gone or the address is wrong.", "Check the address in your browser.")
-	case has(low, "no space left", "errno 28", "disk full"):
+	case has(low, "no space left", "errno 28", "disk full", "disk quota exceeded", "errno 122"):
 		return userr.Wrap(cause, http.StatusInsufficientStorage, "The disk of this computer is full.", "Free some space and try again.")
 	case has(low, "unable to download webpage", "getaddrinfo failed", "name or service not known", "timed out", "connection reset",
 		"connection refused", "network is unreachable", "temporary failure"):

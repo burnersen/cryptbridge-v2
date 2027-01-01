@@ -166,7 +166,7 @@ func (p Page) keepRecorded(ctx context.Context, out string) (string, error) {
 		}
 		file := filepath.Join(out, best+ext)
 		said := &lastLines{}
-		err := ffmpeg.RunTool(ctx, nil, said, 0, nil, out, p.FFmpeg, append(args, file)...)
+		err := ffmpeg.RunTool(ctx, nil, said, 0, nil, out, nil, p.FFmpeg, append(args, file)...)
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}

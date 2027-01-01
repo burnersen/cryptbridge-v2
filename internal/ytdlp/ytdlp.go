@@ -117,6 +117,7 @@ func New(dir string, log *slog.Logger) *Tool {
 	if log == nil {
 		log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
+	sweepUnpacked(filepath.Join(dir, "yt-dlp"))
 	return &Tool{dir: dir, asset: asset(runtime.GOOS, runtime.GOARCH), repo: "https://github.com/yt-dlp/yt-dlp",
 		key: ytdlpSigningKey, http: &http.Client{Timeout: 0}, log: log}
 }

@@ -1471,6 +1471,8 @@ const I18N = (() => {
     "Wait a few minutes and try again.": "Warte ein paar Minuten und versuch es noch einmal.",
     "The video is gone or the address is wrong.": "Das Video ist weg oder die Adresse stimmt nicht.",
     "Check the address in your browser.": "Prüf die Adresse in deinem Browser.",
+    "yt-dlp could not start: there is no room to unpack it.": "yt-dlp konnte nicht starten: Es ist kein Platz, um es zu entpacken.",
+    "It needs about 100 MB on the disk CryptBridge-v2 keeps its data on. Free some space there and try again.": "Es braucht rund 100 MB auf der Platte, auf der CryptBridge-v2 seine Daten hat. Schaff dort etwas Platz und versuch es noch einmal.",
     "The disk of this computer is full.": "Die Platte dieses Computers ist voll.",
     "Free some space and try again.": "Mach etwas Platz frei und versuch es noch einmal.",
     "yt-dlp could not load this video.": "yt-dlp konnte dieses Video nicht laden.",

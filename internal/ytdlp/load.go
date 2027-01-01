@@ -882,7 +882,9 @@ func (l *lastLines) said() string {
 // alive: see ffmpeg.RunTool.
 func (p Page) run(ctx context.Context, stdout io.Writer, silence time.Duration, alive func() bool, dir string, args []string) error {
 	said := &lastLines{}
-	err := ffmpeg.RunTool(ctx, stdout, said, silence, alive, dir, p.Exe, args...)
+	env, done := unpackPlace(p.Exe)
+	defer done()
+	err := ffmpeg.RunTool(ctx, stdout, said, silence, alive, dir, env, p.Exe, args...)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
