@@ -64,9 +64,12 @@ type Options struct {
 
 	// Autostart switches the start with the computer; nil: not offered.
 	Autostart Autostart
+	// OpenWith switches the entry in the menu of the Explorer; nil: none here.
+	OpenWith Autostart
 }
 
-// Autostart is the start with the computer (package autostart).
+// Autostart is a switch outside the program: the start with the computer
+// (package autostart), the menu of the Explorer (package openwith).
 type Autostart interface {
 	Enabled() (bool, error)
 	Set(on bool) error
@@ -557,12 +560,12 @@ func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Frame-Options", "SAMEORIGIN") // two windows side by side are this page in frames (panes.js)
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; "+
 			"media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; "+
-			"frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+			"frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'")
 		if !strings.HasPrefix(r.URL.Path, "/stream/") && !strings.HasPrefix(r.URL.Path, "/assets/") {
 			h.Set("Cache-Control", "no-store")
 		}

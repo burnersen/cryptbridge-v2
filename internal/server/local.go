@@ -38,6 +38,9 @@ func (s *Server) localMux(next http.Handler) http.Handler {
 	}))
 	mux.HandleFunc("POST /api/local/show", s.needSession(requireJSON(s.apiLocal(func(p string) error { return s.reveal.show(p) }))))
 	mux.HandleFunc("POST /api/local/open", s.needSession(requireJSON(s.apiLocal(func(p string) error { return s.reveal.open(p) }))))
+	mux.HandleFunc("POST /api/local/find", s.needSession(requireJSON(s.apiFind)))
+	mux.HandleFunc("GET /api/openwith", s.needSession(s.apiOpenWith))
+	mux.HandleFunc("POST /api/openwith", s.needSession(requireJSON(s.apiSetOpenWith)))
 	mux.Handle("/", next)
 	return securityHeaders(mux)
 }
@@ -70,4 +73,55 @@ func (s *Server) apiLocal(do func(path string) error) http.HandlerFunc {
 		}
 		writeJSON(w, map[string]bool{"ok": true})
 	}
+}
+
+// apiFind: POST /api/local/find {path}: what the Explorer opened with the
+// program, as the page names it.
+func (s *Server) apiFind(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path string `json:"path"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	id, p, dir, err := s.app.Find(req.Path)
+	if err != nil {
+		s.fail(w, r, fileErr(err))
+		return
+	}
+	writeJSON(w, map[string]any{"vault": id, "path": p, "dir": dir})
+}
+
+// The entry in the menu of the Explorer (package openwith).
+func (s *Server) apiOpenWith(w http.ResponseWriter, _ *http.Request) {
+	if s.opt.OpenWith == nil {
+		writeJSON(w, map[string]bool{"supported": false, "enabled": false})
+		return
+	}
+	on, err := s.opt.OpenWith.Enabled()
+	if err != nil {
+		s.log.Warn("entry of the Explorer unreadable", "err", err)
+	}
+	writeJSON(w, map[string]bool{"supported": true, "enabled": on})
+}
+
+func (s *Server) apiSetOpenWith(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if s.opt.OpenWith == nil {
+		s.fail(w, r, userr.New(http.StatusNotFound, "The menu of the Explorer is only there on Windows.", ""))
+		return
+	}
+	if err := s.opt.OpenWith.Set(req.Enabled); err != nil {
+		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The menu of the Explorer could not be changed.", "The log has the details."))
+		return
+	}
+	s.log.Info("entry of the Explorer changed", "enabled", req.Enabled)
+	writeJSON(w, map[string]bool{"supported": true, "enabled": req.Enabled})
 }

@@ -44,6 +44,11 @@ const Computer = (() => {
   const diskName = (id) => { const d = whole(id); return d ? nameOf(d) : ""; };
   // place says about a disk what the list of the vaults says about a vault.
   const place = (id) => { const d = whole(id); return d ? { id, name: nameOf(d), plain: true, trash: d.trash } : null; };
+  // For the window of the open folder (window.js): what the disks are called
+  // in little room, and how much is free.
+  const disks = () => (allowed() ? info.disks : []);
+  const short = (d) => (d.kind === "system" ? T("File system") : d.name.endsWith(":") && d.kind === "stick" ? d.name + " USB" : d.name);
+  const space = (id) => { const d = whole(id); return d ? d.space : null; };
   // ask is what a list or a search of the disk id is asked with: also for
   // the hidden files, if they are to be seen (Look, by account).
   const ask = (id, query) => (is(id) && Look.hidden() ? Object.assign(query, { hidden: "1" }) : query);
@@ -102,5 +107,5 @@ const Computer = (() => {
     document.addEventListener("cb2-hidden", () => { el("computer-hidden").checked = Look.hidden(); });
   }
 
-  return { init, is, allowed, title, load, ready, diskName, place, ask, letters, where, targets, card, show };
+  return { init, is, allowed, title, load, ready, diskName, place, ask, letters, where, targets, disks, short, space, card, show };
 })();

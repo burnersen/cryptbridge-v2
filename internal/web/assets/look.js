@@ -13,6 +13,15 @@
 
 const Look = (() => {
   const root = document.documentElement;
+  // One of two windows side by side (panes.js): this page in a frame of itself.
+  const pane = window.parent !== window && /[?&]pane=(left|right)(&|$)/.test(location.search);
+  root.classList.toggle("pane", pane);
+  // A phone, or a window as narrow: the folder looks as on a phone (0.70).
+  // A frame is no phone, however narrow it is.
+  const narrow = window.matchMedia("(max-width: 700px), (pointer: coarse) and (max-height: 520px)"); // or a phone held sideways
+  const showNarrow = () => root.classList.toggle("phone", !pane && narrow.matches);
+  narrow.addEventListener("change", showNarrow);
+  showNarrow();
   const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"], recent: ["", "hidden"] };
   // The accent colours to click; "" is the blue the program comes with.
   const NAVY = "#1c3f78";
@@ -78,9 +87,16 @@ const Look = (() => {
 
   // ---------- putting it in place ----------
 
+  // zoom: a frame in a scaled page is scaled by it already, where the
+  // browser does that; else it scales itself.
+  function zoom() {
+    if (!pane || scale === 100) return scale;
+    try { const w = window.frameElement.clientWidth; return w && Math.abs(window.innerWidth / w - 1) < 0.02 ? 100 : scale; } catch (e) { return scale; }
+  }
+
   function apply() {
-    const z = scale / 100;
-    root.style.zoom = scale === 100 ? "" : String(z);
+    const z = zoom() / 100;
+    root.style.zoom = z === 1 ? "" : String(z);
     root.style.setProperty("--zoom", String(z));
     const vars = look.accent ? palette(look.accent) : {};
     for (const name of ["--a-l", "--a-l2", "--a-lt", "--a-on-l", "--a-d", "--a-d2", "--a-dt", "--a-on-d", "--bar-accent"]) {
@@ -174,7 +190,7 @@ const Look = (() => {
     const vv = window.visualViewport, from = vv ? vv.offsetTop : 0;
     return [fromView(from), fromView(from + (vv ? Math.min(vv.height, window.innerHeight) : window.innerHeight))];
   }
-  const fromView = (v) => v / (scale / 100);
+  const fromView = (v) => v / (zoom() / 100);
 
   // ---------- the dialog ----------
 
@@ -247,11 +263,21 @@ const Look = (() => {
   }
 
   apply();
+  // The other window or the page around changed the look: the same here.
+  if (pane) window.addEventListener("storage", (e) => {
+    if (e.key !== "cb2.look" && e.key !== "cb2.scale") return;
+    const before = look.hidden;
+    look = clean(stored());
+    scale = Math.min(MAX, Math.max(MIN, parseInt(read("scale"), 10) || 100));
+    if (look.theme) root.dataset.theme = look.theme; else delete root.dataset.theme;
+    apply();
+    document.dispatchEvent(new Event(before === look.hidden ? "cb2-folders" : "cb2-hidden"));
+  });
 
   // No zooming by accident (a quick double tap on "10 s ahead"): Safari
   // asks before a pinch; the other browsers follow touch-action in the
   // style sheet. The size of the page is chosen under Appearance instead.
   document.addEventListener("gesturestart", (e) => e.preventDefault());
 
-  return { open, load, signedOut, change, setScale, fromRect, fromView, inView, scale: () => scale, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
+  return { open, load, signedOut, change, setScale, fromRect, fromView, inView, scale: zoom, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
 })();

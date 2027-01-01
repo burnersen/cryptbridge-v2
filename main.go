@@ -50,12 +50,16 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/burnersen/cryptbridge-v2/internal/app"
+	"github.com/burnersen/cryptbridge-v2/internal/openwith"
 )
 
 // version is set by the release build with
@@ -119,6 +123,7 @@ type options struct {
 	autostart   bool
 	noTray      bool
 	afterUpdate int      // the process this one replaces (selfupdate.go)
+	open        string   // the file or folder the Explorer opened with the program (package openwith)
 	command     []string // a command for the running program (commands.go)
 }
 
@@ -189,7 +194,7 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 		logger = l
 		defer closeLog()
 	}
-	logger.Info("start", "version", version, "args", args)
+	logger.Info("start", "version", version, "args", withoutPaths(args))
 	waitForOld(opts.afterUpdate, logger)
 
 	loaded, err := loadConfig(paths.ConfigFile)
@@ -202,10 +207,14 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 		cfg.OpenBrowser = false
 	}
 
+	if opts.open != "" {
+		cfg.OpenBrowser = true // that is what was asked for
+	}
+
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	err = serve(ctx, cfg, paths, out, logger, opts.debug, started)
+	err = serve(ctx, cfg, paths, out, logger, opts, started)
 	if errors.Is(err, errAlreadyRunning) {
 		return exitRunning
 	}
@@ -222,6 +231,7 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	fs.BoolVar(&opts.autostart, "autostart", false, "started at log-in: wait in the tray, open no browser")
 	fs.BoolVar(&opts.noTray, "no-tray", false, "no icon in the tray")
 	fs.IntVar(&opts.afterUpdate, "after-update", 0, "used by the update: wait for the process with this number to end, then start")
+	fs.StringVar(&opts.open, openwith.Flag, "", "a file or folder of this computer the page opens (the menu of the Explorer uses it)")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "%s %s\n\nUsage:\n  %s [flags]\n  %s COMMAND\n\nStarts the page in the browser. Close the window or press Ctrl+C to end.\n\nFlags:\n", appName, version, appID, appID)
 		fs.PrintDefaults()
@@ -263,6 +273,26 @@ start in a terminal opens the menu when the program runs already):
 		opts.command = fs.Args()
 	}
 	return opts, nil
+}
+
+// withoutPaths are the arguments for the log: names of files stay out of it.
+func withoutPaths(args []string) []string {
+	out := slices.Clone(args)
+	for i, a := range out {
+		if strings.HasPrefix(strings.TrimLeft(a, "-"), openwith.Flag+"=") {
+			out[i] = "-" + openwith.Flag + "=..."
+		}
+	}
+	return out
+}
+
+// pageAt is the address of the page that goes to the file or folder path.
+// What stands behind # never leaves the browser.
+func pageAt(address, path string) string {
+	if path = openwith.Path(path); path == "" {
+		return address
+	}
+	return address + "#open=" + url.QueryEscape(path)
 }
 
 func reportConfig(out *output, logger *slog.Logger, path string, l configLoad) {

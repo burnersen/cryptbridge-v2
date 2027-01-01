@@ -32,6 +32,7 @@ const Keys = (() => {
       [T("Ctrl+V"), T("paste into the open folder"), "change"],
       [T("Ctrl+M"), T("move to …"), "change"],
       ["F2", T("rename"), "change"],
+      ["F6", T("to the other of two windows")],
       [T("Del"), T("delete"), "change"],
     ]],
     [T("In the player"), [

@@ -1,0 +1,345 @@
+// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// Drives the folder as a window, two windows side by side and the folder on
+// a phone in a real browser (Chromium, through Playwright): the frame keeps
+// its place while the list runs, both windows have the same size on every
+// screen, what is marked goes from one into the other by button, menu and
+// mouse, and a menu of the phone comes from the bottom. Works in a folder of
+// its own (the program calls it its only disk) and in a vault of its own.
+//
+//   node internal/web/test/windows.browser.js [FOLDER FOR PICTURES]
+"use strict";
+
+const assert = require("node:assert/strict");
+const { execFileSync, spawn } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const repo = path.join(__dirname, "..", "..", "..");
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cb2-windows-")));
+const pictures = process.argv[2] || "";
+const port = 32800 + process.pid % 350 * 2; // below the ports the system hands out
+const base = `http://127.0.0.1:${port}/`;
+const mine = path.join(root, "Mine").slice(1); // as the disk "/" names it
+const A = mine + "/A", B = mine + "/B";
+
+const shot = async (page, name) => { if (pictures) await page.screenshot({ path: path.join(pictures, name + ".png") }); };
+const row = (page, name) => page.locator("#entries .entry", { has: page.locator(`.name-text:text-is("${name}")`) });
+const names = (page) => page.$$eval("#entries .entry .name-text", (l) => l.map((x) => x.textContent));
+const to = (page, p) => page.evaluate((x) => { location.hash = "#v=disk-root&p=" + encodeURIComponent(x); }, p);
+const box = (page, sel) => page.$eval(sel, (x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, end: r.bottom }; });
+const colour = (loc) => loc.evaluate((x) => getComputedStyle(x).backgroundColor);
+const until = async (what, fn, tenths = 120) => {
+  for (let i = 0; i < tenths; i++) { if (await fn()) return; await new Promise((ok) => setTimeout(ok, 100)); }
+  throw new Error("waited for: " + what);
+};
+const there = (dir, name) => fs.existsSync(path.join("/", dir, name));
+
+// One window: a frame around the whole folder, its first and last line stay.
+async function one(page) {
+  await to(page, mine + "/Long");
+  await until("the long folder", async () => (await names(page)).length === 120);
+  await page.evaluate(() => scrollTo(0, 900));
+  await page.waitForTimeout(150);
+  const cap = await box(page, ".win-cap"), foot = await box(page, "#win-foot"), bar = await box(page, ".topbar"), high = page.viewportSize().height;
+  assert.ok(cap.y > bar.end && cap.y < bar.end + 20, `the title stays under the bar: ${cap.y}`);
+  assert.ok(foot.end <= high && foot.end > high - 20, `the last line stays: ${foot.end} of ${high}`);
+  // Between the bar and the frame nothing of the list shows.
+  const between = await page.evaluate((y) => document.elementFromPoint(innerWidth / 2, y).closest(".entry") === null, (bar.end + cap.y) / 2);
+  assert.ok(between, "a row above the title");
+  await page.evaluate(() => scrollTo(0, 0));
+
+  // Under the mouse is not marked, and both are easy to tell apart.
+  const a = row(page, "Note 003.txt"), b = row(page, "Note 005.txt");
+  const plain = await colour(b);
+  await a.hover();
+  await a.locator(".pick-box").click();
+  await b.hover();
+  const under = await colour(b), marked = await colour(a);
+  assert.equal(new Set([plain, under, marked]).size, 3, `plain ${plain}, under the mouse ${under}, marked ${marked}`);
+  assert.notEqual(await b.evaluate((x) => getComputedStyle(x).boxShadow), "none", "the stripe");
+  assert.match(await page.textContent("#win-picked"), /^1 selected, 1 B$/);
+  await shot(page, "one");
+  await page.keyboard.press("Escape");
+  await until("nothing marked", async () => (await page.textContent("#win-picked")) === "");
+
+  // The bar of the places.
+  assert.equal(await page.locator("#drive-bar button", { hasText: "Vault" }).count(), 1);
+  await page.click("#bar-places");
+  await page.waitForSelector("#places-menu");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#places-menu").count(), 0);
+
+  // The menu of a film: what changes it is one step further.
+  await to(page, A);
+  await row(page, "Film.mkv").click({ button: "right" });
+  assert.equal(await page.isVisible("#row-over"), false, "no other window yet");
+  assert.equal(await page.isVisible("#row-mp4"), false);
+  await page.hover("#row-video");
+  await page.waitForSelector("#row-mp4", { state: "visible" });
+  await shot(page, "menu");
+  const sub = await box(page, "#row-sub-pop"), menu = await box(page, "#row-menu");
+  assert.ok(sub.x >= menu.x + menu.w || sub.x + sub.w <= menu.x, "the second menu beside the first");
+  assert.ok(sub.end <= high && sub.x + sub.w <= page.viewportSize().width, "all of it on the screen");
+  await page.hover("#row-rename");
+  assert.equal(await page.isVisible("#row-mp4"), false);
+  await page.keyboard.press("Escape");
+}
+
+async function two(page) {
+  await to(page, A);
+  await until("the folder", async () => (await names(page)).includes("Film.mkv"));
+  await page.click("#win-two");
+  const pane = async (side) => { const f = await (await page.waitForSelector(`[data-side=${side}] iframe`)).contentFrame(); await f.waitForSelector("#entries"); return f; };
+  const left = await pane("left"), right = await pane("right");
+  const shows = (f, ...want) => until("the rows " + want, async () => (await names(f)).join() === want.join());
+  const isOn = (side) => until(side + " is the one in use", () => page.$eval(`[data-side=${side}]`, (x) => x.classList.contains("on")));
+  await until("both folders", async () => (await names(left)).length === 5 && (await names(right)).length === 5);
+  for (const size of [{ width: 1100, height: 700 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }, { width: 1280, height: 860 }]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(100);
+    const l = await box(page, "[data-side=left]"), r = await box(page, "[data-side=right]");
+    assert.deepEqual([l.w, l.h, l.y], [r.w, r.h, r.y], "the same size at " + size.width);
+    assert.ok(l.end > size.height - 20 && l.end <= size.height && r.x + r.w > size.width - 20, "they fill the screen");
+    assert.equal(await left.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no scrolling sideways at " + size.width);
+  }
+
+  // The other folder on the right, through its bar and its path.
+  await to(right, B);
+  await shows(right, "There.txt");
+  await until("its title", async () => (await page.textContent("[data-side=right] .pane-cap strong")) === "B");
+
+  // Nothing marked: it says so and does nothing.
+  await row(left, "One.txt").hover();
+  await page.click("[data-side=left] .pane-cap");
+  await page.click("#mid-copy");
+  await page.waitForSelector("#toast:not([hidden])");
+  assert.equal(there(B, "One.txt"), false);
+
+  // Copy with the button.
+  await row(left, "One.txt").hover();
+  await row(left, "One.txt").locator(".pick-box").click();
+  await isOn("left");
+  await shot(page, "two");
+  await page.click("#mid-copy");
+  await shows(right, "One.txt", "There.txt");
+  assert.ok(there(A, "One.txt") && there(B, "One.txt"));
+  assert.equal(await left.isVisible("#transfers"), false, "the tasks show once, around both");
+
+  // Move with the menu of a row.
+  await row(left, "Two.txt").click({ button: "right" });
+  await left.click("#row-over");
+  await shows(right, "One.txt", "There.txt", "Two.txt");
+  await shows(left, "Sub", "Film.mkv", "One.txt", "Three.txt");
+  assert.ok(!there(A, "Two.txt"));
+
+  // With the mouse from the left list into the open folder on the right ...
+  const drag = async (from, dest, ctrl, low = 0) => {
+    const a = await from.boundingBox(), b = await dest.boundingBox(); b.y += low;
+    await page.mouse.move(a.x + 120, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 140, a.y + a.height / 2 + 4, { steps: 4 });
+    await page.mouse.move(b.x + 120, b.y + b.height / 2, { steps: 12 });
+    if (ctrl) await page.keyboard.down("Control");
+    await page.mouse.move(b.x + 124, b.y + b.height / 2 + 2, { steps: 3 });
+    await page.mouse.up();
+    if (ctrl) await page.keyboard.up("Control");
+  };
+  await drag(row(left, "Three.txt"), right.locator("#entries .entry").last(), false, 150); // below the last row
+  await shows(right, "One.txt", "There.txt", "Three.txt", "Two.txt");
+  assert.ok(!there(A, "Three.txt") && there(B, "Three.txt"));
+  // ... and onto a folder on the left, back again, as a copy.
+  await drag(row(right, "There.txt"), row(left, "Sub"), true);
+  await until("the copy in the folder", () => there(A + "/Sub", "There.txt"));
+  assert.ok(there(B, "There.txt"));
+
+  // The one search field is that of the window in use.
+  await isOn("right");
+  await page.fill("#two-search", "three");
+  await shows(right, "Three.txt");
+  assert.equal((await names(left)).length, 3);
+  await page.fill("#two-search", "");
+  await shows(right, "One.txt", "There.txt", "Three.txt", "Two.txt");
+
+  // The search over the whole computer (0.69) works in a window, too: from
+  // its start page, and a hit leads to its folder in the same window.
+  await right.evaluate(() => { location.hash = "#"; });
+  await until("the start page beside a folder", () => right.isVisible("#home-view"));
+  await until("the field to say what it searches", async () => /on this computer/.test(await page.getAttribute("#two-search", "placeholder")) || (await page.click("[data-side=left] .pane-cap"), await page.click("[data-side=right] .pane-cap"), false));
+  const hit = right.locator("#home-hits .entry", { hasText: "Three.txt" }).filter({ hasText: "/" + B });
+  await page.fill("#two-search", "three.txt");
+  // The first index of the real disk may take its time (a computer of GitHub
+  // fetches its disk from the network), only then the hit has to be there.
+  const info = () => right.textContent("#home-hits-info");
+  await until("the index", async () => /entries, checked/.test(await info()), 900);
+  await until("the hit", async () => (await hit.count()) === 1).catch(async (e) => { throw new Error(`${e.message}: ${await info()} ${await right.locator("#home-hits").innerText()}`); });
+  await shot(page, "two-search");
+  await hit.locator(".more").click();
+  await right.click("#row-folder");
+  await shows(right, "One.txt", "There.txt", "Three.txt", "Two.txt");
+  await until("the field to be that of the folder again", async () => (await page.inputValue("#two-search")) === "");
+
+  // F6 goes to the other window, Swap and Same folder do what they say.
+  await right.locator("#entries .entry").first().focus();
+  await page.keyboard.press("F6");
+  await isOn("left");
+  await page.click("#mid-swap");
+  await shows(left, "One.txt", "There.txt", "Three.txt", "Two.txt");
+  await shows(right, "Sub", "Film.mkv", "One.txt");
+  await page.reload();
+  const l2 = await pane("left"), r2 = await pane("right");
+  await shows(l2, "One.txt", "There.txt", "Three.txt", "Two.txt");
+  await shows(r2, "Sub", "Film.mkv", "One.txt");
+  await page.click("[data-side=left] .pane-cap");
+  await page.click("#mid-same");
+  await shows(r2, "One.txt", "There.txt", "Three.txt", "Two.txt");
+
+  // A file opens over the whole page, and comes back into its window.
+  await row(l2, "One.txt").click();
+  await until("the whole page", async () => { const b = await box(page, "[data-side=left] iframe"); return b.w === 1280 && b.h === 860; });
+  await shot(page, "two-file");
+  await l2.click("#viewer-close");
+  await until("its own place", async () => (await box(page, "[data-side=left] iframe")).w < 640);
+
+  // The look changes in both, and a vault takes a file, too.
+  await page.click("#theme-button");
+  const theme = await page.evaluate(() => document.documentElement.dataset.theme);
+  for (const f of [l2, r2]) await until("the theme", () => f.evaluate((t) => document.documentElement.dataset.theme === t, theme));
+  await r2.locator("#drive-bar button", { hasText: "Vault" }).click();
+  await until("the empty vault", () => r2.isVisible("#folder-empty"));
+  await row(l2, "Two.txt").click({ button: "right" });
+  await l2.click("#row-across");
+  await shows(r2, "Two.txt");
+  await shot(page, "two-vault");
+
+  // Locked: one page asks for the password, not two small ones.
+  await page.click("#menu-button");
+  await page.click("#menu-lock");
+  await page.waitForSelector("#lock-password", { state: "visible" });
+  assert.equal(await page.locator("iframe").count(), 0);
+  await page.fill("#lock-password", "only for this test");
+  await page.click("#lock-submit");
+  const l3 = await pane("left");
+  await shows(l3, "One.txt", "There.txt", "Three.txt", "Two.txt");
+
+  // One window again: the folder of the window in use.
+  await page.click("#win-one");
+  await shows(page, "One.txt", "There.txt", "Three.txt", "Two.txt");
+  assert.equal(await page.locator("iframe").count(), 0);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await until("no room for two", () => page.isHidden("#win-two"));
+}
+
+// What the Explorer opens with the program: the page goes to its folder and
+// opens it, also when it has to ask for the master password first.
+async function opened(page) {
+  const at = (p) => base + "#open=" + encodeURIComponent(path.join("/", p));
+  await page.goto("about:blank");
+  await page.goto(at(B + "/There.txt"));
+  await page.waitForSelector("#viewer:not([hidden])");
+  assert.match(await page.textContent("#viewer-title"), /There\.txt/);
+  assert.ok(!page.url().includes("open="), "not in the address any more: " + page.url());
+  await page.click("#viewer-close");
+  assert.ok((await names(page)).includes("There.txt"), "its folder under it");
+  await page.click("#menu-button");
+  await page.click("#menu-lock");
+  await page.waitForSelector("#lock-password", { state: "visible" });
+  await page.goto("about:blank");
+  await page.goto(at(A));
+  await page.fill("#lock-password", "only for this test");
+  await page.click("#lock-submit");
+  await until("the folder", async () => (await names(page)).includes("Film.mkv"));
+}
+
+async function phone(page) {
+  await page.goto(base + "#v=disk-root&p=" + encodeURIComponent(A));
+  await until("the folder", async () => (await names(page)).includes("Film.mkv"));
+  const wide = page.viewportSize().width, high = page.viewportSize().height;
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "sideways");
+  assert.ok((await box(page, ".topbar")).h < 62, "the bar at the top is one line");
+  assert.equal(await page.isVisible("#win-two"), false);
+  const r = await box(page, "#entries .entry");
+  assert.ok(r.h >= 44 && r.h <= 56, "a row: " + r.h);
+  await shot(page, "phone");
+  await row(page, "Film.mkv").locator(".more").tap();
+  await page.waitForTimeout(300);
+  const m = await box(page, "#row-menu");
+  assert.ok(m.x === 0 && m.w === wide && Math.abs(m.end - high) < 1, "the menu stands at the bottom");
+  assert.equal(await page.textContent("#row-name"), "Film.mkv");
+  for (const id of ["row-open", "row-move", "row-copy", "row-rename"]) assert.ok((await box(page, "#" + id)).h >= 56, id + " is a large key");
+  assert.ok(await page.isVisible("#row-mp4"), "what changes a film is in the sheet");
+  const last = await box(page, "#row-delete");
+  assert.ok(last.end <= high && last.w > wide - 40, "delete alone at the end");
+  await shot(page, "phone-menu");
+  await page.touchscreen.tap(wide / 2, 20);
+  await until("the menu to go", () => page.isHidden("#row-menu"));
+  assert.equal(await page.evaluate(() => location.hash.includes("p=")), true, "the tap beside it did nothing else");
+  await page.tap("#win-select .ghost");
+  await row(page, "One.txt").tap();
+  await until("one marked", () => page.isVisible("#select-bar"));
+  await page.tap("#select-clear");
+  await page.tap("#menu-button");
+  await page.waitForSelector("#menu-theme", { state: "visible" });
+  await page.waitForTimeout(300);
+  await shot(page, "phone-main");
+  assert.ok(await page.isVisible("#menu-add"));
+  await page.touchscreen.tap(wide / 2, 20);
+  await page.tap("#win-up");
+  await until("one folder up", async () => (await names(page)).includes("Long"));
+}
+
+async function run() {
+  const home = path.join(root, "home"), exe = path.join(root, "cryptbridge-v2");
+  if (pictures) fs.mkdirSync(pictures, { recursive: true });
+  execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
+  fs.mkdirSync(home);
+  for (const d of ["A/Sub", "B", "Long"]) fs.mkdirSync(path.join("/", mine, d), { recursive: true });
+  for (const n of ["A/One.txt", "A/Two.txt", "A/Three.txt", "A/Film.mkv", "B/There.txt"]) fs.writeFileSync(path.join("/", mine, n), "x");
+  for (let i = 1; i <= 120; i++) fs.writeFileSync(path.join("/", mine, "Long", `Note ${String(i).padStart(3, "0")}.txt`), "x");
+  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${port}\n`);
+  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+  const browser = await chromium.launch();
+  try {
+    const url = await new Promise((resolve, reject) => {
+      let out = "";
+      program.stdout.on("data", (d) => { out += d; const m = out.match(/http:\S+\?t=\w+/); if (m) resolve(m[0]); });
+      program.on("exit", () => reject(new Error("the program ended: " + out)));
+      setTimeout(() => reject(new Error("the program does not start: " + out)), 30000).unref();
+    });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => { throw e; });
+    page.setDefaultTimeout(15000);
+    await page.goto(url);
+    await page.evaluate(async (at) => {
+      const post = async (to, body) => { const r = await fetch(to, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); if (!r.ok) throw new Error(to + " " + await r.text()); };
+      await post("/api/setup", { password: "only for this test" });
+      await post("/api/vaults/create", { name: "Vault", location: { path: at }, crypt: { filenameEncryption: "standard", directoryNameEncryption: true, filenameEncoding: "base32", suffix: ".bin" }, keys: { password: "vault password", salt: "vault salt" }, profile: "films" });
+    }, path.join(root, "V"));
+    await page.reload();
+    await page.waitForSelector("#computer-card .vault-card");
+    await one(page);
+    await two(page);
+    await opened(page);
+    const hand = await browser.newContext({ viewport: { width: 390, height: 717 }, hasTouch: true, isMobile: true, deviceScaleFactor: pictures ? 2 : 1, storageState: await context.storageState() });
+    const p = await hand.newPage();
+    p.on("pageerror", (e) => { throw e; });
+    p.setDefaultTimeout(15000);
+    await phone(p);
+    console.log("the folder as a window, two windows, phone: ok");
+  } catch (err) {
+    if (pictures) for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: path.join(pictures, "failed.png") });
+    throw err;
+  } finally {
+    await browser.close();
+    program.kill();
+    await new Promise((ok) => (program.exitCode !== null ? ok() : program.on("exit", ok)));
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => { console.error(err); process.exit(1); });

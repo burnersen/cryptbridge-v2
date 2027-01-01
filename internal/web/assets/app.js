@@ -110,6 +110,8 @@
 
   function showLock() {
     stopWaiting();
+    Panes.leave();
+    if (Panes.inside) Panes.locked();
     if (remote()) { showSignIn(); return; }
     const setup = !state || state.setup;
     el("lock-view").hidden = false;
@@ -293,14 +295,18 @@
     Places.forget(); // whoever was here before
     placesKnown = false;
     Search.forget(); // so are the saved searches
+    takeWanted();
     route = readRoute();
     render();
+    openWanted();
     if (UI.mode.change) Files.watchJobs(); // jobs that run on from before the lock or a reload
   }
 
   // Called by UI when the program answers 401: the page was locked.
   async function locked() {
     Clip.locked();
+    Panes.leave();
+    if (Panes.inside) { Panes.locked(); return; } // the page around asks for the password
     if (el("lock-view").hidden) {
       state = Object.assign({}, state, { unlocked: false, setup: false, signedIn: false });
       await restate();
@@ -364,6 +370,8 @@
 
   function readRoute() {
     const q = new URLSearchParams(location.hash.slice(1));
+    const two = !Panes.inside && Panes.read();
+    if (two) return { vault: "", path: "", two };
     if (q.get("v") === "disks") return { vault: "", path: "", computer: true }; // no folder: what works on one leaves it alone
     return { vault: q.get("v") || "", path: q.get("p") || "" };
   }
@@ -376,6 +384,30 @@
     else render();
     if (!hash) history.replaceState(null, "", location.pathname);
   }
+  // What the Explorer opened with the program (0.70): its path comes behind
+  // the # of the address, waits for the master password if need be, and does
+  // not stay in the history.
+  let wanted = "";
+  function takeWanted() {
+    const path = new URLSearchParams(location.hash.slice(1)).get("open");
+    if (!path || Panes.inside) return false;
+    wanted = path;
+    history.replaceState(null, "", location.pathname);
+    return true;
+  }
+  let playOnce = false; // the file openAt goes to opens as well
+  async function openWanted() {
+    const path = wanted;
+    wanted = "";
+    if (!path || remote()) return;
+    try {
+      const at = await post("/api/local/find", { path });
+      if (at.dir) { go(at.vault, at.path); return; }
+      playOnce = true;
+      openAt(at.vault, parentOf(at), at.path);
+    } catch (err) { toast(T(err.msg, err.args) + (err.hint ? "\n" + T(err.hint) : ""), true); }
+  }
+
   // leaving ends what a folder still asks for once one goes on (0.67). A
   // browser sends six requests to one address at a time; the waiting
   // /api/changes of the folders before took them all, and the next folder
@@ -399,13 +431,25 @@
     el("search").placeholder = route.vault ? T("Search in this folder") : DiskSearch.placeholder();
     hits = null;
     el("computer-view").hidden = !route.computer;
-    if (route.vault) showFolder(); else if (route.computer) showComputer(); else showHome();
+    if (!route.two) Panes.leave();
+    if (route.two) showTwo(); else if (route.vault) showFolder(); else if (route.computer) showComputer(); else showHome();
+  }
+
+  // Two windows side by side (panes.js): each is this page in a frame, and
+  // this one only stands around them.
+  function showTwo() {
+    for (const id of ["home-view", "folder-view"]) el(id).hidden = true;
+    el("search").hidden = true;
+    Search.draw();
+    Files.clear();
+    Panes.show(route.two);
   }
 
   // The start page anew, without the search of before.
   function goHome() {
     if (Player.isOpen()) Player.close();
     home = NO_SEARCH;
+    Panes.leave();
     go("", "");
   }
 
@@ -419,6 +463,7 @@
     Files.clear();
     document.title = Computer.title() + " · CryptBridge-v2";
     window.scrollTo(0, 0);
+    Panes.named(Computer.title());
     const signal = leaving.signal;
     await Computer.show(true);
     if (!signal.aborted) focusCameFrom(el("computer-list"));
@@ -431,6 +476,7 @@
     el("folder-view").hidden = true;
     Files.clear();
     document.title = "CryptBridge-v2";
+    Panes.named("");
     const signal = leaving.signal;
     // Nobody waits for the disks: one that hangs answers late.
     const disks = DiskSearch.ids().join();
@@ -596,6 +642,7 @@
     document.title = (route.path ? route.path.split("/").pop() : name) + " · CryptBridge-v2";
     crumbs(name);
     upRow(name);
+    Win.show(name);
     await loadFolder();
     if (signal.aborted) return;
     if (Search.query() && !hits) search();
@@ -706,11 +753,15 @@
 
   function focusCameFrom(list) {
     if (!cameFrom) return;
+    if (playOnce && !route.vault) return; // the start page, which is on its way out
     const row = [...list.querySelectorAll("[data-path]")].find((x) => x.dataset.path === cameFrom);
     const block = cameCenter ? "center" : "nearest";
     cameFrom = "";
     cameCenter = false;
+    const play = playOnce;
+    playOnce = false;
     if (row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block }); }
+    if (row && play) openEntry(row._entry, entries);
   }
 
   function crumbs(name) {
@@ -1164,6 +1215,7 @@
 
   function toggleMenu() {
     const m = el("menu");
+    el("menu-tag").textContent = brandTag();
     if (!m.hidden) { m.hidden = true; return; }
     const r = el("menu-button").getBoundingClientRect();
     // Look.fromRect, fromView: a scaled page (Appearance) counts places differently.
@@ -1195,15 +1247,17 @@
       if (e.key === "Escape") UI.closeDialog();
       return;
     }
+    if (e.key === "F6" && Panes.inside) { e.preventDefault(); Panes.step(); return; }
     const typing = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT");
     if (e.key === "?" && !e.ctrlKey && !e.metaKey && (!typing || ["checkbox", "range"].includes(e.target.type))) { e.preventDefault(); Keys.open(); return; }
     if (Player.isOpen()) { if (Player.key(e)) e.preventDefault(); return; }
+    if (route.two) return; // the keys belong to the two windows
     if (e.key === "Escape" && typing && e.target.id === "search") { Search.set(""); search(); return; }
     if (e.key === "ArrowDown" && typing && e.target.id === "search" && rows()[0]) { e.preventDefault(); rows()[0].focus(); return; }
     if (typing && !e.target.classList.contains("pick-box")) return;
     if ((route.vault ? !el("folder-view").hidden : home.q && !route.computer) && Files.key(e)) { e.preventDefault(); return; }
     if (typing) return; // the box of a row: Del, F2 and Esc work after a tick, too
-    if (e.key === "/" && !el("search").hidden) { e.preventDefault(); el("search").focus(); return; }
+    if (e.key === "/" && !el("search").hidden) { e.preventDefault(); if (Panes.inside) Panes.find(); else el("search").focus(); return; }
     if ((e.key === "Backspace" && !e.altKey && !e.ctrlKey && !e.metaKey) || (e.key === "ArrowUp" && e.altKey && !e.ctrlKey && !e.metaKey)) {
       if (route.vault || route.computer) { e.preventDefault(); goUp(); }
       return;
@@ -1258,6 +1312,7 @@
     Files.relabel();
     if (!el("lock-view").hidden) showLock();
     else { el("brand-tag").textContent = brandTag(); render(); }
+    Panes.again();
   }
 
   function init() {
@@ -1265,6 +1320,13 @@
     UI.setCollatorLang(I18N.lang());
     UI.showTheme();
     UI.onLocked = locked;
+    Win.init({ go, icon, route: () => route, vaults: () => vaults, vaultName, up: goUp });
+    Panes.init({
+      route: () => route, reload: () => reloadShown(), count: Files.count, sendTo: Files.sendTo, uploading: Files.uploading,
+      search: (q) => { el("search").value = q; for (const type of ["focus", "input"]) el("search").dispatchEvent(new Event(type)); },
+      focusList: () => { const first = rows()[0]; if (first) first.focus(); },
+      jobs: (id) => (id ? Files.follow(id) : Files.watchJobs()), panel: Files.showPanel, locked: () => { Panes.leave(); watchLock(true); },
+    });
     Player.init({ vaultName });
     Picture.init();
     Status.init({ home: goHome, active: () => !remote() && !el("main-view").hidden && el("lock-view").hidden,
@@ -1272,7 +1334,7 @@
     document.addEventListener("program-ended", ended);
     Files.init({
       route: () => route,
-      reload: reloadShown = () => { if (route.vault) { if (Search.query()) search(1); else stayReload(); } else if (home.q) searchAll(home.q, true); },
+      reload: reloadShown = () => { if (route.vault) { if (Search.query()) search(1); else stayReload(); } else if (route.two) Panes.reload(); else if (home.q) searchAll(home.q, true); },
       vaults: () => vaults,
       place: (id) => vaults.find((v) => v.id === id) || Computer.place(id) || {},
       vaultName,
@@ -1286,7 +1348,7 @@
     Computer.init({ go, icon });
     DiskSearch.init({ search: () => searchAll(Search.query()), home: () => {
       // The field once the start page is drawn: that empties it, and whoever typed at once typed for nothing.
-      window.addEventListener("hashchange", () => { el("search").hidden = false; el("search").focus(); }, { once: true });
+      window.addEventListener("hashchange", () => { el("search").hidden = false; if (Panes.inside) Panes.find(); else el("search").focus(); }, { once: true });
       goHome();
     } });
     Places.init({ go, icon });
@@ -1305,14 +1367,16 @@
     el("add-vault-button").addEventListener("click", () => Dialogs.addVault(() => render()));
     el("add-folder-button").addEventListener("click", () => Dialogs.addFolder(() => render()));
     el("theme-button").addEventListener("click", UI.nextTheme);
+    el("menu-theme").addEventListener("click", UI.nextTheme); // stays open: three taps through three themes
     el("menu-button").addEventListener("click", (e) => { e.stopPropagation(); toggleMenu(); });
     document.addEventListener("click", (e) => { if (!el("menu").hidden && !el("menu").contains(e.target)) el("menu").hidden = true; });
     const menu = (id, fn) => el(id).addEventListener("click", () => { el("menu").hidden = true; fn(); });
+    menu("menu-add", () => Dialogs.addVault(() => render()));
     menu("menu-first", () => FirstSteps.reopen(goHome));
     menu("menu-clouds", Dialogs.clouds);
     menu("menu-transfer", Dialogs.transfer);
     menu("menu-tasks", Files.showPanel);
-    menu("menu-doubles", () => Doubles.start(route.vault, route.path));
+    menu("menu-doubles", () => { const r = Panes.route() || route; Doubles.start(r.vault, r.path); });
     menu("menu-shrink", () => Shrink.settings());
     menu("menu-look", Look.open);
     menu("menu-keys", Keys.open);
@@ -1353,6 +1417,7 @@
     new ResizeObserver(() => document.documentElement.style.setProperty("--folder-top-h", el("folder-top").offsetHeight + "px"))
       .observe(el("folder-top"));
     el("refresh-button").addEventListener("click", refresh);
+    el("new-refresh").addEventListener("click", refresh);
     headroom();
     document.addEventListener("cb2-folders", redraw);
     document.addEventListener("cb2-reload", () => reloadShown());
@@ -1372,6 +1437,7 @@
     });
     window.addEventListener("hashchange", () => {
       if (Player.isOpen()) Player.close();
+      if (takeWanted()) { if (!el("main-view").hidden) openWanted(); return; }
       route = readRoute();
       render();
     });
