@@ -1334,6 +1334,7 @@ a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
 .ov-tile-pic { display: block; width: 100%; background-repeat: no-repeat; }
 .ov .dialog-buttons { align-items: center; }
 .ov-more { display: flex; gap: 10px; flex-wrap: wrap; margin-right: auto; }
+.ov-more .ov-quality { width: auto; margin: 0; }
 .ov-make { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; align-items: start; }
 .ov-make > * { min-width: 0; }
 .ov-view { transition: opacity .15s; position: sticky; top: 0; }
@@ -1383,7 +1384,7 @@ a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
    file, so it wins over the places above that allow it for a mouse. */
 @media (pointer: coarse) {
   html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  .selectable, .sheet dd, .pdetails dd { -webkit-user-select: none; user-select: none; }
+  select, .selectable, .sheet dd, .pdetails dd { -webkit-user-select: none; user-select: none; }
   input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
   a, img { -webkit-user-drag: none; }
 }

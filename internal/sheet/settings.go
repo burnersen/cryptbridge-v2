@@ -31,6 +31,12 @@ const (
 	SaveFolder = "folder" // in a folder of their own next to it
 )
 
+// The qualities above the usual one.
+const (
+	QualityBetter = "better"
+	QualityHigh   = "high"
+)
+
 // Facts are what can stand above the pictures, in this order.
 var Facts = []string{"name", "length", "size", "bitrate", "container", "date", "chapters", "codec", "resolution", "fps", "colour", "sound", "subtitles", "folder"}
 
@@ -46,6 +52,10 @@ type Settings struct {
 	Exact bool     `json:"exact"` // the very second, not the key frame before it
 	Save  string   `json:"save"`
 	Lang  string   `json:"lang"` // de or en: the words in the picture
+
+	// Quality of what the program keeps (1.0.5, the user's wish): "" small
+	// and quick as always, QualityBetter or QualityHigh.
+	Quality string `json:"quality,omitempty"`
 
 	// Big makes everything so many times larger, for a picture the user
 	// saves himself (Large); 0 as always. Never kept, never from outside.
@@ -75,7 +85,34 @@ func (s Settings) Clean() Settings {
 	if s.Lang != "de" {
 		s.Lang = "en"
 	}
+	if s.Quality != QualityBetter && s.Quality != QualityHigh {
+		s.Quality = ""
+	}
 	return s
+}
+
+// scale is how many times as large as the usual overview this one is.
+func (s Settings) scale() float64 {
+	switch {
+	case s.Big > 0:
+		return s.Big
+	case s.Quality == QualityBetter:
+		return 1.5
+	case s.Quality == QualityHigh:
+		return 2
+	}
+	return 1
+}
+
+// WebP is the quality of the kept picture; at 60 the writing is still clean.
+func (s Settings) WebP() int {
+	switch s.Quality {
+	case QualityBetter:
+		return 68
+	case QualityHigh:
+		return 76
+	}
+	return 60
 }
 
 // SameLook: an overview made with o looks as one made with s; where it is
