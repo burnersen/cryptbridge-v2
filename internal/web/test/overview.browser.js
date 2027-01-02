@@ -413,7 +413,7 @@ async function phone(browser, desktop, way, viewport) {
   });
   const device = page.locator(".ov-more button").last();
   await device.tap();
-  await page.waitForFunction(() => document.querySelector(".ov-more").lastChild.textContent === "Fertig: zum Sichern tippen", null, { timeout: 20000 });
+  await page.waitForFunction(() => [...document.querySelectorAll(".ov-more button")].pop().textContent === "Fertig: zum Sichern tippen", null, { timeout: 20000 });
   await device.tap();
   await page.waitForFunction(() => shares.length === 2);
   await page.locator(".ov-more button").first().tap();
