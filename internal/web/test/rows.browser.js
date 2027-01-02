@@ -108,6 +108,47 @@ async function sizes(page) {
   await page.setViewportSize({ width: 393, height: 660 });
 }
 
+// calm (0.73.2, the user: it flickered): two fingers that tremble on their way
+// up and down. In every picture of the screen the row between them stays where
+// it is, the rows never go to and fro, and no name finds new lines but where
+// it gets its second one.
+async function calm(page) {
+  await page.evaluate(() => { Look.setPhoneRow(50, true); scrollTo(0, 400); });
+  const cdp = await page.context().newCDPSession(page), b = await row(page, "Page 20").boundingBox();
+  const x = 150, y = b.y + b.height / 2, at = (gap) => [{ x, y: y - gap / 2, id: 0 }, { x, y: y + gap / 2, id: 1 }];
+  const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await page.evaluate(() => {
+    window._seen = [];
+    const li = [...document.querySelectorAll("#entries .entry")].find((x) => x._entry.name === "Page 20.txt");
+    const look = (t) => { const r = li.getBoundingClientRect(); window._seen.push([t, r.top + r.height / 2, r.height, document.documentElement.className]); if (window._seen) window._look = requestAnimationFrame(look); };
+    window._look = requestAnimationFrame(look);
+  });
+  await touch("touchStart", at(80).slice(0, 1));
+  await touch("touchStart", at(80));
+  const ways = [];
+  for (const [from, to] of [[80, 150], [150, 78]]) {
+    await page.evaluate(() => { window._seen.length = 0; });
+    for (let i = 1; i <= 40; i++) { await touch("touchMove", at(from + (to - from) * i / 40 + (i % 2 ? 1.5 : -1.5))); await page.waitForTimeout(12); }
+    await page.waitForTimeout(250);
+    ways.push(await page.evaluate(() => window._seen.slice()));
+    assert.deepEqual(await page.$$eval(".near .name-text", (l) => l.filter((n) => n.textContent.length < 20 && (n.scrollWidth > n.clientWidth || n.clientHeight > 24)).map((n) => n.textContent)), [], "a short name stays whole");
+    await shot(page, "fingers-" + to);
+  }
+  await touch("touchEnd", []);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => cancelAnimationFrame(window._look));
+  const told = ways.map((seen, up) => {
+    let back = 0, turns = 0;
+    for (let i = 1; i < seen.length; i++) { const d = (seen[i][2] - seen[i - 1][2]) * (up ? -1 : 1); if (d < -0.3) back++; if (/rows-two/.test(seen[i][3]) !== /rows-two/.test(seen[i - 1][3])) turns++; }
+    const mid = seen.map((s) => s[1]);
+    return { pictures: seen.length, back, turns, sway: +(Math.max(...mid) - Math.min(...mid)).toFixed(2), step: +Math.max(...seen.slice(1).map((s, i) => Math.abs(s[2] - seen[i][2]))).toFixed(2), high: seen[seen.length - 1][2].toFixed(1) };
+  });
+  console.log(told);
+  for (const t of told) assert.ok(t.back <= 1 && t.turns === 1 && t.sway < 1.2 && t.pictures > 20, JSON.stringify(t));
+  assert.equal(await page.evaluate(() => document.querySelectorAll(".near, .pinching").length + document.querySelectorAll('#entries [style*="--p-"], #entries .name-text[style*="width"]').length), 0, "nothing is left of it");
+  await page.evaluate(() => scrollTo(0, 0));
+}
+
 async function facts(page) {
   await page.evaluate(() => Look.setPhoneRow(92, true));
   await until("the pictures", () => page.evaluate((n) => document.querySelectorAll("#entries .thumb.has-pic").length === n, FILMS.length), 30000);
@@ -220,6 +261,58 @@ async function pace(page) {
   await page.evaluate(() => { UI.closeDialog(); Look.change({ pace: 0 }); });
 }
 
+// stroke (0.73.2): a finger sideways over a row moves its name, opens nothing
+// and scrolls nothing; up and down it scrolls as ever. And "all the time".
+async function stroke(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const over = async (name, dx, dy) => {
+    const b = await row(page, name).boundingBox(), x = dx < 0 ? 300 : 150, y = b.y + b.height / 2;
+    await touch("touchStart", [{ x, y }]);
+    for (let i = 1; i <= 10; i++) { await touch("touchMove", [{ x: x + dx * i / 10, y: y + dy * i / 10 }]); await page.waitForTimeout(16); }
+    await page.waitForTimeout(120); // stands before it goes: no push
+    await touch("touchEnd", []);
+  };
+  const shut = async () => assert.ok(await page.isHidden("#viewer"), "nothing is opened");
+  await page.evaluate(() => { Look.change({ names: "still" }); scrollTo(0, 0); });
+  for (const [px, far] of [[50, 70], [92, 12]]) { // one line, two lines
+    await page.evaluate((n) => Look.setPhoneRow(n, true), px);
+    const high0 = (await row(page, LONG).boundingBox()).height;
+    await over(LONG, -90, 6);
+    const one = (await moving(page))[0];
+    assert.ok(one >= far, "along with the finger: " + one);
+    assert.ok(Math.abs((await row(page, LONG).boundingBox()).height - high0) < 1);
+    assert.equal(await page.evaluate(() => scrollY), 0);
+    await shot(page, "stroke-" + px);
+    await over(LONG, 40, 0);
+    const two = (await moving(page))[0];
+    assert.ok(two < one && two > 0, `and back: ${one}, ${two}`);
+    await shut();
+    await over(LONG, -250, 0);
+    await over(LONG, -250, 0);
+    await over(LONG, -250, 0);
+    assert.ok(await page.evaluate(() => { const s = document.querySelector(".name-run > span").getBoundingClientRect(), n = document.querySelector(".name-run").getBoundingClientRect(); return Math.abs(s.right - n.right) < 2 || Math.abs(s.bottom - n.bottom) < 2; }), "the end of the name is there, and not more");
+    await until("back by itself", async () => (await moving(page)).length === 0, 6000);
+    assert.equal(await row(page, LONG).locator(".name-text").innerHTML(), LONG);
+  }
+  await over(FILMS[0], -90, 0);
+  assert.deepEqual(await moving(page), [], "a name that is whole stays");
+  await page.evaluate(() => scrollTo(0, 300));
+  await over("Page 20", -5, -120);
+  await until("up and down it scrolls", () => page.evaluate(() => scrollY > 340));
+  await shut();
+  await page.evaluate(() => { scrollTo(0, 0); Look.setPhoneRow(50, true); Look.change({ names: "loop", pace: 10 }); });
+  await page.waitForSelector(".entries .name-run", { timeout: 5000 });
+  // The way back is the way there, and it never ends.
+  const loop = await page.evaluate(() => {
+    const s = document.querySelector(".entries .name-run > span"), a = s.getAnimations()[0], t = a.effect.getTiming(), REST = 1400, go = t.duration / 2 - REST;
+    const at = (ms) => { a.currentTime = ms; const m = new DOMMatrix(getComputedStyle(s).transform); return Math.abs(m.e) + Math.abs(m.f); };
+    return { ends: t.iterations !== Infinity, there: [0.1, 0.5, 0.9].map((x) => at(go * x)), back: [0.1, 0.5, 0.9].map((x) => at(2 * go + REST - go * x)), again: at(t.duration + go * 0.5) };
+  });
+  assert.ok(!loop.ends && loop.there.every((x, i) => x > 3 && Math.abs(x - loop.back[i]) < 1) && Math.abs(loop.again - loop.there[1]) < 1, JSON.stringify(loop));
+  await page.evaluate(() => Look.change({ names: "", pace: 0 }));
+}
+
 async function above(page) {
   await page.tap("#win-title");
   await page.waitForSelector("#above-menu", { state: "visible" });
@@ -267,7 +360,7 @@ async function above(page) {
     await page.goto(url.split("?")[0] + "#v=" + vault.id + "&p=" + encodeURIComponent(AT));
     await page.reload();
     await row(page, FILMS[1]).waitFor();
-    for (const step of [sizes, facts, names, pace]) { await step(page); console.log(step.name + ": ok"); }
+    for (const step of [sizes, calm, facts, names, pace, stroke]) { await step(page); console.log(step.name + ": ok"); }
     // The hits of a search have the same rows, with the folder under them.
     await page.fill("#search", "harbour");
     await until("the hit", () => page.evaluate(() => document.querySelectorAll("#entries .entry").length === 1));

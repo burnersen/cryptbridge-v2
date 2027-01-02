@@ -26,7 +26,7 @@ func TestLook(t *testing.T) {
 	}
 	for _, bad := range []map[string]string{
 		{"theme": "pink"}, {"accent": "red"}, {"accent": "#2E7D32"}, {"accent": "#12345"}, {"accent": "url(x)"},
-		{"bar": "light"}, {"corners": "round"}, {"tiles": "huge"}, {"actions": "top"}, {"folders": "bottom"},
+		{"bar": "light"}, {"corners": "round"}, {"tiles": "huge"}, {"actions": "top"}, {"folders": "bottom"}, {"names": "fast"},
 	} {
 		if code, _ := p.post("/api/look", map[string]any{"look": bad}); code != http.StatusBadRequest {
 			t.Errorf("%v: %d", bad, code)
