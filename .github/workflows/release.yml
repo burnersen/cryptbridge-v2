@@ -160,6 +160,12 @@ jobs:
           # The rescue file: opens a vault in a browser without the program.
           node rescue/build.mjs --check
           install -m 0644 internal/rescue/CryptCentral-Rescue.html dist/CryptCentral-Rescue.html
+          # Until 2027-03-02 (CLAUDE.md, "The old name") the same files under
+          # the names of before 1.0.0 too: an installed CryptBridge-v2 looks for
+          # exactly these, and becomes CryptCentral with them.
+          for f in cryptcentral.exe cryptcentral-arm64.exe cryptcentral-linux-x86_64 cryptcentral-linux-aarch64 cryptcentral-setup.sh; do
+            cp -p "dist/$f" "dist/${f/cryptcentral/cryptbridge-v2}"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: files-program
@@ -237,7 +243,8 @@ jobs:
         run: |
           set -euo pipefail
           for f in cryptcentral.exe cryptcentral-arm64.exe cryptcentral-linux-x86_64 cryptcentral-linux-aarch64 \
-            cryptcentral-setup.sh CryptCentral-Rescue.html cryptcentral-cookies-chromium.zip cryptcentral-cookies-firefox.zip; do
+            cryptcentral-setup.sh CryptCentral-Rescue.html cryptcentral-cookies-chromium.zip cryptcentral-cookies-firefox.zip \
+            cryptbridge-v2.exe cryptbridge-v2-arm64.exe cryptbridge-v2-linux-x86_64 cryptbridge-v2-linux-aarch64 cryptbridge-v2-setup.sh; do
             [ -s "dist/$f" ] || { echo "::error::$f is missing"; exit 1; }
           done
           (cd dist && sha256sum -- * > SHA256SUMS.txt)

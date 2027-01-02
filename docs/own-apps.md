@@ -43,7 +43,7 @@ connections already sign in with.
 About 15 minutes, once, free. One app serves all your Google accounts.
 
 1. Open the **[Google Cloud Console](https://console.cloud.google.com/projectcreate)** and sign in with your
-   Google account. Create a new project, for example `CryptBridge`, and make sure it is selected at the top of
+   Google account. Create a new project, for example `CryptCentral`, and make sure it is selected at the top of
    the page.
 2. Turn on the **[Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)**:
    click **Enable**.
@@ -66,7 +66,7 @@ About 15 minutes, once, free. One app serves all your Google accounts.
    > anyway; Google only shows the warning of step 8.
 
 6. Open **[Clients](https://console.cloud.google.com/auth/clients)**, click **Create client**, choose the
-   application type **Desktop app**, name it `CryptBridge` and click **Create**.
+   application type **Desktop app**, name it `CryptCentral` and click **Create**.
 7. Copy the **Client ID** (it ends with `.apps.googleusercontent.com`) and the **Client secret** into the
    program.
 8. Google then warns that it has not verified the app. That is expected: it is your own app, which only you
@@ -106,7 +106,7 @@ About five minutes, no approval needed.
 
 1. Open the **[Dropbox App Console](https://www.dropbox.com/developers/apps)**, sign in and click **Create
    app**. Choose **Scoped access** and **Full Dropbox**, and give it a name of your own, for example
-   "CryptBridge" followed by your name (Dropbox wants names that nobody else uses).
+   "CryptCentral" followed by your name (Dropbox wants names that nobody else uses).
 2. On the **Permissions** tab, tick `account_info.read`, `files.metadata.write`, `files.content.write`,
    `files.content.read` and `sharing.write`, then click **Submit**.
 3. On the **Settings** tab, add `http://localhost:53682/` under **OAuth 2 Redirect URIs** and click **Add**.

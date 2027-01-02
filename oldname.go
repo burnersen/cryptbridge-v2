@@ -20,14 +20,19 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/burnersen/CryptCentral/internal/autostart"
 	"github.com/burnersen/CryptCentral/internal/oldname"
 	"github.com/burnersen/CryptCentral/internal/openwith"
 )
 
-// oldSetupSettings are the answers of the server setup before 1.0.0.
-var oldSetupSettings = "/etc/" + oldname.ID + "/settings"
+// The server setup before 1.0.0: its answers, and the folder where the
+// program asks it for an update.
+var (
+	oldSetupSettings = "/etc/" + oldname.ID + "/settings"
+	oldSetupRequests = "/var/lib/" + oldname.ID + "/requests"
+)
 
 // takeOverOldName runs before anything of the program is opened. paths are
 // the ones to go on with: those of today, or the old ones when the move has
@@ -40,6 +45,9 @@ func takeOverOldName(paths appPaths) (_ appPaths, notes []string, again string, 
 	}
 	if oldServerOf(oldSetupSettings) {
 		if _, err := os.Stat(old.DataDir); err == nil {
+			if os.Getenv("CREDENTIALS_DIRECTORY") != "" { // it is the service
+				time.AfterFunc(10*time.Minute, func() { askForTheMove(old.DataDir) })
+			}
 			return old, []string{"the setup of this server has not been moved yet (sudo cryptcentral setup): the old folders are used"}, "", nil
 		}
 		return paths, nil, "", nil
@@ -79,6 +87,9 @@ func takeOverOldName(paths appPaths) (_ appPaths, notes []string, again string, 
 		return paths, notes, "", nil
 	}
 	if again = renameProgram(exe); again != "" {
+		if err := moveShortcuts(exe, again); err != nil {
+			notes = append(notes, "a shortcut still points to "+exe+": make a new one. "+err.Error())
+		}
 		exe = again
 	}
 	return paths, append(notes, moveEntries(exe)...), again, nil
@@ -105,6 +116,23 @@ func oldData(old, now appPaths) bool {
 	_, err := os.Stat(old.DataDir)
 	_, cfgErr := os.Stat(old.ConfigFile)
 	return err == nil || cfgErr == nil
+}
+
+// askForTheMove asks the setup of a server for an update, as the button of the
+// page does, when its full setup of before 1.0.0 was run again: that one puts
+// this version in and knows nothing of the move, its update does. Later,
+// because that setup still works on; once, or a move that fails would try it
+// again with every start.
+func askForTheMove(dataDir string) {
+	asked := filepath.Join(dataDir, "move-asked")
+	if _, err := os.Stat(asked); err == nil {
+		return
+	}
+	// ignore: without the folder or the right to write there the server works
+	// on under its old name, and the page's own update asks the same.
+	if os.WriteFile(asked, nil, 0o600) == nil {
+		_ = os.WriteFile(filepath.Join(oldSetupRequests, "update"), nil, 0o600)
+	}
 }
 
 // oldServerOf: the setup of before 1.0.0 runs the program as this user.

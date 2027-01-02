@@ -56,8 +56,9 @@ readonly UNIT="$ROOT/etc/systemd/system/$UNIT_NAME"
 readonly CADDYFILE="$ROOT/etc/caddy/Caddyfile"
 readonly CADDY_SITE="$ROOT/etc/caddy/cryptcentral.caddy"
 readonly CADDY_IMPORT="import /etc/caddy/cryptcentral.caddy"
-readonly F2B_FILTER="$ROOT/etc/fail2ban/filter.d/cryptcentral.conf"
-readonly F2B_JAIL="$ROOT/etc/fail2ban/jail.d/cryptcentral.conf"
+# The rule of up to 0.64, only to take it away (drop_fail2ban_rule).
+readonly F2B_FILTER="$ROOT/etc/fail2ban/filter.d/cryptbridge-v2.conf"
+readonly F2B_JAIL="$ROOT/etc/fail2ban/jail.d/cryptbridge-v2.conf"
 readonly LOG_FILE="$ROOT/var/log/cryptcentral-setup.log"
 # The network settings for streaming (tune_network).
 readonly NET_TUNING="$ROOT/etc/sysctl.d/90-cryptcentral.conf"
@@ -1388,9 +1389,10 @@ move_out() {
 }
 
 # move_answer FILE NAME: a value of the setup's answers in a moved file,
-# read as text (never run: the file comes from elsewhere).
+# read as text (never run: the file comes from elsewhere). NAME without its
+# front: CC_, or CB2_ in a file of before 1.0.0.
 move_answer() {
-	tar -xOf "$1" settings 2>/dev/null | sed -n "s/^$2=//p" | head -n1 | sed "s/^'\\(.*\\)'\$/\\1/"
+	tar -xOf "$1" settings 2>/dev/null | sed -n -e "s/^CC_$2=//p" -e "s/^CB2_$2=//p" | head -n1 | sed "s/^'\\(.*\\)'\$/\\1/"
 }
 
 # check_move_file FILE: only the parts a move holds, nothing outside them.
@@ -1402,10 +1404,11 @@ check_move_file() {
 		*..*) die "$1 holds a path that leaves its folder: $member" ;;
 		settings | .config/ | .config/cryptcentral | .config/cryptcentral/* | .local/ | .local/state/ | \
 			.local/state/cryptcentral | .local/state/cryptcentral/*) ;;
+		".config/$V2_ID" | ".config/$V2_ID/"* | ".local/state/$V2_ID" | ".local/state/$V2_ID/"*) ;; # before 1.0.0
 		*) die "$1 holds more than a move: $member" ;;
 		esac
 	done < <(tar -tf "$1")
-	tar -tf "$1" | grep -qx '.local/state/cryptcentral/keyring.json' || die "$1 holds no keyring."
+	tar -tf "$1" | grep -qxE '\.local/state/(cryptcentral|cryptbridge-v2)/keyring\.json' || die "$1 holds no keyring."
 	# Files and folders only: a link could point anywhere.
 	tar -tvf "$1" | cut -c1 | grep -qv '^[-d]$' && die "$1 holds links; a move holds files and folders only."
 	return 0
@@ -1417,8 +1420,8 @@ move_in() {
 	check_move_file "$MOVE_FILE"
 	load_settings
 	local user host
-	user="$(move_answer "$MOVE_FILE" CC_USER)"
-	host="$(move_answer "$MOVE_FILE" CC_HOST)"
+	user="$(move_answer "$MOVE_FILE" USER)"
+	host="$(move_answer "$MOVE_FILE" HOST)"
 	[[ -z "$CC_USER" && "$user" =~ ^[a-z_][a-z0-9_.-]*$ ]] && CC_USER="$user"
 	[[ -z "$CC_HOST" ]] && valid_host "$host" && CC_HOST="$host"
 	MOVED=yes
@@ -1438,7 +1441,11 @@ place_moved_files() {
 	fi
 	local -a members
 	read -ra members <<<"$MOVE_MEMBERS"
-	as_user tar -xf - -C "$ROOT$CC_HOME" "${members[@]}" <"$MOVE_FILE" || die "Could not unpack $MOVE_FILE"
+	# Packed before 1.0.0: the old names, which become the ones of today.
+	if tar -tf "$MOVE_FILE" | grep -q "^\.local/state/$V2_ID/"; then
+		members=("${members[@]//cryptcentral/$V2_ID}")
+	fi
+	as_user tar -xf - -C "$ROOT$CC_HOME" --transform="s/$V2_ID/cryptcentral/g" "${members[@]}" <"$MOVE_FILE" || die "Could not unpack $MOVE_FILE"
 	ok "Keyring and settings in place: the vaults, clouds and accounts of the old server"
 	# The credential of the old server cannot be moved: ask anew.
 	rm -f "$CREDENTIAL"
@@ -1652,15 +1659,361 @@ remove_desktop() {
 }
 
 # ==========================================================================
+# The name of before 1.0.0
+# ==========================================================================
+#
+# Until 1.0.0 the program was called CryptBridge-v2. A server set up then
+# moves to the name of today with the first update or setup of a new version:
+#   1. the new program goes to its place beside the old one
+#   2. the old service stops; settings, keyring and the folder of the drives
+#      get their new names (renamed, never copied; small files are kept as
+#      they were in before-1.0.0 beside the keyring)
+#   3. service, update helper, Caddy site are written anew and started
+#   4. the vaults must open as before: only then the old names go
+# Whatever fails before that, or Ctrl+C: undo_rename puts everything back and
+# starts the service of before. V2_KEEP/journal says what was renamed, so a
+# run that was cut off (power) goes on, or back, with the next one. A link
+# stays at ~/CryptBridge-v2 for programs that save there.
+#
+# The update from the page is run by the old script under its old name: its
+# "update" puts the new program in the old place and starts this script as
+# finish-update. That old script still writes its outcome when this one is
+# done, so its last files go a little later (sweep_old_name).
+
+readonly V2_ID="cryptbridge-v2" V2_NAME="CryptBridge-v2"
+readonly V2_CONF_DIR="$ROOT/etc/cryptbridge-v2"
+readonly V2_BIN="$ROOT/usr/local/bin/cryptbridge-v2"
+readonly V2_SELF="$ROOT/usr/local/sbin/cryptbridge-v2-setup"
+readonly V2_UNIT_NAME="cryptbridge-v2.service"
+readonly V2_UNIT="$UNIT_DIR/$V2_UNIT_NAME"
+readonly V2_HELPER_DIR="$ROOT/var/lib/cryptbridge-v2"
+readonly V2_LOG="$ROOT/var/log/cryptbridge-v2-setup.log"
+readonly V2_CADDY_SITE="$ROOT/etc/caddy/cryptbridge-v2.caddy"
+readonly V2_NET_TUNING="$ROOT/etc/sysctl.d/90-cryptbridge-v2.conf"
+readonly V2_NET_MODULE="$ROOT/etc/modules-load.d/cryptbridge-v2.conf"
+readonly V2_MARKER="# Managed by CryptBridge-v2"
+readonly V2_KEEP="$ROOT/var/lib/cryptcentral-move" # while the move runs: the journal, files of before
+RENAME_RUNS=no                                     # yes: undo_rename has something to put back
+
+# old_name_here: a server of before 1.0.0, or one whose move was cut off.
+old_name_here() { [[ -f "$V2_CONF_DIR/settings" || -f "$V2_UNIT" || -f "$V2_KEEP/journal" ]]; }
+
+# is_new_program FILE: a program of 1.0.0 or later, under whatever name.
+is_new_program() { [[ -x "$1" ]] && "$1" -version 2>/dev/null | grep -q '^CryptCentral '; }
+
+# moved_to NOW BEFORE: renames BEFORE to NOW, noted in the journal first.
+moved_to() {
+	printf '%s\t%s\n' "$1" "$2" >>"$V2_KEEP/journal"
+	mv -T -- "$2" "$1"
+}
+
+# rename_step FROM TO: TO of a start that came to nothing goes aside first.
+rename_step() {
+	local from="$1" to="$2"
+	[[ -e "$from" || -L "$from" ]] || return 0
+	[[ ! -e "$to" && ! -L "$to" ]] || moved_to "$to.aside-$(date +%Y%m%d-%H%M%S)" "$to"
+	moved_to "$to" "$from"
+}
+
+# set_aside FILE: out of the way until the move is done.
+set_aside() {
+	[[ ! -e "$1" ]] || moved_to "$V2_KEEP/${1##*/}" "$1"
+}
+
+systemctl_here() { [[ -n "$ROOT" ]] || systemctl "$@" >>"$LOG_FILE" 2>&1; }
+
+# unlock_line FROM: how the service opened the keyring, in the lines of its
+# log after line FROM.
+unlock_line() {
+	tail -n "+$(($1 + 1))" "$USER_LOG" 2>/dev/null |
+		grep -oE 'msg="(unlocked by the service|unattended unlock failed)"' | tail -n1 || true
+}
+
+take_new_name() {
+	old_name_here || return 0
+	step "The new name: $V2_NAME becomes CryptCentral"
+	# The answers of before, under their old names.
+	local answers="$V2_CONF_DIR/settings" CB2_USER="" CB2_HOST="" CB2_WEB=""
+	[[ ! -f "$V2_KEEP/settings" ]] || answers="$V2_KEEP/settings"
+	[[ -f "$answers" ]] || die "The settings of $V2_NAME are missing ($answers). Nothing was changed."
+	# shellcheck disable=SC1090
+	. "$answers"
+	CC_USER="$CB2_USER" CC_HOST="$CB2_HOST" CC_WEB="$CB2_WEB"
+	[[ -n "$CC_USER" ]] || die "The settings of $V2_NAME name no user ($answers). Nothing was changed."
+	load_user
+	local home="$ROOT$CC_HOME" state opened=no from i unit
+	state="$home/.local/state/$V2_ID"
+	if [[ -f "$state/keyring.json" && -f "$USER_KEYRING" ]]; then
+		die "$CC_USER has a keyring of $V2_NAME and one of CryptCentral. Nothing was changed: move the one you do not need away ($state or $(dirname "$USER_KEYRING"))."
+	fi
+	if [[ -f "$V2_CONF_DIR/master.cred" ]] && grep -hoE 'unlocked by the service|unattended unlock failed' "$state/$V2_ID.log" 2>/dev/null | tail -n1 | grep -q unlocked; then
+		opened=yes # so it has to open under the new name too
+	fi
+
+	# The program first, while the old one still runs.
+	install -d -m 0755 "$(dirname "$LOG_FILE")"
+	install -d -m 0700 "$V2_KEEP"
+	touch "$V2_KEEP/journal"
+	[[ -f "$V2_KEEP/settings" ]] || cp -p "$answers" "$V2_KEEP/settings"
+	RENAME_RUNS=yes
+	trap undo_rename EXIT
+	trap 'exit 130' INT TERM HUP
+	if is_new_program "$V2_BIN"; then
+		install -D -m 0755 "$V2_BIN" "$BIN"
+	else
+		[[ -n "${ARCH:-}" ]] || check_system
+		install_program
+	fi
+
+	info "The program stops for a moment …"
+	systemctl_here stop "$V2_UNIT_NAME" || true
+	if [[ -z "$ROOT" ]]; then
+		! systemctl is-active --quiet "$V2_UNIT_NAME" || die "The service $V2_UNIT_NAME does not stop. See: journalctl -u $V2_UNIT_NAME"
+		pkill -u "$CC_USER" -xf "/usr/local/bin/$V2_ID tray" 2>/dev/null || true
+	fi
+
+	rename_home
+	rename_step "$V2_CONF_DIR" "$CONF_DIR"
+	save_settings
+
+	# Its services and the site of Caddy.
+	systemctl_here disable "$V2_UNIT_NAME" || true
+	set_aside "$V2_UNIT"
+	for unit in update back; do
+		systemctl_here disable --now "$V2_ID-$unit.path" || true
+		set_aside "$UNIT_DIR/$V2_ID-$unit.path"
+	done
+	set_aside "$V2_SELF"
+	install_self_from "$V2_KEEP/${V2_SELF##*/}"
+	rename_caddy
+	from="$(log_lines)"
+	write_unit
+	if [[ -z "$ROOT" && "$opened" == yes ]]; then
+		for i in $(seq 1 40); do # a slow server needs longer than write_unit waits
+			[[ -z "$(unlock_line "$from")" ]] || break
+			sleep 1
+		done
+		[[ "$(unlock_line "$from")" == *"unlocked by"* ]] || die "The vaults did not open under the new name. See: $USER_LOG"
+	fi
+	install_update_helper
+
+	# From here on it holds: the old names go.
+	RENAME_RUNS=no
+	trap - EXIT INT TERM HUP
+	drop_old_files
+	if [[ -d "$ROOT$USER_MOUNT_DIR" && ! -e "$home/$V2_NAME" ]]; then
+		as_user ln -s "${USER_MOUNT_DIR##*/}" "$home/$V2_NAME" || true # for programs that save there
+	fi
+	rename_firewall
+	rename_desktop
+	drop_fail2ban_rule
+	tune_network
+	ok "$V2_NAME is CryptCentral now: the commands are cryptcentral and cryptcentral-setup"
+	info "The settings as they were: $(dirname "$USER_KEYRING")/before-1.0.0"
+	if [[ -z "$ROOT" ]] && ! systemd-run --quiet --on-active=120 --unit=cryptcentral-sweep "$SELF_INSTALLED" sweep-old-name >>"$LOG_FILE" 2>&1; then
+		info "The last files of the old name go with the next update."
+	fi
+}
+
+# drop_old_files: what nobody needs any more once the move holds. The
+# journal goes first: without it there is no way back.
+drop_old_files() {
+	rm -f "${V2_KEEP:?}/journal"
+	rm -rf "${V2_KEEP:?}"
+	rm -f "${V2_BIN:?}" "${V2_BIN:?}.bak" "${V2_NET_TUNING:?}" "${V2_NET_MODULE:?}"
+}
+
+# rename_home: what the program keeps in the home of its user, as it does
+# it itself on a PC (internal/oldname).
+rename_home() {
+	local home="$ROOT$CC_HOME" state config name
+	state="$home/.local/state/$V2_ID" config="$home/.config/$V2_ID"
+	keep_small_files "$state" "$config"
+	rename_step "$state" "$(dirname "$USER_KEYRING")"
+	for name in "" .1 .2 .3; do
+		rename_step "$(dirname "$USER_LOG")/$V2_ID.log$name" "$USER_LOG$name"
+	done
+	rename_step "$config" "$(dirname "$USER_INI")"
+	for name in "" .bak; do
+		rename_step "$(dirname "$USER_INI")/$V2_ID.ini$name" "$USER_INI$name"
+	done
+	[[ -L "$home/$V2_NAME" ]] || rename_step "$home/$V2_NAME" "$ROOT$USER_MOUNT_DIR"
+}
+
+# take_old_home: the folders of an old program without a server setup (taken
+# back with its uninstall, or a desktop): the new one goes on with them.
+take_old_home() {
+	local old="$ROOT$CC_HOME/.local/state/$V2_ID"
+	[[ -f "$old/keyring.json" && ! -f "$USER_KEYRING" ]] || return 0
+	if [[ -z "$ROOT" ]] && pgrep -u "$CC_USER" "^$V2_ID" >/dev/null; then
+		die "$V2_NAME still runs as $CC_USER. End it there first, then run the setup again. Nothing was changed."
+	fi
+	install -d -m 0700 "$V2_KEEP"
+	rename_home
+	rm -rf "${V2_KEEP:?}"
+	ok "The keyring and settings of $V2_NAME of $CC_USER go on as those of CryptCentral"
+}
+
+# keep_small_files STATE CONFIG: as they were before this version writes
+# anything: one before 1.0.0 cannot read that. undo_rename puts them back.
+keep_small_files() {
+	local to="$1/before-1.0.0"
+	[[ -d "$1" && ! -f "$to/keyring.json" ]] || return 0
+	as_user mkdir -p -m 0700 "$to"
+	as_user find "$1" -maxdepth 1 -type f -size -32M -exec cp -p -t "$to" {} + || die "The small files could not be copied first. Nothing was changed."
+	[[ ! -f "$2/$V2_ID.ini" ]] || as_user cp -p "$2/$V2_ID.ini" "$to/"
+}
+
+# install_self_from FILE: this script as cryptcentral-setup. The file it was
+# started from may have been set aside already, to FILE.
+install_self_from() {
+	local self
+	self="$(readlink -f "$0" 2>/dev/null || true)"
+	[[ -f "$self" ]] || self="$1"
+	[[ -f "$self" && "$self" != "$SELF_INSTALLED" ]] || return 0
+	install -D -m 0755 "$self" "$SELF_INSTALLED"
+}
+
+# rename_caddy: the site and the line in the Caddyfile. Caddy reloads, so
+# nobody is cut off, and the certificate stays.
+rename_caddy() {
+	[[ -f "$V2_CADDY_SITE" || -f "$V2_KEEP/Caddyfile" ]] || return 0
+	[[ -f "$V2_KEEP/Caddyfile" ]] || cp -p "$CADDYFILE" "$V2_KEEP/Caddyfile"
+	rename_step "$V2_CADDY_SITE" "$CADDY_SITE"
+	rename_step "$CADDYFILE.before-$V2_ID" "$CADDYFILE.before-cryptcentral"
+	sed -i --follow-symlinks -e "s|^$V2_MARKER\$|$MARKER|" -e "s|^import /etc/caddy/$V2_ID\.caddy\$|$CADDY_IMPORT|" "$CADDYFILE"
+	sed -i "s|^$V2_MARKER\$|$MARKER|" "$CADDY_SITE"
+	[[ -n "$ROOT" ]] && return 0
+	caddy validate --config "$CADDYFILE" --adapter caddyfile >>"$LOG_FILE" 2>&1 || die "Caddy does not accept the renamed configuration. Details: $LOG_FILE"
+	systemctl_here reload-or-restart caddy || die "Caddy did not take the renamed configuration. See: journalctl -u caddy"
+}
+
+# rename_firewall: the comments of the rules; ufw changes the comment of a
+# rule that is there already.
+rename_firewall() {
+	if [[ -n "$ROOT" ]] || ! command -v ufw >/dev/null; then return 0; fi
+	local line
+	while read -r line; do
+		[[ "$line" =~ ^ufw\ allow\ ([0-9]+/tcp)\ comment\ \'([^\']*${V2_NAME}[^\']*)\'$ ]] || continue
+		ufw allow "${BASH_REMATCH[1]}" comment "${BASH_REMATCH[2]//$V2_NAME/CryptCentral}" >>"$LOG_FILE" 2>&1 || true
+	done < <(ufw show added 2>/dev/null || true)
+}
+
+# rename_desktop: icons, tray icon, bookmark and the folder without
+# thumbnails. What the user has taken away or switched off stays so.
+rename_desktop() {
+	local desktop name had=no autostart="$ROOT$CC_HOME/.config/autostart"
+	desktop="$(desktop_dir)"
+	for name in page vaults menu; do
+		if rename_entry "$desktop/$V2_ID-$name.desktop" "$desktop/cryptcentral-$name.desktop"; then had=yes; fi
+	done
+	[[ "$had" == no ]] || trust_launchers "$desktop"
+	for name in -tray.desktop .desktop .desktop.off; do
+		rename_entry "$autostart/$V2_ID$name" "$autostart/cryptcentral$name" || true
+	done
+	for name in "$BOOKMARKS" "$TUMBLER_RC"; do
+		[[ -f "$name" ]] || continue
+		sed -i --follow-symlinks -e "s|$CC_HOME/$V2_NAME|$USER_MOUNT_DIR|g" -e "s| $V2_NAME\$| $BOOKMARK_NAME|" "$name"
+		give_user "$name"
+	done
+	if [[ -f "$TRAY_AUTOSTART" ]] && ! grep -qsx 'Hidden=true' "$TRAY_AUTOSTART"; then
+		start_tray_in_sessions
+	fi
+}
+
+# rename_entry FROM TO: an icon or an autostart entry, in words and commands
+# too. Fails when there is none.
+rename_entry() {
+	[[ -f "$1" ]] || return 1
+	sed -i -e "s/$V2_ID/cryptcentral/g" -e "s/$V2_NAME/CryptCentral/g" "$1"
+	mv -f -T -- "$1" "$2"
+	give_user "$2"
+}
+
+# undo_rename: everything back in its place, the service of before runs.
+# It is the EXIT trap while the move runs, so whatever ends it comes here.
+undo_rename() {
+	local code=$? i now before whole=yes kept="$ROOT$CC_HOME/.local/state/$V2_ID/before-1.0.0"
+	trap - EXIT ERR
+	trap '' INT TERM HUP
+	set +e
+	[[ "$RENAME_RUNS" == yes ]] || exit "$code"
+	RENAME_RUNS=no
+	info "Everything goes back to where it was …"
+	systemctl_here disable --now "$UNIT_NAME"
+	for i in $HELPER_UNITS; do
+		systemctl_here disable --now "$i.path"
+		rm -f "${UNIT_DIR:?}/${i:?}.path" "${UNIT_DIR:?}/${i:?}.service"
+	done
+	rm -f "${UNIT:?}"
+	rm -rf "${HELPER_DIR:?}"
+	while IFS=$'\t' read -r now before; do
+		[[ -e "$now" || -L "$now" ]] || continue
+		if [[ -e "$before" || -L "$before" ]] || ! mv -T -- "$now" "$before"; then
+			whole=no
+			warn "Could not put $before back: it is $now now"
+		fi
+	done < <(tac "$V2_KEEP/journal")
+	# What the new program wrote in the meantime the old one cannot read. The
+	# copies go with it: the next move has to make new ones.
+	if [[ -f "$kept/keyring.json" ]]; then
+		as_user find "$kept" -maxdepth 1 -type f ! -name '*.log*' ! -name '*.ini' -exec cp -p -t "${kept%/*}" {} + &&
+			rm -rf "${kept:?}"
+	fi
+	[[ ! -d "$V2_CONF_DIR" ]] || cp -p "$V2_KEEP/settings" "$V2_CONF_DIR/settings"
+	if [[ -f "$V2_KEEP/Caddyfile" ]]; then
+		cat "$V2_KEEP/Caddyfile" >"$CADDYFILE"
+		sed -i "s|^$MARKER\$|$V2_MARKER|" "$V2_CADDY_SITE"
+		systemctl_here reload-or-restart caddy
+	fi
+	rm -f "${BIN:?}" "${SELF_INSTALLED:?}"
+	# The update had put the new program in the old place: the one of before
+	# comes back, and with it the setup it carries.
+	if [[ -f "$V2_BIN.bak" ]] && is_new_program "$V2_BIN" && ! is_new_program "$V2_BIN.bak"; then
+		mv -f "$V2_BIN.bak" "$V2_BIN"
+		if "$V2_BIN" setup-script >"$V2_KEEP/old-setup" 2>/dev/null && [[ -s "$V2_KEEP/old-setup" ]]; then
+			install -D -m 0755 "$V2_KEEP/old-setup" "$V2_SELF"
+		fi
+	fi
+	systemctl_here daemon-reload
+	systemctl_here enable --now "$V2_UNIT_NAME"
+	for i in update back; do
+		[[ ! -f "$UNIT_DIR/$V2_ID-$i.path" ]] || systemctl_here enable --now "$V2_ID-$i.path"
+	done
+	[[ "$whole" == no ]] || rm -rf "${V2_KEEP:?}" # else the next run tries again
+	warn "The program runs under its old name as before; nothing was lost. Try again later."
+	((code)) || code=1
+	exit "$code"
+}
+
+# sweep_old_name: what the old script was still using when the move ended.
+sweep_old_name() {
+	if old_name_here; then return 0; fi
+	[[ -e "$V2_HELPER_DIR" || -e "$V2_LOG" || -e "$V2_BIN" || -e "$V2_KEEP" ]] || return 0
+	drop_old_files
+	rm -f "${UNIT_DIR:?}/cryptbridge-v2-update.service" "${UNIT_DIR:?}/cryptbridge-v2-back.service"
+	rm -rf "${V2_HELPER_DIR:?}"
+	if [[ -f "$V2_LOG" ]]; then
+		cat "$V2_LOG" >>"$LOG_FILE"
+		rm -f "${V2_LOG:?}"
+	fi
+	[[ -n "$ROOT" ]] && return 0
+	systemctl daemon-reload
+	systemctl reset-failed "$V2_ID*" >/dev/null 2>&1 || true
+}
+
+# ==========================================================================
 # Commands
 # ==========================================================================
 
 setup() {
 	install -d -m 0755 "$(dirname "$LOG_FILE")"
 	check_system
+	take_new_name
 	load_settings
 	[[ "$MOVED" == yes ]] || choose_takeover
 	choose_user
+	take_old_home
 	place_moved_files
 	choose_host
 	choose_web
@@ -1690,6 +2043,10 @@ setup() {
 }
 
 update() {
+	if old_name_here; then
+		take_new_name
+		return 0
+	fi
 	load_settings
 	[[ -n "$CC_USER" ]] || die "Not set up yet. Run:  ./cryptcentral setup"
 	check_system
@@ -1706,6 +2063,11 @@ update() {
 
 # finish_update: after the new program and setup script are in place.
 finish_update() {
+	if old_name_here; then
+		take_new_name # the first update to 1.0.0 or later
+		return 0
+	fi
+	sweep_old_name
 	load_settings
 	[[ -n "$CC_USER" ]] || die "Not set up yet. Run:  ./cryptcentral setup"
 	load_user
@@ -1771,6 +2133,7 @@ status() {
 }
 
 uninstall() {
+	! old_name_here || die "This server still has the names of before 1.0.0. Run  ./cryptcentral setup  once, then uninstall."
 	load_settings
 	step "Uninstall"
 	info "Removes the service, the program, its Caddy site, network settings and kept master password."
@@ -1831,6 +2194,7 @@ main() {
 	case "$command" in
 	setup | update | back | helper | master | status | uninstall) ;;
 	finish-update) command=finish_update ;;
+	sweep-old-name) command=sweep_old_name ;;
 	export) command=move_out ;;
 	move) command=move_in ;;
 	-h | --help | help)

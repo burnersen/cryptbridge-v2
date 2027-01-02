@@ -27,6 +27,8 @@
 >
 > CryptCentral is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) and vault-player and can do everything both can. Both programs use the same vaults, so you can switch back at any time.
 
+> 🏷️ **CryptCentral was called CryptBridge-v2 until version 0.73.2.** Same program, new name: the update to 1.0.0 takes everything along by itself (settings, keyring, vaults, drives, accounts, on a server the service too). [What happens on the way](MANUAL.md#from-cryptbridge-v2). Until 2 March 2027 every release also has its files under the old names, and links to the old address lead here.
+
 > ⚠️ **Keep your keys.** Without the password and the salt of a vault, nobody can open it again. Print the emergency sheet of every vault (vault menu ⋯ > *Emergency sheet*).
 
 ---

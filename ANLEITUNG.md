@@ -78,6 +78,19 @@ Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort
 
 ## ⬆️ Umsteigen und aktualisieren
 
+### Von CryptBridge-v2
+
+CryptBridge-v2 hieß dieses Programm bis 0.73.2. Klick wie immer auf *Menü > Updates > Installieren*. Der erste Start von CryptCentral zieht alles von selbst auf den neuen Namen um:
+
+- **Einstellungen, Schlüsselbund, Zwischenspeicher, Vorschaubilder, Stellen in Filmen:** Die Ordner werden umbenannt, nichts wird neu geladen. Die kleinen Dateien, wie sie vorher waren, bleiben in `before-1.0.0` neben dem Schlüsselbund.
+- **Geräte bleiben angemeldet**, und Adressen, Ports, Konten, Streaming-Passwörter und Passkeys bleiben, wie sie sind. In Infuse ist nichts zu ändern.
+- **Der Ordner der Laufwerke** heißt unter Linux jetzt `~/CryptCentral`. Unter `~/CryptBridge-v2` bleibt ein Verweis für Programme, die dorthin speichern.
+- **Deine Tresore** werden nicht angefasst, bis auf die kleine Prüfdatei ganz oben in jedem: Aus `.cryptbridge-vault` wird `.cryptcentral-vault`, sobald der Tresor das nächste Mal aufgeht.
+- **Ein Linux-Server:** derselbe Klick auf der Seite des Besitzers oder `sudo cryptbridge-v2-setup update` in seinem Terminal. Dienst, Update-Helfer, Caddy-Seite und Symbole bekommen den neuen Namen; die Befehle heißen danach `cryptcentral` und `cryptcentral-setup`. Scheitert ein Schritt, kommt alles dorthin zurück, wo es war, und die alte Version läuft weiter.
+- **Unter Windows** fragt die Firewall noch einmal, falls andere Geräte im Heimnetz die Seite nutzen: Drück *In der Firewall erlauben* unter *Menü > Konten für andere Geräte*. Verknüpfungen auf dem Desktop, im Startmenü und in der Taskleiste ziehen mit um.
+
+Aktualisiere alle deine Computer kurz nacheinander. Eine Version vor 1.0.0 lässt sich nach diesem einen Update nicht mehr mit *Vorherige Version zurückholen* wiederherstellen, weil sie die neuen Dateien nicht lesen kann. Den alten Namen behalten: der Eintrag in deiner Authenticator-App und eigene Apps bei Google, pCloud oder Dropbox. Das sind nur Namen, sie funktionieren weiter. Ein Symbol auf dem Startbildschirm eines Handys bekommt den neuen Namen, wenn du es neu hinzufügst.
+
 ### Von der ersten CryptBridge
 
 An deinen Clouds und Tresor-Ordnern wird nichts geändert, und die erste CryptBridge behält ihre Einstellungen. Du kannst also jederzeit zurück. Leg dir zur Sicherheit das Notfallblatt jedes Tresors bereit.
@@ -171,7 +184,7 @@ Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem
 - **Tresore auf einen anderen Computer bringen:** *Menü > Tresore exportieren und importieren* schreibt die gewählten Tresore in eine Datei, verschlüsselt mit einem eigenen Passwort (Argon2id und AES-256-GCM; vorher wird das Master-Passwort abgefragt). Die Datei enthält die Schlüssel der Tresore, ihre Cloud-Verbindungen mit Anmeldung, eigener App und Namen der Verbindung, und das Tuning jedes Tresors. Auf dem anderen Computer zeigt *Importieren*, was drin ist; ein Tresor, der schon da ist, wird markiert, eine Verbindung gleichen Namens wird genutzt, wenn sie dieselben Tresore öffnet, sonst bekommt sie einen eigenen Namen. Konten für andere Geräte, Portal-Logins, Laufwerksbuchstaben und *beim Start verbinden* bleiben auf dem Computer, zu dem sie gehören. OneDrive und Dropbox erneuern ihre Anmeldung ab und zu: lehnt eine Cloud nach einer Weile auf einem der beiden Computer ab, dort *Neu anmelden*.
 - **Prüft, bevor es vertraut:** Passwort und Salt werden am Tresor getestet, bevor er hinzukommt. Ein falscher Schlüssel zeigt nie einen leeren Tresor, als wäre alles richtig.
 - **Zerstört nie einen Tresor:** ein neuer Tresor wird nur in einem leeren oder neuen Ordner angelegt. Ein Ordner, in dem irgendetwas liegt, auch nur eine versteckte Datei, wird abgelehnt, und es wird nichts geschrieben.
-- **Kompatibel:** dieselben Tresore wie [CryptBridge](https://github.com/burnersen/CryptBridge) und rclone, mit denselben Einstellungen und derselben Prüfdatei (`.cryptbridge-vault`).
+- **Kompatibel:** dieselben Tresore wie [CryptBridge](https://github.com/burnersen/CryptBridge) und rclone, mit denselben Einstellungen. Die Prüfdatei eines Tresors ist `.cryptcentral-vault`; die von CryptBridge (`.cryptbridge-vault`) wird erkannt und erneuert.
 - **Geschützt mit Masterpasswort:** die Schlüssel deiner Tresore und die Anmeldungen deiner Clouds liegen nur in einem verschlüsselten Schlüsselbund (Argon2id und AES-256-GCM). Nach 15 Minuten ohne Benutzung sperrt sich die Seite von selbst; laufende Filme spielen weiter.
 - **Wartet im Tray und startet mit dem Computer:** ein Symbol im Infobereich (Windows) oder im Tray des Desktops (Linux) öffnet die Seite, sperrt sie oder beendet das Programm. Ein Punkt am Symbol zeigt den Zustand: grün, solange Laufwerke verbunden sind, orange, solange Dateien unterwegs sind (Computer anlassen; das zählt auch die Uploads der Seite ab ihrem ersten Stück), rot, wenn etwas einen Blick braucht. *Mit dem Computer starten* (im Tray-Menü oder in den Einstellungen) holt es nach jedem Neustart zurück, gesperrt im Tray wartend.
 - **Als App installierbar:** in Chrome oder Edge legt *Menü > Als App installieren* es auf Desktop und Startmenü.

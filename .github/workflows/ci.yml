@@ -216,11 +216,55 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck -x -S warning linux/setup.sh linux/tests/setup_test.sh .github/ci/*.sh
+      - run: shellcheck -x -S warning linux/setup.sh linux/tests/*.sh .github/ci/*.sh
       - uses: ./.github/actions/packages
         with:
           packages: caddy
       - run: bash linux/tests/setup_test.sh
+      - run: bash linux/tests/rename_test.sh
+
+  # Until 2027-03-02 (CLAUDE.md, "The old name"): a server and a computer with
+  # 0.73.2, the last version called CryptBridge-v2, get this one. The real
+  # thing, with systemd, a vault and its drive, and with an update that fails.
+  move:
+    name: move from CryptBridge-v2 (${{ matrix.what }})
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.same != 'true' }}
+    runs-on: ${{ matrix.what == 'Windows' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [server, Linux, Windows]
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: echo "move ${{ matrix.what }}" > .cache-kind
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            .cache-kind
+      - uses: ./.github/actions/packages
+        if: matrix.what != 'Windows'
+        with:
+          packages: caddy fuse3
+      - name: a server
+        if: matrix.what == 'server'
+        run: bash .github/ci/server-move.sh
+      - name: a computer
+        if: matrix.what != 'server'
+        shell: bash
+        env:
+          FILE: ${{ matrix.what == 'Windows' && 'cryptbridge-v2.exe' || 'cryptbridge-v2-linux-x86_64' }}
+          TAGS: ${{ matrix.what == 'Windows' && '-tags=cmount' || '-tags=none' }}
+          CGO_ENABLED: ${{ matrix.what == 'Windows' && '0' || '1' }}
+        run: |
+          bash .github/ci/old-release.sh "$PWD/../old" "$FILE"
+          old="$PWD/../old/$FILE"
+          [ "$RUNNER_OS" != Windows ] || old=$(cygpath -w "$old")
+          CRYPTCENTRAL_TEST_OLD="$old" go test $TAGS -count=1 -v -run TestLiveTakeOver .
 
   # The real program in a real browser, against the last release: an update
   # may not make anything slower (0.48.1 did, and no test noticed).

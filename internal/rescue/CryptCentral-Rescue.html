@@ -23,7 +23,7 @@
   <!-- These rules bind the page itself: it can load nothing from anywhere and
        send nothing anywhere. Only the two blocks below may run, recognised
        by their checksums. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LqFvKrTG0J9n9RfBS3zOiEEgixXF+ebciKjixGMhloM='; style-src 'sha256-MFjX8XUQnfsCijNy6R4ek1x4nwixElDE2r2GLbC/770='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9552HX4q3k4DIhUmTMJo7PIbufAD31AIhk0R1k3yokU='; style-src 'sha256-MFjX8XUQnfsCijNy6R4ek1x4nwixElDE2r2GLbC/770='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>CryptCentral Rescue</title>
   <style>
@@ -2423,7 +2423,7 @@ const RcloneCrypt = (() => {
   }
 
   // The check file CryptCentral keeps in every vault; no file of the user.
-  const CHECK_FILE = ".cryptbridge-vault";
+  const CHECK_FILES = [".cryptcentral-vault", ".cryptbridge-vault"]; // the second: until 1.0.0
 
   let crypt = null; // the opened vault's keys (RcloneCrypt.open)
   let currentFolder = null;
@@ -2465,7 +2465,7 @@ const RcloneCrypt = (() => {
         skipped.push(entry.parts.join("/"));
         continue;
       }
-      if (folder === root && name === CHECK_FILE) {
+      if (folder === root && CHECK_FILES.includes(name)) {
         hasCheckFile = true;
         continue;
       }

@@ -27,6 +27,8 @@
 >
 > CryptCentral ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und vault-player und kann alles, was die beiden können. Beide Programme nutzen dieselben Tresore, du kannst also jederzeit zurück.
 
+> 🏷️ **CryptCentral hieß bis Version 0.73.2 CryptBridge-v2.** Dasselbe Programm, neuer Name: Das Update auf 1.0.0 nimmt alles von selbst mit (Einstellungen, Schlüsselbund, Tresore, Laufwerke, Konten, auf einem Server auch den Dienst). [Was dabei passiert](ANLEITUNG.md#von-cryptbridge-v2). Bis zum 2. März 2027 hat jedes Release seine Dateien auch unter den alten Namen, und Links auf die alte Adresse führen hierher.
+
 > ⚠️ **Heb deine Schlüssel auf.** Ohne Passwort und Salt eines Tresors kann ihn niemand mehr öffnen. Druck für jeden Tresor das Notfallblatt aus (Tresor-Menü ⋯ > *Notfallblatt*).
 
 ---

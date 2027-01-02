@@ -276,7 +276,7 @@ move_out "$move_file" >/dev/null 2>&1
 check "move: packed, for root only" "yes 600" "$(yes_no test -f "$move_file") $(stat -c %a "$move_file" 2>/dev/null)"
 check "move: no cache, no log" "no no" \
 	"$(yes_no grep -q film.mkv <(tar -tf "$move_file")) $(yes_no grep -q '\.log$' <(tar -tf "$move_file"))"
-check "move: the answers read as text" "me vault.example.org" "$(move_answer "$move_file" CC_USER) $(move_answer "$move_file" CC_HOST)"
+check "move: the answers read as text" "me vault.example.org" "$(move_answer "$move_file" USER) $(move_answer "$move_file" HOST)"
 check "move file accepted" yes "$( (check_move_file "$move_file" >/dev/null 2>&1) && echo yes || echo no)"
 mkdir -p "$CC_TEST_ROOT/bad/.config" && ln -s /etc "$CC_TEST_ROOT/bad/.config/cryptcentral"
 tar -cf "$CC_TEST_ROOT/bad.tar" -C "$CC_TEST_ROOT/bad" .config/cryptcentral 2>/dev/null

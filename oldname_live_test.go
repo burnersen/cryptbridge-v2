@@ -124,6 +124,20 @@ func TestLiveTakeOver(t *testing.T) {
 		t.Fatal("the version before kept nothing")
 	}
 
+	shortcut := func(name, script string) string {
+		cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+			`$f = Join-Path ([Environment]::GetFolderPath('Desktop')) $env:CC_LINK; $l = (New-Object -ComObject WScript.Shell).CreateShortcut($f); `+script)
+		cmd.Env = append(os.Environ(), "CC_LINK="+name, "CC_EXE="+exe)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if windows {
+		shortcut(oldname.ID+".exe - Shortcut.lnk", `New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; $l.TargetPath = $env:CC_EXE; $l.Arguments = '-no-tray'; $l.Save()`)
+	}
+
 	// ---------- the update: its file goes to NAME.bak, this one in its place ----------
 	must(t, os.Rename(exe, exe+".bak"))
 	must(t, copyFile(built, exe))
@@ -160,6 +174,13 @@ func TestLiveTakeOver(t *testing.T) {
 		}
 		if to, err := os.Readlink(old.MountDir); err != nil || to != appName {
 			t.Fatalf("no link at the old folder of the drives: %q %v", to, err)
+		}
+	}
+
+	if windows {
+		got := shortcut(appName+".exe - Shortcut.lnk", `"$($l.TargetPath)|$($l.Arguments)"; Remove-Item -LiteralPath $f`)
+		if !strings.EqualFold(got, newExe+"|-no-tray") {
+			t.Errorf("the shortcut on the desktop: %q", got)
 		}
 	}
 

@@ -78,6 +78,19 @@ The setup asks a few questions (the user, the host name, the master password) an
 
 ## ⬆️ Upgrading
 
+### From CryptBridge-v2
+
+CryptBridge-v2 is what this program was called until 0.73.2. Click *Menu > Updates > Install* as always; the first start of CryptCentral moves everything to the new name by itself:
+
+- **Settings, keyring, cache, pictures, places in films:** the folders are renamed, nothing is loaded anew. The small files as they were stay in `before-1.0.0` beside the keyring.
+- **Devices stay signed in**, and addresses, ports, accounts, streaming passwords and passkeys stay as they are. Nothing to change in Infuse.
+- **The folder of the drives** on Linux is `~/CryptCentral` now. A link stays at `~/CryptBridge-v2` for programs that save there.
+- **Your vaults** are not touched, except for the small check file at the top of each one: `.cryptbridge-vault` becomes `.cryptcentral-vault` the next time the vault opens.
+- **A Linux server:** the same click on the owner's page, or `sudo cryptbridge-v2-setup update` in its terminal. Service, update helper, Caddy site and desktop icons get the new name; the commands are `cryptcentral` and `cryptcentral-setup` from then on. If a step fails, everything goes back to where it was and the old version runs on.
+- **On Windows** the firewall asks once more if other devices of your home network use the page: press *Allow in the firewall* under *Menu > Accounts for other devices*. Shortcuts on the desktop, in the start menu and on the task bar are changed along.
+
+Update all your computers soon after each other. A version before 1.0.0 can no longer be brought back with *Bring back the version before* after this one update, because it cannot read the new files. What keeps the old name: the entry in your authenticator app and apps of your own at Google, pCloud or Dropbox. They are names only and go on working. An icon on the home screen of a phone gets the new name when you add it again.
+
 ### From the first CryptBridge
 
 Nothing in your clouds or vault folders is changed, and the first CryptBridge keeps its settings, so you can go back at any time. Have the emergency sheet of every vault at hand, just in case.
@@ -180,7 +193,7 @@ Your keyring, vaults and settings are in the data folder, not next to the progra
 - **Move your vaults to another computer:** *Menu > Export and import vaults* writes the chosen vaults into one file, sealed with a password of its own (Argon2id and AES-256-GCM; the master password is asked first). The file holds the keys of the vaults, their cloud connections with the sign-in, your own app and the name of the connection, and the tuning of each vault. On the other computer *Import* shows what the file holds; a vault already there is marked, a connection of the same name is used when it opens the same vaults, otherwise it gets a name of its own. Accounts for other devices, portal logins, drive letters and *connect on start* stay on the computer they belong to. OneDrive and Dropbox renew their sign-in now and then: if a cloud refuses after a while on one of the two computers, *Sign in again* there.
 - **Checks before it trusts:** password and salt are tested against the vault before it is added. A wrong key never shows an empty vault as if it were right.
 - **Never destroys a vault:** a new vault is only created in an empty or new folder. A folder with anything in it, even a single hidden file, is refused, and nothing is written.
-- **Compatible:** the same vaults as [CryptBridge](https://github.com/burnersen/CryptBridge) and plain rclone, with the same settings and the same check file (`.cryptbridge-vault`).
+- **Compatible:** the same vaults as [CryptBridge](https://github.com/burnersen/CryptBridge) and plain rclone, with the same settings. The check file of a vault is `.cryptcentral-vault`; the one of CryptBridge (`.cryptbridge-vault`) is recognised and renewed.
 - **Locked with a master password:** the keys of your vaults and the logins of your clouds are kept only in an encrypted keyring (Argon2id and AES-256-GCM). After 15 minutes without use the page locks itself; films that play go on playing.
 - **Waits in the tray and starts with the computer:** an icon in the notification area (Windows) or the tray of the desktop (Linux) opens the page, locks it or ends the program. A dot on the icon shows the state: green while drives are connected, amber while files are on their way (leave the computer on; this counts the uploads of the page from their first piece too), red when something needs a look. *Start with the computer* (in the tray menu or the settings) brings it back after every restart, waiting locked in the tray.
 - **Installs as an app:** in Chrome or Edge, *Menu > Install as app* puts it on your desktop and start menu.

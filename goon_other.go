@@ -16,3 +16,6 @@ import (
 func goOnAs(exe string, args []string) error {
 	return syscall.Exec(exe, append([]string{exe}, args...), os.Environ())
 }
+
+// moveShortcuts: on a Linux desktop the start menu is moveStartMenu's.
+func moveShortcuts(_, _ string) error { return nil }
