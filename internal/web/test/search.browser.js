@@ -309,8 +309,10 @@ async function renewed(page, restart) {
     assert.ok(lost > 1, "asked again");
     await p.unroute("**/api/state");
   }
+  // Both stand at the lock screen before one of them unlocks: a page that asks
+  // only afterwards is open at once, and rightly so.
+  for (const p of pages) await p.waitForSelector("#lock-view:not([hidden])");
   for (const p of pages) {
-    await p.waitForSelector("#lock-view:not([hidden])");
     await p.fill("#lock-password", "only for this test");
     await p.click("#lock-submit");
     await p.waitForFunction(() => document.documentElement.dataset.version === "2.0.0" && !document.querySelector("#main-view").hidden);
