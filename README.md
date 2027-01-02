@@ -25,7 +25,7 @@
 
 > ✅ **Tested in real use.** The author has it running all the time on Windows and on a root server with Ubuntu and an XFCE desktop, reached at a subdomain of a private domain over HTTPS (Caddy with a certificate from Let's Encrypt), and both run smoothly. Not tried on a real device yet: Windows on ARM64, reports are welcome.
 >
-> CryptCentral is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) and vault-player and can do everything both can. Both programs use the same vaults, so you can switch back at any time.
+> CryptCentral is the successor of CryptBridge and vault-player and can do everything both can. It opens the vaults of both as they are.
 
 > 🏷️ **CryptCentral was called CryptBridge-v2 until version 0.73.2.** Same program, new name: the update to 1.0.0 takes everything along by itself (settings, keyring, vaults, drives, accounts, on a server the service too). [What happens on the way](MANUAL.md#from-cryptbridge-v2). Until 2 March 2027 every release also has its files under the old names, and links to the old address lead here.
 

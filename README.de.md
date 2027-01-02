@@ -25,7 +25,7 @@
 
 > ✅ **Im echten Einsatz getestet.** Beim Autor läuft es die ganze Zeit unter Windows und auf einem Rootserver mit Ubuntu und XFCE-Oberfläche, erreichbar über eine Subdomain einer eigenen Domain mit HTTPS (Caddy mit einem Zertifikat von Let's Encrypt), und beides läuft rund. Noch nicht auf einem echten Gerät ausprobiert: Windows auf ARM64, Rückmeldungen sind willkommen.
 >
-> CryptCentral ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und vault-player und kann alles, was die beiden können. Beide Programme nutzen dieselben Tresore, du kannst also jederzeit zurück.
+> CryptCentral ist der Nachfolger von CryptBridge und vault-player und kann alles, was die beiden können. Ihre Tresore öffnet es, wie sie sind.
 
 > 🏷️ **CryptCentral hieß bis Version 0.73.2 CryptBridge-v2.** Dasselbe Programm, neuer Name: Das Update auf 1.0.0 nimmt alles von selbst mit (Einstellungen, Schlüsselbund, Tresore, Laufwerke, Konten, auf einem Server auch den Dienst). [Was dabei passiert](ANLEITUNG.md#von-cryptbridge-v2). Bis zum 2. März 2027 hat jedes Release seine Dateien auch unter den alten Namen, und Links auf die alte Adresse führen hierher.
 

@@ -20,7 +20,7 @@ Every guide below is also in the program, with **Copy** buttons: *Menu > Cloud c
 connection*, or *Open* on a connection you have already.
 
 > [!TIP]
-> Already have an own app for the old [CryptBridge](https://github.com/burnersen/CryptBridge)? Use the same
+> Already have an own app for the old CryptBridge? Use the same
 > client ID and secret: the redirect addresses are the same.
 
 ## Where to enter it
