@@ -1141,7 +1141,7 @@ const Dialogs = (() => {
   }
 
   function importVaults() {
-    const file = h("input", { type: "file", accept: ".ccexport,application/json,application/octet-stream", required: true });
+    const file = h("input", { type: "file", accept: ".ccexport,.cb2export,application/json,application/octet-stream", required: true });
     const pass = h("input", { type: "password", autocomplete: "off", required: true });
     const errBox = h("div", { class: "error-box", hidden: true });
     const listBox = h("div", { class: "choices" });

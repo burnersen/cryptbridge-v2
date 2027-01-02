@@ -102,7 +102,7 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 
 	ln, err := net.Listen("tcp", server.ListenAddr(cfg.Port))
 	if err != nil {
-		if ours(cfg.Port, filepath.Join(paths.DataDir, "page.key")) {
+		if ours(cfg.Port, filepath.Join(paths.DataDir, "page.key"), "cc_") {
 			out.Info("The program runs already. Its page opens in the browser.")
 			if cfg.OpenBrowser {
 				openBrowser(pageAt(srv.Address(), opts.open), srv.Browser(), logger)
@@ -215,8 +215,9 @@ func serveControl(ctx context.Context, socket string, h http.Handler) (stop func
 }
 
 // ours reports whether the program on port is another copy of this one:
-// it answers /api/state with the key of this data folder.
-func ours(port int, keyFile string) bool {
+// it answers /api/state with the key of this data folder. cookie is the
+// front of the name of its cookies.
+func ours(port int, keyFile, cookie string) bool {
 	key, err := os.ReadFile(keyFile)
 	if err != nil {
 		return false
@@ -225,7 +226,7 @@ func ours(port int, keyFile string) bool {
 	if err != nil {
 		return false
 	}
-	req.AddCookie(&http.Cookie{Name: fmt.Sprintf("cc_%d", port), Value: strings.TrimSpace(string(key))})
+	req.AddCookie(&http.Cookie{Name: fmt.Sprintf("%s%d", cookie, port), Value: strings.TrimSpace(string(key))})
 	client := &http.Client{Timeout: 3 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {

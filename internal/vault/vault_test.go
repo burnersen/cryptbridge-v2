@@ -16,6 +16,8 @@ import (
 
 	_ "github.com/rclone/rclone/backend/local"
 	"github.com/rclone/rclone/fs/operations"
+
+	"github.com/burnersen/CryptCentral/internal/oldname"
 )
 
 var testKeys = Keys{Password: "correct horse battery staple", Salt: "a second password"}
@@ -191,6 +193,33 @@ func TestVaultWithoutCheckFileAndSystemFiles(t *testing.T) {
 	v, _ = Verify(ctx, local(dir), DefaultCrypt(), testKeys)
 	if !v.HasCheckFile {
 		t.Fatal("check file not written")
+	}
+}
+
+// The check file of before 1.0.0 counts as well, until the vault opens.
+func TestCheckFileOfBeforeTheRename(t *testing.T) {
+	ctx := context.Background()
+	dir := newVault(t, DefaultCrypt(), testKeys)
+	f, _ := Open(ctx, "t", local(dir), DefaultCrypt(), testKeys)
+	now, err := f.NewObject(ctx, CheckFileName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := operations.Rcat(ctx, f, oldname.CheckFile, io.NopCloser(strings.NewReader("old")), time.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := now.Remove(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if v, err := Verify(ctx, local(dir), DefaultCrypt(), testKeys); err != nil || v.Verdict != VerdictMatch || !v.HasCheckFile {
+			t.Fatalf("%+v %v", v, err)
+		}
+		if old, err := f.NewObject(ctx, oldname.CheckFile); err == nil {
+			if err := RenewCheckFile(ctx, f, old); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

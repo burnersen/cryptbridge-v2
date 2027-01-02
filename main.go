@@ -11,6 +11,8 @@
 // Where things are:
 //
 //	main.go              start, flags, exit codes; the only place that calls os.Exit
+//	oldname.go           the first start after the rename of 1.0.0: folders, autostart, file name
+//	goon_*.go            goes on from the renamed program file
 //	serve.go             starts the local web page, a second start opens the running one
 //	browser.go           opens the browser chosen in the settings
 //	errors.go            UserError: what the user sees, what only goes to the log
@@ -180,7 +182,24 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 	if len(opts.command) > 0 {
 		ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return finish(out, logger, "", runCommand(ctx, opts.command, out, stdout, paths))
+		return finish(out, logger, "", runCommand(ctx, opts.command, out, stdout, commandPaths(paths)))
+	}
+	// Before anything is opened: what a version before 1.0.0 left moves to
+	// the name of today (oldname.go).
+	waitErr := waitForOld(opts.afterUpdate)
+	paths, moved, again, err := takeOverOldName(paths)
+	if err != nil {
+		return finish(out, logger, "", err)
+	}
+	if again != "" {
+		if l, closeLog, err := openLog(paths.LogFile, slog.LevelInfo); err == nil { // else there is no note of it
+			logMoved(l, moved)
+			_ = closeLog() // ignore: the program writes on from its new file
+		}
+		if moved = nil; goOnAs(again, args) == nil {
+			return exitOK
+		}
+		moved = []string{"the renamed program did not start, this one goes on"}
 	}
 	level := slog.LevelInfo
 	if opts.debug {
@@ -195,7 +214,10 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 		defer closeLog()
 	}
 	logger.Info("start", "version", version, "args", withoutPaths(args))
-	waitForOld(opts.afterUpdate, logger)
+	if waitErr != nil {
+		logger.Warn("start after an update", "err", waitErr)
+	}
+	logMoved(logger, moved)
 
 	loaded, err := loadConfig(paths.ConfigFile)
 	if err != nil {

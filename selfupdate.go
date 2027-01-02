@@ -69,11 +69,9 @@ func restartSelf(exe string) error {
 // waitForOld waits for the process this one replaces: it still holds the
 // port and the drives. If it stays, the start goes on and says so itself
 // ("the program runs already").
-func waitForOld(pid int, logger *slog.Logger) {
+func waitForOld(pid int) error {
 	if pid <= 0 {
-		return
+		return nil
 	}
-	if err := update.WaitForExit(pid, 2*time.Minute); err != nil {
-		logger.Warn("start after an update", "err", err)
-	}
+	return update.WaitForExit(pid, 2*time.Minute)
 }

@@ -28,6 +28,8 @@ import (
 	"github.com/rclone/rclone/vfs"
 	"github.com/rclone/rclone/vfs/vfscache/writeback"
 	"github.com/rclone/rclone/vfs/vfscommon"
+
+	"github.com/burnersen/CryptCentral/internal/oldname"
 )
 
 // ErrBadPath: a path from the page that leaves the vault or is malformed.
@@ -64,7 +66,7 @@ func Open(ctx context.Context, f fs.Fs, opt vfscommon.Options) (*Drive, error) {
 	fi, err := filter.NewFilter(nil)
 	if err == nil {
 		if _, plain := f.(localFolder); !plain {
-			err = fi.AddRule("- /" + checkFile)
+			err = errors.Join(fi.AddRule("- /"+checkFile), fi.AddRule("- /"+oldname.CheckFile))
 		}
 	}
 	if err != nil {

@@ -13,10 +13,12 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/burnersen/CryptCentral/internal/oldname"
 	"github.com/burnersen/CryptCentral/internal/rcloneconf"
 )
 
-// ExportFormat names the file, so another file is not taken for one.
+// ExportFormat names the file, so another file is not taken for one. Files
+// made before 1.0.0 say oldname.Export and open as well.
 const ExportFormat = "cryptcentral-export"
 
 const exportVersion = 1
@@ -146,7 +148,7 @@ func SealExport(e Export, password string) ([]byte, error) {
 // OpenExport reads an export file with its password.
 func OpenExport(raw []byte, password string) (Export, error) {
 	var f exportFile
-	if err := json.Unmarshal(raw, &f); err != nil || f.Format != ExportFormat {
+	if err := json.Unmarshal(raw, &f); err != nil || (f.Format != ExportFormat && f.Format != oldname.Export) {
 		return Export{}, ErrNotExport
 	}
 	if f.Version > exportVersion || f.KDF != "argon2id" {
@@ -158,7 +160,7 @@ func OpenExport(raw []byte, password string) (Export, error) {
 		return Export{}, ErrNotExport
 	}
 	key := derive(password, f.Salt, f.Time, f.Memory, f.Threads)
-	plain, err := open(key, f.Nonce, f.Data, []byte(ExportFormat))
+	plain, err := open(key, f.Nonce, f.Data, []byte(f.Format))
 	if err != nil {
 		return Export{}, ErrWrongExportPass
 	}

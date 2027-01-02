@@ -111,6 +111,26 @@ func readCheckFile(ctx context.Context, f fs.Fs) error {
 	return nil
 }
 
+// RenewCheckFile puts the check file of today in the place of old, the one
+// of a version before 1.0.0. The old one goes last, and only once the new
+// one is in the vault and reads back right: whatever goes wrong before, the
+// vault has the one it had.
+func RenewCheckFile(ctx context.Context, f fs.Fs, old fs.Object) error {
+	if err := readCheckFile(ctx, f); err != nil { // else another computer was quicker
+		in := io.NopCloser(strings.NewReader(checkFileContent))
+		if _, err := operations.Rcat(ctx, f, CheckFileName, in, time.Now(), nil); err != nil {
+			return fmt.Errorf("write the check file: %w", err)
+		}
+		if err := readCheckFile(ctx, f); err != nil {
+			return fmt.Errorf("read the new check file: %w", err)
+		}
+	}
+	if err := old.Remove(ctx); err != nil && !errors.Is(err, fs.ErrorObjectNotFound) {
+		return fmt.Errorf("remove the old check file: %w", err)
+	}
+	return nil
+}
+
 // WriteCheckFile adds the check file to an existing vault that has none,
 // so the keys can be proven quickly next time. Only call it after Verify
 // said VerdictMatch.

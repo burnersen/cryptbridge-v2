@@ -392,7 +392,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 	} {
 		mux.HandleFunc(pattern, rm.needAccount(true, h))
 	}
-	return rm.wrap(securityHeaders(mux))
+	return renewCookies(rm.wrap(securityHeaders(mux)), rm.secure)
 }
 
 // wrap checks the host and the origin of every request.

@@ -366,7 +366,7 @@ func (s *Server) savePrefs(p prefs) error {
 
 // Handler is the whole page behind the guard.
 func (s *Server) Handler() http.Handler {
-	return s.guard.wrap(s.localMux(s.ownerMux()), s.door, s.streams.isLink)
+	return renewCookies(s.guard.wrap(s.localMux(s.ownerMux()), s.door, s.streams.isLink), func(*http.Request) bool { return false })
 }
 
 // ownerMux is the owner's page: behind the guard on this computer, and

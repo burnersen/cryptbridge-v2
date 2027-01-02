@@ -49,6 +49,14 @@ func (a *autostartControl) Set(on bool) error {
 	return nil
 }
 
+// openWithText is what the menu of the Explorer says.
+func openWithText() string {
+	if tray.German() {
+		return "Mit " + appName + " öffnen"
+	}
+	return "Open with " + appName
+}
+
 // runDesktop is run with what a desktop program has around it: the entry
 // for the start with the computer, and the tray icon while the page runs.
 // Without a tray (a server, -no-tray, -version) it is run as it is.
@@ -58,10 +66,7 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 		// A moved program file gets its entry back; failing here only means
 		// the old entry stays, which the settings then show.
 		_ = entry.Refresh() // ignore: see above, the settings show the old entry
-		openWith = openwith.Entry{Key: appName, Exe: entry.Exe, Text: "Open with " + appName}
-		if tray.German() {
-			openWith.Text = "Mit " + appName + " öffnen"
-		}
+		openWith = openwith.Entry{Key: appName, Exe: entry.Exe, Text: openWithText()}
 		_ = openWith.Refresh() // ignore: as above
 	}
 	if !wantsTray(args) || !tray.Available() {

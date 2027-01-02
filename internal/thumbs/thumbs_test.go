@@ -46,6 +46,44 @@ func (fakeSealer) Mac(_ string, parts ...string) string {
 	return hex.EncodeToString(s[:8])
 }
 
+func (s fakeSealer) OldMac(l string, parts ...string) string {
+	return s.Mac(l, append([]string{"old"}, parts...)...)
+}
+
+// A picture kept by a version before 1.0.0 is found, gets its new name when
+// somebody asks for it, and goes when its file is dropped.
+func TestPicturesOfBeforeTheRename(t *testing.T) {
+	c, s := NewCache(t.TempDir(), 1<<20), fakeSealer{}
+	k := Key{Vault: "v", Size: 5, Mod: time.Unix(1700000000, 0)}
+	k2 := Key{Vault: "v", Size: 6, Mod: k.Mod, At: 3}
+	for _, k := range []Key{k, k2} {
+		sealed, _ := s.Seal(label, []byte("JPEG"))
+		p := c.file(s.OldMac, k)
+		os.MkdirAll(filepath.Dir(p), 0o700)
+		if err := os.WriteFile(p, sealed, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if kept := c.Kept(s, "v"); !kept(k.Size, k.Mod) || kept(k2.Size, k2.Mod) {
+		t.Fatal("kept") // k2 has one of another moment only
+	}
+	if got, ok := c.Get(s, k); !ok || string(got) != "JPEG" {
+		t.Fatalf("%q %v", got, ok)
+	}
+	if _, err := os.Stat(c.file(s.Mac, k)); err != nil {
+		t.Fatal("no new name")
+	}
+	if kept := c.Kept(s, "v"); !kept(k.Size, k.Mod) {
+		t.Fatal("not kept any more")
+	}
+	if err := c.Drop(s, []Key{k2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := c.Get(s, k2); ok {
+		t.Fatal("dropped, but there")
+	}
+}
+
 func picture(w, h int) image.Image {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	for x := 0; x < w; x++ {
@@ -228,7 +266,7 @@ func TestOldNoPictureIsLookedAtAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(c.file(s, k), old, 0o600); err != nil {
+	if err := os.WriteFile(c.file(s.Mac, k), old, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := c.Get(s, k); ok {

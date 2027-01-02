@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/burnersen/CryptCentral/internal/oldname"
 )
 
 // appPaths says where the program keeps its files. Every path the program
@@ -31,14 +33,20 @@ const homeEnv = "CRYPTCENTRAL_HOME"
 // files next to the exe (USB stick, no traces on the PC).
 const portableMarker = "portable.txt"
 
-func defaultPaths() (appPaths, error) {
-	if dir := os.Getenv(homeEnv); dir != "" {
-		return pathsBelow(dir), nil
+func defaultPaths() (appPaths, error) { return pathsNamed(appName, appID) }
+
+// pathsNamed are the places under the name of today, or the one of before
+// 1.0.0 to move them (oldname.go).
+func pathsNamed(appName, appID string) (appPaths, error) {
+	for _, env := range []string{homeEnv, oldname.Env} {
+		if dir := os.Getenv(env); dir != "" {
+			return pathsBelow(dir, appName, appID), nil
+		}
 	}
 	if exe, err := os.Executable(); err == nil {
 		dir := filepath.Dir(exe)
 		if _, err := os.Stat(filepath.Join(dir, portableMarker)); err == nil {
-			return pathsBelow(dir), nil
+			return pathsBelow(dir, appName, appID), nil
 		}
 	}
 
@@ -74,7 +82,7 @@ func defaultPaths() (appPaths, error) {
 	return p, nil
 }
 
-func pathsBelow(dir string) appPaths {
+func pathsBelow(dir, appName, appID string) appPaths {
 	p := appPaths{
 		ConfigFile: filepath.Join(dir, appName+".ini"),
 		LogFile:    filepath.Join(dir, "logs", appID+".log"),

@@ -321,7 +321,7 @@
   }
 
   // The check file CryptCentral keeps in every vault; no file of the user.
-  const CHECK_FILE = ".cryptbridge-vault";
+  const CHECK_FILES = [".cryptcentral-vault", ".cryptbridge-vault"]; // the second: until 1.0.0
 
   let crypt = null; // the opened vault's keys (RcloneCrypt.open)
   let currentFolder = null;
@@ -363,7 +363,7 @@
         skipped.push(entry.parts.join("/"));
         continue;
       }
-      if (folder === root && name === CHECK_FILE) {
+      if (folder === root && CHECK_FILES.includes(name)) {
         hasCheckFile = true;
         continue;
       }

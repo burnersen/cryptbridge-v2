@@ -11,6 +11,17 @@
 // remembered on this device in place at once.
 "use strict";
 
+// What this device kept under the name the program had before 1.0.0 (sizes,
+// columns, volume ...) gets the new one, once, before anything reads it.
+try {
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith("cb2.")) continue;
+    const now = "cc." + key.slice(4);
+    if (localStorage.getItem(now) === null) localStorage.setItem(now, localStorage.getItem(key));
+    localStorage.removeItem(key);
+  }
+} catch (e) { /* private mode: nothing was kept */ }
+
 const Look = (() => {
   const root = document.documentElement;
   // One of two windows side by side (panes.js): this page in a frame of itself.

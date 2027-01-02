@@ -34,9 +34,16 @@ import (
 	"github.com/rclone/rclone/fs/walk"
 	"github.com/rclone/rclone/lib/encoder"
 	"github.com/rclone/rclone/vfs"
+
+	"github.com/burnersen/CryptCentral/internal/oldname"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
-const checkFile = ".cryptbridge-vault"
+const checkFile = vault.CheckFileName
+
+// isCheckFile: the check file of the vault, or the one of a version before
+// 1.0.0, which goes when the vault opens (DropTrashes). Neither is shown.
+func isCheckFile(name string) bool { return name == checkFile || name == oldname.CheckFile }
 
 var (
 	// ErrBadName: a name with a slash, a control character, "." or "..",
@@ -79,7 +86,7 @@ func Protected(p string) bool { return protected(p) }
 
 // protected is Drive.protected for a vault.
 func protected(p string) bool {
-	return p == "" || p == checkFile || p == TrashDir || strings.HasPrefix(p, TrashDir+"/")
+	return p == "" || isCheckFile(p) || p == TrashDir || strings.HasPrefix(p, TrashDir+"/")
 }
 
 // Progress counts the work of a long change. Safe to use from several

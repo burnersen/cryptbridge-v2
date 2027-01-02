@@ -162,7 +162,7 @@ func (d *Drive) hidden(dir, name string) bool {
 	if d.Plain() {
 		return (d.guard == nil && clutter(name)) || (dir == "" && systemFolder(name))
 	}
-	return dir == "" && (name == checkFile || name == TrashDir)
+	return dir == "" && (isCheckFile(name) || name == TrashDir)
 }
 
 // protected are the paths the user can not change.
