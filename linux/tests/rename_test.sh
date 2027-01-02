@@ -187,6 +187,14 @@ updated_server
 (finish_update) >/dev/null 2>&1
 check "update: moved" "0 CryptCentral 1.0.0 no no" "$? $("$BIN" -version) $(yes_no test -e "$V2_BIN") $(yes_no test -e "$V2_BIN.bak")"
 
+# The units of before start this script once it is there: request and outcome
+# are in the folder of before, or the same request would start it for ever.
+updated_server
+: >"$V2_HELPER_DIR/requests/update"
+program "$CC_TEST_ROOT/fake-setup" x y
+(HELPER_SELF="$CC_TEST_ROOT/fake-setup" helper update) >/dev/null 2>&1
+check "asked by the units of before" "no ok" "$(yes_no test -e "$V2_HELPER_DIR/requests/update") $(cut -d' ' -f2 "$V2_HELPER_DIR/result")"
+
 # --- cut off in the middle (power) -----------------------------------------------
 for at in rename_home save_settings rename_caddy write_unit install_update_helper drop_old_files; do
 	updated_server

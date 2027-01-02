@@ -25,7 +25,7 @@ check() { # check "what" command...
 	shift
 	if "$@" >"$work/check.out" 2>&1; then echo "ok    $what"; else
 		echo "::error::$what"
-		tail -n 5 "$work/check.out"
+		tail -n 5 "$work/check.out" | cut -c1-300
 		failures+=1
 	fi
 }
@@ -68,6 +68,9 @@ cat >"$work/broken/cryptbridge-v2-linux-x86_64" <<END
 case "\$1" in -version | setup-script) exec "$work/new/cryptcentral-linux-x86_64" "\$@" ;; esac
 exit 1
 END
+# The helper of 0.73.2 takes the setup from the release: started by systemd,
+# the program had no home folder and did not give out the one it carries.
+for dir in new broken; do cp "$here/linux/setup.sh" "$work/$dir/cryptbridge-v2-setup.sh"; done
 for dir in new broken; do (cd "$work/$dir" && chmod 755 -- * && sha256sum -- * >SHA256SUMS.txt); done
 
 say "a server of 0.73.2"
@@ -80,7 +83,7 @@ sleep 1
 mkfifo "$work/answers"
 exec 7<>"$work/answers"
 printf '%s\n' "$user" vault.example.org "$password" "$password" y y >&7
-sudo env CB2_TTY="$work/answers" CB2_BINARY="$work/old/cryptbridge-v2-linux-x86_64" bash "$work/old/cryptbridge-v2-setup.sh" setup | tail -n 30
+sudo timeout 400 env CB2_TTY="$work/answers" CB2_BINARY="$work/old/cryptbridge-v2-linux-x86_64" bash "$work/old/cryptbridge-v2-setup.sh" setup | tail -n 30
 sudo pkill -f 'http.server 80 ' || true
 
 key="$(sudo cat "$home/.local/state/cryptbridge-v2/page.key")"
@@ -94,7 +97,7 @@ api -X PUT -H 'Content-Type: application/octet-stream' --data-binary "@$work/fil
 post /api/drives/connect "{\"id\":\"$id\"}" >/dev/null
 post /api/drives/auto "{\"id\":\"$id\",\"on\":true}" >/dev/null
 # same_film FOLDER: the drive there shows the film as it was sent.
-same_film() { as_films cat "$1/Films/Film.mp4" | cmp - "$work/film.mp4"; }
+same_film() { as_films timeout 15 cat "$1/Films/Film.mp4" | cmp - "$work/film.mp4"; }
 check "before: the film through the drive" wait_for 30 same_film "$home/CryptBridge-v2"
 
 # Caddy in front, in a Caddyfile of one's own; without a certificate.

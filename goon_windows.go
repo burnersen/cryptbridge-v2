@@ -51,7 +51,7 @@ func moveShortcuts(from, to string) error {
 const shortcutScript = `$ErrorActionPreference = 'Stop'
 $shell = New-Object -ComObject WScript.Shell
 $places = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'),
-  (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Microsoft\Internet Explorer\Quick Launch'))
+  ($env:APPDATA + '\Microsoft\Internet Explorer\Quick Launch'))
 $failed = 0
 foreach ($place in $places) {
   if (-not $place -or -not (Test-Path -LiteralPath $place)) { continue }

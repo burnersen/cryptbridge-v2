@@ -634,17 +634,21 @@ EOF
 helper() {
 	local what="${1:-}" out state=ok reason=""
 	[[ "$what" == update || "$what" == back ]] || die "helper: update or back"
-	rm -f "$HELPER_REQUESTS/update" "$HELPER_REQUESTS/back"
-	install -d -m 0755 "$HELPER_DIR"
+	local requests="$HELPER_REQUESTS" result="$HELPER_RESULT"
+	if old_name_here; then # asked for by the units of before 1.0.0
+		requests="$V2_HELPER_DIR/requests" result="$V2_HELPER_DIR/result"
+	fi
+	rm -f "$requests/update" "$requests/back"
+	install -d -m 0755 "${result%/*}"
 	if ! out="$("${HELPER_SELF:-$0}" "$what" 2>&1)"; then
 		state=failed
 		# The line of die, without colours.
 		reason="$(printf '%s\n' "$out" | grep '✗' | tail -n1 | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/^[[:space:]]*✗[[:space:]]*//' | cut -c1-300 || true)"
 	fi
 	printf '%s\n' "$out" >>"$LOG_FILE"
-	printf '%s %s %s\n' "$(date +%s)" "$state" "$reason" >"$HELPER_RESULT.new"
-	chmod 0644 "$HELPER_RESULT.new"
-	mv -f "$HELPER_RESULT.new" "$HELPER_RESULT"
+	printf '%s %s %s\n' "$(date +%s)" "$state" "$reason" >"$result.new"
+	chmod 0644 "$result.new"
+	mv -f "$result.new" "$result"
 	[[ "$state" == ok ]] || exit 1
 }
 
@@ -1971,7 +1975,8 @@ undo_rename() {
 	# comes back, and with it the setup it carries.
 	if [[ -f "$V2_BIN.bak" ]] && is_new_program "$V2_BIN" && ! is_new_program "$V2_BIN.bak"; then
 		mv -f "$V2_BIN.bak" "$V2_BIN"
-		if "$V2_BIN" setup-script >"$V2_KEEP/old-setup" 2>/dev/null && [[ -s "$V2_KEEP/old-setup" ]]; then
+		# It wants a home folder for that; started by systemd there is none.
+		if HOME=/root "$V2_BIN" setup-script >"$V2_KEEP/old-setup" 2>/dev/null && [[ -s "$V2_KEEP/old-setup" ]]; then
 			install -D -m 0755 "$V2_KEEP/old-setup" "$V2_SELF"
 		fi
 	fi

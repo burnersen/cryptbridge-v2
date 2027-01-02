@@ -166,7 +166,8 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 	}
 
 	paths, err := defaultPaths()
-	if err != nil {
+	// The update helper of a server asks for the setup without a home folder.
+	if err != nil && !slices.Equal(opts.command, []string{"setup-script"}) {
 		return finish(out, logger, "", err)
 	}
 	// Commands talk to the running program and write nothing into its log

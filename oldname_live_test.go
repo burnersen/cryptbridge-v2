@@ -135,7 +135,8 @@ func TestLiveTakeOver(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	if windows {
-		shortcut(oldname.ID+".exe - Shortcut.lnk", `New-Item -ItemType Directory -Force (Split-Path $f) | Out-Null; $l.TargetPath = $env:CC_EXE; $l.Arguments = '-no-tray'; $l.Save()`)
+		must(t, os.MkdirAll(filepath.Join(home, "Desktop"), 0o755)) // Windows names it only when it is there
+		shortcut(oldname.ID+".exe - Shortcut.lnk", `$l.TargetPath = $env:CC_EXE; $l.Arguments = '-no-tray'; $l.Save()`)
 	}
 
 	// ---------- the update: its file goes to NAME.bak, this one in its place ----------
