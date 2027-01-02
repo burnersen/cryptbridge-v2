@@ -35,6 +35,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -768,7 +769,11 @@ func (s *Server) sheetOne(ctx context.Context, t sheetTask, p string, tell func(
 	target := t.set.FileOf(p)
 	if !made {
 		// The file may still be one of an older grid.
-		if file, err := t.d.Stat(target); err == nil && file.Size == int64(len(have.Image)) {
+		raw, err := have.JPEG()
+		if err != nil {
+			return false, err
+		}
+		if file, err := t.d.Stat(target); err == nil && file.Size == int64(len(raw)) {
 			return false, nil
 		}
 	}
@@ -776,10 +781,53 @@ func (s *Server) sheetOne(ctx context.Context, t sheetTask, p string, tell func(
 }
 
 // saveSheet puts the overview into the vault as a file. One of this name is
-// an older one of the same film.
+// an older one of the same film, and so is the WebP that versions before 1.0.2
+// saved: it goes once the JPEG is there.
 func (s *Server) saveSheet(ctx context.Context, d *drive.Drive, target string, made sheet.Sheet) error {
-	_, err := d.Upload(ctx, target, bytes.NewReader(made.Image), int64(len(made.Image)), time.Now(), drive.UploadReplace)
-	return err
+	raw, err := made.JPEG()
+	if err != nil {
+		return err
+	}
+	if _, err := d.Upload(ctx, target, bytes.NewReader(raw), int64(len(raw)), time.Now(), drive.UploadReplace); err != nil {
+		return err
+	}
+	old := strings.TrimSuffix(target, ".jpg") + ".webp"
+	if _, err := d.Stat(old); err == nil {
+		if err := d.Delete(ctx, []string{old}, nil); err != nil {
+			s.log.Warn("overview: the WebP of before stays", "err", err)
+		}
+	}
+	return nil
+}
+
+// apiOverviewSave: POST /api/overview/save {vault, path}: the overview the
+// page shows as a JPEG beside its film (1.0.2, the user's wish), for the
+// owner and administrators.
+func (s *Server) apiOverviewSave(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Vault string `json:"vault"`
+		Path  string `json:"path"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	d, e, ok := s.sheetAsked(w, r, req.Vault, req.Path)
+	if !ok {
+		return
+	}
+	have, ok := s.keptSheet(r.Context(), req.Vault, e)
+	if !ok {
+		s.fail(w, r, userr.New(http.StatusNotFound, "This video has no overview any more.", "Open it again, then it is made anew."))
+		return
+	}
+	have.Set.Save = sheet.SaveBeside
+	target := have.Set.FileOf(e.Path)
+	if err := s.saveSheet(context.WithoutCancel(r.Context()), d, target, have); err != nil {
+		s.fail(w, r, fileErr(err))
+		return
+	}
+	writeJSON(w, map[string]string{"name": path.Base(target)})
 }
 
 // sheetOfLoaded makes the overview of a video that was just loaded and lies

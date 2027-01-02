@@ -357,6 +357,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"POST /api/overview/settings": requireJSON(s.apiSetOverviewSettings),
 		"POST /api/overview/preview":  requireJSON(s.apiOverviewPreview),
 		"POST /api/overview/start":    requireJSON(s.apiOverviewStart),
+		"POST /api/overview/save":     requireJSON(s.apiOverviewSave),
 		"POST /api/ffmpeg/install":    requireJSON(s.apiFFmpegInstall),
 		"GET /api/shrink/settings":    s.apiShrinkSettings,
 		"POST /api/shrink/settings":   requireJSON(s.apiSetShrinkSettings), // 0.36.1, the user's wish

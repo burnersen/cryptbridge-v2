@@ -6,6 +6,8 @@ package sheet
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"image"
@@ -17,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
@@ -392,16 +395,46 @@ func (s Sheet) Renamed(p string) (Sheet, []byte, error) {
 }
 
 // FileOf is where the overview of the film at p is saved as a file, in the
-// language it was made in: "Film (overview).webp" beside it, or in a folder
-// of its own there.
+// language it was made in: "Film (overview).jpg" beside it, or in a folder
+// of its own there. A JPEG since 1.0.2 (the user's wish): a file to keep has
+// to open everywhere.
 func (s Settings) FileOf(p string) string {
 	word, folder := "overview", "Overviews"
 	if s.Lang == "de" {
 		word, folder = "Übersicht", "Übersichtsbilder"
 	}
-	name := strings.TrimSuffix(path.Base(p), path.Ext(p)) + " (" + word + ").webp"
+	name := fitting(strings.TrimSuffix(path.Base(p), path.Ext(p)), " ("+word+").jpg")
 	if s.Save == SaveFolder {
 		return path.Join(path.Dir(p), folder, name)
 	}
 	return path.Join(path.Dir(p), name)
+}
+
+// maxName is the longest name of a file in a vault, in bytes (drive.ValidName).
+const maxName = 150
+
+// fitting is stem+end, the stem cut where both together are too long. Four
+// letters made of the whole name then keep two films apart.
+func fitting(stem, end string) string {
+	if len(stem)+len(end) <= maxName {
+		return stem + end
+	}
+	sum := sha256.Sum256([]byte(stem))
+	end = "~" + hex.EncodeToString(sum[:2]) + end
+	cut := maxName - len(end)
+	for cut > 0 && !utf8.RuneStart(stem[cut]) {
+		cut--
+	}
+	return strings.TrimRight(stem[:cut], " .") + end
+}
+
+// JPEG is the picture for a file. The same picture always gives the same bytes.
+func (s Sheet) JPEG() ([]byte, error) {
+	img, err := webp.Decode(bytes.NewReader(s.Image))
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 88})
+	return buf.Bytes(), err
 }

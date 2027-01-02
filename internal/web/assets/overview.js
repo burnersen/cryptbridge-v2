@@ -225,6 +225,15 @@ const Overview = (() => {
       }
     }
 
+    // beside is the button that puts the picture next to the film (1.0.2).
+    function beside(x) {
+      const b = h("button", { type: "button", class: "ghost", text: T("Save beside the video") });
+      b.addEventListener("click", () => busy(b, T("Saving …"), async () => {
+        try { toast(T("Saved beside the video: {name}", { name: (await post("/api/overview/save", { vault, path: x.path })).name })); } catch (err) { showError(errBox, err); }
+      }));
+      return b;
+    }
+
     function draw(x, o) {
       const long = timesOf(o);
       const play = (sec) => {
@@ -238,7 +247,8 @@ const Overview = (() => {
       body.replaceChildren(h("p", { class: "muted ov-hint", text: hint }), picture(o, play, long), tiles(o, play, long));
       more.replaceChildren(...[
         UI.mode.change ? h("button", { type: "button", class: "ghost", text: T("Other grid"), onclick: () => create(vault, [x], list, opts) }) : null,
-        h("button", { type: "button", class: "ghost", text: T("Save the picture"), onclick: () => save(o, x) }),
+        UI.mode.change ? beside(x) : null,
+        h("button", { type: "button", class: "ghost", text: UI.mode.change ? T("Save to this device") : T("Save the picture"), onclick: (ev) => save(ev.currentTarget, o, x) }),
       ].filter(Boolean));
       win.parentNode.scrollTop = 0;
     }
@@ -260,19 +270,35 @@ const Overview = (() => {
     });
   }
 
+  // asJPEG: the program keeps a WebP, half the size; a file to keep has to
+  // open everywhere (1.0.2, the user's wish).
+  async function asJPEG(o) {
+    const img = new Image();
+    img.src = o.url;
+    await img.decode();
+    const c = h("canvas", { width: o.w, height: o.h });
+    c.getContext("2d").drawImage(img, 0, 0);
+    return new Promise((ok, bad) => { c.toBlob((b) => (b ? ok(b) : bad(new Error("no JPEG"))), "image/jpeg", 0.9); });
+  }
+
   // save hands the picture to the device: on a phone through its own menu
   // (a home screen app of an iPhone has no downloads), else as a file.
-  async function save(o, e) {
-    const name = e.name.replace(/\.[^.]+$/, "") + " (" + T("overview") + ").webp";
-    const file = new File([o.blob], name, { type: "image/webp" });
+  async function save(btn, o, e) {
+    const name = e.name.replace(/\.[^.]+$/, "") + " (" + T("overview") + ").jpg";
+    let blob;
+    btn.disabled = true;
+    try { blob = await asJPEG(o); } catch (err) { toast(T("The picture could not be saved."), true); return; } finally { btn.disabled = false; }
+    const file = new File([blob], name, { type: "image/jpeg" });
     if (window.matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file] }); } catch (err) { /* closed by the user */ }
       return;
     }
-    const a = h("a", { href: o.url, download: name });
+    const url = URL.createObjectURL(blob);
+    const a = h("a", { href: url, download: name });
     document.body.append(a);
     a.click();
     a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // the browser still reads it
   }
 
   // offer: no FFmpeg yet. Its download after a click, for those who may.

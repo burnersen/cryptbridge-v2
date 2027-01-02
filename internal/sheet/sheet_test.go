@@ -11,10 +11,12 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"image/png"
+	"path"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/burnersen/CryptCentral/internal/probe"
 )
@@ -171,14 +173,14 @@ func TestFileOf(t *testing.T) {
 	for _, c := range []struct {
 		save, lang, want string
 	}{
-		{SaveBeside, "en", "Films/Some Film (overview).webp"},
-		{SaveFolder, "de", "Films/Übersichtsbilder/Some Film (Übersicht).webp"},
+		{SaveBeside, "en", "Films/Some Film (overview).jpg"},
+		{SaveFolder, "de", "Films/Übersichtsbilder/Some Film (Übersicht).jpg"},
 	} {
 		if got := (Settings{Save: c.save, Lang: c.lang}).FileOf("Films/Some Film.mkv"); got != c.want {
 			t.Errorf("%q, want %q", got, c.want)
 		}
 	}
-	if got := (Settings{Save: SaveBeside}).FileOf("top.mp4"); got != "top (overview).webp" {
+	if got := (Settings{Save: SaveBeside}).FileOf("top.mp4"); got != "top (overview).jpg" {
 		t.Error(got)
 	}
 }
@@ -223,5 +225,22 @@ func TestSameLook(t *testing.T) {
 	b := a
 	if b.Rows = 2; !a.SameLook(b) {
 		t.Error("rows do not count with a distance")
+	}
+}
+
+// A name as long as a vault allows still gets a file, and two films that
+// differ only at the end do not share one.
+func TestFileOfLongName(t *testing.T) {
+	set := Settings{Save: SaveBeside, Lang: "de"}
+	stem := strings.Repeat("Ä film ", 17)
+	a, b := set.FileOf("Films/"+stem+"one.mkv"), set.FileOf("Films/"+stem+"two.mkv")
+	for _, p := range []string{a, b} {
+		n := path.Base(p)
+		if len(n) > maxName || !utf8.ValidString(n) || !strings.HasSuffix(n, " (Übersicht).jpg") {
+			t.Errorf("%d %q", len(n), n)
+		}
+	}
+	if a == b {
+		t.Errorf("both %q", a)
 	}
 }

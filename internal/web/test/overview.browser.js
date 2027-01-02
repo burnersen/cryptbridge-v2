@@ -67,6 +67,14 @@ async function menu(page) {
   await shown(page);
   assert.equal(await page.locator(".ov-at:visible").count(), 20);
   await shot(page, "window");
+  // As a JPEG: beside the film, and as a file for this device (1.0.2).
+  await page.click(".ov-more button >> text=Save beside the video");
+  await row(page, "One (overview).jpg").waitFor({ timeout: 15000, state: "attached" });
+  const [down] = await Promise.all([page.waitForEvent("download"), page.click(".ov-more button >> text=Save to this device")]);
+  assert.equal(down.suggestedFilename(), "One (overview).jpg");
+  assert.deepEqual([...fs.readFileSync(await down.path()).subarray(0, 3)], [0xff, 0xd8, 0xff], "a JPEG");
+  const vault = new URL(page.url()).hash.match(/v=([^&]+)/)[1];
+  await post(page, "/api/files/delete", { vault, paths: ["One (overview).jpg"], forGood: true });
   const tenth = page.locator(".ov-at").nth(9);
   const at = secondsOf(await tenth.getAttribute("aria-label"));
   assert.ok(at > 20 && at < 40, "the middle of a film of a minute: " + at);

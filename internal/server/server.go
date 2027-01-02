@@ -410,6 +410,7 @@ func (s *Server) ownerMux() http.Handler {
 		"POST /api/overview/settings":  requireJSON(s.apiSetOverviewSettings),
 		"POST /api/overview/preview":   requireJSON(s.apiOverviewPreview),
 		"POST /api/overview/start":     requireJSON(s.apiOverviewStart),
+		"POST /api/overview/save":      requireJSON(s.apiOverviewSave),
 		"POST /api/thumbs/clear":       requireJSON(s.apiThumbsClear),
 		"POST /api/thumbs/pick":        requireJSON(s.apiThumbPick),
 		"POST /api/vaults/import/peek": requireJSON(s.apiImportPeek),
