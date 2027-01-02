@@ -57,6 +57,7 @@ const (
 	diskIndexMax    = 5000000
 	diskSettle      = 400 * time.Millisecond // what an answer waits for the marked folders
 	diskGlanceGap   = 2 * time.Second
+	diskGlanceCalm  = 3 * time.Second
 	diskUnreported  = 10 * time.Minute // how old the last pass may get, for a search
 	diskUnplugged   = time.Minute      // ... of a stick on Windows: its folders have no date of their own
 	diskReported    = 24 * time.Hour
@@ -72,6 +73,8 @@ const (
 type DiskIndexOptions struct {
 	// Leave are full paths of folders that are not looked into.
 	Leave func() []string
+	// Never are full paths of folders that are not even counted (disksizes.go).
+	Never func() []string
 	// Watch: ask the system to report changes. Not for what is unplugged:
 	// Windows would say the stick is in use.
 	Watch bool
@@ -121,6 +124,7 @@ type node struct {
 	folds  string // the folded ones, each with a line break behind it
 	items  []item
 	subs   []*node // in the order of the folders in items
+	bytes  int64   // what the files in it take, without the folders below
 	stamp  int64   // the date of the folder when it was listed
 	seq    uint64  // the listing it is from: an older one never takes its place
 	hidden bool
@@ -162,6 +166,8 @@ type DiskIndex struct {
 	leftSome bool
 	closed   bool
 	mounts   map[string]*mount // the disks mounted at folders, by full path
+
+	weights weights // after mu, never before it
 }
 
 type mount struct {
@@ -176,6 +182,9 @@ func NewDiskIndex(ctx context.Context, d *Drive, opt DiskIndexOptions) *DiskInde
 	if opt.Leave == nil {
 		opt.Leave = func() []string { return nil }
 	}
+	if opt.Never == nil {
+		opt.Never = func() []string { return nil }
+	}
 	if opt.Busy == nil {
 		opt.Busy = func() bool { return false }
 	}
@@ -185,6 +194,7 @@ func NewDiskIndex(ctx context.Context, d *Drive, opt DiskIndexOptions) *DiskInde
 	ctx, cancel := context.WithCancel(ctx)
 	ix := &DiskIndex{mounts: map[string]*mount{}, d: d, opt: opt, root: real(d.plain), ctx: ctx, cancel: cancel,
 		wake: make(chan struct{}, 1), top: &node{}, marked: map[*node]bool{}, asked: true}
+	ix.weights.m = map[string]*weight{}
 	ix.wg.Add(1)
 	go ix.run()
 	return ix
@@ -581,8 +591,18 @@ func (ix *DiskIndex) take(n *node, l *listing, seq uint64) (fresh []*node) {
 	}
 	ix.count += len(l.items) - len(n.items)
 	n.names, n.folds, n.items, n.read = l.names, l.folds, l.items, true
+	n.bytes = bytesOf(l.items)
 	n.subs = slices.Clip(subs)
 	return fresh
+}
+
+func bytesOf(items []item) (n int64) {
+	for _, it := range items {
+		if !it.dir() {
+			n += it.size()
+		}
+	}
+	return n
 }
 
 // drop forgets the folder n with all in it; ix.mu is held.
@@ -849,6 +869,7 @@ func (ix *DiskIndex) touch(paths []string) {
 	defer ix.mu.Unlock()
 	for _, p := range paths {
 		ix.mark(p, true)
+		ix.weights.forget(fullPath(ix.root, p))
 	}
 }
 
@@ -870,14 +891,14 @@ func (ix *DiskIndex) settle() {
 }
 
 // glance asks every folder for its date and lists those that changed.
-func (ix *DiskIndex) glance() {
+func (ix *DiskIndex) glance(gap time.Duration) {
 	type known struct {
 		task
 		stamp int64
 	}
 	var all []known
 	ix.mu.Lock()
-	if time.Since(ix.glanced) < diskGlanceGap {
+	if time.Since(ix.glanced) < gap {
 		ix.mu.Unlock()
 		return
 	}
@@ -920,28 +941,39 @@ func (ix *DiskIndex) glance() {
 }
 
 // refresh makes the index as good as it gets in a moment; true: there is
-// more to come.
-func (ix *DiskIndex) refresh(ctx context.Context) bool {
+// more to come. calm: somebody only looks at a list, so nothing is read again
+// as soon, nor as fast, as for a search.
+func (ix *DiskIndex) refresh(ctx context.Context, calm bool) bool {
+	unplugged, gap := diskUnplugged, diskGlanceGap
+	if calm {
+		unplugged, gap = diskUnreported, diskGlanceCalm
+	}
 	ix.mu.Lock()
 	age := time.Since(ix.checked)
 	dates := runtime.GOOS != "windows"
-	if !ix.live && !ix.reading && ix.whole && ((dates && age > diskUnreported) || (!dates && age > diskUnplugged)) {
+	if !ix.live && !ix.reading && ix.whole && ((dates && age > diskUnreported) || (!dates && age > unplugged)) {
 		ix.asked = true
 	}
 	if ix.whole && !ix.reading && !dates {
 		for at, m := range ix.mounts {
-			if !m.live && time.Since(m.asked) > diskUnplugged {
+			if !m.live && time.Since(m.asked) > unplugged {
 				m.asked = time.Now()
 				ix.markMount(at)
 			}
 		}
 	}
 	live, settle := ix.live, ix.whole && !ix.closed
+	// The dates were looked at, but not just now: once more in a moment.
+	soon := calm && dates && !live && settle && time.Since(ix.glanced) < gap
 	if settle {
 		ix.wg.Add(1)
 	}
 	ix.mu.Unlock()
-	ix.Hurry()
+	if calm && settle {
+		ix.poke()
+	} else {
+		ix.Hurry()
+	}
 	late := false
 	if settle {
 		done := make(chan struct{})
@@ -949,7 +981,7 @@ func (ix *DiskIndex) refresh(ctx context.Context) bool {
 			defer ix.wg.Done()
 			defer close(done)
 			if !live && dates {
-				ix.glance()
+				ix.glance(gap)
 			}
 			ix.settle()
 		}()
@@ -964,14 +996,14 @@ func (ix *DiskIndex) refresh(ctx context.Context) bool {
 	}
 	ix.mu.RLock()
 	defer ix.mu.RUnlock()
-	return late || ix.reading || ix.asked || ix.stale
+	return late || soon || ix.reading || ix.asked || ix.stale
 }
 
 // ---------- searching ----------
 
 // search looks into the index; false: it does not know the folder dir.
 func (ix *DiskIndex) search(ctx context.Context, dir string, q *Query, how SearchHow) (res SearchResult, ok bool) {
-	updating := ix.refresh(ctx)
+	updating := ix.refresh(ctx, false)
 	ix.mu.RLock()
 	defer ix.mu.RUnlock()
 	from, exact := ix.at(dir)

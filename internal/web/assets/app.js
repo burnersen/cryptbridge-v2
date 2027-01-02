@@ -704,7 +704,13 @@
     try { res = await get("/api/list", Computer.ask(route.vault, { vault: route.vault, path: route.path })); } catch (err) { return false; }
     if (here !== route.vault + "/" + route.path) return true;
     const sig = (list) => JSON.stringify(list.map((e) => [e.path, e.dir, e.size, e.modified, e.watched || null, !!e.overview]));
-    if (sig(res.entries) === sig(entries) && res.hidden === hiddenHere) return true;
+    if (sig(res.entries) === sig(entries) && res.hidden === hiddenHere) {
+      // What is in a folder can change without a sign of it in this list.
+      if (Computer.is(route.vault)) for (const row of rows()) if (row._entry && row._entry.dir) folderSize(row._entry, row.querySelector(".size"), (text) => { row.querySelector(".size").textContent = text; });
+      return true;
+    }
+    const sizes = new Map(Computer.is(route.vault) ? entries.map((e) => [e.path, e.dirSize]) : []);
+    for (const e of res.entries) if (e.dir && sizes.get(e.path) !== undefined) e.dirSize = sizes.get(e.path); // shown until the new one is here
     entries = res.entries;
     hiddenHere = res.hidden;
     if (hits) { search(1); return true; } // the hits follow quietly; the folder shows anew when the search ends
@@ -978,25 +984,49 @@
   // files change: an account that only watches sees what its ticks allow.
   let sizeWant = [];
   function folderSize(e, node, show) {
-    if (!UI.mode.change || Computer.is(vaultOf(e))) return; // a disk is not counted through by itself: "Info" does it
-    if (e.dirSize !== undefined) { show(size(e.dirSize)); return; } // known: drawn anew after sorting
+    if (!UI.mode.change) return;
+    if (e.dirSize !== undefined) show(size(e.dirSize)); // known: drawn anew after sorting
+    // The ones of a disk come out of its index (0.72): they are asked for
+    // again when the list is read again, for they change without the page.
+    if (e.dirSize !== undefined && !(Computer.is(vaultOf(e)) && Date.now() - (e.sizeAt || 0) > 5000)) return;
     if (!sizeWant.length) setTimeout(askSizes, 0); // after the list is on the page
     sizeWant.push({ vault: vaultOf(e), path: e.path, e, node, show });
   }
+  const SIZES_AGAIN = [1000, 2000, 4000, 8000]; // ms, the last one from then on
   async function askSizes() {
-    const want = sizeWant.filter((w) => w.node.isConnected && w.vault === vaultOf(w.e)), signal = leaving.signal;
+    const signal = leaving.signal;
+    let want = sizeWant.filter((w) => w.node.isConnected && w.vault === vaultOf(w.e));
     sizeWant = [];
     want.sort((a, b) => (a.vault < b.vault ? -1 : a.vault > b.vault ? 1 : 0)); // one request is for one vault
-    for (let k = 0; k < want.length && !signal.aborted;) {
-      const part = want.slice(k, k + 500).filter((w) => w.vault === want[k].vault);
-      k += part.length;
-      try {
-        const res = await post("/api/files/sizes", { vault: part[0].vault, paths: part.map((w) => w.path) }, signal);
-        for (const w of part) { const c = res.sizes[w.path]; if (c) { w.e.dirSize = c.bytes; if (w.node.isConnected) w.show(size(c.bytes)); } }
-      } catch (err) { /* no sizes: the rows stay as they are */ }
+    for (let round = 0; want.length && !signal.aborted; round++) {
+      const later = [];
+      let news = false;
+      for (let k = 0; k < want.length && !signal.aborted;) {
+        const part = want.slice(k, k + 500).filter((w) => w.vault === want[k].vault);
+        k += part.length;
+        try {
+          const res = await post("/api/files/sizes", { vault: part[0].vault, paths: part.map((w) => w.path) }, signal);
+          for (const w of part) {
+            const c = res.sizes[w.path];
+            if (!c) continue;
+            news = news || w.e.dirSize !== c.bytes;
+            w.e.dirSize = c.bytes;
+            w.e.sizeAt = Date.now();
+            if (w.node.isConnected) w.show(size(c.bytes));
+          }
+          if (res.more) later.push(...part); // a disk that is still being read
+        } catch (err) { /* no sizes: the rows stay as they are */ }
+      }
+      // Sorted by size: now the folders can take their places.
+      if (news && Browse.bySize() && !signal.aborted) {
+        if (round) { inPlace(redraw); return; } // the rows drawn now ask for what is missing
+        redraw();
+      }
+      if (!later.length) return;
+      await pause(SIZES_AGAIN[Math.min(round, SIZES_AGAIN.length - 1)]);
+      while (document.hidden && !signal.aborted) await pause(1000);
+      want = later.filter((w) => w.node.isConnected);
     }
-    // Sorted by size: now the folders can take their places.
-    if (want.length && Browse.bySize() && want.some((w) => w.e.dirSize !== undefined)) redraw();
   }
 
   // watchedMark shows on a film or song started before how far it was

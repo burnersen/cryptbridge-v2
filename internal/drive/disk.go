@@ -18,9 +18,10 @@ package drive
 //   - Links are shown and lead where they lead (0.62). Only the view follows
 //     them (diskView): copying, counting and searching a folder never does,
 //     because a link may lead anywhere, also in circles.
-//   - No index of the search and no sizes of folders by themselves: a disk
-//     has a million files. A search looks through the folders it is asked
-//     for, now, and passes by what it may not read.
+//   - A disk has a million files: its index and the sizes of its folders are
+//     made apart (diskindex.go, disksizes.go). Without the index a search
+//     looks through the folders it is asked for, now, and passes by what it
+//     may not read, and no folder is counted by itself.
 
 import (
 	"context"
