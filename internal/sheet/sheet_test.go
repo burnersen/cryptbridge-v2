@@ -120,8 +120,11 @@ func TestLarge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		big := set.Large(small.W, small.H)
-		raw, err := DrawJPEG(big, film(), shots)
+		big, err := set.Large(small, QualityOf("high"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := DrawJPEG(big, film(), shots, QualityOf("high"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -130,8 +133,37 @@ func TestLarge(t *testing.T) {
 			t.Errorf("%d columns: %d × %d, %v times as large, %v", set.Cols, c.Width, c.Height, big.Big, err)
 		}
 	}
-	if b := Defaults().Large(Width, maxHeight).Big; b*b*Width*maxHeight > bigPixels*1.01 {
-		t.Errorf("a very tall one: %v times as large", b)
+	// What counts are the settings of now, whatever the kept one was drawn
+	// with (1.0.5): a tall grid stays within the limit, each step is larger.
+	upright := Sheet{W: Width, H: 100, Set: Defaults(), Film: film(), Cells: []Cell{{W: 90, H: 160}}}
+	tall, last := Settings{Cols: 4, Rows: 30, Quality: QualityHigh}, 0.0
+	if b, err := tall.Large(upright, QualityOf("high")); err != nil || b.Quality != "" || b.Big*b.Big*Width*maxHeight > bigPixels*1.01 {
+		t.Errorf("a very tall one: %v times as large, %v", b.Big, err)
+	}
+	for _, q := range []string{"small", "", "high"} {
+		b, err := Defaults().Large(upright, QualityOf(q))
+		if err != nil || b.Big <= last {
+			t.Errorf("%q: %v times as large, %v", q, b.Big, err)
+		}
+		last = b.Big
+	}
+}
+
+// The kept one in a better quality (1.0.5): the same grid, larger; also the
+// tallest one is a picture WebP can hold.
+func TestQuality(t *testing.T) {
+	var shots []Shot
+	for i := range 30 {
+		shots = append(shots, Shot{At: float64(i), JPEG: picture(t, 90, 160, color.RGBA{30, 200, 30, 255})})
+	}
+	for q, w := range map[string]int{"": Width, QualityBetter: Width * 3 / 2, QualityHigh: Width * 2} {
+		out, _, err := Draw(Settings{Cols: 1, Rows: 30, Quality: q}.Clean(), film(), shots)
+		if err != nil || out.W != w || out.H > maxWebP {
+			t.Errorf("%q: %d × %d, %v", q, out.W, out.H, err)
+		}
+	}
+	if (Settings{Quality: "other"}).Clean().Quality != "" {
+		t.Error("a quality nobody knows")
 	}
 }
 
@@ -239,6 +271,7 @@ func TestSameLook(t *testing.T) {
 		"distance": {func(s *Settings) { s.Every = 60 }, false},
 		"light":    {func(s *Settings) { s.Light = true }, false},
 		"facts":    {func(s *Settings) { s.Show = nil }, false},
+		"quality":  {func(s *Settings) { s.Quality = QualityHigh }, false},
 		"language": {func(s *Settings) { s.Lang = "de" }, false},
 	} {
 		b := Defaults()

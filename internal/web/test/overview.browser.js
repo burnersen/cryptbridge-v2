@@ -75,7 +75,12 @@ async function menu(page) {
   assert.deepEqual([...fs.readFileSync(await down.path()).subarray(0, 3)], [0xff, 0xd8, 0xff], "a JPEG");
   const jpg = fs.readFileSync(await down.path());
   const wide = jpg.readUInt16BE(jpg.indexOf(Buffer.from([0xff, 0xc0])) + 7); // the size in its header
-  assert.ok(wide > 3000, "large and sharp (1.0.4): " + wide);
+  assert.ok(wide > 2700, "large and sharp (1.0.4): " + wide);
+  // The quality beside the button (1.0.5) counts at once, and is remembered.
+  await page.selectOption(".ov-quality", "small");
+  const [less] = await Promise.all([page.waitForEvent("download"), page.click(".ov-more button >> text=Save to this device")]);
+  assert.ok(fs.statSync(await less.path()).size < 0.7 * jpg.length, "a smaller file");
+  assert.equal(await page.evaluate(() => localStorage.getItem("cc.overviewQuality")), "small");
   const vault = new URL(page.url()).hash.match(/v=([^&]+)/)[1];
   await post(page, "/api/files/delete", { vault, paths: ["One.jpg"], forGood: true });
   const tenth = page.locator(".ov-at").nth(9);

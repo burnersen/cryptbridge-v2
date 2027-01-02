@@ -225,11 +225,21 @@ const Overview = (() => {
       }
     }
 
+    // quality is the choice of how good, and so how large, the picture is that
+    // one saves (1.0.5, the user's wish), kept on this device.
+    function quality() {
+      return h("select", { class: "ov-quality", "aria-label": T("Quality of the saved picture"), onchange: (ev) => UI.remember("overviewQuality", ev.target.value) },
+        [["small", T("Quality: small file")], ["medium", T("Quality: medium")], ["high", T("Quality: high")]].map(([value, text]) => h("option", { value, text, selected: value === savedQuality() })));
+    }
+
     // beside is the button that puts the picture next to the film (1.0.2).
     function beside(x) {
       const b = h("button", { type: "button", class: "ghost", text: T("Save beside the video") });
       b.addEventListener("click", () => busy(b, T("Making a sharp picture …"), async () => {
-        try { toast(T("Saved beside the video: {name}", { name: (await post("/api/overview/save", { vault, path: x.path })).name })); } catch (err) { showError(errBox, err); }
+        try {
+          const res = await post("/api/overview/save", { vault, path: x.path, quality: savedQuality() });
+          toast(T("Saved beside the video: {name}", { name: res.name + " (" + size(res.size) + ")" }));
+        } catch (err) { showError(errBox, err); }
       }));
       return b;
     }
@@ -248,7 +258,8 @@ const Overview = (() => {
       more.replaceChildren(...[
         UI.mode.change ? h("button", { type: "button", class: "ghost", text: T("Other grid"), onclick: () => create(vault, [x], list, opts) }) : null,
         UI.mode.change ? beside(x) : null,
-        h("button", { type: "button", class: "ghost", text: UI.mode.change ? T("Save to this device") : T("Save the picture"), onclick: (ev) => save(ev.currentTarget, o, vault, x) }),
+        h("button", { type: "button", class: "ghost", text: UI.mode.change ? T("Save to this device") : T("Save the picture"), onclick: (ev) => save(ev.currentTarget, vault, x) }),
+        quality(),
       ].filter(Boolean));
       win.parentNode.scrollTop = 0;
     }
@@ -273,23 +284,28 @@ const Overview = (() => {
   // save hands the picture to the device: on a phone through its own menu
   // (a home screen app of an iPhone has no downloads), else as a file. It is
   // the large JPEG (1.0.4), which the program draws anew out of the film.
-  async function save(btn, o, vault, e) {
+  const savedQuality = () => UI.recall("overviewQuality", ["small", "medium", "high"], "medium");
+  const waiting = new WeakMap(); // button -> the picture that waits for its second tap
+  async function save(btn, vault, e) {
+    const quality = savedQuality();
+    let large = waiting.get(btn);
+    waiting.delete(btn);
     try {
-      if (!o.large) await busy(btn, T("Making a sharp picture …"), async () => { o.large = await post("/api/overview/picture", { vault, path: e.path }); });
+      if (!large || large.quality !== quality) await busy(btn, T("Making a sharp picture …"), async () => { large = Object.assign(await post("/api/overview/picture", { vault, path: e.path, quality }), { quality }); });
     } catch (err) { toast(T(err.msg), true); return; }
     if (!btn.isConnected) return; // closed meanwhile, or another film
-    const blob = new Blob([Uint8Array.from(atob(o.large.image), (c) => c.charCodeAt(0))], { type: "image/jpeg" });
-    const file = new File([blob], o.large.name, { type: "image/jpeg" });
+    const blob = new Blob([Uint8Array.from(atob(large.image), (c) => c.charCodeAt(0))], { type: "image/jpeg" });
+    const file = new File([blob], large.name, { type: "image/jpeg" });
     if (window.matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file] }); } catch (err) {
         // A browser opens its menu only right after a tap, and the picture
         // took longer than that: one more tap, then it is there at once.
-        if (err.name === "NotAllowedError") btn.textContent = T("Ready: tap to save");
+        if (err.name === "NotAllowedError") { waiting.set(btn, large); btn.textContent = T("Ready: tap to save"); }
       }
       return;
     }
     const url = URL.createObjectURL(blob);
-    const a = h("a", { href: url, download: o.large.name });
+    const a = h("a", { href: url, download: large.name });
     document.body.append(a);
     a.click();
     a.remove();
@@ -520,6 +536,7 @@ const Overview = (() => {
         h("div", { class: "ov-steps" }, step("c", T("Columns"), set.cols, limits.maxCols, (cols) => change({ cols })),
           set.every ? null : step("r", T("Rows"), set.rows, Math.min(limits.maxRows, Math.floor(limits.maxCells / set.cols)), (rows) => change({ rows }))),
         h("label", { class: "field" }, h("span", { text: T("Pictures") }), every),
+        single ? null : h("p", { class: "muted ov-note", text: T("With many videos it counts: a 4 × 3 grid is done much sooner than 6 × 5.") }),
         h("h3", { text: T("What stands above") }),
         h("div", { class: "ov-chips" }, limits.facts.map((f) => chip("f" + f, factName(f), set.show.includes(f), () => change({ show: set.show.includes(f) ? set.show.filter((x) => x !== f) : [...set.show, f] })))),
         h("h3", { text: T("Look") }),
@@ -527,6 +544,9 @@ const Overview = (() => {
         tick("times", T("Time under each picture"), set.times, (times) => change({ times })),
         tick("black", T("Skip black pictures"), !set.black, (on) => change({ black: !on })),
         tick("exact", T("To the second (takes longer)"), set.exact, (exact) => change({ exact })),
+        h("h3", { text: T("Quality") }),
+        seg("q", [["", T("Small and quick")], ["better", T("Better")], ["high", T("High")]], set.quality || "", (quality) => change({ quality })),
+        h("p", { class: "muted ov-note", text: T("Overviews that are there already stay as they are until you make them anew.") }),
         h("h3", { text: T("Keep") }),
         h("select", { class: "ov-save", "data-id": "save", "aria-label": T("Keep"), onchange: (ev) => { set.save = ev.target.value; } },
           [["", T("Only in the program")], ["beside", T("Also as a file beside the video")], ["folder", T("Also as files in a folder of their own")]].map(([value, text]) => h("option", { value, text, selected: value === set.save }))),

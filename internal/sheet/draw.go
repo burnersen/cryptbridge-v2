@@ -37,7 +37,8 @@ const (
 	// (the user's wish: it must not take much space). Wide enough for the
 	// tiles to be sharp on a phone, where two stand side by side.
 	Width     = 1280
-	maxHeight = 12000 // a WebP ends at 16383
+	maxHeight = 12000
+	maxWebP   = 16000 // a WebP ends at 16383
 	gap       = 12
 	cellMax   = 640 // a grid of one column
 )
@@ -46,26 +47,67 @@ const (
 // be able to say: yes, that is sharp"), so it is drawn anew, larger, from
 // pictures taken out of the film for it. What is kept stays small.
 const (
-	bigCell   = 800      // so wide a picture of the grid should be
-	bigMax    = 3        // but the whole at most so many times as large
+	bigMax    = 3        // at most so many times as large
 	bigPixels = 40 << 20 // and no larger than this, for the memory of a server
-	// bigQuality of the JPEG.
-	bigQuality = 90
 )
 
-// Large are the settings for the large picture of an overview of w x h.
-func (s Settings) Large(w, h int) Settings {
-	s.Big = 0
-	s.Big = min(max(bigCell/float64(s.CellWidth()), 2), bigMax, math.Sqrt(bigPixels/float64(max(w*h, 1))))
-	return s
+// Quality is how good the picture is that the user saves himself, and so how
+// large its file (1.0.5, his wish: a choice beside the button).
+type Quality struct {
+	cell  float64 // so wide a picture of the grid should be
+	least float64 // the whole at least so many times as large
+	jpeg  int     // as image/jpeg counts
+}
+
+// QualityOf knows "small" and "high"; everything else is the one between.
+func QualityOf(name string) Quality {
+	switch name {
+	case "small":
+		return Quality{560, 1.25, 75}
+	case "high":
+		return Quality{800, 2, 90}
+	}
+	return Quality{720, 1.5, 82}
+}
+
+// Large are the settings for the large picture of the film of have, which may
+// have been drawn with other settings.
+func (s Settings) Large(have Sheet, q Quality) (Settings, error) {
+	s.Big, s.Quality = 0, ""
+	w, h, err := s.sizeFor(have)
+	if err != nil {
+		return s, err
+	}
+	s.Big = min(max(q.cell/float64(s.CellWidth()), q.least), bigMax, math.Sqrt(bigPixels/float64(max(w*h, 1))))
+	return s, nil
+}
+
+// sizeFor is how large the overview of the film of have gets, about.
+func (s Settings) sizeFor(have Sheet) (w, h int, err error) {
+	head, err := newHeader(s, have.Film)
+	if err != nil {
+		return 0, 0, err
+	}
+	cell := s.CellWidth()
+	if len(have.Cells) > 0 {
+		c := have.Cells[0]
+		cell = cell * c.H / max(c.W, 1)
+	}
+	rows := (max(len(s.TimesOf(have.Film.Info.Duration)), 1) + s.Cols - 1) / s.Cols
+	return Width, min(head.height()+rows*(cell+2*gap+gap), maxHeight), nil // two gaps for the time
 }
 
 // px is a length of the normal overview in this one.
 func (s Settings) px(n int) int {
-	if s.Big <= 0 {
-		return n
+	return int(float64(n) * s.scale())
+}
+
+// tallest is how high the overview may get.
+func (s Settings) tallest() int {
+	if s.Big > 0 {
+		return s.px(maxHeight) // a JPEG, and Large looked at its size
 	}
-	return int(float64(n) * s.Big)
+	return min(s.px(maxHeight), maxWebP)
 }
 
 // CellWidth is how wide the pictures of this grid are.
@@ -324,13 +366,13 @@ func Draw(set Settings, film Film, shots []Shot) (Sheet, []byte, error) {
 
 // DrawJPEG gives the overview as the JPEG the user saves, best with the
 // settings of Large.
-func DrawJPEG(set Settings, film Film, shots []Shot) ([]byte, error) {
+func DrawJPEG(set Settings, film Film, shots []Shot, q Quality) ([]byte, error) {
 	_, img, err := compose(set, film, shots)
 	if err != nil {
 		return nil, err
 	}
 	var buf bytes.Buffer
-	err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: bigQuality})
+	err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: q.jpeg})
 	if err != nil {
 		return nil, err
 	}
@@ -375,8 +417,8 @@ func compose(set Settings, film Film, shots []Shot) (Sheet, *image.RGBA, error) 
 	}
 
 	top := head.height()
-	if h := top + rows*(cellH+foot+gap); h > set.px(maxHeight) { // tall films in many rows
-		cellH = max((set.px(maxHeight)-top)/rows-foot-gap, 1)
+	if h := top + rows*(cellH+foot+gap); h > set.tallest() { // tall films in many rows
+		cellH = max((set.tallest()-top)/rows-foot-gap, 1)
 	}
 
 	out := Sheet{W: set.px(Width), H: top + rows*(cellH+foot+gap), Lines: head.lines, Set: set, Film: film, Top: top}
