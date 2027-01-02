@@ -260,6 +260,11 @@ async function swipes(page) {
       await page.waitForTimeout(16);
       await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + dx * i / 6, y: y + dy * i / 6 }] });
     }
+    // The finger rests before it lets go. Otherwise the page glides on, and a
+    // tap that stops gliding is no click in Chromium (measured: 12 of 12 taps
+    // gone while it glides, none after a rest; on a busy computer it glides
+    // longer than one thinks).
+    await page.waitForTimeout(120);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   };
   const y = size.height * .6;
@@ -372,9 +377,7 @@ async function phone(browser, desktop, way, viewport) {
   const box = await tile.boundingBox();
   assert.ok(box.width >= 140 && box.height >= 80, "large enough for a finger: " + JSON.stringify(box));
   const sec = secondsOf(await tile.locator("span").last().textContent());
-  // Chromium sometimes makes no click of a tap right after the swipes above or
-  // after tap() itself scrolled (pointer and touch arrive, seen in the log of
-  // 0.68; which of the two it is was not proved). A hand sees the picture first.
+  // A hand sees the picture first; why a tap can go missing: swipes above.
   await tile.scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
   await tile.tap();

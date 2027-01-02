@@ -2191,7 +2191,10 @@ const I18N = (() => {
   function apply() {
     document.querySelectorAll("[data-t]").forEach((e) => {
       if (!e.dataset.tSource) e.dataset.tSource = e.textContent.trim();
-      e.textContent = T(e.dataset.tSource);
+      // Only the words: a symbol or a key beside them stays (until 0.72 both
+      // went when the language was changed).
+      const words = [...e.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
+      if (words) words.data = T(e.dataset.tSource); else e.textContent = T(e.dataset.tSource);
     });
     document.querySelectorAll("[data-t-title]").forEach((e) => {
       e.title = T(e.dataset.tTitle);
