@@ -46,6 +46,10 @@ type Settings struct {
 	Exact bool     `json:"exact"` // the very second, not the key frame before it
 	Save  string   `json:"save"`
 	Lang  string   `json:"lang"` // de or en: the words in the picture
+
+	// Big makes everything so many times larger, for a picture the user
+	// saves himself (Large); 0 as always. Never kept, never from outside.
+	Big float64 `json:"-"`
 }
 
 // Defaults are the settings nobody changed yet.

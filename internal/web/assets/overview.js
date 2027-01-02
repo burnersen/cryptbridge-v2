@@ -228,7 +228,7 @@ const Overview = (() => {
     // beside is the button that puts the picture next to the film (1.0.2).
     function beside(x) {
       const b = h("button", { type: "button", class: "ghost", text: T("Save beside the video") });
-      b.addEventListener("click", () => busy(b, T("Saving …"), async () => {
+      b.addEventListener("click", () => busy(b, T("Making a sharp picture …"), async () => {
         try { toast(T("Saved beside the video: {name}", { name: (await post("/api/overview/save", { vault, path: x.path })).name })); } catch (err) { showError(errBox, err); }
       }));
       return b;
@@ -248,7 +248,7 @@ const Overview = (() => {
       more.replaceChildren(...[
         UI.mode.change ? h("button", { type: "button", class: "ghost", text: T("Other grid"), onclick: () => create(vault, [x], list, opts) }) : null,
         UI.mode.change ? beside(x) : null,
-        h("button", { type: "button", class: "ghost", text: UI.mode.change ? T("Save to this device") : T("Save the picture"), onclick: (ev) => save(ev.currentTarget, o, x) }),
+        h("button", { type: "button", class: "ghost", text: UI.mode.change ? T("Save to this device") : T("Save the picture"), onclick: (ev) => save(ev.currentTarget, o, vault, x) }),
       ].filter(Boolean));
       win.parentNode.scrollTop = 0;
     }
@@ -270,31 +270,26 @@ const Overview = (() => {
     });
   }
 
-  // asJPEG: the program keeps a WebP, half the size; a file to keep has to
-  // open everywhere (1.0.2, the user's wish).
-  async function asJPEG(o) {
-    const img = new Image();
-    img.src = o.url;
-    await img.decode();
-    const c = h("canvas", { width: o.w, height: o.h });
-    c.getContext("2d").drawImage(img, 0, 0);
-    return new Promise((ok, bad) => { c.toBlob((b) => (b ? ok(b) : bad(new Error("no JPEG"))), "image/jpeg", 0.9); });
-  }
-
   // save hands the picture to the device: on a phone through its own menu
-  // (a home screen app of an iPhone has no downloads), else as a file.
-  async function save(btn, o, e) {
-    const name = e.name.replace(/\.[^.]+$/, "") + " (" + T("overview") + ").jpg";
-    let blob;
-    btn.disabled = true;
-    try { blob = await asJPEG(o); } catch (err) { toast(T("The picture could not be saved."), true); return; } finally { btn.disabled = false; }
-    const file = new File([blob], name, { type: "image/jpeg" });
+  // (a home screen app of an iPhone has no downloads), else as a file. It is
+  // the large JPEG (1.0.4), which the program draws anew out of the film.
+  async function save(btn, o, vault, e) {
+    try {
+      if (!o.large) await busy(btn, T("Making a sharp picture …"), async () => { o.large = await post("/api/overview/picture", { vault, path: e.path }); });
+    } catch (err) { toast(T(err.msg), true); return; }
+    if (!btn.isConnected) return; // closed meanwhile, or another film
+    const blob = new Blob([Uint8Array.from(atob(o.large.image), (c) => c.charCodeAt(0))], { type: "image/jpeg" });
+    const file = new File([blob], o.large.name, { type: "image/jpeg" });
     if (window.matchMedia("(pointer: coarse)").matches && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); } catch (err) { /* closed by the user */ }
+      try { await navigator.share({ files: [file] }); } catch (err) {
+        // A browser opens its menu only right after a tap, and the picture
+        // took longer than that: one more tap, then it is there at once.
+        if (err.name === "NotAllowedError") btn.textContent = T("Ready: tap to save");
+      }
       return;
     }
     const url = URL.createObjectURL(blob);
-    const a = h("a", { href: url, download: name });
+    const a = h("a", { href: url, download: o.large.name });
     document.body.append(a);
     a.click();
     a.remove();

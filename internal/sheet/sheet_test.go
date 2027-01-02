@@ -109,6 +109,32 @@ func TestLines(t *testing.T) {
 	}
 }
 
+// The picture the user saves: the same grid, larger, never beyond the limit.
+func TestLarge(t *testing.T) {
+	for _, set := range []Settings{{Cols: 4, Rows: 2, Times: true, Show: Facts}, {Cols: 1, Rows: 8}, {Cols: 10, Rows: 1}} {
+		shots := make([]Shot, 8)
+		for i := range shots {
+			shots[i] = Shot{At: float64(i), JPEG: picture(t, 640, 360, color.RGBA{30, 200, 30, 255})}
+		}
+		small, _, err := Draw(set, film(), shots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		big := set.Large(small.W, small.H)
+		raw, err := DrawJPEG(big, film(), shots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := jpeg.DecodeConfig(bytes.NewReader(raw))
+		if err != nil || c.Width != int(big.Big*Width) || big.Big < 1.9 || big.Big > bigMax || c.Width*c.Height > bigPixels*11/10 {
+			t.Errorf("%d columns: %d × %d, %v times as large, %v", set.Cols, c.Width, c.Height, big.Big, err)
+		}
+	}
+	if b := Defaults().Large(Width, maxHeight).Big; b*b*Width*maxHeight > bigPixels*1.01 {
+		t.Errorf("a very tall one: %v times as large", b)
+	}
+}
+
 // Every picture lies where the cell says, so a tap finds the right moment.
 func TestDraw(t *testing.T) {
 	colours := []color.RGBA{{220, 30, 30, 255}, {30, 200, 30, 255}, {30, 30, 220, 255}, {200, 200, 30, 255}, {200, 30, 200, 255}}

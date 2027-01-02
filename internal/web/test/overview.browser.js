@@ -73,6 +73,9 @@ async function menu(page) {
   const [down] = await Promise.all([page.waitForEvent("download"), page.click(".ov-more button >> text=Save to this device")]);
   assert.equal(down.suggestedFilename(), "One (overview).jpg");
   assert.deepEqual([...fs.readFileSync(await down.path()).subarray(0, 3)], [0xff, 0xd8, 0xff], "a JPEG");
+  const jpg = fs.readFileSync(await down.path());
+  const wide = jpg.readUInt16BE(jpg.indexOf(Buffer.from([0xff, 0xc0])) + 7); // the size in its header
+  assert.ok(wide > 3000, "large and sharp (1.0.4): " + wide);
   const vault = new URL(page.url()).hash.match(/v=([^&]+)/)[1];
   await post(page, "/api/files/delete", { vault, paths: ["One (overview).jpg"], forGood: true });
   const tenth = page.locator(".ov-at").nth(9);
@@ -396,6 +399,18 @@ async function phone(browser, desktop, way, viewport) {
   await holdRow(page);
   await row(page, "Two.mp4").locator("button").last().tap();
   await page.locator("#row-overview").tap();
+  // Safari shares only right after a tap, the large picture takes longer: the
+  // button says so, and the next tap has it at once (1.0.4).
+  await page.evaluate(() => {
+    window.shares = [];
+    navigator.canShare = () => true;
+    navigator.share = async (d) => { shares.push(d.files[0].name); if (shares.length === 1) throw new DOMException("too late", "NotAllowedError"); };
+  });
+  const device = page.locator(".ov-more button").last();
+  await device.tap();
+  await page.waitForFunction(() => document.querySelector(".ov-more").lastChild.textContent === "Fertig: zum Sichern tippen", null, { timeout: 20000 });
+  await device.tap();
+  await page.waitForFunction(() => shares.length === 2);
   await page.locator(".ov-more button").first().tap();
   await page.waitForFunction(() => { const i = document.querySelector(".ov-view img"); return i && i.complete && !document.querySelector(".ov-view.busy"); }, null, { timeout: 30000 });
   await fits(page, way + ", making");
