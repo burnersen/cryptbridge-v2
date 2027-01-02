@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The overviews of films (overview.js) of the real program in a real
 // browser (Chromium, through Playwright): beside the pointer, from the menu,

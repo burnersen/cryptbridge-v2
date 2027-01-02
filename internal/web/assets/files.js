@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The file manager of a folder: select (click, Ctrl, Shift, the Select
 // button), new folder, rename, move and copy (also into another vault,
@@ -1205,7 +1205,7 @@ const Files = (() => {
     }
     for (const [id, name] of [["new-folder-button", "open"], ["upload-button", "up"], ["upload-folder-button", "up"], ["fetch-button", "download"], ["new-refresh", "fresh"],
       ["menu-add", "plus"], ["menu-theme", "sun"], ["menu-first", "flag"], ["menu-clouds", "cloud"], ["menu-transfer", "transfer"], ["menu-accounts", "people"], ["menu-second", "shield"],
-      ["menu-logins", "key"], ["menu-servers", "servers"], ["menu-tasks", "tasks"], ["menu-doubles", "copy"], ["menu-shrink", "shrink"], ["menu-look", "palette"], ["menu-keys", "keys"],
+      ["menu-logins", "key"], ["menu-servers", "servers"], ["menu-tasks", "tasks"], ["menu-doubles", "copy"], ["menu-shrink", "shrink"], ["menu-look", "palette"], ["menu-keys", "keys"], ["menu-about", "info"],
       ["menu-settings", "gear"], ["menu-update", "fresh"], ["menu-install", "download"], ["menu-lock", "lock"], ["menu-signout", "out"], ["menu-quit", "power"]]) el(id).prepend(actIcon(name));
     const keys = { "row-delete": T("Del"), "row-rename": "F2", "row-move": T("Ctrl+M"), "row-take": T("Ctrl+C"), "row-cut": T("Ctrl+X"), "row-overview": "V" };
     for (const [id, k] of Object.entries(keys)) el(id).append(h("kbd", { class: "menu-key", text: k }));

@@ -1,6 +1,6 @@
 # Third-party notices
 
-CryptCentral is licensed under GPL-3.0-only (see [LICENSE](LICENSE)). The program file contains the following Go modules of other projects, each under its own license. Their license texts are in the source of each module (the version listed here); the most important part is [rclone](https://github.com/rclone/rclone) (MIT, Copyright (C) 2012 by Nick Craig-Wood), which reads and writes the vaults and talks to the clouds.
+CryptCentral is licensed under AGPL-3.0-only (see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md)). The program file contains the following Go modules of other projects, each under its own license. Their license texts are in the source of each module (the version listed here); the most important part is [rclone](https://github.com/rclone/rclone) (MIT, Copyright (C) 2012 by Nick Craig-Wood), which reads and writes the vaults and talks to the clouds.
 
 The icons are by the author of CryptCentral (from the project vault-player) and are part of this project.
 

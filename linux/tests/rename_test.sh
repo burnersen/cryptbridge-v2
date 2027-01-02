@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CryptCentral (https://github.com/burnersen/CryptCentral)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Tests how setup.sh gives a server of before 1.0.0 (CryptBridge-v2) its
 # names of today: the whole move, a move that fails at each of its steps (the

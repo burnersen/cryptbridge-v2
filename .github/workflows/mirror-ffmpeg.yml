@@ -1,6 +1,6 @@
 # CryptCentral (https://github.com/burnersen/CryptCentral)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Fills the own mirror of FFmpeg (kit 08 S4): the release ffmpeg-<version>
 # of this repo, which the program tries first (internal/ffmpeg/runtime.json).

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CryptCentral (https://github.com/burnersen/CryptCentral)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Runs tests of the page in a real browser one after the other and says at
 # the end which failed: one that fails does not hide the others.

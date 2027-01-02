@@ -324,7 +324,7 @@ A local build calls itself version `dev`; releases get their version from the ta
 
 ## 📜 License
 
-GPL-3.0-only, see [LICENSE](LICENSE). Free to use, at home and at work.
+AGPL-3.0-only, see [LICENSE](LICENSE) (up to version 1.0.0: GPL-3.0-only). Free to use, at home and at work. What holds for passing it on, for changed versions and for the name: [NOTICE.md](NOTICE.md), and in short on the page under *Menu > About CryptCentral*.
 
 ## 💬 Feedback
 

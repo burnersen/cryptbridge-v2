@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CryptCentral (https://github.com/burnersen/CryptCentral)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Fetches files of 0.73.2, the last version under the name CryptBridge-v2,
 # for the tests of the move to the name of today. Pinned by checksum.

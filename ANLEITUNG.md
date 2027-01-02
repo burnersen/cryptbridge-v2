@@ -306,7 +306,7 @@ Ein eigener Build nennt sich Version `dev`; die Veröffentlichungen bekommen ihr
 
 ## 📜 Lizenz
 
-GPL-3.0-only, siehe [LICENSE](LICENSE). Frei nutzbar, privat und im Beruf.
+AGPL-3.0-only, siehe [LICENSE](LICENSE) (bis Version 1.0.0: GPL-3.0-only). Frei nutzbar, privat und im Beruf. Was fürs Weitergeben, für geänderte Versionen und für den Namen gilt: [NOTICE.md](NOTICE.md), und kurz auf der Seite unter *Menü > Über CryptCentral*.
 
 ## 💬 Rückmeldung
 

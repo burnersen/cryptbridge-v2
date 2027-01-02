@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // "MP4 in one click", as in vault-player: a film that a browser cannot
 // play (MKV, AVI, AC-3 or DTS sound) becomes an MP4 next to it. The

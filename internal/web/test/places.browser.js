@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // Drives favorites, the folders used last, the menu of a row and the list
 // of the keys in a real browser (Chromium, through Playwright), on a
@@ -226,6 +226,15 @@ async function run() {
     await phone.click("#menu-button");
     await phone.click("#menu-keys");
     await shot(phone, "keys-phone");
+    await phone.click(".dialog .primary");
+    // Whose program this is and where its source is: for accounts too, the
+    // license asks for it (about.js).
+    await phone.click("#menu-button");
+    await phone.click("#menu-about");
+    assert.ok((await phone.textContent(".dialog")).includes("Freie Software unter der GNU AGPL"));
+    assert.match(await phone.getAttribute(".dialog .about-links a", "href"), /^https:\/\/github\.com\/burnersen\/CryptCentral\/tree\//);
+    await phone.waitForTimeout(300); // the window fades in
+    await shot(phone, "about-phone");
     await phone.click(".dialog .primary");
     await phone.setViewportSize({ width: 780, height: 340 });
     await to(phone, mine);
