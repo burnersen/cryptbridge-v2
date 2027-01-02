@@ -30,8 +30,8 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 |---|---|---|---|
 | Start, flags, exit codes | `main.go`, `serve.go`, `errors.go`, `output.go`, `logging.go`, `paths.go`, `config.go` | | `main_test.go`, `config_test.go` |
 | Lock screen, master password, sessions | `internal/server/session.go`, `api.go` (`apiSetup`, `apiUnlock`, `apiLock`), `internal/keyring/keyring.go` | `app.js` | `server_test.go` |
-| Wrong tries at the sign-in: who waits, never anybody shut out | `internal/access/gate.go` (the rules, the same file in VideoCatcher-v2), `internal/server/tries.go`, `dav.go` (`davAccount`), `internal/app/second.go` (`KnownMac`) | `app.js` (`waitFor`: the countdown) | `internal/access/gate_test.go`, `internal/server/tries_test.go`, `internal/web/test/second.browser.js` |
-| The notice when somebody tries to get in | `internal/access/tally.go` (what is counted and when it is worth a notice, the same file in VideoCatcher-v2), `internal/server/tallies.go` | `tries.js` | `internal/access/tally_test.go`, `internal/server/tallies_test.go`, `internal/web/test/second.browser.js` |
+| Wrong tries at the sign-in: who waits, never anybody shut out | `internal/access/gate.go` (the rules, the same file in VideoCatcher), `internal/server/tries.go`, `dav.go` (`davAccount`), `internal/app/second.go` (`KnownMac`) | `app.js` (`waitFor`: the countdown) | `internal/access/gate_test.go`, `internal/server/tries_test.go`, `internal/web/test/second.browser.js` |
+| The notice when somebody tries to get in | `internal/access/tally.go` (what is counted and when it is worth a notice, the same file in VideoCatcher), `internal/server/tallies.go` | `tries.js` | `internal/access/tally_test.go`, `internal/server/tallies_test.go`, `internal/web/test/second.browser.js` |
 | Key cookie, door for other browsers | `internal/server/guard.go`, `door.go`, `page.go`, `icons.go` | `index.html`, `sw.js` | `door_test.go`, `icons_test.go` |
 | Vaults: add, create, check, profiles | `internal/vault/*`, `internal/app/vaults.go`, `internal/tuning/tuning.go`, `internal/server/api.go` | `dialogs.js` | `internal/vault/*_test.go` |
 | Folders without encryption, trash of the computer | `internal/app/folders.go`, `internal/drive/plain.go`, `internal/recycle/*` | `dialogs.js` (`addFolder`), `files.js` (`toTrash`), `app.js` (`drawCards`) | `folders_test.go`, `plain_test.go`, `internal/recycle/*_test.go` |
@@ -61,7 +61,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | Drives (WinFsp, FUSE), watcher, USB sticks | `internal/mount/*`, `internal/app/drives.go`, `watch.go`, `internal/folderid/*`, `internal/server/drives.go` | `drives.js` | `watch_test.go`, `drives_linux_test.go` |
 | Accounts for other devices, remote listener | `internal/access/access.go`, `internal/app/accounts.go`, `internal/server/remote.go`, `accounts.go`, `network.go`, `owner.go`, `internal/firewall/*` | `dialogs.js` (`Dialogs.accounts`) | `accounts_test.go`, `remote_test.go` |
 | Second step of the sign-in (2FA), streaming passwords | `internal/access/step.go` (codes, spare codes, remembered devices), `internal/access/ownkey.go` (the user's own key, typed or from a QR code), `internal/access/player.go` (streaming passwords), `internal/app/second.go`, `internal/server/second.go`, `dav.go` (`davAccount`), `commands.go` (`second`: `2fa off NAME`) | `second.js`, `app.js` (`askCode`, `mustStep`), `dialogs.js` (the page of an account) | `step_test.go`, `ownkey_test.go`, `internal/server/second_test.go`, `internal/web/test/second.browser.js` |
-| Passkeys (Face ID, finger, Windows Hello) | `internal/access/passkey.go` (the checks, the same file in VideoCatcher-v2), `internal/app/passkeys.go`, `internal/server/passkeys.go` | `second.js` (section Passkeys), `app.js` (`passkeySignIn`), `index.html` | `internal/access/passkey_test.go`, `internal/server/passkeys_test.go`, `internal/web/test/second.browser.js` (a device played by Chromium) |
+| Passkeys (Face ID, finger, Windows Hello) | `internal/access/passkey.go` (the checks, the same file in VideoCatcher), `internal/app/passkeys.go`, `internal/server/passkeys.go` | `second.js` (section Passkeys), `app.js` (`passkeySignIn`), `index.html` | `internal/access/passkey_test.go`, `internal/server/passkeys_test.go`, `internal/web/test/second.browser.js` (a device played by Chromium) |
 | WebDAV (Infuse and others) | `internal/server/dav.go` | | `dav_test.go`, `docs/home-network.md` |
 | Linux server setup, service, Caddy, fail2ban | `linux/setup.sh`, `linux/embed.go`, `setupscript.go`, `install.go`, `unattended.go`, `watchdog.go`, `takeover.go` | | `linux/tests/setup_test.sh`, `install_test.go`, `docs/linux-server.md` |
 | Terminal commands and menu | `commands.go`, `menu.go`, `trayclient.go`, `exportcmd.go`, `internal/control/*`, `internal/server/control.go` | | `commands_test.go`, `control_test.go` |
@@ -118,7 +118,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `mount` | a vault as a drive (WinFsp, FUSE) |
 | `oldname` | the name of before 1.0.0: what was called so, and the move to the one of today |
 | `probe` | reads MP4/MOV and Matroska headers |
-| `ramdir` | the folder in memory for logins yt-dlp needs as a file; the same file as in VideoCatcher-v2 |
+| `ramdir` | the folder in memory for logins yt-dlp needs as a file; the same file as in VideoCatcher |
 | `recycle` | the trash of the computer: recycle bin (Windows), freedesktop trash (Linux) |
 | `rcloneconf` | rclone's configuration in memory, services, MEGA, sign-in links |
 | `repair` | what is wrong with a video and how it is put right; the same copy as in VideoCatcher and ShrinkForge |
@@ -138,7 +138,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `watchdir` | what changes below a folder, as Windows reports it |
 | `web` | the page, embedded (`internal/web/assets/`) |
 | `yield` | background work gives way to streaming |
-| `ytdlp` | videos from the internet: yt-dlp checked by signature, loading (`load.go`), what is tried after a failure (`ways.go`), live streams (`live.go`), where it unpacks itself (`unpack.go`, the same file as in VideoCatcher-v2), a look before it (`look.go`), Deno for YouTube (`deno.go`, `deno.json`), the forms cookies are copied in (`cookieformats.go`), Firefox's logins (`firefox.go`), the closer look at pages (`plugin.go`; the rules are VideoCatcher's package `plugin`, a module) |
+| `ytdlp` | videos from the internet: yt-dlp checked by signature, loading (`load.go`), what is tried after a failure (`ways.go`), live streams (`live.go`), where it unpacks itself (`unpack.go`, the same file as in VideoCatcher), a look before it (`look.go`), Deno for YouTube (`deno.go`, `deno.json`), the forms cookies are copied in (`cookieformats.go`), Firefox's logins (`firefox.go`), the closer look at pages (`plugin.go`; the rules are VideoCatcher's package `plugin`, a module) |
 
 ### `internal/server` files
 

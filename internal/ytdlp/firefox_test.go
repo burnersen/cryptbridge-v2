@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// As in VideoCatcher-v2 (browserlogin_test.go), whose rules these are.
+// As in VideoCatcher (browserlogin_test.go), whose rules these are.
 
 // testWAL is a log as SQLite writes it: every change is a list of pages, the
 // last page of a change says how many pages the database has then.

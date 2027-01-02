@@ -22,7 +22,7 @@ import (
 )
 
 // The user's own key of the second step (0.56, as a QR code since 0.57): one
-// entry in the app serves several programs. The same in VideoCatcher-v2
+// entry in the app serves several programs. The same in VideoCatcher
 // (ownkey.go); a change goes into both.
 
 const (

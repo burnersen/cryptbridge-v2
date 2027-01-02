@@ -14,7 +14,7 @@ package ytdlp
 // So every run gets a folder of its own beside the program, which goes with
 // the run, however it ended.
 //
-// The same file is in VideoCatcher-v2 (unpack.go): a change
+// The same file is in VideoCatcher (unpack.go): a change
 // goes into both.
 
 import (

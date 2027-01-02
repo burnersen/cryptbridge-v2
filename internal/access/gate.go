@@ -23,7 +23,7 @@ package access
 //     codesFree wrong codes of one account the codes of the app from unknown
 //     devices wait longer. Spare codes, known devices and passkeys do not.
 //
-// The same file is in VideoCatcher-v2 (gate.go): a change goes
+// The same file is in VideoCatcher (gate.go): a change goes
 // into both.
 
 import (
