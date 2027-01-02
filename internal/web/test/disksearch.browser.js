@@ -83,11 +83,39 @@ async function desktop(page) {
   await hits(page, [goat, moved, word + " tea.txt in " + mine]);
 }
 
+// The sizes of the folders of a disk in their rows (0.72), from the index:
+// with what lies deep in them, also after another program changed it, and
+// sorted by them.
+async function sizes(page) {
+  const before = page.url(), here = "#v=disk-root&p=" + encodeURIComponent(mine.slice(1));
+  fs.mkdirSync(path.join(mine, "Small"));
+  fs.mkdirSync(path.join(mine, "Deep", "Deeper"));
+  fs.writeFileSync(path.join(mine, "Small", "a"), Buffer.alloc(3000));
+  fs.writeFileSync(path.join(mine, "Deep", "Deeper", "b"), Buffer.alloc(5000000));
+  const rows = () => page.$$eval("#entries > .entry", (list) => list.filter((r) => r._entry.dir).map((r) => r.querySelector(".name-text").textContent + " " + r.querySelector(".size").textContent));
+  const are = (...want) => until("the sizes " + want, async () => { const is = JSON.stringify(await rows()); if (is === JSON.stringify(want)) return true; are.last = is; return false; }).catch((e) => { throw new Error(e.message + ", there are " + are.last); });
+  await page.goto(before.split("#")[0] + here);
+  await are("Deep 5.0 MB", "Small 3.0 KB");
+  await shot(page, "computer-sizes");
+  await page.click("#entries-head .col-size");
+  const first = await rows();
+  await page.click("#entries-head .col-size");
+  await are(...first.reverse());
+  // Deep below the list nothing of it shows: it is asked for again by itself.
+  fs.writeFileSync(path.join(mine, "Small", "c"), Buffer.alloc(9000000));
+  await page.waitForTimeout(20000); // the page looks every 30 s
+  await until("the new size", async () => (await rows()).includes("Small 9.0 MB"));
+  await page.click("#entries-head .col-name");
+  await are("Deep 5.0 MB", "Small 9.0 MB");
+  for (const d of ["Small", "Deep/Deeper"]) fs.rmSync(path.join(mine, d), { recursive: true });
+  await page.goto(before);
+}
+
 const kept = () => fs.readdirSync(path.join(root, "home", "data", "index")).filter((f) => f.startsWith("disk-")).length;
 
 // The page "This computer": the switches, and the way from there to the search.
 async function panel(page) {
-  await page.click("#search-clear");
+  if (await page.isVisible("#search-clear")) await page.click("#search-clear");
   await page.click("#computer-card .vault-card");
   await until("the state", async () => /Index: [\d,]+ entries, checked/.test(await page.textContent("#computer-search").catch(() => "")));
   await shot(page, "computer-switches");
@@ -187,6 +215,7 @@ async function run() {
     await page.reload();
     await page.waitForSelector(".vault-card");
     await desktop(page);
+    await sizes(page);
     await panel(page);
     await again(page, async () => { await end(); await begin(); });
     await phone(browser, context);

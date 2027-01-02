@@ -53,6 +53,18 @@ func TestLiveDiskIndex(t *testing.T) {
 	runtime.ReadMemStats(&m)
 	t.Logf("%d entries, reported: %v, %d MB in use", ix.State().Files, ix.State().Live, m.HeapAlloc>>20)
 	took("compared again", func() { ix.Check(); wait() })
+	var tops []string
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		tops = append(tops, e.Name())
+	}
+	took("sizes of all at the top", func() {
+		sizes, more := d.DiskSizes(ctx, tops)
+		t.Log(len(sizes), "sizes, more:", more)
+	})
 	for _, query := range []string{"readme.md", "a", "type:video", "nothing is called so"} {
 		took("search: "+query, func() {
 			res, err := d.Search(ctx, "", query, SearchHow{Deep: true})

@@ -149,6 +149,7 @@ func (a *App) syncDiskSearch() {
 		}
 		d.KeepDiskIndex(drive.NewDiskIndex(a.ctx, d, drive.DiskIndexOptions{
 			Leave: func() []string { return a.leftOut(p, c) },
+			Never: func() []string { return neverCounted(c) },
 			Watch: !p.Unplugs, Slow: c.Network, Busy: busy,
 			Mark:  strings.Join([]string{p.Serial, p.Root}, " "),
 			Store: a.indexStore(k, id),
@@ -198,6 +199,18 @@ func (a *App) leftOut(p disks.Place, c DiskSearch) []string {
 		out = append(out, disks.Networks()...)
 	}
 	return out
+}
+
+// neverCounted are the folders left out that do not even get a size: they
+// take no room on a disk of this computer.
+func neverCounted(c DiskSearch) []string {
+	if runtime.GOOS == "windows" {
+		return nil // the index itself knows what is mounted
+	}
+	if c.Network {
+		return []string{"/run"}
+	}
+	return append([]string{"/run"}, disks.Networks()...)
 }
 
 // DiskSearchState is what the page shows about the search over the computer.

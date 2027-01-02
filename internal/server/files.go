@@ -499,6 +499,10 @@ func (s *Server) apiInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), countTime)
 	defer cancel()
+	if sizes, more := d.DiskSizes(ctx, req.Paths); !more && len(sizes) == 1 { // what its row says
+		writeJSON(w, sizes[req.Paths[0]])
+		return
+	}
 	c, err := d.FolderSize(ctx, req.Paths[0])
 	if err != nil {
 		s.fail(w, r, err)
@@ -513,6 +517,14 @@ func (s *Server) apiInfo(w http.ResponseWriter, r *http.Request) {
 func (s *Server) apiSizes(w http.ResponseWriter, r *http.Request) {
 	d, req, ok := s.readPaths(w, r)
 	if !ok {
+		return
+	}
+	if app.IsDisk(req.Vault) { // never counted through for this, a disk has a million files
+		sizes, more := d.DiskSizes(r.Context(), req.Paths)
+		if d.DiskIndex() == nil { // just started, or switched off
+			more = s.diskSearch().On && !s.app.DiskSearchState().Ready
+		}
+		writeJSON(w, map[string]any{"sizes": sizes, "more": more})
 		return
 	}
 	// Counted to the end also when the page went on (0.67, app.js leaving):

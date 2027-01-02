@@ -97,6 +97,7 @@ func TestMountedDisk(t *testing.T) {
 	d.KeepDiskIndex(NewDiskIndex(t.Context(), d, DiskIndexOptions{Watch: true}))
 	indexReady(t, d)
 	find("Disk3/Deep/disk film.txt", "own film.txt")
+	sizesAre(t, d, map[string]int64{"Disk3": 24, "Disk3/Deep": 24}) // its text is its name
 	// Changed by another program: the disk reports it by itself.
 	write(t, dir, "Disk3/Deep/new film.txt")
 	find("Disk3/Deep/disk film.txt", "Disk3/Deep/new film.txt", "own film.txt")
