@@ -514,6 +514,9 @@ func (s *Server) apiProbe(w http.ResponseWriter, r *http.Request) {
 		s.log.Info("probe: header not readable", "err", err)
 	}
 	s.prefetch.noteLength(req.Vault, p, fi.Size(), fi.ModTime(), info.Duration) // how far to read ahead (prefetch.go)
+	if info.Duration > 0 {
+		s.filmLengths.put(factsKey(req.Vault, p, fi.Size(), fi.ModTime()), info.Duration)
+	}
 	writeJSON(w, info)
 }
 

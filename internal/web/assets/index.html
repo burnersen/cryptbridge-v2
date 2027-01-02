@@ -47,6 +47,7 @@
   <script src="/assets/disksearch.js" defer></script>
   <script src="/assets/places.js" defer></script>
   <script src="/assets/window.js" defer></script>
+  <script src="/assets/rows.js" defer></script>
   <script src="/assets/panes.js" defer></script>
   <script src="/assets/menus.js" defer></script>
   <script src="/assets/context.js" defer></script>
@@ -150,7 +151,7 @@
         <div class="folder-top" id="folder-top">
           <div class="win-cap">
             <button type="button" class="win-btn win-phone" id="win-up" data-t-title="One folder up" title="One folder up" aria-label="One folder up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-            <div class="win-title"><strong id="win-name"></strong><small><span id="win-where"></span><span id="win-count"></span></small></div>
+            <div class="win-title" id="win-title"><strong id="win-name"></strong><span class="win-caret" aria-hidden="true">▾</span><small><span id="win-where"></span><span id="win-count"></span></small></div>
             <span id="win-slot" class="win-slot"></span>
             <button type="button" class="win-two" id="win-two" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM12 4v16"/></svg><span data-t>Two windows</span></button>
           </div>

@@ -21,6 +21,7 @@ const Menus = (() => {
     ["#row-menu", ".entry .more", () => Files.hideMenu()],
     ["#new-pop", "#new-button", hide],
     ["#places-menu", "#bar-places", drop],
+    ["#above-menu", "#win-title", drop],
     [".col-menu", ".col-more", drop],
     ["#ctx-menu", ".none", drop],
   ];

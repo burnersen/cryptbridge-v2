@@ -34,8 +34,8 @@ jobs:
             tests: speed:cut
           - name: phone, duplicates, MP4, whole computer
             tests: phone doubles mp4 disksearch
-          - name: cut, two windows
-            tests: live cut windows
+          - name: cut, two windows, rows of a phone
+            tests: live cut windows rows
           - name: search, overviews, computer, sign-in, favorites
             tests: search overview computer second places
     env:

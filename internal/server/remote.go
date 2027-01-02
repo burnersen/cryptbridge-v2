@@ -323,6 +323,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 		"GET /api/thumb":           s.apiThumb,
 		"POST /api/tries":          requireJSON(s.apiTries),
 		"POST /api/overview":       requireJSON(s.apiOverview),
+		"POST /api/lengths":        requireJSON(s.apiLengths),
 		"POST /api/position":       requireJSON(s.apiPosition),
 		"GET /api/continue":        s.apiContinue,
 		"POST /api/continue/hide":  requireJSON(s.apiContinueHide),

@@ -20,6 +20,7 @@ const Keys = (() => {
       ["Enter", T("open")],
       [T("Alt+↑ Backspace"), T("one folder up")],
       ["/", T("into the search field")],
+      [T("Ctrl++ Ctrl+− Ctrl+0"), T("larger, smaller, as usual (also Ctrl with the mouse wheel)")],
       ["V", T("overview of the film under the mouse")],
       [T("Space"), T("mark the row or take the mark away"), "change"],
       [T("Shift+↑ Shift+↓"), T("mark several rows"), "change"],

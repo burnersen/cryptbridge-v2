@@ -212,8 +212,17 @@ func (c *Cache) dropOld() {
 // Get gives the kept picture: ok false when there is none yet; a picture
 // of zero bytes means the file gives none (ErrNoPicture was kept).
 func (c *Cache) Get(s Sealer, k Key) (jpg []byte, ok bool) {
-	p := c.file(s, k)
-	raw, err := os.ReadFile(p)
+	if jpg, ok = c.Peek(s, k); ok {
+		now := time.Now()
+		_ = os.Chtimes(c.file(s, k), now, now) // ignore: only the order of what goes first when the cache is full
+	}
+	return jpg, ok
+}
+
+// Peek is Get for a look that does not count as use: it changes nothing in
+// the order of what goes first.
+func (c *Cache) Peek(s Sealer, k Key) (jpg []byte, ok bool) {
+	raw, err := os.ReadFile(c.file(s, k))
 	if err != nil {
 		return nil, false
 	}
@@ -229,8 +238,6 @@ func (c *Cache) Get(s Sealer, k Key) (jpg []byte, ok bool) {
 	if bytes.Equal(plain, noPicture) {
 		plain = nil
 	}
-	now := time.Now()
-	_ = os.Chtimes(p, now, now) // ignore: only the order of what goes first when the cache is full
 	return plain, true
 }
 

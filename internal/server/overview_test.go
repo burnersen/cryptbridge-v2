@@ -27,6 +27,7 @@ import (
 
 	"github.com/burnersen/cryptbridge-v2/internal/drive"
 	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
+	"github.com/burnersen/cryptbridge-v2/internal/probe"
 	"github.com/burnersen/cryptbridge-v2/internal/sheet"
 	"github.com/burnersen/cryptbridge-v2/internal/tuning"
 	"github.com/burnersen/cryptbridge-v2/internal/vault"
@@ -521,7 +522,7 @@ func TestOverviewMarks(t *testing.T) {
 		if e.Modified.Nanosecond()%1e6 == 0 {
 			t.Fatalf("%s: %v has no nanoseconds, so this proves less", name, e.Modified)
 		}
-		if err := p.srv.keepSheet(id, e, sheet.Sheet{Image: []byte("picture")}); err != nil {
+		if err := p.srv.keepSheet(id, e, sheet.Sheet{Image: []byte("picture"), Film: sheet.Film{Info: probe.Info{Duration: 3084}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -531,6 +532,21 @@ func TestOverviewMarks(t *testing.T) {
 	}
 	if got := marked(folder); got != "Films/one.mp4 " {
 		t.Errorf("the folder: %q", got)
+	}
+	// The length on the picture of a row (0.73) comes out of the overview.
+	var films []map[string]any
+	for _, name := range []string{"Films/one.mp4", "Films/two.mp4"} {
+		e, err := d.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		films = append(films, map[string]any{"path": name, "size": e.Size, "modified": e.Modified})
+	}
+	for range 2 { // read, then remembered
+		got := p.mustPost("/api/lengths", map[string]any{"vault": id, "films": films})["lengths"].(map[string]any)
+		if len(got) != 1 || got["Films/one.mp4"] != 3084.0 {
+			t.Errorf("lengths: %v", got)
+		}
 	}
 	if got := marked(hits); strings.Count(got, "Films/") != 2 || strings.Contains(got, "two") {
 		t.Errorf("the hits: %q", got)
