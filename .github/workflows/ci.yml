@@ -258,7 +258,7 @@ jobs:
         shell: bash
         env:
           FILE: ${{ matrix.what == 'Windows' && 'cryptbridge-v2.exe' || 'cryptbridge-v2-linux-x86_64' }}
-          TAGS: ${{ matrix.what == 'Windows' && '-tags=cmount' || '-tags=none' }}
+          TAGS: ${{ matrix.what == 'Windows' && '-tags=cmount' || '-tags=' }}
           CGO_ENABLED: ${{ matrix.what == 'Windows' && '0' || '1' }}
         run: |
           bash .github/ci/old-release.sh "$PWD/../old" "$FILE"

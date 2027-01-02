@@ -94,6 +94,7 @@ picture() {
 
 # --- the whole move -----------------------------------------------------------
 old_server
+# shellcheck disable=SC2034 # read by setup.sh
 CC_USER=me
 load_user # the paths of today, for the checks
 (take_new_name) >"$CC_TEST_ROOT/out" 2>&1
@@ -230,6 +231,7 @@ tar -cf "$file" -C "$home" --exclude=.local/state/cryptbridge-v2/cache --exclude
 check "old move file accepted" yes "$( (check_move_file "$file" >/dev/null 2>&1) && echo yes || echo no)"
 check "old move file: the answers" "me vault.example.org" "$(move_answer "$file" USER) $(move_answer "$file" HOST)"
 rm -rf "${home:?}/.local" "${home:?}/.config"
+# shellcheck disable=SC2034 # read by setup.sh
 MOVE_FILE="$file"
 place_moved_files >/dev/null 2>&1
 check "old move file: in the folders of today" '{"keyring":1} port=47824 no' \

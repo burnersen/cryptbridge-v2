@@ -13,7 +13,7 @@ import (
 func TestRescueFile(t *testing.T) {
 	p, _ := vaultPage(t)
 	code, body := p.get("/api/rescue")
-	if code != http.StatusOK || !strings.HasPrefix(string(body), "<!DOCTYPE html>") || !strings.Contains(string(body), "CryptBridge Rescue") {
+	if code != http.StatusOK || !strings.HasPrefix(string(body), "<!DOCTYPE html>") || !strings.Contains(string(body), "CryptCentral Rescue") {
 		t.Fatalf("rescue: %d, %d bytes", code, len(body))
 	}
 }

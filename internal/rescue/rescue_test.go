@@ -15,7 +15,7 @@ func TestPage(t *testing.T) {
 	if len(p) < 100<<10 || !bytes.HasPrefix(p, []byte("<!DOCTYPE html>")) || !bytes.Contains(p, []byte("</html>")) {
 		t.Fatalf("the rescue file is not whole: %d bytes", len(p))
 	}
-	for _, want := range []string{"default-src 'none'", "CryptBridge Rescue"} {
+	for _, want := range []string{"default-src 'none'", "CryptCentral Rescue"} {
 		if !bytes.Contains(p, []byte(want)) {
 			t.Errorf("the rescue file lacks %q", want)
 		}

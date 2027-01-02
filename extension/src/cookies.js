@@ -4,7 +4,7 @@
 //
 // What the popup needs and the checks test without a browser: the site of
 // an address, the cookies of a site from the browser, and the Netscape
-// format of a cookies.txt (what yt-dlp and the CryptBridge server read).
+// format of a cookies.txt (what yt-dlp and the CryptCentral server read).
 // After VideoCatcher's extension (common.js), which does the same for one
 // download.
 "use strict";
