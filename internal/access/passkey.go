@@ -31,7 +31,7 @@ import (
 // this one address and keeps the private one; here lies only the public one,
 // which is no secret. A page with another address gets nothing it could use.
 //
-// The same file is in VideoCatcher-v2 (passkey.go): a change goes into both.
+// The same file is in VideoCatcher (passkey.go): a change goes into both.
 //
 // Only what a program of one's own needs: no attestation (who built the
 // device does not matter), and the browser hands the public key over as SPKI

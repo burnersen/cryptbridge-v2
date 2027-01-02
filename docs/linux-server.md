@@ -135,7 +135,7 @@ and on the page of an account you can make it a duty.
 **One entry in the app for several programs of your own:** below the QR code, *Use my own QR code or text*
 takes the one you use elsewhere already, as a picture (a photo, a picture of the screen, or one entry of
 *Transfer accounts* in Google Authenticator) or as a text (at least 16 characters, only A to Z and 2 to 7;
-one you made up will do, too). VideoCatcher-v2 takes the same one. Whoever knows it has the numbers of all of
+one you made up will do, too). VideoCatcher takes the same one. Whoever knows it has the numbers of all of
 them, so keep separate ones for mail, bank and clouds. To change it, switch the second step off and on again.
 
 **Quicker, and safer still: a passkey** (0.59). *Menu > Sign-in and security > Passkeys*, on each device you

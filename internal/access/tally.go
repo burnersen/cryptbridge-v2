@@ -19,7 +19,7 @@ package access
 // of its own and the owner one over all of them; who has read the notice
 // closes only their own.
 //
-// The same file is in VideoCatcher-v2 (tally.go): a change
+// The same file is in VideoCatcher (tally.go): a change
 // goes into both.
 
 import (

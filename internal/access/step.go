@@ -25,7 +25,7 @@ import (
 // The second step of the sign-in (0.55, the user's wish), off until someone
 // switches it on: a code of six digits from an app on the phone (TOTP,
 // RFC 6238), or one of eight spare codes that each work once. The same as in
-// VideoCatcher-v2 (totp.go). The owner has one too (keyring.Data.OwnerStep).
+// VideoCatcher (totp.go). The owner has one too (keyring.Data.OwnerStep).
 // It lies in the keyring, encrypted like everything there.
 
 const (

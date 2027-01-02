@@ -14,7 +14,7 @@ package ramdir
 // (RemoveIPC), in the middle of a download of the service. Elsewhere
 // (Windows) there is none, and the files go into the data folder as before.
 //
-// The same file is in VideoCatcher-v2 (ramdir.go): a change
+// The same file is in VideoCatcher (ramdir.go): a change
 // goes into both.
 
 import (

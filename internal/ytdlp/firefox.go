@@ -5,7 +5,7 @@
 package ytdlp
 
 // The logins of the Firefox of this computer, when the user allowed it under
-// "Portal logins" (0.53, as in VideoCatcher-v2, browserlogin.go there: the
+// "Portal logins" (0.53, as in VideoCatcher, browserlogin.go there: the
 // rules are the same). yt-dlp can read them itself, but only what is in
 // cookies.sqlite: while Firefox runs (or after it was killed), what is new
 // stands in cookies.sqlite-wal beside it, and a login without "stay signed
