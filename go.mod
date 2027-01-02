@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	fyne.io/systray v1.12.2
 	github.com/burnersen/ShrinkForge/shrinkforge v0.0.0-20261224091439-02c5d2c2974b
-	github.com/burnersen/VideoCatcher v0.10.11
+	github.com/burnersen/VideoCatcher v0.13.2-0.20270101235144-e7bec826c3f5
 	github.com/godbus/dbus/v5 v5.1.0
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/rclone/rclone v1.76.1
