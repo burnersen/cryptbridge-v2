@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -91,7 +91,7 @@ const Clip = (() => {
       } else if (held) { ev.preventDefault(); paste(); }
     });
     if (typeof BroadcastChannel === "undefined") return;
-    tabs = new BroadcastChannel("cb2-clipboard");
+    tabs = new BroadcastChannel("cc-clipboard");
     tabs.onmessage = (ev) => {
       if (ev.data.ask) { if (held) tabs.postMessage({ held }); } else set(ev.data.held, true);
     };

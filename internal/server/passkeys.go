@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -13,8 +13,8 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/burnersen/cryptbridge-v2/internal/access"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/access"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // Passkeys on other devices (0.59, the user's wish; the checks are in
@@ -221,7 +221,7 @@ func (s *Server) beginPasskey(r *http.Request, sender who, host, password, code 
 	out := passkeyAsk(challenge, host)
 	out["name"] = stepName(sender, host)
 	// The same person again: a device then replaces its passkey.
-	user := sha256.Sum256([]byte("CryptBridge-v2 " + id))
+	user := sha256.Sum256([]byte("CryptCentral " + id))
 	out["user"] = base64.RawURLEncoding.EncodeToString(user[:])
 	exclude := []string{}
 	for _, p := range have {

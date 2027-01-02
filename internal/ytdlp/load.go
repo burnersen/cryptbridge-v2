@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -27,8 +27,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/ffmpeg"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // URLMax is the longest address that is loaded.
@@ -252,7 +252,7 @@ func directRequest(ctx context.Context, u *url.URL, cookies, agent string) (*htt
 		return nil, err
 	}
 	if agent == "" {
-		agent = "Mozilla/5.0 (CryptBridge-v2)"
+		agent = "Mozilla/5.0 (CryptCentral)"
 	}
 	req.Header.Set("User-Agent", agent)
 	req.Header.Set("Accept", "*/*")

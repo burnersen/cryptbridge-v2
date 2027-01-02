@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -28,12 +28,12 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
-	"github.com/burnersen/cryptbridge-v2/internal/jobs"
-	"github.com/burnersen/cryptbridge-v2/internal/probe"
-	"github.com/burnersen/cryptbridge-v2/internal/ramdir"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
-	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
+	"github.com/burnersen/CryptCentral/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/jobs"
+	"github.com/burnersen/CryptCentral/internal/probe"
+	"github.com/burnersen/CryptCentral/internal/ramdir"
+	"github.com/burnersen/CryptCentral/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/ytdlp"
 )
 
 // A smaller download did not work (an error page, a teaser). Until 0.52 it
@@ -354,7 +354,7 @@ func (s *Server) portalPage(ctx context.Context, work string, u *url.URL, steps 
 // them only as plain files: in memory where there is such a folder, or when
 // that is full in work. dropWork removes both.
 func (s *Server) loginDirs(work string) []string {
-	if ram := ramdir.RamFolder("cryptbridge-v2", s.opt.DataDir); ram != "" {
+	if ram := ramdir.RamFolder("cryptcentral", s.opt.DataDir); ram != "" {
 		s.oldLogins.Do(func() { ramdir.EmptyFolder(ram) }) // what a crash left
 		dir := filepath.Join(ram, filepath.Base(work))
 		if err := os.MkdirAll(dir, 0o700); err == nil {
@@ -367,7 +367,7 @@ func (s *Server) loginDirs(work string) []string {
 // dropWork removes the folder of newWork and its logins in memory.
 func (s *Server) dropWork(work string) {
 	_ = os.RemoveAll(work) // ignore: emptied at the next start
-	if ram := ramdir.RamFolder("cryptbridge-v2", s.opt.DataDir); ram != "" {
+	if ram := ramdir.RamFolder("cryptcentral", s.opt.DataDir); ram != "" {
 		_ = os.RemoveAll(filepath.Join(ram, filepath.Base(work))) // ignore: in memory only
 	}
 }

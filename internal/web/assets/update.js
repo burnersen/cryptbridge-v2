@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -12,10 +12,10 @@
 
 const Update = (() => {
   const { h, get, post, openDialog, closeDialog, showError, busy } = UI;
-  const releases = "https://github.com/burnersen/cryptbridge-v2/releases/latest";
+  const releases = "https://github.com/burnersen/CryptCentral/releases/latest";
   // An older setup script does not renew itself: the new program once, by
   // hand; it carries the new setup and installs itself (setupscript.go).
-  const setupCommand = "curl -fsSLo cryptbridge-v2 " + releases + "/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup update";
+  const setupCommand = "curl -fsSLo cryptcentral " + releases + "/download/cryptcentral-linux-$(uname -m) && chmod +x cryptcentral && ./cryptcentral setup update";
 
   function open() {
     const errBox = h("p", { class: "error", hidden: true });
@@ -44,9 +44,9 @@ const Update = (() => {
       const timer = setInterval(async () => {
         let st;
         try { st = await get("/api/update"); } catch (err) { return; }
-        if (st.failed) { stop({ msg: "The update did not work. The version of before runs on.", hint: st.failed === "unknown" ? "On the server, the log of the setup has the details: /var/log/cryptbridge-v2-setup.log" : st.failed }); return; }
+        if (st.failed) { stop({ msg: "The update did not work. The version of before runs on.", hint: st.failed === "unknown" ? "On the server, the log of the setup has the details: /var/log/cryptcentral-setup.log" : st.failed }); return; }
         if (st.started !== started) { clearInterval(timer); location.reload(); return; }
-        if (Date.now() - since > 15 * 60 * 1000) stop({ msg: "The update takes longer than it should.", hint: "On the server, the log of the setup has the details: /var/log/cryptbridge-v2-setup.log" });
+        if (Date.now() - since > 15 * 60 * 1000) stop({ msg: "The update takes longer than it should.", hint: "On the server, the log of the setup has the details: /var/log/cryptcentral-setup.log" });
       }, 2000);
     }
 

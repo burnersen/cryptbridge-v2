@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -13,9 +13,9 @@ import (
 
 	_ "github.com/rclone/rclone/backend/alias"
 
-	"github.com/burnersen/cryptbridge-v2/internal/keyring"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
-	"github.com/burnersen/cryptbridge-v2/internal/vault"
+	"github.com/burnersen/CryptCentral/internal/keyring"
+	"github.com/burnersen/CryptCentral/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
 func freshApp(t *testing.T) *App {

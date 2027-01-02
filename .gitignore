@@ -11,8 +11,8 @@ secrets/
 /dist/
 /.cache-kind
 *.exe
-/cryptbridge-v2
-/cryptbridge-v2-*
+/cryptcentral
+/cryptcentral-*
 # go-winres output, made by the release workflow from winres/winres.json
 *.syso
 *.test
@@ -20,8 +20,8 @@ secrets/
 # --- Files the program writes when started from here ---
 *.log
 *.log.[0-9]
-CryptBridge-v2.ini
-CryptBridge-v2.ini.bak
+CryptCentral.ini
+CryptCentral.ini.bak
 /data/
 portable.txt
 logs/

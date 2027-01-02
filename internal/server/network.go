@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/firewall"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/firewall"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // The access from other devices in the home network, switched on in the

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/update"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/update"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // updateReleases is where the releases are (a test puts its own server here).
@@ -35,7 +35,7 @@ var updateClient = &http.Client{Timeout: 15 * time.Minute}
 
 // updateHelperDir is where the setup of a server keeps the folder for
 // requests and the outcome of the last one (a test puts its own here).
-var updateHelperDir = "/var/lib/cryptbridge-v2"
+var updateHelperDir = "/var/lib/cryptcentral"
 
 // started tells one run of the program from the next: the page waits for
 // another number after an update.
@@ -120,7 +120,7 @@ func wantsAnyway(r *http.Request) (bool, error) {
 // updateBegin takes the one place for an update or the way back.
 func (s *Server) updateBegin(anyway bool) error {
 	if s.updateWay() != "self" {
-		return userr.New(http.StatusConflict, "This copy of the program cannot replace itself.", "On a server: sudo cryptbridge-v2-setup update. Else download the new version and put it in place of the old one.")
+		return userr.New(http.StatusConflict, "This copy of the program cannot replace itself.", "On a server: sudo cryptcentral-setup update. Else download the new version and put it in place of the old one.")
 	}
 	if err := s.updateFree(anyway); err != nil {
 		return err
@@ -154,7 +154,7 @@ func (s *Server) askHelper(w http.ResponseWriter, r *http.Request, what, version
 		err = f.Close()
 	}
 	if err != nil {
-		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The setup of this server could not be asked.", "In its terminal: sudo cryptbridge-v2-setup update"))
+		s.fail(w, r, userr.Wrap(err, http.StatusInternalServerError, "The setup of this server could not be asked.", "In its terminal: sudo cryptcentral-setup update"))
 		return
 	}
 	s.mu.Lock()

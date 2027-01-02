@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -19,7 +19,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const repo = path.join(__dirname, "..", "..", "..");
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "cb2-search-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "cc-search-"));
 const pictures = process.argv[2] || "";
 const CRYPT = { filenameEncryption: "standard", directoryNameEncryption: true, filenameEncoding: "base32", suffix: ".bin" };
 const TREES = {
@@ -324,13 +324,13 @@ async function renewed(page, restart) {
 }
 
 async function run() {
-  const exe = path.join(root, "cb2"), next = path.join(root, "cb2-next"), home = path.join(root, "home");
+  const exe = path.join(root, "cc"), next = path.join(root, "cc-next"), home = path.join(root, "home");
   for (const [file, version] of [[exe, "1.0.0"], [next, "2.0.0"]]) execFileSync("go", ["build", "-ldflags", "-X main.version=" + version, "-o", file, "."], { cwd: repo, stdio: "inherit" });
   fs.mkdirSync(home);
-  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${20000 + process.pid % 10000}\n`);
+  fs.writeFileSync(path.join(home, "CryptCentral.ini"), `port = ${20000 + process.pid % 10000}\n`);
   let program;
   const begin = (file) => {
-    program = spawn(file, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+    program = spawn(file, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTCENTRAL_HOME: home } });
     return new Promise((resolve, reject) => {
       let out = "";
       program.stdout.on("data", (d) => { out += d; const m = out.match(/http:\S+/); if (m) resolve(m[0]); });

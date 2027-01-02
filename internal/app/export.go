@@ -15,10 +15,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/keyring"
-	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
-	"github.com/burnersen/cryptbridge-v2/internal/vault"
+	"github.com/burnersen/CryptCentral/internal/keyring"
+	"github.com/burnersen/CryptCentral/internal/rcloneconf"
+	"github.com/burnersen/CryptCentral/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
 // ExportVaults makes an export file of the vaults with the given ids. The
@@ -73,9 +73,9 @@ func openExport(raw []byte, password string) (keyring.Export, error) {
 	case errors.Is(err, keyring.ErrWrongExportPass):
 		return e, userr.New(http.StatusForbidden, "Wrong password of the file.", "It is the password chosen when the file was made, not the master password.")
 	case errors.Is(err, keyring.ErrNewerExport):
-		return e, userr.New(http.StatusBadRequest, "The file was made by a newer version.", "Update CryptBridge-v2 on this computer first.")
+		return e, userr.New(http.StatusBadRequest, "The file was made by a newer version.", "Update CryptCentral on this computer first.")
 	case errors.Is(err, keyring.ErrNotExport):
-		return e, userr.New(http.StatusBadRequest, "This is no export file of CryptBridge-v2.", "Choose the file made with \"Export vaults\".")
+		return e, userr.New(http.StatusBadRequest, "This is no export file of CryptCentral.", "Choose the file made with \"Export vaults\".")
 	default:
 		return e, userr.Wrap(err, http.StatusBadRequest, "The export file is damaged.", "Make it again on the other computer.")
 	}

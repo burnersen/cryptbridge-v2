@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -12,11 +12,11 @@ import (
 
 	rfs "github.com/rclone/rclone/fs"
 
-	"github.com/burnersen/cryptbridge-v2/internal/disks"
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
-	"github.com/burnersen/cryptbridge-v2/internal/keyring"
-	"github.com/burnersen/cryptbridge-v2/internal/tuning"
-	"github.com/burnersen/cryptbridge-v2/internal/vault"
+	"github.com/burnersen/CryptCentral/internal/disks"
+	"github.com/burnersen/CryptCentral/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/keyring"
+	"github.com/burnersen/CryptCentral/internal/tuning"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
 // "This computer" (0.60, the user's wish: to look into every drive as in

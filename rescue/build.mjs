@@ -1,8 +1,8 @@
-// CryptBridge (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Builds CryptBridge-Rescue.html: one file with everything inside, which
+// Builds CryptCentral-Rescue.html: one file with everything inside, which
 // opens a vault in any web browser. It is written to
 // internal/rescue/, where the program picks it up
 // (go:embed) and the release workflow attaches it to the release.
@@ -21,10 +21,10 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const rescueDir = path.dirname(fileURLToPath(import.meta.url));
-const target = path.join(rescueDir, "..", "internal", "rescue", "CryptBridge-Rescue.html");
+const target = path.join(rescueDir, "..", "internal", "rescue", "CryptCentral-Rescue.html");
 
 // RESCUE_VERSION counts the versions of the rescue file itself. It does not
-// follow CryptBridge's version: the file only changes when its own code does.
+// follow CryptCentral's version: the file only changes when its own code does.
 const RESCUE_VERSION = "1";
 
 // The libraries, exactly as their npm packages deliver them:
@@ -84,10 +84,10 @@ if (process.argv.includes("--check")) {
     // missing: reported below
   }
   if (current !== page) {
-    console.error("internal/rescue/CryptBridge-Rescue.html is not up to date: run  node rescue/build.mjs  and commit the file.");
+    console.error("internal/rescue/CryptCentral-Rescue.html is not up to date: run  node rescue/build.mjs  and commit the file.");
     process.exit(1);
   }
-  console.log("CryptBridge-Rescue.html is up to date.");
+  console.log("CryptCentral-Rescue.html is up to date.");
 } else {
   writeFileSync(target, page);
   console.log(`Built ${path.relative(process.cwd(), target)}: ${Buffer.byteLength(page)} bytes, SHA-256 ${sha256(page, "hex")}`);

@@ -1,4 +1,4 @@
-# CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+# CryptCentral (https://github.com/burnersen/CryptCentral)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
@@ -176,7 +176,7 @@ jobs:
         if: matrix.system == 'linux'
         run: |
           go build -o "$RUNNER_TEMP/rclone-mini" ./rescue/test/rclone
-          CRYPTBRIDGE_TEST_RCLONE="$RUNNER_TEMP/rclone-mini" node --test rescue/test/crypt.test.mjs
+          CRYPTCENTRAL_TEST_RCLONE="$RUNNER_TEMP/rclone-mini" node --test rescue/test/crypt.test.mjs
 
   # With fusermount3 the drive tests mount real FUSE drives.
   test:
@@ -263,7 +263,7 @@ jobs:
         run: bash .github/ci/gotest.sh $PART # two words
       - name: build
         if: matrix.part == 'program'
-        run: go build -tags cmount -trimpath -ldflags "-H windowsgui" -o cryptbridge-v2.exe .
+        run: go build -tags cmount -trimpath -ldflags "-H windowsgui" -o cryptcentral.exe .
       # The exe must start, answer and end with the documented exit codes.
       # It is a program without a console (like the release), so the shell
       # does not wait for it by itself.
@@ -271,10 +271,10 @@ jobs:
         if: matrix.part == 'program'
         shell: pwsh
         run: |
-          $p = Start-Process ./cryptbridge-v2.exe -ArgumentList '-version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput version.txt
+          $p = Start-Process ./cryptcentral.exe -ArgumentList '-version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput version.txt
           if ($p.ExitCode -ne 0) { Write-Host "::error::-version ended with $($p.ExitCode)"; exit 1 }
           Get-Content version.txt
-          $p = Start-Process ./cryptbridge-v2.exe -ArgumentList '-nonsense','-no-tray' -Wait -PassThru -NoNewWindow
+          $p = Start-Process ./cryptcentral.exe -ArgumentList '-nonsense','-no-tray' -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -ne 2) { Write-Host "::error::an unknown flag must end with exit code 2, not $($p.ExitCode)"; exit 1 }
           exit 0
       # A test build to try out, from the run's summary page. Not a release:
@@ -282,6 +282,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: matrix.part == 'program'
         with:
-          name: cryptbridge-v2-test-build-x64
-          path: cryptbridge-v2.exe
+          name: cryptcentral-test-build-x64
+          path: cryptcentral.exe
           retention-days: 14

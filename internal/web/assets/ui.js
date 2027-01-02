@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -52,7 +52,7 @@ const UI = (() => {
     try {
       resp = await fetch(path, opt);
     } catch (err) {
-      throw new ApiError(0, { error: { msg: "The program does not answer.", hint: "Check that CryptBridge-v2 is still running, or start it again." } });
+      throw new ApiError(0, { error: { msg: "The program does not answer.", hint: "Check that CryptCentral is still running, or start it again." } });
     }
     let data = null;
     try { data = await resp.json(); } catch (err) { data = null; }
@@ -307,10 +307,10 @@ const UI = (() => {
 
   // Remembered choices of this device. Only known values count; private
   // windows may throw (kit 13, pitfall "remembered view choices").
-  function remember(key, value) { try { localStorage.setItem("cb2." + key, value); } catch (e) { /* private mode */ } }
+  function remember(key, value) { try { localStorage.setItem("cc." + key, value); } catch (e) { /* private mode */ } }
   function recall(key, allowed, fallback) {
     let v = null;
-    try { v = localStorage.getItem("cb2." + key); } catch (e) { v = null; }
+    try { v = localStorage.getItem("cc." + key); } catch (e) { v = null; }
     return allowed.includes(v) ? v : fallback;
   }
 

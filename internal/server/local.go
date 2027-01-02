@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -14,8 +14,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/burnersen/cryptbridge-v2/internal/reveal"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/reveal"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // localDesktop is what the page may offer: "ask" (Windows asks for the

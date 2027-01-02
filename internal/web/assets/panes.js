@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -26,12 +26,12 @@ const Panes = (() => {
   const inside = document.documentElement.classList.contains("pane");
   const mine = inside ? new URLSearchParams(location.search).get("pane") : "";
   // around: the page around this frame; null when it is gone just now.
-  const around = () => { try { return inside && window.parent !== window ? window.parent.cb2Panes : null; } catch (err) { return null; } };
+  const around = () => { try { return inside && window.parent !== window ? window.parent.ccPanes : null; } catch (err) { return null; } };
   const tell = (what, ...args) => { const p = around(); if (p && p[what]) return p[what](mine, ...args); return undefined; };
 
   // ---------- the page around ----------
 
-  const api = (side) => { try { return now && now.frames[side].contentWindow.cb2Panes || null; } catch (err) { return null; } };
+  const api = (side) => { try { return now && now.frames[side].contentWindow.ccPanes || null; } catch (err) { return null; } };
   const hashOf = (side) => { try { return now.frames[side].contentWindow.location.hash; } catch (err) { return ""; } };
   const room = () => !inside && !document.documentElement.classList.contains("phone") && Look.fromView(window.innerWidth) >= ROOM && window.matchMedia("(hover: hover)").matches;
   const address = (l, r) => "#" + new URLSearchParams({ two: "1", l: l.slice(1), r: r.slice(1) });
@@ -122,7 +122,7 @@ const Panes = (() => {
     const a = api(now.active);
     el("two-search").placeholder = (a && a.hint && a.hint()) || T("Search in this window");
     if (document.activeElement !== el("two-search")) el("two-search").value = a && a.searched ? a.searched() : "";
-    document.title = (now.names[now.active].textContent || "CryptBridge-v2") + " · CryptBridge-v2";
+    document.title = (now.names[now.active].textContent || "CryptCentral") + " · CryptCentral";
   }
 
   function focus(side) {
@@ -170,7 +170,7 @@ const Panes = (() => {
   function init(hooks) {
     app = hooks;
     // For the other side: the page around, or what is in a frame.
-    window.cb2Panes = inside ? {
+    window.ccPanes = inside ? {
       route: () => app.route(),
       to: (hash) => { if ((location.hash || "#") === hash) app.reload(); else location.hash = hash; },
       count: () => app.count(),

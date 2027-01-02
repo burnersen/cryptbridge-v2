@@ -1,10 +1,10 @@
-# CryptBridge-v2: ausführliche Anleitung
+# CryptCentral: ausführliche Anleitung
 
 **[← Zurück zur Übersicht](README.de.md)**
 
 > ✅ **Im echten Einsatz getestet.** Beim Autor läuft es die ganze Zeit unter Windows und auf einem Rootserver mit Ubuntu und XFCE-Oberfläche, erreichbar über eine Subdomain einer eigenen Domain mit HTTPS (Caddy mit einem Zertifikat von Let's Encrypt), und beides läuft rund. Noch nicht auf einem echten Gerät ausprobiert: Windows auf ARM64, Rückmeldungen sind willkommen.
 >
-> CryptBridge-v2 ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und seinem Web-Player vault-player und kann alles, was die beiden können: Player, Dateimanager, Laufwerke, Konten für andere Geräte, WebDAV für Infuse, dein eigener Linux-Server. Beide Programme arbeiten mit denselben Tresoren, du kannst also jederzeit zurück.
+> CryptCentral ist der Nachfolger von [CryptBridge](https://github.com/burnersen/CryptBridge) und seinem Web-Player vault-player und kann alles, was die beiden können: Player, Dateimanager, Laufwerke, Konten für andere Geräte, WebDAV für Infuse, dein eigener Linux-Server. Beide Programme arbeiten mit denselben Tresoren, du kannst also jederzeit zurück.
 
 > ⚠️ **Heb deine Schlüssel auf.** Ohne Passwort und Salt eines Tresors kann ihn niemand mehr öffnen, auch du nicht. Druck für jeden Tresor das Notfallblatt aus (Tresor-Menü ⋯ > *Notfallblatt*).
 
@@ -12,7 +12,7 @@
 
 ## ⚡ 30 Sekunden, ohne Anleitung
 
-1. Windows: lade [`cryptbridge-v2.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2.exe) und starte sie. Linux: der [eine Befehl](#linux-desktop) weiter unten.
+1. Windows: lade [`cryptcentral.exe`](https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral.exe) und starte sie. Linux: der [eine Befehl](#linux-desktop) weiter unten.
 2. Dein Browser öffnet die Seite des Programms.
 3. Wähl ein Masterpasswort. Die Karte *Erste Schritte* auf der Startseite führt dich durch den Rest: wo dein Tresor liegt (auf dem PC, im Ordner einer Cloud-App oder direkt in einer Cloud), dann sein Passwort und Salt. Fertig.
 4. Danach hakt die Karte ab, was sich noch lohnt: das Notfallblatt aufbewahren, eine eigene App für die Cloud (Google Drive braucht eine, für pCloud und Dropbox wird sie empfohlen; die Anleitung auf der Seite zeigt jeden Schritt), und wenn du willst ein Laufwerk und Konten für andere Geräte. Mit × geschlossen, kommt sie unter *Menü > Erste Schritte* wieder.
@@ -42,11 +42,11 @@
 
 ## 📦 Installation
 
-Das Programm ist für jedes System eine einzige Datei, den Rest macht seine Seite im Browser. Unter Linux trägt sich dieselbe Datei auch selbst ins Startmenü ein oder richtet einen ganzen Server ein. Alle Dateien liegen auf der Seite der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest).
+Das Programm ist für jedes System eine einzige Datei, den Rest macht seine Seite im Browser. Unter Linux trägt sich dieselbe Datei auch selbst ins Startmenü ein oder richtet einen ganzen Server ein. Alle Dateien liegen auf der Seite der [neuesten Version](https://github.com/burnersen/CryptCentral/releases/latest).
 
 ### Windows
 
-1. Lade [`cryptbridge-v2.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2.exe) (auf einem Windows-PC mit ARM-Prozessor: [`cryptbridge-v2-arm64.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-arm64.exe)) und leg sie dorthin, wo sie bleiben darf, zum Beispiel in einen Ordner `CryptBridge-v2` in deinen Dokumenten.
+1. Lade [`cryptcentral.exe`](https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral.exe) (auf einem Windows-PC mit ARM-Prozessor: [`cryptcentral-arm64.exe`](https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-arm64.exe)) und leg sie dorthin, wo sie bleiben darf, zum Beispiel in einen Ordner `CryptCentral` in deinen Dokumenten.
 2. Doppelklick. Wenn [SmartScreen warnt](#smartscreen): *Weitere Informationen*, dann *Trotzdem ausführen*. Dein Browser öffnet die Seite.
 3. Wähl ein Masterpasswort und füg deinen ersten Tresor hinzu.
 
@@ -54,25 +54,25 @@ Gut zu wissen: *Menü > Einstellungen > Mit dem Computer starten* holt es nach j
 
 ### Linux (Desktop)
 
-Ein Befehl, ohne sudo: er lädt das Programm für deinen Prozessor (x86_64 oder ARM64), legt es nach `~/.local/bin`, trägt *CryptBridge-v2* mit seinem Symbol ins Startmenü ein und startet es.
+Ein Befehl, ohne sudo: er lädt das Programm für deinen Prozessor (x86_64 oder ARM64), legt es nach `~/.local/bin`, trägt *CryptCentral* mit seinem Symbol ins Startmenü ein und startet es.
 
 ```bash
-curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 install
+curl -fsSLo cryptcentral https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-$(uname -m) && chmod +x cryptcentral && ./cryptcentral install
 ```
 
-Dein Browser öffnet die Seite: Masterpasswort wählen und den ersten Tresor hinzufügen. Danach startest du es aus dem Startmenü (oder mit `cryptbridge-v2` im Terminal); *Menü > Einstellungen > Mit dem Computer starten* holt es nach jedem Neustart zurück. Für Tresore als Ordner (*Als Laufwerk verbinden*) braucht das System FUSE 3: `sudo apt install fuse3`. Rückgängig: `cryptbridge-v2 uninstall` (Schlüsselbund, Einstellungen und Tresore bleiben).
+Dein Browser öffnet die Seite: Masterpasswort wählen und den ersten Tresor hinzufügen. Danach startest du es aus dem Startmenü (oder mit `cryptcentral` im Terminal); *Menü > Einstellungen > Mit dem Computer starten* holt es nach jedem Neustart zurück. Für Tresore als Ordner (*Als Laufwerk verbinden*) braucht das System FUSE 3: `sudo apt install fuse3`. Rückgängig: `cryptcentral uninstall` (Schlüsselbund, Einstellungen und Tresore bleiben).
 
-Nur ausprobieren, ohne Installation? Lass `install` weg: `./cryptbridge-v2` startet es dort, wo es liegt, und Löschen der Datei entfernt es.
+Nur ausprobieren, ohne Installation? Lass `install` weg: `./cryptcentral` startet es dort, wo es liegt, und Löschen der Datei entfernt es.
 
 ### Linux-Server (Ubuntu oder Debian)
 
 Ein Befehl richtet alles ein: das Programm als Dienst, HTTPS unter einem eigenen Hostnamen (Caddy), die Firewall und fail2ban. Du brauchst einen Hostnamen, der auf den Server zeigt. Das Programm bringt sein Setup selbst mit, es ist also dieselbe Datei wie auf einem Desktop.
 
 ```bash
-curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
+curl -fsSLo cryptcentral https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-$(uname -m) && chmod +x cryptcentral && ./cryptcentral setup
 ```
 
-Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort) und endet mit der Adresse deiner Seite. Öffne sie im Browser deines PCs, melde dich mit dem Masterpasswort an und füg dort deine Tresore und Clouds hinzu. Die heruntergeladene Datei wird als `/usr/local/bin/cryptbridge-v2` installiert und dort entfernt, wo sie lag. Ein erneuter Lauf des Setups (`sudo cryptbridge-v2-setup`) ändert oder aktualisiert und behält alles; `sudo cryptbridge-v2-setup uninstall` entfernt es wieder (Tresore und Schlüsselbund bleiben). Schritt für Schritt: [Linux-Server](docs/linux-server.md) (Englisch).
+Das Setup stellt ein paar Fragen (der Benutzer, der Hostname, das Masterpasswort) und endet mit der Adresse deiner Seite. Öffne sie im Browser deines PCs, melde dich mit dem Masterpasswort an und füg dort deine Tresore und Clouds hinzu. Die heruntergeladene Datei wird als `/usr/local/bin/cryptcentral` installiert und dort entfernt, wo sie lag. Ein erneuter Lauf des Setups (`sudo cryptcentral-setup`) ändert oder aktualisiert und behält alles; `sudo cryptcentral-setup uninstall` entfernt es wieder (Tresore und Schlüsselbund bleiben). Schritt für Schritt: [Linux-Server](docs/linux-server.md) (Englisch).
 
 **Welcher Server?** Ein kleiner VPS sollte für alles reichen, außer fürs Umwandeln: Streaming, Dateien verwalten, zwischen MKV und MP4 umpacken, Videos schneiden und reparieren. Das Bild wird dabei nur durchgereicht oder kopiert, nicht neu berechnet; neue Dateien brauchen nur freien Speicherplatz für den Film. Die einzige Ausnahme ist das Umwandeln in H.265 oder AV1: Das braucht stundenlang die volle Leistung des Prozessors, und den teilst du dir auf einem VPS mit anderen. Nimm dafür einen Rootserver mit eigenen Kernen, oder lass es deinen PC machen. Der Rootserver des Autors steht bei netcup, damit läuft es wunderbar.
 
@@ -85,10 +85,10 @@ An deinen Clouds und Tresor-Ordnern wird nichts geändert, und die erste CryptBr
 **Windows**
 
 1. In der ersten CryptBridge alle Laufwerke trennen und sie beenden (Tray-Symbol > *Beenden*). Schalt ihren Start mit Windows aus, damit nicht beide denselben Tresor gleichzeitig öffnen.
-2. `cryptbridge-v2.exe` (auf ARM `cryptbridge-v2-arm64.exe`) aus der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest) laden, in einen eigenen Ordner legen und starten. Masterpasswort wählen.
+2. `cryptcentral.exe` (auf ARM `cryptcentral-arm64.exe`) aus der [neuesten Version](https://github.com/burnersen/CryptCentral/releases/latest) laden, in einen eigenen Ordner legen und starten. Masterpasswort wählen.
 3. *Menü > Cloud-Verbindungen > Aus der ersten CryptBridge > Übernehmen*. Hat die erste CryptBridge ein App-Passwort, gib es dort ein. Jeder Tresor kommt dazu, nachdem seine Schlüssel geprüft wurden.
 4. Im Menü jedes Tresors den Laufwerksbuchstaben und *beim Start verbinden* neu wählen, den Zugriff von anderen Geräten neu einrichten (*Menü > Konten für andere Geräte*).
-5. Die erste CryptBridge erst deinstallieren, wenn hier alles läuft. Zurück geht es so: CryptBridge-v2 beenden und die erste CryptBridge wieder starten.
+5. Die erste CryptBridge erst deinstallieren, wenn hier alles läuft. Zurück geht es so: CryptCentral beenden und die erste CryptBridge wieder starten.
 
 Das geht in dem Windows-Konto und auf dem Computer, wo die erste CryptBridge lief (ihre Einstellungen schützt Windows für dieses Konto). Auf einem anderen Computer fügst du die Tresore mit Passwort und Salt vom Notfallblatt hinzu.
 
@@ -98,31 +98,31 @@ Das geht in dem Windows-Konto und auf dem Computer, wo die erste CryptBridge lie
 # Zuerst die Sicherung: Cloud-Anmeldungen und Schlüssel der ersten CryptBridge
 sudo tar czf ~/cryptbridge-backup-$(date +%F).tar.gz /etc/cryptbridge /etc/caddy/Caddyfile
 
-# Das Setup von CryptBridge-v2: die Frage nach der Übernahme der ersten CryptBridge mit "yes" beantworten
-curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
+# Das Setup von CryptCentral: die Frage nach der Übernahme der ersten CryptBridge mit "yes" beantworten
+curl -fsSLo cryptcentral https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-$(uname -m) && chmod +x cryptcentral && ./cryptcentral setup
 ```
 
 Das Setup prüft die Schlüssel jedes Tresors, bevor sich etwas ändert. Scheitert einer, bleibt die erste CryptBridge genau so, wie sie war. Fragt es, ob `/etc/cryptbridge` gelöscht werden soll, antworte beim ersten Mal mit Nein: dann bleibt der Ordner als `/etc/cryptbridge.taken-over` erhalten. Videoplayer wie Infuse brauchen ein neues Konto (Pfad `/dav`). Einzelheiten: [Taking over a server of the first CryptBridge](docs/linux-server.md#taking-over-a-server-of-the-first-cryptbridge).
 
-Rückgängig: `sudo cryptbridge-v2-setup uninstall` (Tresore und Schlüsselbund bleiben), die Sicherung mit `sudo tar xzf ~/cryptbridge-backup-DATUM.tar.gz -C /` auspacken, dann das Setup der ersten CryptBridge noch einmal laufen lassen.
+Rückgängig: `sudo cryptcentral-setup uninstall` (Tresore und Schlüsselbund bleiben), die Sicherung mit `sudo tar xzf ~/cryptbridge-backup-DATUM.tar.gz -C /` auspacken, dann das Setup der ersten CryptBridge noch einmal laufen lassen.
 
-### Von einer älteren CryptBridge-v2
+### Von einer älteren CryptCentral
 
 Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem Programm. Eine neue Programmdatei findet also alles wieder.
 
 - **Windows und Linux-Desktop, ab 0.21:** *Menü > Updates > Nach Updates suchen > Installieren*. Die alte Version bleibt aufgehoben, *Vorherige Version zurückholen* bringt sie wieder.
-- **Windows, 0.20 und älter (einmal von Hand):** Programm beenden (Tray-Symbol > *Beenden*), die alte `cryptbridge-v2.exe` in `cryptbridge-v2.exe.bak` umbenennen, die neue aus der [neuesten Version](https://github.com/burnersen/cryptbridge-v2/releases/latest) an ihre Stelle legen und starten. Rückgängig: die beiden Dateien zurücktauschen.
+- **Windows, 0.20 und älter (einmal von Hand):** Programm beenden (Tray-Symbol > *Beenden*), die alte `cryptcentral.exe` in `cryptcentral.exe.bak` umbenennen, die neue aus der [neuesten Version](https://github.com/burnersen/CryptCentral/releases/latest) an ihre Stelle legen und starten. Rückgängig: die beiden Dateien zurücktauschen.
 - **Linux-Desktop, 0.20 und älter (einmal von Hand),** im Ordner des Programms, nachdem es beendet ist:
 
   ```bash
-  cp -p cryptbridge-v2-linux-x86_64 cryptbridge-v2-linux-x86_64.bak      # Sicherung
-  curl -fsSLo cryptbridge-v2-linux-x86_64.new https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-x86_64
-  chmod +x cryptbridge-v2-linux-x86_64.new && mv cryptbridge-v2-linux-x86_64.new cryptbridge-v2-linux-x86_64
-  # Rückgängig: mv cryptbridge-v2-linux-x86_64.bak cryptbridge-v2-linux-x86_64
+  cp -p cryptcentral-linux-x86_64 cryptcentral-linux-x86_64.bak      # Sicherung
+  curl -fsSLo cryptcentral-linux-x86_64.new https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-x86_64
+  chmod +x cryptcentral-linux-x86_64.new && mv cryptcentral-linux-x86_64.new cryptcentral-linux-x86_64
+  # Rückgängig: mv cryptcentral-linux-x86_64.bak cryptcentral-linux-x86_64
   ```
 
-  (ARM64: `cryptbridge-v2-linux-aarch64`.)
-- **Linux-Server:** *Menü > Updates* auf der Seite, als Besitzer angemeldet, oder `sudo cryptbridge-v2-setup update` im Terminal des Servers. Ein Server, der mit 0.22 oder älter eingerichtet wurde, bekommt die neue Version einmal von Hand, danach kann es die Seite: `curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup update`.
+  (ARM64: `cryptcentral-linux-aarch64`.)
+- **Linux-Server:** *Menü > Updates* auf der Seite, als Besitzer angemeldet, oder `sudo cryptcentral-setup update` im Terminal des Servers. Ein Server, der mit 0.22 oder älter eingerichtet wurde, bekommt die neue Version einmal von Hand, danach kann es die Seite: `curl -fsSLo cryptcentral https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-$(uname -m) && chmod +x cryptcentral && ./cryptcentral setup update`.
 
 ## ✨ Was es kann
 
@@ -130,7 +130,7 @@ Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem
 - **Auch normale Ordner:** *Ordner hinzufügen* auf der Startseite nimmt einen Ordner dieses Computers so in die Liste, wie er ist, ohne Verschlüsselung und mit dem Zeichen *nicht verschlüsselt*. Du kannst darin abspielen, suchen, umbenennen, Namen bereinigen, umwandeln, schneiden und ihn für Konten freigeben wie einen Tresor. Kopierst oder verschiebst du etwas von dort in einen Tresor, wird es dabei verschlüsselt, andersherum entschlüsselt. Löschen legt die Datei in den Papierkorb des Computers; nur wo die Platte keinen hat (die meisten USB-Sticks, Netzlaufwerke), fragt die Seite, ob endgültig gelöscht werden soll. Von selbst wird in so einem Ordner nichts verändert.
 - **Eigene App bei Google Drive, pCloud und Dropbox:** anmelden über eine eigene App statt über die gemeinsame von rclone, die die Dienste immer wieder sperren (Google Drive braucht sie). Das Programm zeigt Schritt für Schritt mit Kopieren-Knöpfen, wie es geht: [eigene Apps](docs/own-apps.md) (englisch). Deine Tresore bleiben gleich, du meldest dich nur einmal neu an.
 - **Cloud-Verbindungen wie bei CryptBridge:** MEGA meldet sich mit E-Mail-Adresse, Passwort und dem Zwei-Faktor-Code deiner Authenticator-App an; das Programm behält nur die Sitzung, die MEGA ihm gibt, nie dein Passwort. Ein OneDrive-Konto mit mehreren Laufwerken (Business, SharePoint) fragt, welches es nehmen soll. Jede Verbindung zeigt den belegten und freien Speicher ihres Kontos und kann einen eigenen Namen bekommen („pCloud der Familie“).
-- **Tresore als Laufwerk:** *Als Laufwerk verbinden* an einem Tresor zeigt ihn als Laufwerksbuchstaben im Explorer (Windows) oder als Ordner (Linux, normal `~/CryptBridge-v2/NAME`), so öffnet jedes Programm seine Dateien, entschlüsselt im Moment des Lesens. Mehrere Tresore gleichzeitig; *Verbinden, sobald das Programm entsperrt ist* holt sie nach jedem Start zurück. Laufwerk und Seite teilen sich dieselben Dateien und einen Cache. Windows braucht [WinFsp](https://winfsp.dev): das Programm lädt die geprüfte Version und startet die Installation auf einen Klick.
+- **Tresore als Laufwerk:** *Als Laufwerk verbinden* an einem Tresor zeigt ihn als Laufwerksbuchstaben im Explorer (Windows) oder als Ordner (Linux, normal `~/CryptCentral/NAME`), so öffnet jedes Programm seine Dateien, entschlüsselt im Moment des Lesens. Mehrere Tresore gleichzeitig; *Verbinden, sobald das Programm entsperrt ist* holt sie nach jedem Start zurück. Laufwerk und Seite teilen sich dieselben Dateien und einen Cache. Windows braucht [WinFsp](https://winfsp.dev): das Programm lädt die geprüfte Version und startet die Installation auf einen Klick.
 - **Laufwerke, die auf sich selbst aufpassen, wie bei CryptBridge:** ein Laufwerk, das wegfällt (das Laufwerksystem gibt auf, die Cloud antwortet beim Start nicht), verbindet sich von selbst neu, mit wachsenden Pausen bis zu einer Minute. Ein Tresor auf einem USB-Stick wartet auf den Stick und verbindet sich, sobald er steckt, und schließt sich sofort, wenn er gezogen wird, damit nichts dorthin geschrieben wird, wo der Ordner war. Das Programm merkt sich den Ordner, in dem ein Tresor geöffnet war: eine Kopie des Tresors auf einem anderen Stick unter demselben Laufwerksbuchstaben wird erst geöffnet, wenn du *Diesen Ordner nehmen* wählst, damit zwei Kopien nicht unbemerkt auseinanderlaufen.
 - **Uploads im Hintergrund, mit dem Stand im Blick:** was ein Programm in ein Laufwerk schreibt, geht im Hintergrund in den Tresor. Eine große Datei, die du auf der Seite hochlädst, kommt erst in Stücken beim Programm an; so lange muss das Fenster offen bleiben (die Seite fragt nach, bevor sie zu früh schließt). Danach legt das Programm sie als eigene Aufgabe in den Tresor, auch bei geschlossenem Fenster; nur das Programm muss weiterlaufen. Die Karte des Tresors zeigt die Dateien auf dem Weg mit ihrem Fortschritt, den freien Speicher der Cloud oder Platte und auf einen Klick die Größe des Tresors; ein Chip oben zeigt Uploads auf jeder Seite. Wer das Programm beendet, während Dateien unterwegs sind, wird erst gefragt: weiterlaufen lassen, beenden, sobald sie fertig sind, oder jetzt beenden (Dateien vom Laufwerk gehen beim nächsten Start weiter; eine auf der Seite hochgeladene wählst du noch einmal aus, sie macht dort weiter, wo sie war). In den Einstellungen: wie viele Dateien gleichzeitig hochgehen (4) und ein Tempolimit für Uploads in eine Cloud.
 - **Spielt ab und zeigt an:** Filme und Musik, Bilder, Textdateien und PDFs. Eine große Leiste unter dem Film: Zeitleiste, 10 Sekunden zurück und vor, vorige und nächste Datei des Ordners, Ton, Lautstärke, Tempo, Untertitel (`Film.srt`, `Film.de.srt` neben dem Film, und die Text-Untertitel im Film), Bild im Bild, Vollbild. Im Vollbild füllt der Film den ganzen Bildschirm und die Leiste liegt darüber; sie verschwindet mit dem Mauszeiger, solange der Film läuft, und kommt mit einer Mausbewegung, einem Tipp oder einer Taste zurück. Am Computer auch die Tasten: Leertaste, ← →, ↑ ↓, M, F, C, < >, N und P, und 1 bis 9 springen auf 10 bis 90 % des Films. Ein Tipp auf die Zeit zeigt die Restzeit oder die Uhrzeit, zu der der Film endet. Untertitel und Tonspuren haben je ein Menü: Sprache wählen, oder keine Untertitel. Die Untertitel stehen mittig über dem unteren Bildrand, in der Größe, Farbe, mit dem Hintergrund und in der Höhe, die du wählst, mit einer Zeitkorrektur, wenn sie zu früh oder zu spät kommen. Safari schaltet die Tonspuren eines Films selbst um; in jedem anderen Browser spielt das Programm den Film mit der gewählten Spur beim Abspielen über FFmpeg (das Bild kopiert, ohne Warten). Lautstärke, Tempo, die Sprachen und das Aussehen der Untertitel bleiben auf dem Gerät. Bei Bildern geht ein Wischen zum Bild davor oder danach. Auf dem Handy im Hochformat hat die Leiste drei Reihen großer Knöpfe über die ganze Breite, weg von den runden Ecken und dem Home-Balken: die Zeitleiste, dann vorige, zurück, Play, vor und nächste, dann der Rest. Ihre Größe richtet sich nach der Höhe des Bildschirms, das Bild bekommt den Rest.
@@ -141,16 +141,16 @@ Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem
 - **Oder in eine MKV:** *In MKV umwandeln* (im Menü jedes Films, der keine ist) packt eine MP4, MOV, AVI oder TS in eine MKV um. Bild, alle Tonspuren und die Untertitel bleiben, wie sie sind: die bessere Wahl für Filme mit vielen Tonspuren oder Untertiteln. Eine MP4 läuft überall, aber ihr Ton wird AAC, und Untertitel, die aus Bildern bestehen (wie auf Blu-ray und DVD), passen nicht hinein; das Programm sagt es, bevor es aus so einem Film eine MP4 macht. Auch beim Schneiden und beim Umwandeln in H.265 oder AV1 wählst du das Format frei.
 - **Filme verlustfrei schneiden, wie in vault-player:** *Schneiden* im Player zeigt den ganzen Film als Leiste unter dem Bild, beim Schneiden die einzige Zeitleiste. Markiere die Teile mit *Anfang hier* und *Ende hier* (Tasten I und O), zieh an ihren Griffen oder tipp die Zeiten ein, und behalte die markierten Teile oder entferne sie (Werbung zum Beispiel). Noch einmal *Ende hier* korrigiert das Ende des letzten Teils; was du zuletzt markiert hast, gilt genau so. Die Markierungen bleiben, bis du schneidest oder die Seite neu lädst, auch wenn du zwischendurch einen anderen Film ansiehst. Jeder Teil hat seine eigene Farbe und Nummer, in der Leiste und in der Liste; was wegfällt, ist schlicht, oder schraffiert, wenn du die markierten Teile entfernst. Während du einen Griff ziehst, zeigt der Film das Bild an dieser Stelle. Das Mausrad über der Leiste, oder + und −, zeigt ein kürzeres Stück des Films, zum genaueren Markieren; die schmale Linie darunter schiebt es durch den Film. Die Pfeiltasten springen 10 Sekunden, mit Strg eine Sekunde, Komma und Punkt ein Bild zurück oder vor. Die Pfeile neben den Zeiten eines Teils setzen Anfang oder Ende dahin, wo der Film gerade steht, *Zeigen* spielt den Teil und hält an seinem Ende an. Auf einem breiten Bildschirm stehen die Teile neben dem Film. Die Teile werden kopiert, wie sie sind, also ohne Qualitätsverlust und in Sekunden bis Minuten; mehrere Teile werden eine Datei oder je eine Datei, als MP4, außer du wählst MKV oder das Format des Originals. Eine MKV behält die Untertitel in sich. Bei einer MP4 sagt dir das Programm vor dem Start, dass die Untertitel aus dem Film herauskommen, und legt sie daneben: Text als SRT-Datei mit dem gleichen Namen (`Film-cut.mp4` und `Film-cut.srt`; weitere Spuren tragen zusätzlich ihre Sprache, `Film-cut.eng.srt`), so finden sie die meisten Player von selbst; die Bilder einer Blu-ray oder DVD unverändert als `.sup` oder `.mks`. Die Zeiten passen zum Schnitt. Ein Film, dessen Bild in keine MP4 passt, wird eine MKV. Die neue Datei landet neben dem Original, das Original bleibt (oder wird gelöscht, wenn du das ankreuzt). Ein Teil kann nur an einem Schlüsselbild beginnen. Mit *An Schlüsselbildern einrasten* (ab Werk an) rückt jeder Anfang auf das davor, und du siehst genau, was herauskommt; *Erst ab ...* setzt ihn auf das nächste. Ausgeschaltet bleibt der Anfang, wo du ihn setzt, und die Seite sagt, wo der Teil wirklich beginnt. Eine Stelle zwischen zwei Teilen, die zu kurz ist, um sie ohne Verlust wegzulassen, bleibt drin, und die laufende Aufgabe sagt es. Auf dem Handy gibt es Knöpfe für ein Bild und eine Sekunde vor und zurück; das Bild bekommt ein Drittel, die großen Knöpfe bleiben, der Rest des Bildschirms gehört dem Schnitt. Nach dem Klick auf *Schneiden* geht der Player zu, der Schnitt läuft unter *Laufende Aufgaben* weiter. Das Original kannst du sofort löschen: Es verschwindet, sobald der Schnitt gespeichert ist, und bleibt da, falls der Schnitt nicht klappt.
 - **Videos aus dem Internet laden, wie in vault-player:** *Aus dem Internet laden* in einem Ordner nimmt Adressen von Videodateien, von Seiten eines Videoportals oder einer Playlist, eine pro Zeile. Vor dem Laden siehst du Titel, Länge und Größe und setzt Haken bei dem, was du willst. Das Programm lädt die Videos nacheinander und legt sie in den Ordner, auch mit geschlossener Seite (*Übertragungen* zeigt Tempo und Restzeit; ein Video, das scheitert, wird genannt und hält die anderen nicht auf). *Qualität*: *Läuft auf jedem Gerät* nimmt H.264, wo die Seite es hat (bei YouTube bis 1080p), *Beste Qualität bis 4K* nimmt die höchste Auflösung, die neuere Geräte abspielen. *Nur der Ton* ergibt eine M4A oder MP3. **Untertitel** kommen als SRT-Dateien neben das Video, in der Sprache deiner Wahl, auf Wunsch auch die, die die Seite selbst schreibt; *Sauberen Namen geben* benennt die Datei so wie [ShrinkForge](https://github.com/burnersen/ShrinkForge). Nur ein echtes Video kommt an (ab 1 MB, also auch kurze Clips); scheitert das Laden, bleibt nichts liegen. ***Pause*** bei den Übertragungen hält einen Download an, *Fortsetzen* macht dort weiter. Ein Download geht auch nach einem Neustart des Programms oder des Computers von selbst weiter, sobald die Tresore entsperrt sind. Kommt das fertige Video nicht in den Tresor (weil zum Beispiel die Cloud nicht antwortet), bleibt es auf diesem Computer, und nur der Weg in den Tresor wird wiederholt, bis zu drei Tage lang; *Jetzt versuchen* macht es sofort. Ist auf der Festplatte oder im Tresor zu wenig Platz, sagt das Programm es vor dem Laden, sofern die Größe bekannt ist. Für Seiten nutzt es [yt-dlp](https://github.com/yt-dlp/yt-dlp), das neu sein muss, um zu funktionieren: das Programm lädt die neueste Version selbst und hält sie aktuell, aber nur, wenn ihre Prüfsummenliste eine gültige Signatur des im Programm eingebauten yt-dlp-Schlüssels trägt. YouTube braucht außerdem ein Programm für sein JavaScript: [Deno](https://deno.com) kommt mit der ersten YouTube-Adresse (rund 43 MB, fest über seine SHA-256; die Skripte von yt-dlp laufen darin ohne Zugriff auf deine Dateien oder das Netz). Für Videos, die du nur angemeldet siehst, speichere die Cookies des Portals unter *Menü > Portal-Logins*: eine Datei laden oder den Text einfügen, so wie deine Browser-Erweiterung ihn ausgibt (cookies.txt, JSON wie von Cookie-Editor, Header String, ein kopierter cURL-Befehl); die Browser-Erweiterung von der Release-Seite macht eine cookies.txt mit einem Klick. Verlangt eine Seite einen Login, nennt der Download sie und hat einen Knopf, der dorthin führt. Gibt es auf dem Computer, auf dem das Programm läuft, einen Firefox, kann der Besitzer *Logins aus dem Firefox dieses Computers nutzen* einschalten: Wo du dort angemeldet bist, das gilt dann auch für die Downloads (anfangs aus; Firefox wird nur gelesen). Sie liegen im Schlüsselbund hinter dem Masterpasswort. Adressen in deinem eigenen Netz werden nie geladen.
-- **Mehrere Server auf einer Seite:** unter *Menü > Andere Server* trägst du die anderen Orte ein, an denen dein CryptBridge-v2 läuft (ein Server, der PC zu Hause). Sie stehen dann oben im Menü, für dich und für jedes Konto dieser Seite, und ein Klick wechselt auf die Seite dort. Jeder Server behält seine eigene Anmeldung und seine eigenen Konten; vom anderen Server wird hier nichts gespeichert außer Name und Adresse.
-- **Eine Rettungsdatei:** *Rettungsdatei speichern* auf dem Notfallblatt eines Tresors gibt dir eine einzelne HTML-Datei, die die Dateien eines Tresors in jedem Browser öffnet, ohne dieses Programm und ohne Internet, nur mit Passwort und Salt vom Blatt. Heb sie beim Notfallblatt auf (dieselbe Datei liegt jeder Veröffentlichung als `CryptBridge-Rescue.html` bei).
-- **Updates nur auf Klick:** das Programm sucht nie von selbst nach Updates. *Menü > Updates > Nach Updates suchen* fragt nach der neuesten Veröffentlichung, *Installieren* lädt sie, prüft sie gegen die Prüfsummen der Veröffentlichung, startet sie einmal zur Probe, hebt die alte Version auf und startet neu. *Vorherige Version zurückholen* tauscht die beiden wieder. Laufen noch Aufgaben oder lädt eine Seite gerade hoch, sagt das Programm, was es ist, und fragt, bevor es trotzdem weitermacht; Dateien aus einem Laufwerk gehen nach dem Neustart von selbst weiter. Auf einem Server macht die Seite des Besitzers dasselbe: das Programm bittet das Setup des Servers, das die neue Version als root lädt und prüft, die alte aufhebt und den Dienst neu startet (das Programm selbst darf dort seine eigene Datei nicht ändern). `sudo cryptbridge-v2-setup update` und `back` im Terminal machen dasselbe.
+- **Mehrere Server auf einer Seite:** unter *Menü > Andere Server* trägst du die anderen Orte ein, an denen dein CryptCentral läuft (ein Server, der PC zu Hause). Sie stehen dann oben im Menü, für dich und für jedes Konto dieser Seite, und ein Klick wechselt auf die Seite dort. Jeder Server behält seine eigene Anmeldung und seine eigenen Konten; vom anderen Server wird hier nichts gespeichert außer Name und Adresse.
+- **Eine Rettungsdatei:** *Rettungsdatei speichern* auf dem Notfallblatt eines Tresors gibt dir eine einzelne HTML-Datei, die die Dateien eines Tresors in jedem Browser öffnet, ohne dieses Programm und ohne Internet, nur mit Passwort und Salt vom Blatt. Heb sie beim Notfallblatt auf (dieselbe Datei liegt jeder Veröffentlichung als `CryptCentral-Rescue.html` bei).
+- **Updates nur auf Klick:** das Programm sucht nie von selbst nach Updates. *Menü > Updates > Nach Updates suchen* fragt nach der neuesten Veröffentlichung, *Installieren* lädt sie, prüft sie gegen die Prüfsummen der Veröffentlichung, startet sie einmal zur Probe, hebt die alte Version auf und startet neu. *Vorherige Version zurückholen* tauscht die beiden wieder. Laufen noch Aufgaben oder lädt eine Seite gerade hoch, sagt das Programm, was es ist, und fragt, bevor es trotzdem weitermacht; Dateien aus einem Laufwerk gehen nach dem Neustart von selbst weiter. Auf einem Server macht die Seite des Besitzers dasselbe: das Programm bittet das Setup des Servers, das die neue Version als root lädt und prüft, die alte aufhebt und den Dienst neu startet (das Programm selbst darf dort seine eigene Datei nicht ändern). `sudo cryptcentral-setup update` und `back` im Terminal machen dasselbe.
 - **Umstieg von der ersten CryptBridge:** auf dem Windows-Computer, auf dem die erste CryptBridge lief, übernimmt *Menü > Cloud-Verbindungen > Aus der ersten CryptBridge* ihre Cloud-Anmeldungen und ihre Tresore samt Schlüsseln (mit ihrem App-Passwort, falls sie eins hat). Vorher werden die Schlüssel jedes Tresors geprüft, die erste CryptBridge und ihre Einstellungen bleiben unberührt.
 - **Andere Geräte mit eigenen Konten:** der Fernseher, ein Handy, der PC der Familie melden sich mit Namen und Passwort an, die du ihnen gibst. *Menü > Konten für andere Geräte* schaltet den Zugang fürs Heimnetz ein (mit eigenem Port, 47824) und legt die Konten an. Ein Konto, das *nur schaut*, sieht nur die Ordner, die du dafür angehakt hast, Tresor für Tresor und Ordner für Ordner (ein Haken teilt einen Ordner mit allem darin); ein *Administrator* sieht alles, darf Dateien ändern und sieht, wie voll jeder Tresor und seine Cloud ist, mit der Größe des Tresors, die er neu zählen darf. Jedes Konto hat seine eigenen Stellen in Filmen. Andere Geräte erfahren nie die Schlüssel, die Pfade oder die Cloud-Verbindungen, nur die Namen der Tresore, die sie sehen dürfen.
 - **Infuse, Kodi und VLC im Heimnetz, wie bei CryptBridge:** Videoplayer und Datei-Apps öffnen die Tresore über **WebDAV** (`http://IP-DIESES-PCS:47824/dav/`) mit Name und Passwort eines Kontos und sehen dasselbe wie im Browser: jeder Tresor ein Ordner, darin nur das Angehakte. Administratoren dürfen dort auch hochladen, umbenennen, verschieben und löschen (gelöscht ist dort endgültig, wie auf der Seite). Unter Windows legt das Programm eine Firewall-Regel an, nur für private Netzwerke und das lokale Subnetz, und warnt, wenn Windows das Netz für öffentlich hält. Schritt für Schritt: [Heimnetz und Infuse](docs/home-network.md) (Englisch).
-- **Zweiter Schritt beim Anmelden (2FA):** *Menü > Anmeldung und Sicherheit* schaltet ihn ein, für das Masterpasswort (von anderen Geräten) und für jedes Konto einzeln. Beim Anmelden wird dann auch nach einem Code aus einer App auf dem Handy gefragt (Passwörter auf dem iPhone, Google Authenticator, Aegis ...); ein Gerät kann 30 Tage gemerkt werden, und acht Ersatzcodes helfen, wenn das Handy nicht da ist. Beim Einschalten siehst du einen QR-Code und seinen Text; *Eigenen QR-Code oder Text nehmen* nimmt stattdessen deinen, dann reicht ein Eintrag in der App für mehrere deiner Programme. An ist er in beiden Fällen, sobald du mit der Nummer aus der App bestätigst. Der Besitzer sieht, wer ihn hat, und kann ihn für ein Konto zur Pflicht machen. Handy weg: direkt am Computer reicht das Masterpasswort, um ihn auszuschalten, auf einem Server auch `cryptbridge-v2 2fa off master`.
+- **Zweiter Schritt beim Anmelden (2FA):** *Menü > Anmeldung und Sicherheit* schaltet ihn ein, für das Masterpasswort (von anderen Geräten) und für jedes Konto einzeln. Beim Anmelden wird dann auch nach einem Code aus einer App auf dem Handy gefragt (Passwörter auf dem iPhone, Google Authenticator, Aegis ...); ein Gerät kann 30 Tage gemerkt werden, und acht Ersatzcodes helfen, wenn das Handy nicht da ist. Beim Einschalten siehst du einen QR-Code und seinen Text; *Eigenen QR-Code oder Text nehmen* nimmt stattdessen deinen, dann reicht ein Eintrag in der App für mehrere deiner Programme. An ist er in beiden Fällen, sobald du mit der Nummer aus der App bestätigst. Der Besitzer sieht, wer ihn hat, und kann ihn für ein Konto zur Pflicht machen. Handy weg: direkt am Computer reicht das Masterpasswort, um ihn auszuschalten, auf einem Server auch `cryptcentral 2fa off master`.
 - **Passkeys (Face ID, Finger, Windows Hello):** *Menü > Anmeldung und Sicherheit > Passkeys* auf einem anderen Gerät legt einen dafür an. *Mit Passkey anmelden* auf der Anmeldeseite braucht dann einen Blick statt Name, Passwort und Code. Für das Masterpasswort und jedes Konto; das Passwort (mit dem Code, wenn 2FA an ist) bleibt als zweiter Weg. Passkeys brauchen die Seite mit `https://` und einem Namen, sie gehen also auf einem Server, nicht unter einer Adresse aus Zahlen im Heimnetz. Ist das Programm nach einem Start noch gesperrt, muss der Besitzer erst das Masterpasswort eintippen (ein Server schließt sich selbst auf).
 - **Streaming-Passwörter:** ein Videoplayer kann nicht nach einem Code fragen. Deshalb bekommt ein Konto eigene Passwörter für Infuse, Kodi und VLC, eins pro Gerät (*Apple TV*): damit kann man nur lesen, nur sehen, was das Konto sehen darf, auf der Seite gelten sie nicht, sie können von selbst ablaufen und lassen sich einzeln löschen. Mit dem zweiten Schritt kommen Player nur noch damit rein.
-- **Dein eigener Linux-Server, wie bei CryptBridge:** ein Setup-Skript macht aus einem Ubuntu- oder Debian-Server einen CryptBridge-v2-Server unter einem eigenen Hostnamen, mit HTTPS (Caddy), Firewall und fail2ban. Das Programm läuft dort als Dienst und öffnet seine Tresore nach einem Neustart von selbst (das Masterpasswort liegt als verschlüsseltes systemd-Credential bereit). Verwaltet wird er im Browser deines PCs mit dem Masterpasswort, die Anmeldung bei Google, pCloud und Dropbox passiert dort, und Infuse spielt von überall über WebDAV mit einem Konto. Eine Website auf nginx oder Apache kann die Ports 80 und 443 behalten. Auf dem Server öffnet `cryptbridge-v2` im Terminal ein Menü mit dem Status jedes Tresors und des Streamings und einer Verkehrszeile (`↑ 4,2 MB/s, 2 Dateien unterwegs, 3 wartend`), schaltet Tresore und Streaming an oder aus und startet das Setup erneut; ein Server mit Desktop bekommt Symbole, ein Lesezeichen, keine Film-Vorschaubilder in den Tresorordnern und das Tray-Symbol. Einen Server der ersten CryptBridge übernimmt dasselbe Setup (ihre Tresore mit geprüften Schlüsseln, ihren Hostnamen mit dem Zertifikat), und zwei Befehle ziehen einen Server auf einen neuen um. Schritt für Schritt: [Linux-Server](docs/linux-server.md) (Englisch).
+- **Dein eigener Linux-Server, wie bei CryptBridge:** ein Setup-Skript macht aus einem Ubuntu- oder Debian-Server einen CryptCentral-Server unter einem eigenen Hostnamen, mit HTTPS (Caddy), Firewall und fail2ban. Das Programm läuft dort als Dienst und öffnet seine Tresore nach einem Neustart von selbst (das Masterpasswort liegt als verschlüsseltes systemd-Credential bereit). Verwaltet wird er im Browser deines PCs mit dem Masterpasswort, die Anmeldung bei Google, pCloud und Dropbox passiert dort, und Infuse spielt von überall über WebDAV mit einem Konto. Eine Website auf nginx oder Apache kann die Ports 80 und 443 behalten. Auf dem Server öffnet `cryptcentral` im Terminal ein Menü mit dem Status jedes Tresors und des Streamings und einer Verkehrszeile (`↑ 4,2 MB/s, 2 Dateien unterwegs, 3 wartend`), schaltet Tresore und Streaming an oder aus und startet das Setup erneut; ein Server mit Desktop bekommt Symbole, ein Lesezeichen, keine Film-Vorschaubilder in den Tresorordnern und das Tray-Symbol. Einen Server der ersten CryptBridge übernimmt dasselbe Setup (ihre Tresore mit geprüften Schlüsseln, ihren Hostnamen mit dem Zertifikat), und zwei Befehle ziehen einen Server auf einen neuen um. Schritt für Schritt: [Linux-Server](docs/linux-server.md) (Englisch).
 - **Jeder Browser:** wähle, welchen Browser das Programm öffnet (*Menü > Einstellungen > Seite öffnen in*, oder *Öffnen in* im Tray-Menü); Browser kennen unterschiedliche Formate. Jeder andere Browser auf dem Computer öffnet die Seite auch: Adresse eingeben (`http://127.0.0.1:47823/`) und einmal das Masterpasswort.
 - **Was nichts taugt, gleich im Player wegwerfen:** zweimal *Löschen* mit einer kurzen Pause dazwischen (oder zweimal Entf) löscht die Datei endgültig und die nächste startet; ein schnelles Doppeltippen aus Versehen zählt nicht. Auf iPhone und iPad sagt der Player klar, wenn eine Datei dort nicht läuft (MKV, AVI).
 - **Ein Dateimanager:** neuer Ordner, umbenennen, verschieben und kopieren (auch in einen anderen Tresor), Dateien und ganze Ordner hochladen, Ordner und mehrere Dateien als eine ZIP herunterladen. Große Dateien gehen in Stücken hoch: Bricht die Verbindung ab, versucht es das Programm von selbst wieder, und nach einem Neuladen der Seite oder einem Neustart des Programms geht dieselbe Datei, noch einmal gewählt, da weiter, wo sie aufgehört hat. Auswählen per Klick aufs Kästchen, mit Strg oder Umschalt; Dateien auf einen Ordner oder den Pfad ziehen verschiebt sie (mit Strg oder Alt: kopieren), Dateien vom Computer irgendwo ins Fenster ziehen lädt sie in den offenen Ordner hoch. Jeder Ordner zeigt seine Größe, gezählt durch alle Unterordner, und lässt sich danach sortieren; Ordner stehen oben oder zwischen den Dateien, wie du es unter *Darstellung* wählst. Am Computer mit Maus geht es wie auf der Webseite einer Cloud: eine kleine Leiste mit dem, was zur Auswahl passt, sobald etwas markiert ist (unten, oder unter *Darstellung* links oder rechts), die Symbole *Link kopieren*, *Herunterladen* und *Verschieben* in der Zeile unter der Maus, das Menü ⋯ mit seinen Tasten (Entf, F2, Strg+M verschieben, Strg+C kopieren) und *Info* mit Größe und Inhalt eines Ordners.
@@ -181,7 +181,7 @@ Schlüsselbund, Tresore und Einstellungen liegen im Datenordner, nicht neben dem
 ## 🚀 Aufruf
 
 ```
-cryptbridge-v2 [Optionen]
+cryptcentral [Optionen]
 ```
 
 | Option | Was sie macht |
@@ -194,28 +194,28 @@ cryptbridge-v2 [Optionen]
 
 Das Programm läuft, bis du im Tray-Menü *Beenden* oder auf der Seite *Menü > Programm beenden* wählst oder im Terminal Strg+C drückst. Ein zweiter Start öffnet die Seite des laufenden Programms; unter Linux im Terminal öffnet er stattdessen das Menü des laufenden Programms.
 
-**Befehle unter Linux** (für das laufende Programm, vor allem auf einem Server; mehr unter [Linux-Server](docs/linux-server.md#the-command-cryptbridge-v2), Englisch):
+**Befehle unter Linux** (für das laufende Programm, vor allem auf einem Server; mehr unter [Linux-Server](docs/linux-server.md#the-command-cryptcentral), Englisch):
 
 | Befehl | Was er macht |
 |---|---|
-| `cryptbridge-v2 install` | Linux-Desktop: nach `~/.local/bin` und ins Startmenü, dann startet es (ohne sudo) |
-| `cryptbridge-v2 uninstall` | Nimmt das wieder heraus (Schlüsselbund, Einstellungen und Tresore bleiben); auf einem Server das Deinstallieren des Setups |
-| `cryptbridge-v2 setup [BEFEHL]` | Das Server-Setup, das das Programm mitbringt (siehe [Linux-Server](docs/linux-server.md)) |
-| `cryptbridge-v2 menu` | Das Menü: Status, Verkehr, Tresore an und aus, Streaming, Setup |
-| `cryptbridge-v2 status` | Der Status jedes Tresors und des Streamings |
-| `cryptbridge-v2 traffic` | Was gerade zu den Clouds hoch- und von ihnen runtergeht, live |
-| `cryptbridge-v2 vault on\|off NAME` | Den Ordner eines Tresors an oder aus, auch nach einem Neustart |
-| `cryptbridge-v2 vault remove NAME` | Einen Tresor von diesem Computer entfernen (die Cloud bleibt unberührt) |
-| `cryptbridge-v2 vault export DATEI [NAME ...]` | Tresore mit ihren Cloud-Verbindungen in eine verschlüsselte Datei (ohne Namen alle; fragt nach Master-Passwort und einem Passwort der Datei) |
-| `cryptbridge-v2 vault import DATEI` | Die Tresore so einer Datei auf diesen Computer |
-| `cryptbridge-v2 streaming on\|off` | Den Zugang von anderen Geräten (Seite und WebDAV) |
-| `cryptbridge-v2 2fa` | Wer einen zweiten Schritt beim Anmelden hat |
-| `cryptbridge-v2 2fa off master\|NAME` | Schaltet ihn für das Masterpasswort oder ein Konto aus (Handy weg) |
-| `cryptbridge-v2 open` | Die Seite im Browser |
-| `cryptbridge-v2 tray` | Das Tray-Symbol auf dem Desktop eines Servers |
-| `cryptbridge-v2 uploads` | Wartet, bis jede Datei in ihren Tresor hochgeladen ist |
-| `cryptbridge-v2 report` | Speichert einen Problembericht für den Entwickler (siehe Rückmeldung) |
-| `cryptbridge-v2 import DATEI` | Die Clouds und Tresore einer rclone-Konfiguration (`-` liest sie von der Eingabe) |
+| `cryptcentral install` | Linux-Desktop: nach `~/.local/bin` und ins Startmenü, dann startet es (ohne sudo) |
+| `cryptcentral uninstall` | Nimmt das wieder heraus (Schlüsselbund, Einstellungen und Tresore bleiben); auf einem Server das Deinstallieren des Setups |
+| `cryptcentral setup [BEFEHL]` | Das Server-Setup, das das Programm mitbringt (siehe [Linux-Server](docs/linux-server.md)) |
+| `cryptcentral menu` | Das Menü: Status, Verkehr, Tresore an und aus, Streaming, Setup |
+| `cryptcentral status` | Der Status jedes Tresors und des Streamings |
+| `cryptcentral traffic` | Was gerade zu den Clouds hoch- und von ihnen runtergeht, live |
+| `cryptcentral vault on\|off NAME` | Den Ordner eines Tresors an oder aus, auch nach einem Neustart |
+| `cryptcentral vault remove NAME` | Einen Tresor von diesem Computer entfernen (die Cloud bleibt unberührt) |
+| `cryptcentral vault export DATEI [NAME ...]` | Tresore mit ihren Cloud-Verbindungen in eine verschlüsselte Datei (ohne Namen alle; fragt nach Master-Passwort und einem Passwort der Datei) |
+| `cryptcentral vault import DATEI` | Die Tresore so einer Datei auf diesen Computer |
+| `cryptcentral streaming on\|off` | Den Zugang von anderen Geräten (Seite und WebDAV) |
+| `cryptcentral 2fa` | Wer einen zweiten Schritt beim Anmelden hat |
+| `cryptcentral 2fa off master\|NAME` | Schaltet ihn für das Masterpasswort oder ein Konto aus (Handy weg) |
+| `cryptcentral open` | Die Seite im Browser |
+| `cryptcentral tray` | Das Tray-Symbol auf dem Desktop eines Servers |
+| `cryptcentral uploads` | Wartet, bis jede Datei in ihren Tresor hochgeladen ist |
+| `cryptcentral report` | Speichert einen Problembericht für den Entwickler (siehe Rückmeldung) |
+| `cryptcentral import DATEI` | Die Clouds und Tresore einer rclone-Konfiguration (`-` liest sie von der Eingabe) |
 
 Das Menü spricht Deutsch, wenn das System Deutsch spricht (`LANG=de_…`). Unter Windows hat es kein eigenes Fenster; aus einem Terminal gestartet schreibt es dorthin, und ein Fehler beim Start erscheint in einem Meldungsfenster.
 
@@ -243,13 +243,13 @@ Die meisten Einstellungen sind auf der Seite (*Menü > Einstellungen* und ⋯ an
 
 | Was | Windows | Linux |
 |---|---|---|
-| Einstellungen | `%APPDATA%\CryptBridge-v2\CryptBridge-v2.ini` | `~/.config/cryptbridge-v2/cryptbridge-v2.ini` |
-| Schlüsselbund, Positionen, Cache | `%LOCALAPPDATA%\CryptBridge-v2\` | `~/.local/state/cryptbridge-v2/` |
-| Log | `%LOCALAPPDATA%\CryptBridge-v2\logs\cryptbridge-v2.log` | `~/.local/state/cryptbridge-v2/cryptbridge-v2.log` |
-| Laufwerke | ein Laufwerksbuchstabe nach Wahl | `~/CryptBridge-v2/NAME` (oder ein Ordner nach Wahl) |
-| FFmpeg (nach dem ersten *In MP4 umwandeln* oder *Schneiden*) | `%LOCALAPPDATA%\CryptBridge-v2\ffmpeg\` | `~/.local/state/cryptbridge-v2/ffmpeg/` |
-| Deno (nach der ersten YouTube-Adresse) | `%LOCALAPPDATA%\CryptBridge-v2\deno\` | `~/.local/state/cryptbridge-v2/deno/` |
-| yt-dlp (nach der ersten Seite eines Videoportals) | `%LOCALAPPDATA%\CryptBridge-v2\yt-dlp\` | `~/.local/state/cryptbridge-v2/yt-dlp/` |
+| Einstellungen | `%APPDATA%\CryptCentral\CryptCentral.ini` | `~/.config/cryptcentral/cryptcentral.ini` |
+| Schlüsselbund, Positionen, Cache | `%LOCALAPPDATA%\CryptCentral\` | `~/.local/state/cryptcentral/` |
+| Log | `%LOCALAPPDATA%\CryptCentral\logs\cryptcentral.log` | `~/.local/state/cryptcentral/cryptcentral.log` |
+| Laufwerke | ein Laufwerksbuchstabe nach Wahl | `~/CryptCentral/NAME` (oder ein Ordner nach Wahl) |
+| FFmpeg (nach dem ersten *In MP4 umwandeln* oder *Schneiden*) | `%LOCALAPPDATA%\CryptCentral\ffmpeg\` | `~/.local/state/cryptcentral/ffmpeg/` |
+| Deno (nach der ersten YouTube-Adresse) | `%LOCALAPPDATA%\CryptCentral\deno\` | `~/.local/state/cryptcentral/deno/` |
+| yt-dlp (nach der ersten Seite eines Videoportals) | `%LOCALAPPDATA%\CryptCentral\yt-dlp\` | `~/.local/state/cryptcentral/yt-dlp/` |
 
 **Portabel:** leg eine leere Datei `portable.txt` neben das Programm, dann bleibt alles in diesem Ordner. Das Log wird nie größer als 2 MB; drei ältere Teile bleiben aufgehoben.
 
@@ -284,7 +284,7 @@ Du brauchst Go (die Version aus [`go.mod`](go.mod)).
 
 ```
 go test ./...
-go build -tags cmount -o cryptbridge-v2.exe .
+go build -tags cmount -o cryptcentral.exe .
 ```
 
 Unter Windows bringt das Tag `cmount` die Laufwerksbuchstaben über WinFsp mit. Bau ohne cgo (`set CGO_ENABLED=0`, der Standard, wenn kein C-Compiler installiert ist), sonst will es die Header von WinFsp. Linux braucht kein Tag.
@@ -297,4 +297,4 @@ GPL-3.0-only, siehe [LICENSE](LICENSE). Frei nutzbar, privat und im Beruf.
 
 ## 💬 Rückmeldung
 
-Fehler gefunden oder eine Idee? [Schreib ein Issue](https://github.com/burnersen/cryptbridge-v2/issues) und sag, was du gemacht hast und was passiert ist. Häng bitte einen Problembericht an: *Menü > Updates > Fehlerbericht speichern* oder `cryptbridge-v2 report` im Terminal eines Servers. Er enthält die Version, das Ende des Logs und worauf jeder Teil des Programms gerade wartet (das zeigt, wo es hängt); Namen von Dateien, Ordnern, Clouds und Konten, Adressen und Pfade sind herausgenommen. Lies ihn, bevor du ihn schickst; das Programm schickt selbst nichts.
+Fehler gefunden oder eine Idee? [Schreib ein Issue](https://github.com/burnersen/CryptCentral/issues) und sag, was du gemacht hast und was passiert ist. Häng bitte einen Problembericht an: *Menü > Updates > Fehlerbericht speichern* oder `cryptcentral report` im Terminal eines Servers. Er enthält die Version, das Ende des Logs und worauf jeder Teil des Programms gerade wartet (das zeigt, wo es hängt); Namen von Dateien, Ordnern, Clouds und Konten, Adressen und Pfade sind herausgenommen. Lies ihn, bevor du ihn schickst; das Programm schickt selbst nichts.

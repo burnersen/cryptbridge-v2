@@ -1,9 +1,9 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The popup: the cookies of the site in the current tab as cookies.txt,
-// saved as a file or copied, for "Portal logins" in CryptBridge-v2. Nothing
+// saved as a file or copied, for "Portal logins" in CryptCentral. Nothing
 // is sent anywhere: the user carries the file over. A player embedded from
 // another site has cookies of its own; it is listed with a tick, set where
 // a player was really seen, so nobody hands over a login without seeing it.

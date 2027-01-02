@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -54,7 +54,7 @@ type Mounted struct {
 }
 
 // deviceName is the source of the drive in the system's list of mounts.
-const deviceName = "cryptbridge-v2"
+const deviceName = "cryptcentral"
 
 // Why a place for a drive was refused.
 var (

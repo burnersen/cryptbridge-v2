@@ -1,10 +1,10 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // Has Mozilla sign the Firefox form of the extension (after build.js):
 //
-//   node extension/sign.js cryptbridge-v2-cookies-firefox.xpi
+//   node extension/sign.js cryptcentral-cookies-firefox.xpi
 //
 // web-ext does it, but gives up at the first answer that fails while it
 // waits for the signature (0.47.0: "Bad Gateway" after six minutes, and the

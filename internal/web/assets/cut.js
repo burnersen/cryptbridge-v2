@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -756,7 +756,7 @@ const Cut = (() => {
       await UI.post("/api/thumbs/pick", { vault: c.vault, path: c.entry.path, at });
       const dir = c.entry.path.includes("/") ? c.entry.path.slice(0, c.entry.path.lastIndexOf("/")) : "";
       Thumbs.forget(c.vault, dir);
-      document.dispatchEvent(new Event("cb2-folders"));
+      document.dispatchEvent(new Event("cc-folders"));
       toast(T("Preview picture taken at {time}.", { time: stamp(at) }));
     } catch (err) {
       toast(T(err.msg || "Something went wrong.", err.args), true);

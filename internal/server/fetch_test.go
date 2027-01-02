@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
-	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
-	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
+	"github.com/burnersen/CryptCentral/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/ffmpeg"
+	"github.com/burnersen/CryptCentral/internal/ytdlp"
 )
 
 // videoSite serves a video file of 6 MB, one that is too small, a file
@@ -361,11 +361,11 @@ esac
 	}
 }
 
-// With a real yt-dlp (CRYPTBRIDGE_V2_TEST_YTDLP) and the FFmpeg of this
+// With a real yt-dlp (CRYPTCENTRAL_TEST_YTDLP) and the FFmpeg of this
 // computer: a film in parts (HLS), its quality, title and progress, and a
 // page with two films of which the second is chosen.
 func TestFetchWithRealYtDlp(t *testing.T) {
-	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_YTDLP")
+	exe := os.Getenv("CRYPTCENTRAL_TEST_YTDLP")
 	ff, err := exec.LookPath("ffmpeg")
 	if exe == "" || err != nil {
 		t.Skip("no real yt-dlp and FFmpeg")

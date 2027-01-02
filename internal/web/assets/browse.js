@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -71,7 +71,7 @@ const Browse = (() => {
   function readCols() {
     const out = { w: {}, hide: [] };
     let raw = null;
-    try { raw = JSON.parse(localStorage.getItem("cb2.cols") || "null"); } catch (err) { raw = null; }
+    try { raw = JSON.parse(localStorage.getItem("cc.cols") || "null"); } catch (err) { raw = null; }
     for (const [name, c] of Object.entries(COLS)) {
       const w = raw && raw.w ? Number(raw.w[name]) : NaN;
       out.w[name] = Number.isFinite(w) ? Math.max(c.min, Math.min(c.max, Math.round(w))) : c.def;

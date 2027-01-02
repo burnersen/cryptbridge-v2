@@ -1,11 +1,11 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package server
 
 // Several servers in one page, as a switcher: the owner keeps a list of
-// the other places CryptBridge-v2 runs (the PC at home, a server), and
+// the other places CryptCentral runs (the PC at home, a server), and
 // everyone who uses this page finds them in the menu. A click goes to
 // the page of the other server, which asks for its own sign-in; this
 // program never talks to the other server and keeps no password of it.
@@ -17,8 +17,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/burnersen/cryptbridge-v2/internal/rescue"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/rescue"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // otherServer is one entry of the list.

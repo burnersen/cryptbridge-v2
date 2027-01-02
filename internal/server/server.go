@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -24,18 +24,18 @@ import (
 	"sync"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/access"
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
-	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
-	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
-	"github.com/burnersen/cryptbridge-v2/internal/jobs"
-	"github.com/burnersen/cryptbridge-v2/internal/reveal"
-	"github.com/burnersen/cryptbridge-v2/internal/sheet"
-	"github.com/burnersen/cryptbridge-v2/internal/shrink"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
-	"github.com/burnersen/cryptbridge-v2/internal/yield"
-	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
+	"github.com/burnersen/CryptCentral/internal/access"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/atomicfile"
+	"github.com/burnersen/CryptCentral/internal/cleanname"
+	"github.com/burnersen/CryptCentral/internal/ffmpeg"
+	"github.com/burnersen/CryptCentral/internal/jobs"
+	"github.com/burnersen/CryptCentral/internal/reveal"
+	"github.com/burnersen/CryptCentral/internal/sheet"
+	"github.com/burnersen/CryptCentral/internal/shrink"
+	"github.com/burnersen/CryptCentral/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/yield"
+	"github.com/burnersen/CryptCentral/internal/ytdlp"
 )
 
 // Options configure the server.
@@ -166,7 +166,7 @@ type prefs struct {
 	// RemotePaused keeps the access from other devices closed, also the
 	// one of the settings file (a server): switched in the terminal menu.
 	RemotePaused bool `json:"remotePaused,omitempty"`
-	// Servers are the other places CryptBridge-v2 runs, for the switcher
+	// Servers are the other places CryptCentral runs, for the switcher
 	// in the menu (servers.go).
 	Servers []otherServer `json:"servers,omitempty"`
 	// FirefoxLogins: the downloader may use the logins of the Firefox of this

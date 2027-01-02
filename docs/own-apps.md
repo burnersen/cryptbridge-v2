@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-CryptBridge-v2 signs in to a cloud through rclone. Out of the box rclone uses **its own shared app**, which
+CryptCentral signs in to a cloud through rclone. Out of the box rclone uses **its own shared app**, which
 every rclone user in the world shares. The services block or limit it from time to time, and Google is
 retiring it. With **an app of your own** (free, at the service), the program no longer depends on it.
 
@@ -48,14 +48,14 @@ About 15 minutes, once, free. One app serves all your Google accounts.
 2. Turn on the **[Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)**:
    click **Enable**.
 3. Open the **[Google Auth Platform](https://console.cloud.google.com/auth/overview)** and click **Get
-   started**. App name `CryptBridge (personal)`, your own email address as support and contact address,
+   started**. App name `CryptCentral (personal)`, your own email address as support and contact address,
    audience **External**. Agree and click **Create**.
 4. Open **[Data access](https://console.cloud.google.com/auth/scopes)**, click **Add or remove scopes** and add
    `https://www.googleapis.com/auth/drive` (tick it in the list, or paste it under *Manually add scopes*).
    Click **Update**, then **Save**.
 5. Open **[Audience](https://console.cloud.google.com/auth/audience)**, add your own Google address under
    **Test users**, then click **Publish app** and confirm. If Google asks for a homepage and a privacy policy
-   first, enter them under **Branding**, for example `https://github.com/burnersen/cryptbridge-v2`.
+   first, enter them under **Branding**, for example `https://github.com/burnersen/CryptCentral`.
 
    > ⚠️ **Important:** while the app stays in *Testing*, Google ends every sign-in after 7 days. Publish it.
    > Done when *Publishing status* on the Audience page says **In production**. A sign-in made while the app
@@ -70,7 +70,7 @@ About 15 minutes, once, free. One app serves all your Google accounts.
 7. Copy the **Client ID** (it ends with `.apps.googleusercontent.com`) and the **Client secret** into the
    program.
 8. Google then warns that it has not verified the app. That is expected: it is your own app, which only you
-   use. Click **Advanced**, then **Go to CryptBridge (personal) (unsafe)** and **Continue**.
+   use. Click **Advanced**, then **Go to CryptCentral (personal) (unsafe)** and **Continue**.
 
 ## pCloud (recommended)
 
@@ -83,16 +83,16 @@ About 15 minutes, once, free. One app serves all your Google accounts.
 
    | Field | Enter |
    |---|---|
-   | App name | `CryptBridge (personal)` |
+   | App name | `CryptCentral (personal)` |
    | Application Type | **Personal use** |
    | Folder access | **All folders**, because your vaults are normal folders in your pCloud |
    | Write access | **Yes**, needed to upload files |
-   | Website | `https://github.com/burnersen/cryptbridge-v2` |
+   | Website | `https://github.com/burnersen/CryptCentral` |
    | Expected number of users | `1` |
    | Reason | the text below (also in the program, with a Copy button) |
 
    ```text
-   Personal use only. I use the open-source tool CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2), which is based on rclone, to access my own pCloud account: it opens an encrypted folder of my pCloud on my own computers. Only my own pCloud account will use this app. It needs access to all folders because my existing encrypted folders are not inside an app folder, and write access to upload my files.
+   Personal use only. I use the open-source tool CryptCentral (https://github.com/burnersen/CryptCentral), which is based on rclone, to access my own pCloud account: it opens an encrypted folder of my pCloud on my own computers. Only my own pCloud account will use this app. It needs access to all folders because my existing encrypted folders are not inside an app folder, and write access to upload my files.
    ```
 
 3. Once pCloud has approved the app, open it on My Apps, switch to **Settings** and enter

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -44,7 +44,7 @@ type Info struct {
 // Write writes the report to w.
 func Write(w io.Writer, in Info, now time.Time) error {
 	bw := bufio.NewWriter(w)
-	fmt.Fprintf(bw, "CryptBridge-v2 problem report\n")
+	fmt.Fprintf(bw, "CryptCentral problem report\n")
 	fmt.Fprintf(bw, "Names of files, folders, clouds and accounts, addresses and paths are taken out.\n\n")
 	fmt.Fprintf(bw, "version:  %s\n", in.Version)
 	fmt.Fprintf(bw, "system:   %s/%s, %s, %d CPUs\n", runtime.GOOS, runtime.GOARCH, runtime.Version(), runtime.NumCPU())
@@ -188,5 +188,5 @@ func dump(b []byte) []byte {
 
 // FileName is the name of a report written at now.
 func FileName(now time.Time) string {
-	return "cryptbridge-v2-report-" + now.Format("20060102-1504") + ".txt"
+	return "cryptcentral-report-" + now.Format("20060102-1504") + ".txt"
 }

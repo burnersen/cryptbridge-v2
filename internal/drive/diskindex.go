@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -23,8 +23,8 @@ import (
 	rfs "github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/lib/encoder"
 
-	"github.com/burnersen/cryptbridge-v2/internal/disks"
-	"github.com/burnersen/cryptbridge-v2/internal/watchdir"
+	"github.com/burnersen/CryptCentral/internal/disks"
+	"github.com/burnersen/CryptCentral/internal/watchdir"
 )
 
 // The index of a whole disk (0.69, the user's wish: to search the whole

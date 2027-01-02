@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -264,7 +264,7 @@ const Second = (() => {
     const ok = h("button", { type: "submit", class: "primary", text: T("Continue with Face ID, fingerprint or Hello") });
     openDialog(form(ok, async () => {
       const c = await ask(() => navigator.credentials.create({ publicKey: {
-        challenge: bytes(q.challenge), rp: { id: q.host, name: "CryptBridge-v2" },
+        challenge: bytes(q.challenge), rp: { id: q.host, name: "CryptCentral" },
         user: { id: bytes(q.user), name: q.name, displayName: q.name },
         pubKeyCredParams: q.algorithms.map((alg) => ({ type: "public-key", alg })),
         excludeCredentials: q.exclude.map((id) => ({ type: "public-key", id: bytes(id) })),

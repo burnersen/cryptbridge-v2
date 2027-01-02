@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -17,30 +17,30 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/burnersen/cryptbridge-v2/internal/browsers"
-	"github.com/burnersen/cryptbridge-v2/internal/control"
-	"github.com/burnersen/cryptbridge-v2/internal/tray"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
-	"github.com/burnersen/cryptbridge-v2/internal/web"
+	"github.com/burnersen/CryptCentral/internal/browsers"
+	"github.com/burnersen/CryptCentral/internal/control"
+	"github.com/burnersen/CryptCentral/internal/tray"
+	"github.com/burnersen/CryptCentral/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/web"
 )
 
 // The commands of the program in a terminal, for a server most of all:
 //
-//	cryptbridge-v2                    the menu, when the program runs already (the service)
-//	cryptbridge-v2 menu               the menu
-//	cryptbridge-v2 status             the status of every vault and of streaming, once
-//	cryptbridge-v2 traffic            what goes up and down, live
-//	cryptbridge-v2 vault on|off NAME  a vault's folder on or off (also after a restart)
-//	cryptbridge-v2 vault remove NAME  a vault off this computer (nothing in the cloud is touched)
-//	cryptbridge-v2 vault export|import FILE  vaults with their clouds into a file and back (exportcmd.go)
-//	cryptbridge-v2 streaming on|off   the access from other devices (page and WebDAV)
-//	cryptbridge-v2 2fa [off NAME]     who has a second step at the sign-in; off when a phone is gone (NAME: master or an account)
-//	cryptbridge-v2 tray               the tray icon of a server's desktop
-//	cryptbridge-v2 open               the page in the browser, with its key (an icon of the desktop)
-//	cryptbridge-v2 install            this computer's desktop: the start menu, the icon (install.go)
-//	cryptbridge-v2 setup [COMMAND]    the server setup, built into the program (setupscript.go)
-//	cryptbridge-v2 uninstall          the server setup's uninstall, or the desktop's (install.go)
-//	cryptbridge-v2 import, uploads    for the setup: taking over a server, moving (takeover.go)
+//	cryptcentral                    the menu, when the program runs already (the service)
+//	cryptcentral menu               the menu
+//	cryptcentral status             the status of every vault and of streaming, once
+//	cryptcentral traffic            what goes up and down, live
+//	cryptcentral vault on|off NAME  a vault's folder on or off (also after a restart)
+//	cryptcentral vault remove NAME  a vault off this computer (nothing in the cloud is touched)
+//	cryptcentral vault export|import FILE  vaults with their clouds into a file and back (exportcmd.go)
+//	cryptcentral streaming on|off   the access from other devices (page and WebDAV)
+//	cryptcentral 2fa [off NAME]     who has a second step at the sign-in; off when a phone is gone (NAME: master or an account)
+//	cryptcentral tray               the tray icon of a server's desktop
+//	cryptcentral open               the page in the browser, with its key (an icon of the desktop)
+//	cryptcentral install            this computer's desktop: the start menu, the icon (install.go)
+//	cryptcentral setup [COMMAND]    the server setup, built into the program (setupscript.go)
+//	cryptcentral uninstall          the server setup's uninstall, or the desktop's (install.go)
+//	cryptcentral import, uploads    for the setup: taking over a server, moving (takeover.go)
 //
 // They talk to the running program through its control door (package
 // control); none of them starts the program itself.
@@ -53,9 +53,9 @@ var commandNames = map[string]bool{"menu": true, "status": true, "traffic": true
 
 // The setup of a server (linux/setup.sh) and where it keeps its answers.
 const (
-	setupCommand   = "cryptbridge-v2-setup"
-	setupInstalled = "/usr/local/sbin/cryptbridge-v2-setup"
-	setupSettings  = "/etc/cryptbridge-v2/settings"
+	setupCommand   = "cryptcentral-setup"
+	setupInstalled = "/usr/local/sbin/cryptcentral-setup"
+	setupSettings  = "/etc/cryptcentral/settings"
 )
 
 // stdin is where answers come from; tests replace it.
@@ -110,7 +110,7 @@ func setupUser(file string) string {
 		return ""
 	}
 	for _, line := range strings.Split(string(raw), "\n") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "CB2_USER="); ok {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "CC_USER="); ok {
 			return strings.Trim(v, `'"`)
 		}
 	}
@@ -142,8 +142,8 @@ func serverStartRefused(args []string, settings string) error {
 	if owner == "" || !plainStartInTerminal(args) {
 		return nil
 	}
-	return userError(nil, "The service of CryptBridge-v2 does not run (on this server the program runs as the service of "+owner+").",
-		"Start it with: sudo systemctl start cryptbridge-v2   (what went wrong: journalctl -u cryptbridge-v2)")
+	return userError(nil, "The service of CryptCentral does not run (on this server the program runs as the service of "+owner+").",
+		"Start it with: sudo systemctl start cryptcentral   (what went wrong: journalctl -u cryptcentral)")
 }
 
 func isTerminal(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
@@ -247,13 +247,13 @@ func (c *cli) explain(err error) error {
 			return userError(err, c.t("The program runs as the user "+c.owner+".", "Das Programm läuft als Benutzer "+c.owner+"."),
 				c.t("Run this as "+c.owner+", or with sudo.", "Starte das als "+c.owner+" oder mit sudo."))
 		case c.owner != "":
-			return userError(err, c.t("The service of CryptBridge-v2 does not answer.", "Der Dienst von CryptBridge-v2 antwortet nicht."),
-				c.t("See: systemctl status cryptbridge-v2 (start it with: sudo systemctl start cryptbridge-v2)",
-					"Siehe: systemctl status cryptbridge-v2 (starten mit: sudo systemctl start cryptbridge-v2)"))
+			return userError(err, c.t("The service of CryptCentral does not answer.", "Der Dienst von CryptCentral antwortet nicht."),
+				c.t("See: systemctl status cryptcentral (start it with: sudo systemctl start cryptcentral)",
+					"Siehe: systemctl status cryptcentral (starten mit: sudo systemctl start cryptcentral)"))
 		}
-		return userError(err, c.t("CryptBridge-v2 does not run.", "CryptBridge-v2 läuft nicht."),
-			c.t("Start it first (or on a server: sudo systemctl start cryptbridge-v2).",
-				"Starte es zuerst (auf einem Server: sudo systemctl start cryptbridge-v2)."))
+		return userError(err, c.t("CryptCentral does not run.", "CryptCentral läuft nicht."),
+			c.t("Start it first (or on a server: sudo systemctl start cryptcentral).",
+				"Starte es zuerst (auf einem Server: sudo systemctl start cryptcentral)."))
 	}
 	if ue, ok := userr.As(err); ok {
 		return userError(err, c.say(ue.Msg, ue.Args), c.say(ue.Hint, ue.Args))
@@ -300,8 +300,8 @@ func (c *cli) needUnlocked(st control.Status) error {
 		return nil
 	}
 	return userError(nil, c.t("The program is locked.", "Das Programm ist gesperrt."),
-		c.t("Unlock it on the page with the master password; for a service after a reboot: sudo cryptbridge-v2-setup master",
-			"Entsperre es auf der Seite mit dem Masterpasswort; für den Dienst nach einem Neustart: sudo cryptbridge-v2-setup master"))
+		c.t("Unlock it on the page with the master password; for a service after a reboot: sudo cryptcentral-setup master",
+			"Entsperre es auf der Seite mit dem Masterpasswort; für den Dienst nach einem Neustart: sudo cryptcentral-setup master"))
 }
 
 func (c *cli) switchVault(v control.Vault, on bool) error {

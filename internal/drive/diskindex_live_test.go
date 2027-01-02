@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/tuning"
+	"github.com/burnersen/CryptCentral/internal/tuning"
 )
 
 // How long a real disk takes, to be measured by hand; it only reads:
-// CRYPTBRIDGE_V2_TEST_DISK=/ (or C:\) go test ./internal/drive -run TestLiveDiskIndex -v
+// CRYPTCENTRAL_TEST_DISK=/ (or C:\) go test ./internal/drive -run TestLiveDiskIndex -v
 func TestLiveDiskIndex(t *testing.T) {
-	root := os.Getenv("CRYPTBRIDGE_V2_TEST_DISK")
+	root := os.Getenv("CRYPTCENTRAL_TEST_DISK")
 	if root == "" {
-		t.Skip("CRYPTBRIDGE_V2_TEST_DISK is not set")
+		t.Skip("CRYPTCENTRAL_TEST_DISK is not set")
 	}
 	ctx := t.Context()
 	none := func() []string { return nil }

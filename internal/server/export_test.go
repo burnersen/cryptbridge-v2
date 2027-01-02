@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -20,7 +20,7 @@ func TestExportThroughThePage(t *testing.T) {
 	out := p.mustPost("/api/vaults/export", map[string]any{"ids": []string{id}, "master": master, "password": "file password 1"})
 	name, _ := out["name"].(string)
 	file, _ := out["content"].(string)
-	if !strings.HasSuffix(name, ".cb2export") || file == "" {
+	if !strings.HasSuffix(name, ".ccexport") || file == "" {
 		t.Fatalf("export: %v", out)
 	}
 	if strings.Contains(file, "vault password") {

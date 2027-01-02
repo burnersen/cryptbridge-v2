@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -59,7 +59,7 @@ const FirstSteps = (() => {
 
     if (!vaults.length) {
       box.replaceChildren(h("div", { class: "card first-steps" }, hide,
-        h("h2", { text: T("Welcome to CryptBridge-v2") }),
+        h("h2", { text: T("Welcome to CryptCentral") }),
         h("p", { class: "muted", text: T("It opens your encrypted vaults (rclone crypt, as the first CryptBridge made them) from a folder or straight from a cloud, here in the browser and as a drive. Start with your first vault:") }),
         remotes.length ? h("p", { class: "note", text: T("Your cloud is connected. Now add the vault in it: choose \"Directly in a cloud\".") }) : null,
         h("div", { class: "first-buttons" },

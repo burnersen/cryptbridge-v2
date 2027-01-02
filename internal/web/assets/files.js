@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -14,7 +14,7 @@
 const Files = (() => {
   const { el, h, get, post, call, showError, toast, openDialog, closeDialog, confirmDialog, busy, size, date } = UI;
   const JOBS_EVERY = 800;   // ms between looks at running jobs
-  const DRAG_TYPE = "application/x-cryptbridge-v2";
+  const DRAG_TYPE = "application/x-cryptcentral";
   const JOBS_WAIT = 15000;  // ms a look may take
   const PANEL_STAYS = 6000; // ms the panel stays after everything went well
   const PART = 16 * 1000 * 1000; // bytes of one piece; bigger files go in pieces (parts.go)
@@ -1092,7 +1092,7 @@ const Files = (() => {
         if (xhr.status >= 200 && xhr.status < 300) resolve(data);
         else reject(new UI.ApiError(xhr.status, data));
       });
-      xhr.addEventListener("error", () => { u.xhr = null; reject(new UI.ApiError(0, { error: { msg: "The program does not answer.", hint: "Check that CryptBridge-v2 is still running, or start it again." } })); });
+      xhr.addEventListener("error", () => { u.xhr = null; reject(new UI.ApiError(0, { error: { msg: "The program does not answer.", hint: "Check that CryptCentral is still running, or start it again." } })); });
       xhr.addEventListener("abort", () => { u.xhr = null; reject(new UI.ApiError(0, { error: { msg: "Stopped.", hint: "What was done until then stays done." } })); });
       xhr.send(body);
     });

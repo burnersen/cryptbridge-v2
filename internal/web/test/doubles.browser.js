@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -18,7 +18,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const repo = path.join(__dirname, "..", "..", "..");
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "cb2-doubles-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "cc-doubles-"));
 const pictures = process.argv[2] || "";
 const CRYPT = { filenameEncryption: "standard", directoryNameEncryption: true, filenameEncoding: "base32", suffix: ".bin" };
 
@@ -197,11 +197,11 @@ async function there(browser, desktop) {
 }
 
 async function run() {
-  const exe = path.join(root, "cb2"), home = path.join(root, "home");
+  const exe = path.join(root, "cc"), home = path.join(root, "home");
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
   fs.mkdirSync(home);
-  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${20000 + process.pid % 10000}\n`);
-  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+  fs.writeFileSync(path.join(home, "CryptCentral.ini"), `port = ${20000 + process.pid % 10000}\n`);
+  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTCENTRAL_HOME: home } });
   const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
   try {
     const url = await new Promise((resolve, reject) => {

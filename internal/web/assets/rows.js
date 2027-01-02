@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -350,7 +350,7 @@ const Rows = (() => {
     block.addEventListener("touchmove", along, { passive: false });
     for (const what of ["touchend", "touchcancel"]) block.addEventListener(what, lift);
     for (const what of ["scroll", "touchstart", "touchmove", "touchend", "resize", "keydown"]) window.addEventListener(what, soon, { passive: true });
-    document.addEventListener("cb2-names", soon);
+    document.addEventListener("cc-names", soon);
     for (const id of LISTS) new MutationObserver(soon).observe(el(id), { childList: true });
     soon();
   }

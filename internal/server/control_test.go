@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -15,9 +15,9 @@ import (
 
 	"github.com/rclone/rclone/fs/config/obscure"
 
-	"github.com/burnersen/cryptbridge-v2/internal/control"
-	"github.com/burnersen/cryptbridge-v2/internal/mount"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/control"
+	"github.com/burnersen/CryptCentral/internal/mount"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // door serves the control door of p on a Unix socket, as serve.go does.
@@ -27,7 +27,7 @@ func door(t *testing.T, p *page) *control.Client {
 		t.Skip("no control door on this system")
 	}
 	// A short folder: a socket path holds at most 107 bytes.
-	dir, err := os.MkdirTemp("", "cb2")
+	dir, err := os.MkdirTemp("", "cc")
 	if err != nil {
 		t.Fatal(err)
 	}

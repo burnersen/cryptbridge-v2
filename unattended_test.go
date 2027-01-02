@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
+	"github.com/burnersen/CryptCentral/internal/app"
 )
 
 func TestUnlockUnattended(t *testing.T) {
@@ -56,7 +56,7 @@ func TestUnlockUnattended(t *testing.T) {
 		t.Fatal(err)
 	}
 	stderr.Reset()
-	if a := open(); !unlockUnattended(a, log, out) || a.Unlocked() || !bytes.Contains(stderr.Bytes(), []byte("cryptbridge-v2-setup master")) {
+	if a := open(); !unlockUnattended(a, log, out) || a.Unlocked() || !bytes.Contains(stderr.Bytes(), []byte("cryptcentral-setup master")) {
 		t.Fatalf("wrong credential: unlocked=%v, %q", a.Unlocked(), stderr.String())
 	}
 }

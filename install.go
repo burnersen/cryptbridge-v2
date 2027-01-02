@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -14,24 +14,24 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
-	"github.com/burnersen/cryptbridge-v2/internal/autostart"
-	"github.com/burnersen/cryptbridge-v2/internal/web"
+	"github.com/burnersen/CryptCentral/internal/atomicfile"
+	"github.com/burnersen/CryptCentral/internal/autostart"
+	"github.com/burnersen/CryptCentral/internal/web"
 )
 
 // The installation on a Linux desktop, for the user alone (no sudo):
 //
-//	./cryptbridge-v2 install     the file goes to ~/.local/bin, the program into the
+//	./cryptcentral install     the file goes to ~/.local/bin, the program into the
 //	                             start menu with its icon, then it starts
-//	cryptbridge-v2 uninstall     takes it out again (keyring, settings and vaults stay)
+//	cryptcentral uninstall     takes it out again (keyring, settings and vaults stay)
 //
-// A server is set up by "cryptbridge-v2 setup" instead (setupscript.go).
+// A server is set up by "cryptcentral setup" instead (setupscript.go).
 // The program's own update replaces the file in ~/.local/bin, which the
 // user may write, and the start with the computer follows the file there
 // by itself (autostart.Entry.Refresh).
 
 // installMark is in the start menu entry the program wrote itself.
-const installMark = "X-CryptBridge-v2-Installed=true"
+const installMark = "X-CryptCentral-Installed=true"
 
 // desktopPlaces are the files of an installation on a desktop.
 type desktopPlaces struct {
@@ -98,12 +98,12 @@ func (c *cli) install() error {
 	if os.Geteuid() == 0 {
 		return userError(nil, c.t("Please install without sudo: the program is installed for your user.",
 			"Bitte ohne sudo installieren: das Programm wird für deinen Benutzer installiert."),
-			c.t("For a server: ./cryptbridge-v2 setup", "Für einen Server: ./cryptbridge-v2 setup"))
+			c.t("For a server: ./cryptcentral setup", "Für einen Server: ./cryptcentral setup"))
 	}
 	if c.owner != "" {
 		return userError(nil, c.t("This computer is set up as a server: the setup installs and updates the program here.",
 			"Dieser Rechner ist als Server eingerichtet: hier installiert und aktualisiert das Setup das Programm."),
-			"sudo cryptbridge-v2-setup")
+			"sudo cryptcentral-setup")
 	}
 	if !hasDesktop("/") {
 		fmt.Fprintln(c.stdout, c.t("    No desktop was found on this computer.", "    Auf diesem Rechner wurde kein Desktop gefunden."))
@@ -138,10 +138,10 @@ func (c *cli) install() error {
 		fmt.Fprintln(c.stdout, "    "+c.t("The downloaded file was moved there: ", "Die heruntergeladene Datei wurde dorthin verschoben: ")+moved)
 	}
 	if !inPath(filepath.Dir(p.Bin)) {
-		fmt.Fprintln(c.stdout, "    "+c.t("The command cryptbridge-v2 works in a terminal after the next sign-in.",
-			"Der Befehl cryptbridge-v2 geht im Terminal nach der nächsten Anmeldung."))
+		fmt.Fprintln(c.stdout, "    "+c.t("The command cryptcentral works in a terminal after the next sign-in.",
+			"Der Befehl cryptcentral geht im Terminal nach der nächsten Anmeldung."))
 	}
-	fmt.Fprintln(c.stdout, "    "+c.t("To remove it again: cryptbridge-v2 uninstall", "Zum Entfernen: cryptbridge-v2 uninstall"))
+	fmt.Fprintln(c.stdout, "    "+c.t("To remove it again: cryptcentral uninstall", "Zum Entfernen: cryptcentral uninstall"))
 	if c.programRuns() {
 		if exe == p.Bin {
 			fmt.Fprintln(c.stdout, "    "+c.t("The program runs already.", "Das Programm läuft schon."))
@@ -269,7 +269,7 @@ func (c *cli) uninstall() error {
 	}
 	raw, err := os.ReadFile(p.Entry)
 	if err != nil || !strings.Contains(string(raw), installMark) {
-		return userError(nil, c.t("CryptBridge-v2 is not installed for this user.", "CryptBridge-v2 ist für diesen Benutzer nicht installiert."),
+		return userError(nil, c.t("CryptCentral is not installed for this user.", "CryptCentral ist für diesen Benutzer nicht installiert."),
 			c.t("A program file that was only downloaded is removed by deleting it.", "Eine nur heruntergeladene Programmdatei entfernst du, indem du sie löschst."))
 	}
 	if c.programRuns() {
@@ -279,9 +279,9 @@ func (c *cli) uninstall() error {
 	}
 	fmt.Fprintln(c.stdout, "    "+c.t("Removes the program, its start menu entry and the start with the computer.",
 		"Entfernt das Programm, seinen Eintrag im Startmenü und den Start mit dem Computer."))
-	fmt.Fprintln(c.stdout, "    "+c.t("Stays: your vaults, and the keyring and settings (~/.config/cryptbridge-v2, ~/.local/state/cryptbridge-v2).",
-		"Bleibt: deine Tresore, und Schlüsselbund und Einstellungen (~/.config/cryptbridge-v2, ~/.local/state/cryptbridge-v2)."))
-	if !c.confirm(c.t("Uninstall CryptBridge-v2?", "CryptBridge-v2 deinstallieren?"), false) {
+	fmt.Fprintln(c.stdout, "    "+c.t("Stays: your vaults, and the keyring and settings (~/.config/cryptcentral, ~/.local/state/cryptcentral).",
+		"Bleibt: deine Tresore, und Schlüsselbund und Einstellungen (~/.config/cryptcentral, ~/.local/state/cryptcentral)."))
+	if !c.confirm(c.t("Uninstall CryptCentral?", "CryptCentral deinstallieren?"), false) {
 		return nil
 	}
 	var failed []string
@@ -296,6 +296,6 @@ func (c *cli) uninstall() error {
 	if len(failed) > 0 {
 		return userError(nil, c.t("Not everything could be removed: ", "Nicht alles ließ sich entfernen: ")+strings.Join(failed, ", "), "")
 	}
-	fmt.Fprintln(c.stdout, "  ✓ "+c.t("CryptBridge-v2 removed", "CryptBridge-v2 entfernt"))
+	fmt.Fprintln(c.stdout, "  ✓ "+c.t("CryptCentral removed", "CryptCentral entfernt"))
 	return nil
 }

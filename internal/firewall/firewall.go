@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -23,7 +23,7 @@ import (
 )
 
 // RuleName is the name of the rule in the Windows firewall.
-const RuleName = "CryptBridge-v2 (home network)"
+const RuleName = "CryptCentral (home network)"
 
 // ErrDeclined: the user did not allow the change (Windows asks first).
 var ErrDeclined = errors.New("the change of the firewall was not allowed")

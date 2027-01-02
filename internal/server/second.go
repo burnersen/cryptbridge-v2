@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -16,8 +16,8 @@ import (
 
 	"rsc.io/qr"
 
-	"github.com/burnersen/cryptbridge-v2/internal/access"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/access"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // The second step of the sign-in (0.55, the user's wish; the rules are in
@@ -25,13 +25,13 @@ import (
 // switches it on. It is asked for on other devices only. Whoever sits at the
 // computer itself needs the master password alone, there the owner can also
 // switch it off again without a code when the phone is gone (or with
-// "cryptbridge-v2 2fa off", control.go).
+// "cryptcentral 2fa off", control.go).
 //
 // A page that sent the right password without a code gets needsCode and
 // asks for it. A device may be remembered for 30 days (a cookie per account).
 
 const (
-	deviceCookie = "cb2_device_"    // and the id of the account, or "owner"
+	deviceCookie = "cc_device_"     // and the id of the account, or "owner"
 	pendingTime  = 15 * time.Minute // to scan the picture and type the first code
 )
 
@@ -330,7 +330,7 @@ func (s *Server) pendingStep(id string) pendingStep {
 // offerStep shows a secret as a picture and a text. It counts only once its
 // first code came.
 func (s *Server) offerStep(sender who, host, secret string, since time.Time) (map[string]any, error) {
-	link := access.StepLink(secret, "CryptBridge-v2", stepName(sender, host))
+	link := access.StepLink(secret, "CryptCentral", stepName(sender, host))
 	picture, err := qrPicture(link)
 	if err != nil {
 		return nil, err

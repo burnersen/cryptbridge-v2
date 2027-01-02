@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -21,7 +21,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const repo = path.join(__dirname, "..", "..", "..");
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "cb2-second-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "cc-second-"));
 const pictures = process.argv[2] || "";
 const MASTER = "only for this test", WORDS = "four short easy words";
 const CRYPT = { filenameEncryption: "standard", directoryNameEncryption: true, filenameEncoding: "base32", suffix: ".bin" };
@@ -321,16 +321,16 @@ async function phone(browser) {
 }
 
 async function run() {
-  const exe = path.join(root, "cb2"), home = path.join(root, "home");
+  const exe = path.join(root, "cc"), home = path.join(root, "home");
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
   fs.mkdirSync(home);
-  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${port}\nremoteAddress = 127.0.0.1:${far}\nremoteHosts = localhost\ntrustProxy = true\nownerFromOtherDevices = true\n`);
+  fs.writeFileSync(path.join(home, "CryptCentral.ini"), `port = ${port}\nremoteAddress = 127.0.0.1:${far}\nremoteHosts = localhost\ntrustProxy = true\nownerFromOtherDevices = true\n`);
   // Strangers were at the door yesterday: many passwords, and one was right (tally.go).
   const tried = Math.floor(Date.now() / 1000) - 86400;
   fs.mkdirSync(path.join(home, "data"), { recursive: true });
   fs.writeFileSync(path.join(home, "data", "signin-tries.json"), JSON.stringify({ owner: { since: tried, last: tried + 600, tries: [
     { line: "198.51.100.4", wrong: 40 }, { line: "192.0.2.77", who: "owner", wrong: 3, coded: 3, first: tried, last: tried + 600 }] } }));
-  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTCENTRAL_HOME: home } });
   const caddy = await proxy();
   const browser = await chromium.launch();
   try {

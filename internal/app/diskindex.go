@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/disks"
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/disks"
+	"github.com/burnersen/CryptCentral/internal/drive"
 )
 
 // The search over the whole computer (0.69, the user's wish): every disk of

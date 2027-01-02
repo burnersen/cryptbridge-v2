@@ -1,8 +1,8 @@
-// CryptBridge (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The page of CryptBridge Rescue: choose the vault folder, enter the keys
+// The page of CryptCentral Rescue: choose the vault folder, enter the keys
 // from the emergency sheet, save the files. The decryption itself is in
 // crypt.js. Everything shown is set with textContent, never as HTML: file
 // names come from the vault and must never be read as markup.
@@ -19,7 +19,7 @@
   const TEXT = {
     en: {
       langSwitch: "Deutsch",
-      lead: "Opens a CryptBridge vault (an rclone crypt folder) without CryptBridge and without rclone, and saves its files unlocked.",
+      lead: "Opens a CryptCentral vault (an rclone crypt folder) without CryptCentral and without rclone, and saves its files unlocked.",
       private: "Everything happens on this computer. This page cannot send anything anywhere: its own rules forbid it, and it works without internet. It only reads your vault and never changes it.",
       folderTitle: "The vault folder",
       folderHelp: "Choose the folder that holds the locked files: the vault folder itself, with the scrambled names inside. A copy of it works just as well.",
@@ -85,7 +85,7 @@
     },
     de: {
       langSwitch: "English",
-      lead: "Öffnet einen CryptBridge-Tresor (einen rclone-crypt-Ordner) ohne CryptBridge und ohne rclone und speichert seine Dateien entschlüsselt.",
+      lead: "Öffnet einen CryptCentral-Tresor (einen rclone-crypt-Ordner) ohne CryptCentral und ohne rclone und speichert seine Dateien entschlüsselt.",
       private: "Alles passiert auf diesem Computer. Diese Seite kann nichts irgendwohin senden: Ihre eigenen Regeln verbieten es, und sie funktioniert ohne Internet. Sie liest Ihren Tresor nur und ändert ihn nie.",
       folderTitle: "Der Tresorordner",
       folderHelp: "Wählen Sie den Ordner mit den verschlüsselten Dateien: den Tresorordner selbst, in dem die unleserlichen Namen liegen. Eine Kopie davon funktioniert genauso.",
@@ -320,7 +320,7 @@
     };
   }
 
-  // The check file CryptBridge keeps in every vault; no file of the user.
+  // The check file CryptCentral keeps in every vault; no file of the user.
   const CHECK_FILE = ".cryptbridge-vault";
 
   let crypt = null; // the opened vault's keys (RcloneCrypt.open)

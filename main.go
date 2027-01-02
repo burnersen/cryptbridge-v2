@@ -1,8 +1,8 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
-// CryptBridge-v2 opens rclone crypt vaults wherever they are (a folder on
+// CryptCentral opens rclone crypt vaults wherever they are (a folder on
 // this computer, a folder of a cloud app such as pCloud Drive or MEGA, a
 // network drive, or a cloud through rclone) and shows them in the browser:
 // play films and music, look at pictures, search, continue watching. The
@@ -58,8 +58,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/openwith"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/openwith"
 )
 
 // version is set by the release build with
@@ -70,8 +70,8 @@ import (
 var version = "dev"
 
 const (
-	appName = "CryptBridge-v2" // shown to users, file names on Windows
-	appID   = "cryptbridge-v2" // lower case: Linux paths, log file name
+	appName = "CryptCentral" // shown to users, file names on Windows
+	appID   = "cryptcentral" // lower case: Linux paths, log file name
 )
 
 // Exit codes. They are part of the interface: scripts rely on them, the help
@@ -249,7 +249,7 @@ start in a terminal opens the menu when the program runs already):
   open                    the page in the browser (asks for the master password)
   install                 Linux desktop: into ~/.local/bin and the start menu, then start
   uninstall               takes that out again (on a server: the setup's uninstall)
-  setup [COMMAND]         the server setup the program carries (sudo cryptbridge-v2-setup)
+  setup [COMMAND]         the server setup the program carries (sudo cryptcentral-setup)
   setup-script            prints that setup (to read it, or bash -x)
   import FILE [NAME]      the clouds and vaults of an rclone configuration
                           (NAME: a vault of the first CryptBridge)

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -20,11 +20,11 @@ import (
 
 	"github.com/rclone/rclone/fs"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
-	"github.com/burnersen/cryptbridge-v2/internal/jobs"
-	"github.com/burnersen/cryptbridge-v2/internal/recycle"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/jobs"
+	"github.com/burnersen/CryptCentral/internal/recycle"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // maxBatch is the most items one action takes.
@@ -45,7 +45,7 @@ func fileErr(err error) error {
 	case errors.Is(err, drive.ErrDiskProtected):
 		return userr.Wrap(err, http.StatusForbidden, "This place of the computer is not changed here.", "It is the top of a disk, belongs to the running system, or holds a vault or the files of this program.")
 	case errors.Is(err, drive.ErrDiskClosed):
-		return userr.Wrap(err, http.StatusForbidden, "This folder stays closed.", "CryptBridge-v2 keeps its own files here: keys, sign-ins and settings.")
+		return userr.Wrap(err, http.StatusForbidden, "This folder stays closed.", "CryptCentral keeps its own files here: keys, sign-ins and settings.")
 	case errors.Is(err, drive.ErrLinkStays):
 		return userr.Wrap(err, http.StatusBadRequest, "A link can not be moved there.", "Copy it instead: then what it leads to is copied.")
 	case errors.Is(err, drive.ErrSomeStay):
@@ -466,7 +466,7 @@ func (s *Server) apiZip(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name := "CryptBridge"
+	name := "CryptCentral"
 	if len(req.Paths) == 1 && req.Paths[0] != "" {
 		name = path.Base(req.Paths[0])
 	} else if v := s.vaultLabel(req.Vault); v != "" {

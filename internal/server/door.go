@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // The door: what a browser sees that came without the key, for example
@@ -110,7 +110,7 @@ func doorPage(w http.ResponseWriter, r *http.Request, canAsk bool, problem strin
 
 	lang := pick(de, "en", "de")
 	var b strings.Builder
-	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>CryptBridge-v2</title>%s%s</head><body><main><h1>CryptBridge-v2</h1>`, lang, iconLinks, doorStyle)
+	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="%s"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>CryptCentral</title>%s%s</head><body><main><h1>CryptCentral</h1>`, lang, iconLinks, doorStyle)
 	if canAsk {
 		b.WriteString(`<form method="post" action="/door">`)
 		fmt.Fprintf(&b, `<p>%s</p>`, html.EscapeString(pick(de, "This browser does not know the program yet. Enter the master password to open the page here.", "Dieser Browser kennt das Programm noch nicht. Gib das Masterpasswort ein, um die Seite hier zu öffnen.")))

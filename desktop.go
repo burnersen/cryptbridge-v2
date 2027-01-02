@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/autostart"
-	"github.com/burnersen/cryptbridge-v2/internal/browsers"
-	"github.com/burnersen/cryptbridge-v2/internal/openwith"
-	"github.com/burnersen/cryptbridge-v2/internal/tray"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/autostart"
+	"github.com/burnersen/CryptCentral/internal/browsers"
+	"github.com/burnersen/CryptCentral/internal/openwith"
+	"github.com/burnersen/CryptCentral/internal/tray"
 )
 
 // autostartCtl switches the start with the computer; the page and the tray

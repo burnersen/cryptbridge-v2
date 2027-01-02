@@ -3,7 +3,7 @@
 [← Back to the README](../README.md)
 
 *Optional, for advanced users.* Want to watch your films anywhere, without your PC at home running?
-Rent a small Linux server (a VPS) and let one setup script turn it into a CryptBridge-v2 server. It runs
+Rent a small Linux server (a VPS) and let one setup script turn it into a CryptCentral server. It runs
 the same program as your PC, as a service: the page in the browser at a host name of your own, over
 HTTPS, with your vaults from every cloud, the player, the accounts for other people and devices, and
 WebDAV for video players such as **Infuse** on Apple TV, iPhone or iPad.
@@ -19,11 +19,11 @@ a private domain with HTTPS from Caddy and Let's Encrypt. Reports from other ser
 - [Infuse and other video players](#infuse-and-other-video-players)
 - [A second step at the sign-in (2FA)](#a-second-step-at-the-sign-in-2fa)
 - [After a reboot](#after-a-reboot)
-- [The command `cryptbridge-v2`](#the-command-cryptbridge-v2)
+- [The command `cryptcentral`](#the-command-cryptcentral)
 - [What goes up and down: the traffic view](#what-goes-up-and-down-the-traffic-view)
 - [The desktop of the server](#the-desktop-of-the-server)
 - [Ports 80 and 443 for a website](#ports-80-and-443-for-a-website)
-- [The command `cryptbridge-v2-setup`](#the-command-cryptbridge-v2-setup)
+- [The command `cryptcentral-setup`](#the-command-cryptcentral-setup)
 - [Moving to a new server](#moving-to-a-new-server)
 - [Taking over a server of the first CryptBridge](#taking-over-a-server-of-the-first-cryptbridge)
 - [What the setup does](#what-the-setup-does)
@@ -59,11 +59,11 @@ processor of the server (`uname -m`: x86_64 or aarch64); the program carries the
 file is all a server needs:
 
 ```bash
-curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
+curl -fsSLo cryptcentral https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-$(uname -m) && chmod +x cryptcentral && ./cryptcentral setup
 ```
 
-The program is installed as `/usr/local/bin/cryptbridge-v2`, the setup as `cryptbridge-v2-setup`, and
-the downloaded file is removed once it is installed. `cryptbridge-v2 setup-script` prints the setup it
+The program is installed as `/usr/local/bin/cryptcentral`, the setup as `cryptcentral-setup`, and
+the downloaded file is removed once it is installed. `cryptcentral setup-script` prints the setup it
 carries, to read it (or to run it with `bash -x` when something needs a closer look).
 
 The setup asks:
@@ -72,7 +72,7 @@ The setup asks:
 2. the **host name** (it checks in the public DNS that the name points to this server),
 3. what to do when **ports 80 and 443** are taken (only then),
 4. the **master password**, twice. It protects every vault key and cloud sign-in of the server, and you
-   type it in the browser to manage the server. If the user had CryptBridge-v2 before, type its master
+   type it in the browser to manage the server. If the user had CryptCentral before, type its master
    password.
 
 Then it installs the packages (Caddy, FUSE 3, ufw, fail2ban), the newest program (checked against the
@@ -103,7 +103,7 @@ out (see below).
   PC, see [own apps](own-apps.md).
 - **A folder on the server** (a second disk, say): its path on the server.
 
-Each vault can be **connected as a drive**: it then appears as a folder `~/CryptBridge-v2/NAME` of the
+Each vault can be **connected as a drive**: it then appears as a folder `~/CryptCentral/NAME` of the
 user, for programs on the server and its desktop. Tick *Connect when the program is unlocked* to have it
 back after every reboot. One vault that fails does not stop the others.
 
@@ -150,8 +150,8 @@ old one is refused, and slows nothing else down.
 **Phone gone, no spare code left?** On the server itself, as the user of the program or with `sudo`:
 
 ```bash
-cryptbridge-v2 2fa              # who has it
-cryptbridge-v2 2fa off master   # off for the master password (or the name of an account)
+cryptcentral 2fa              # who has it
+cryptcentral 2fa off master   # off for the master password (or the name of an account)
 ```
 
 The start after a reboot, the vault folders and the menu in the terminal need no code.
@@ -159,7 +159,7 @@ The start after a reboot, the vault folders and the menu in the terminal need no
 ## After a reboot
 
 The program starts with the server and opens its vaults **by itself**, without anyone typing the master
-password: the setup keeps it as an encrypted systemd credential (`/etc/cryptbridge-v2/master.cred`).
+password: the setup keeps it as an encrypted systemd credential (`/etc/cryptcentral/master.cred`).
 systemd encrypts it with the TPM chip of the server if it has one, else with a key that only root can
 read (`/var/lib/systemd/credential.secret`), and hands it to this service only. A copy of the disk
 without the server cannot open it. Whoever is root on the server can, as with any server that starts
@@ -168,23 +168,23 @@ unattended.
 After changing the master password on the page, tell the server the new one:
 
 ```bash
-sudo cryptbridge-v2-setup master
+sudo cryptcentral-setup master
 ```
 
-## The command `cryptbridge-v2`
+## The command `cryptcentral`
 
-Type `cryptbridge-v2` in a terminal of the server (over SSH or on its desktop, as the user of the
+Type `cryptcentral` in a terminal of the server (over SSH or on its desktop, as the user of the
 program or with `sudo`): it opens a menu with the state of everything, in German when the server speaks
 German.
 
 ```text
-CryptBridge-v2 0.12.0, runs as a service, unlocked
+CryptCentral 0.12.0, runs as a service, unlocked
 Page:      https://vault.example.org/  (on this computer: http://127.0.0.1:47823/)
 Streaming: on, WebDAV for video players at https://vault.example.org/dav
 Traffic:   ↑ 4.2 MB/s, 2 files on the way, 3 waiting   ↓ 18.0 MB/s
 
 Vaults:
-  Films                         on   ~/CryptBridge-v2/Films   (pcloud:Films, 1.2 TB free)
+  Films                         on   ~/CryptCentral/Films   (pcloud:Films, 1.2 TB free)
   Backup                        off   (gdrive:Backup, 812.4 GB free)
 Add vaults and clouds on the page.
 
@@ -200,7 +200,7 @@ Add vaults and clouds on the page.
 
 - **Traffic:** in one line what goes up into the clouds (speed, files on the way, files waiting in the
   cache) and what comes down (a film playing). The live view is [below](#what-goes-up-and-down-the-traffic-view).
-- **A vault on or off:** *on* connects its folder `~/CryptBridge-v2/NAME` and connects it again after
+- **A vault on or off:** *on* connects its folder `~/CryptCentral/NAME` and connects it again after
   every start; *off* disconnects it and keeps it off. Files still on their way go on uploading. The
   vault itself stays on the page either way.
 - **Remove a vault:** takes it off this server (its key, its folder, its ticks in the accounts). The vault
@@ -216,29 +216,29 @@ The same as single commands, for scripts:
 
 | Command | What it does |
 |---|---|
-| `cryptbridge-v2` or `cryptbridge-v2 menu` | the menu |
-| `cryptbridge-v2 status` | the status, once |
-| `cryptbridge-v2 traffic` | the traffic, live |
-| `cryptbridge-v2 vault on NAME` / `off NAME` | a vault's folder on or off (a name with spaces in quotes) |
-| `cryptbridge-v2 vault remove NAME` | remove a vault from this server |
-| `cryptbridge-v2 streaming on` / `off` | streaming on or off |
-| `cryptbridge-v2 2fa` / `2fa off NAME` | who has a second step at the sign-in; off when a phone is gone |
-| `cryptbridge-v2 open` | the page in the browser of the desktop |
-| `cryptbridge-v2 tray` | the tray icon in this desktop session |
-| `cryptbridge-v2 setup` / `uninstall` | the same as `sudo cryptbridge-v2-setup` (`uninstall`) |
-| `cryptbridge-v2 setup-script` | prints the setup the program carries |
+| `cryptcentral` or `cryptcentral menu` | the menu |
+| `cryptcentral status` | the status, once |
+| `cryptcentral traffic` | the traffic, live |
+| `cryptcentral vault on NAME` / `off NAME` | a vault's folder on or off (a name with spaces in quotes) |
+| `cryptcentral vault remove NAME` | remove a vault from this server |
+| `cryptcentral streaming on` / `off` | streaming on or off |
+| `cryptcentral 2fa` / `2fa off NAME` | who has a second step at the sign-in; off when a phone is gone |
+| `cryptcentral open` | the page in the browser of the desktop |
+| `cryptcentral tray` | the tray icon in this desktop session |
+| `cryptcentral setup` / `uninstall` | the same as `sudo cryptcentral-setup` (`uninstall`) |
+| `cryptcentral setup-script` | prints the setup the program carries |
 
 How it works: the program listens for these commands on a socket in its data folder
-(`~/.local/state/cryptbridge-v2/control.sock`), which only its user and root may open. So it needs no
+(`~/.local/state/cryptcentral/control.sock`), which only its user and root may open. So it needs no
 password and no network port, and it never hands out a key or the content of a file.
 
 ## What goes up and down: the traffic view
 
-Choose *Traffic, live* in the menu, or run `cryptbridge-v2 traffic`. The view draws itself anew every
+Choose *Traffic, live* in the menu, or run `cryptcentral traffic`. The view draws itself anew every
 two seconds; any key takes you back.
 
 ```text
-CryptBridge-v2: traffic with the clouds   14:02:11
+CryptCentral: traffic with the clouds   14:02:11
 
 In total now:  ↑ up 4.2 MB/s   ↓ down 18.0 MB/s
 
@@ -260,19 +260,19 @@ root.
 
 On a server with a desktop (XFCE over remote desktop, say) the setup adds, for the program's user:
 
-- **Three icons on the desktop:** *CryptBridge-v2* opens the page in the browser of the desktop (it asks
-  for the master password), *CryptBridge-v2 vaults* opens the folder `~/CryptBridge-v2`, *CryptBridge-v2
+- **Three icons on the desktop:** *CryptCentral* opens the page in the browser of the desktop (it asks
+  for the master password), *CryptCentral vaults* opens the folder `~/CryptCentral`, *CryptCentral
   menu* opens the menu in a terminal. XFCE trusts them at once when you are signed in to the desktop
   while the setup runs; else it asks once.
-- **A bookmark** *CryptBridge-v2* in the side bar of the file manager.
-- **No thumbnails of films** in `~/CryptBridge-v2`: a thumbnail reads part of every film from the cloud
+- **A bookmark** *CryptCentral* in the side bar of the file manager.
+- **No thumbnails of films** in `~/CryptCentral`: a thumbnail reads part of every film from the cloud
   whenever a folder opens. The video thumbnailers of XFCE skip the folder (`~/.config/tumbler/tumbler.rc`).
 - **The tray icon,** started with every desktop session of the user (on the screen and over remote
   desktop), and at once in the sessions that run while the setup runs. Its dot shows the state of the
   vaults as on a PC: green while folders are connected, amber while files are on their way, red when
   something needs a look (or the service does not answer). Hover for the traffic line; its menu opens the
   page, the menu in a terminal or the folder of the vaults. To switch it off for good, untick
-  *CryptBridge-v2 tray icon* in the desktop's autostart settings (XFCE: *Settings > Session and Startup >
+  *CryptCentral tray icon* in the desktop's autostart settings (XFCE: *Settings > Session and Startup >
   Application Autostart*); a new setup run keeps it off.
 
 On a server without a desktop the setup skips all of this.
@@ -282,35 +282,35 @@ On a server without a desktop the setup skips all of this.
 If nginx or Apache already serves a website, the setup offers:
 
 1. **It keeps the ports and forwards your host name** to the program. The setup writes the site for
-   nginx or Apache into `/etc/cryptbridge-v2/examples/` and prints the commands to add it and to get its
+   nginx or Apache into `/etc/cryptcentral/examples/` and prints the commands to add it and to get its
    certificate with certbot. Your websites go on running. Only once the site has HTTPS can you sign in
    as the owner.
-2. **Pause it:** Caddy takes the ports, your websites are off. `sudo cryptbridge-v2-setup uninstall`
+2. **Pause it:** Caddy takes the ports, your websites are off. `sudo cryptcentral-setup uninstall`
    starts them again, in the state they had.
 3. **Neither for now:** the program runs, but only on the server itself.
 
-## The command `cryptbridge-v2-setup`
+## The command `cryptcentral-setup`
 
 | Command | What it does |
 |---|---|
-| `sudo cryptbridge-v2-setup` | set up again: change the user, the host name, the ports; repair |
-| `sudo cryptbridge-v2-setup update` | the newest program and the setup it carries, then a restart; the program of before is kept. The same as *Menu > Updates* on the page |
-| `sudo cryptbridge-v2-setup back` | the program of before the last update again (once more undoes it). The same as *Bring back the version before* on the page |
-| `sudo cryptbridge-v2-setup master` | a new master password for the start after a reboot |
-| `sudo cryptbridge-v2-setup status` | the version, the service, Caddy |
-| `sudo cryptbridge-v2-setup export` | moving: waits for the uploads, packs keyring and settings, stops the program here (see [Moving](#moving-to-a-new-server)) |
-| `./cryptbridge-v2 setup move FILE` | moving: sets up a new server with that file (the program downloaded as in [Setup](#setup)) |
-| `sudo cryptbridge-v2-setup uninstall` | removes the service, the program, its Caddy site, kept master password, icons, bookmark and tray icon; your vaults and the keyring in the user's home stay |
+| `sudo cryptcentral-setup` | set up again: change the user, the host name, the ports; repair |
+| `sudo cryptcentral-setup update` | the newest program and the setup it carries, then a restart; the program of before is kept. The same as *Menu > Updates* on the page |
+| `sudo cryptcentral-setup back` | the program of before the last update again (once more undoes it). The same as *Bring back the version before* on the page |
+| `sudo cryptcentral-setup master` | a new master password for the start after a reboot |
+| `sudo cryptcentral-setup status` | the version, the service, Caddy |
+| `sudo cryptcentral-setup export` | moving: waits for the uploads, packs keyring and settings, stops the program here (see [Moving](#moving-to-a-new-server)) |
+| `./cryptcentral setup move FILE` | moving: sets up a new server with that file (the program downloaded as in [Setup](#setup)) |
+| `sudo cryptcentral-setup uninstall` | removes the service, the program, its Caddy site, kept master password, icons, bookmark and tray icon; your vaults and the keyring in the user's home stay |
 
-**Updates from the page.** The program runs as a normal user and its file belongs to root, so it cannot replace itself. The setup installs a small helper for it: when the owner clicks *Install* under *Menu > Updates*, the program puts an empty file into `/var/lib/cryptbridge-v2/requests` (the one folder there that belongs to its user), systemd sees it (`cryptbridge-v2-update.path`) and starts `cryptbridge-v2-setup update` as root. The file says only that it is there, nothing in it is read: the program can ask for an update or for the version of before, and for nothing else. Accounts cannot ask, only the owner. Nothing is updated without a click.
+**Updates from the page.** The program runs as a normal user and its file belongs to root, so it cannot replace itself. The setup installs a small helper for it: when the owner clicks *Install* under *Menu > Updates*, the program puts an empty file into `/var/lib/cryptcentral/requests` (the one folder there that belongs to its user), systemd sees it (`cryptcentral-update.path`) and starts `cryptcentral-setup update` as root. The file says only that it is there, nothing in it is read: the program can ask for an update or for the version of before, and for nothing else. Accounts cannot ask, only the owner. Nothing is updated without a click.
 
-The log of the program is in `~/.local/state/cryptbridge-v2/cryptbridge-v2.log` of its user, the log of
-the setup in `/var/log/cryptbridge-v2-setup.log`. `journalctl -u cryptbridge-v2` shows what the service
+The log of the program is in `~/.local/state/cryptcentral/cryptcentral.log` of its user, the log of
+the setup in `/var/log/cryptcentral-setup.log`. `journalctl -u cryptcentral` shows what the service
 printed.
 
 **The watchdog.** Every half minute the service asks its own page and its address for other devices for
 an answer, as Caddy does. When three asks in a row get none, it writes what every part of the program
-waits for into `hang-report.txt` in its data folder (`~/.local/state/cryptbridge-v2/` of its user, next to the log), says so
+waits for into `hang-report.txt` in its data folder (`~/.local/state/cryptcentral/` of its user, next to the log), says so
 in the log (`watchdog: ...`) and ends; systemd starts it again and the vaults open by themselves. No
 remote desktop and no restart of the server needed. Attach that file to an issue: it shows what hung.
 
@@ -334,23 +334,23 @@ Two commands, nothing to set up again by hand: vaults, cloud sign-ins, accounts 
 1. **On the old server:**
 
    ```bash
-   sudo cryptbridge-v2-setup export
+   sudo cryptcentral-setup export
    ```
 
    It waits until every file is in its vault (a file still in the cache would stay behind), then
    stops the program there (two servers must not work on the same vaults) and writes
-   `/root/cryptbridge-v2-move.tar`, readable for root only. It holds the keyring (protected by your master
+   `/root/cryptcentral-move.tar`, readable for root only. It holds the keyring (protected by your master
    password), the settings of the program and the answers of the setup; no cache, no log, no files of
-   the vaults. Started again by mistake? `sudo systemctl enable --now cryptbridge-v2` brings it back.
+   the vaults. Started again by mistake? `sudo systemctl enable --now cryptcentral` brings it back.
 
-2. **Copy the file** to the new server, for example `scp /root/cryptbridge-v2-move.tar NEW-SERVER:`
+2. **Copy the file** to the new server, for example `scp /root/cryptcentral-move.tar NEW-SERVER:`
    (as root, or copy it to your user first).
 
 3. **On the new server** (the same Linux user must exist there: `sudo adduser NAME`):
 
    ```bash
-   curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m)
-   chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup move cryptbridge-v2-move.tar
+   curl -fsSLo cryptcentral https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-$(uname -m)
+   chmod +x cryptcentral && ./cryptcentral setup move cryptcentral-move.tar
    ```
 
    The setup runs as on a first server, with the user and host name of the old one as its answers. It
@@ -361,15 +361,15 @@ Two commands, nothing to set up again by hand: vaults, cloud sign-ins, accounts 
    certificate as soon as the name points there; until then the HTTPS check at the end warns, which is
    expected.
 
-Once everything works on the new server, uninstall on the old one (`sudo cryptbridge-v2-setup uninstall`).
+Once everything works on the new server, uninstall on the old one (`sudo cryptcentral-setup uninstall`).
 
 ## Taking over a server of the first CryptBridge
 
-On a server that runs the setup of the first CryptBridge, the setup of CryptBridge-v2 offers to take its
-place: run it as usual (`./cryptbridge-v2 setup`, see [Setup](#setup)) and answer **yes** to *Take over the first
+On a server that runs the setup of the first CryptBridge, the setup of CryptCentral offers to take its
+place: run it as usual (`./cryptcentral setup`, see [Setup](#setup)) and answer **yes** to *Take over the first
 CryptBridge?*. Its user and host name become the answers. Then:
 
-1. **Every vault** goes into CryptBridge-v2 with its name, cloud sign-in and keys (from
+1. **Every vault** goes into CryptCentral with its name, cloud sign-in and keys (from
    `/etc/cryptbridge/rclone/N.conf`). The keys are checked in the cloud first; an empty or missing folder
    is refused too (the vault moved). If one vault fails, the first CryptBridge stays exactly as it was:
    fix the cause, run the setup again, and it goes on with the vaults not in yet.
@@ -378,11 +378,11 @@ CryptBridge?*. Its user and host name become the answers. Then:
 3. **Its services go**: the mount of every vault, WebDAV, the web player and its tools, the fail2ban rule,
    the tray icon, the desktop icons and the command `cryptbridge`. The folders `~/CryptBridge/NAME` go
    when they are empty (a file put there by hand keeps its folder).
-4. **The vaults that were on** are on here, in `~/CryptBridge-v2/NAME`.
+4. **The vaults that were on** are on here, in `~/CryptCentral/NAME`.
 5. **The same host name** with its certificate: the first CryptBridge's Caddyfile goes (the one from
-   before it comes back if there was one), CryptBridge-v2's site takes its place, and Caddy keeps
+   before it comes back if there was one), CryptCentral's site takes its place, and Caddy keeps
    renewing the certificate by itself. Web servers it had paused stay paused, and come back with the
-   uninstall of CryptBridge-v2.
+   uninstall of CryptCentral.
 6. Its cache `/var/cache/cryptbridge` goes once nothing waits in it. `/etc/cryptbridge` holds the
    cloud sign-ins and keys in rclone's form: the setup asks before deleting it (the default when every
    vault connected; if one did not, the default is to keep it); kept, it is renamed to
@@ -391,15 +391,15 @@ CryptBridge?*. Its user and host name become the answers. Then:
 Nothing in the clouds is touched. **Video players** such as Infuse: the streaming account of the first
 CryptBridge does not come along. Make an account on the page ([Accounts](#infuse-and-other-video-players))
 and change the share in the player: path `/dav`, the new name and password. **The web player
-(vault-player)** of the first CryptBridge is replaced by the page of CryptBridge-v2 itself; its files and
+(vault-player)** of the first CryptBridge is replaced by the page of CryptCentral itself; its files and
 accounts stay in `/var/www/vault-player` until you delete them. `/usr/local/bin/rclone` stays too.
 
-Answered **no**, both run side by side with **different host names**: CryptBridge-v2 adds one line to
-the old Caddyfile (`import /etc/caddy/cryptbridge-v2.caddy`). The old setup writes its Caddyfile anew
-when it runs and drops that line: run `sudo cryptbridge-v2-setup` once more afterwards.
+Answered **no**, both run side by side with **different host names**: CryptCentral adds one line to
+the old Caddyfile (`import /etc/caddy/cryptcentral.caddy`). The old setup writes its Caddyfile anew
+when it runs and drops that line: run `sudo cryptcentral-setup` once more afterwards.
 
 A first CryptBridge older than 0.9 (one vault only) is not taken over: run its setup once
-(`sudo cryptbridge setup`) so it updates its files, then the setup of CryptBridge-v2.
+(`sudo cryptbridge setup`) so it updates its files, then the setup of CryptCentral.
 
 **From the first CryptBridge to a new server:** take it over on the old server first, then
 [move](#moving-to-a-new-server).
@@ -407,16 +407,16 @@ A first CryptBridge older than 0.9 (one vault only) is not taken over: run its s
 ## What the setup does
 
 - **Packages:** `caddy` (only when it gets ports 80 and 443), `fuse3`, `ufw`, `fail2ban`, `curl`.
-- **The program:** `/usr/local/bin/cryptbridge-v2`, the newest release for the processor, checked against
-  `SHA256SUMS.txt` of the release. The setup itself: `/usr/local/sbin/cryptbridge-v2-setup`.
-- **Settings of the program** (`~/.config/cryptbridge-v2/cryptbridge-v2.ini` of the user; your other lines
+- **The program:** `/usr/local/bin/cryptcentral`, the newest release for the processor, checked against
+  `SHA256SUMS.txt` of the release. The setup itself: `/usr/local/sbin/cryptcentral-setup`.
+- **Settings of the program** (`~/.config/cryptcentral/cryptcentral.ini` of the user; your other lines
   stay): `openBrowser=false`, `remoteAddress=127.0.0.1:47824` (only on the server itself, reached
   through Caddy), `remoteHosts=` your host name, `trustProxy=true`, `ownerFromOtherDevices=true`. A start
   of the program with the user's desktop is switched off (the service runs it instead).
-- **The service** `cryptbridge-v2.service`: runs the program as the user, at boot and again after a crash,
+- **The service** `cryptcentral.service`: runs the program as the user, at boot and again after a crash,
   with the master password as an encrypted credential. It prints no key of the page into the journal.
-- **Caddy:** `/etc/caddy/cryptbridge-v2.caddy` with your host name, forwarding to the program. The
-  Caddyfile of the package is replaced (a copy stays as `Caddyfile.before-cryptbridge-v2`); a Caddyfile
+- **Caddy:** `/etc/caddy/cryptcentral.caddy` with your host name, forwarding to the program. The
+  Caddyfile of the package is replaced (a copy stays as `Caddyfile.before-cryptcentral`); a Caddyfile
   of your own gets one `import` line.
 - **Firewall (ufw):** ports 80 and 443 allowed. If ufw was off, it is switched on only after you agree,
   and the ports of SSH and remote desktop (xrdp, VNC) found on the server stay open.
@@ -428,12 +428,12 @@ A first CryptBridge older than 0.9 (one vault only) is not taken over: run its s
 - **Tries of strangers:** the start page says when somebody had the right password but not the code, got it right
   after many wrong tries, or tried 20 wrong ones and more. It only tells, nobody is blocked. What was counted is in
   `signin-tries.json` in the data folder (numbers and addresses, never a password), a month at most.
-- **fail2ban** watches the SSH sign-in of the server, nothing of CryptBridge-v2.
-- **Network for streaming:** `/etc/sysctl.d/90-cryptbridge-v2.conf` switches on BBR and keeps a
+- **fail2ban** watches the SSH sign-in of the server, nothing of CryptCentral.
+- **Network for streaming:** `/etc/sysctl.d/90-cryptcentral.conf` switches on BBR and keeps a
   connection at full speed after a pause (players ask for films in pieces). It changes only how the
   server sends; a congestion control of your own stays. Uninstall takes it back.
-- **Desktop** (only with one): three icons, a bookmark, no film thumbnails in `~/CryptBridge-v2`, the
-  tray icon (`~/.config/autostart/cryptbridge-v2-tray.desktop`); see
+- **Desktop** (only with one): three icons, a bookmark, no film thumbnails in `~/CryptCentral`, the
+  tray icon (`~/.config/autostart/cryptcentral-tray.desktop`); see
   [The desktop of the server](#the-desktop-of-the-server).
-- **Settings of the setup:** `/etc/cryptbridge-v2/settings` (the user, the host name and who serves the
+- **Settings of the setup:** `/etc/cryptcentral/settings` (the user, the host name and who serves the
   ports; no secrets).

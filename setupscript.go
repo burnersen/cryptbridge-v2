@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -13,23 +13,23 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/burnersen/cryptbridge-v2/linux"
+	"github.com/burnersen/CryptCentral/linux"
 )
 
 // The setup of a Linux server is a shell script (linux/setup.sh) that the
 // program carries inside (package linux), so one downloaded file sets up a
 // server:
 //
-//	./cryptbridge-v2 setup               a downloaded file: its own script, it installs itself
-//	cryptbridge-v2 setup [COMMAND]       the installed program: the installed setup, as before
-//	cryptbridge-v2 setup-script          prints the script (to read it, or bash -x for a look)
+//	./cryptcentral setup               a downloaded file: its own script, it installs itself
+//	cryptcentral setup [COMMAND]       the installed program: the installed setup, as before
+//	cryptcentral setup-script          prints the script (to read it, or bash -x for a look)
 //
-// The script gets the file of this program through CB2_BINARY and installs
-// it instead of downloading one, and installs itself as cryptbridge-v2-setup
-// (the update helper of the page and "sudo cryptbridge-v2-setup" use it).
+// The script gets the file of this program through CC_BINARY and installs
+// it instead of downloading one, and installs itself as cryptcentral-setup
+// (the update helper of the page and "sudo cryptcentral-setup" use it).
 
 // binInstalled is where the setup puts the program (BIN_PATH of setup.sh).
-const binInstalled = "/usr/local/bin/cryptbridge-v2"
+const binInstalled = "/usr/local/bin/cryptcentral"
 
 // programFile is the real path of this program's file.
 func programFile() (string, error) {
@@ -65,9 +65,9 @@ func useBuiltInSetup(exe, installed string) bool {
 // is not root, with the program file and the SSH port (sudo drops both from
 // the environment; setup.sh keeps the port open in the firewall).
 func setupCommandLine(script, exe string, euid int, sshConnection string, args []string) []string {
-	env := []string{"CB2_BINARY=" + exe}
+	env := []string{"CC_BINARY=" + exe}
 	if f := strings.Fields(sshConnection); len(f) == 4 {
-		env = append(env, "CB2_SSH_PORT="+f[3])
+		env = append(env, "CC_SSH_PORT="+f[3])
 	}
 	line := append([]string{"env"}, env...)
 	line = append(line, "bash", script)

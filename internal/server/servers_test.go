@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -54,7 +54,7 @@ func TestOtherServers(t *testing.T) {
 func TestProblemReport(t *testing.T) {
 	p, _ := vaultPage(t)
 	code, body := p.get("/api/report")
-	if code != http.StatusOK || !strings.Contains(string(body), "CryptBridge-v2 problem report") || !strings.Contains(string(body), "apiReport") {
+	if code != http.StatusOK || !strings.Contains(string(body), "CryptCentral problem report") || !strings.Contains(string(body), "apiReport") {
 		t.Fatalf("report: %d %s", code, body)
 	}
 }

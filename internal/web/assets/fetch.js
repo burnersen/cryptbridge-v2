@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -14,7 +14,7 @@
 
 const Fetch = (() => {
   const { h, get, post, toast, openDialog, closeDialog, busy, showError, date } = UI;
-  const EXTENSION = "https://github.com/burnersen/cryptbridge-v2/releases/latest";
+  const EXTENSION = "https://github.com/burnersen/CryptCentral/releases/latest";
   const err2text = (err) => T(err.msg || "Something went wrong.", err.args);
 
   // load asks for addresses, shows what is there (title, length, size, the
@@ -331,7 +331,7 @@ const Fetch = (() => {
       h("h2", { text: T("Portal logins") }),
       site ? h("p", { class: "note", text: T("{site} wants a login for this video. Add its cookies here, then load the video again.", { site }) }) : null,
       h("p", { class: "muted", text: T("For videos you only see when logged in. Load or paste the cookies of the portal here, in the form your browser extension gives them: cookies.txt (Netscape), JSON, header string or cURL. They are kept in the keyring behind the master password, are given only to the downloads of this program, and are never shown again.") }),
-      h("p", { class: "muted" }, T("The browser extension of CryptBridge-v2 makes the cookies.txt with one click:"), " ",
+      h("p", { class: "muted" }, T("The browser extension of CryptCentral makes the cookies.txt with one click:"), " ",
         h("a", { href: EXTENSION, target: "_blank", rel: "noopener noreferrer", text: T("download it") })),
       // An account in the home network without HTTPS (0.50): say what that means, once, here.
       UI.mode.remote && location.protocol === "http:" ? h("p", { class: "note", text: T("This page is open without HTTPS, so the cookies go through your network unencrypted. Add them only in a network you trust.") }) : null,

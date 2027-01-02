@@ -13,17 +13,17 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
+	"github.com/burnersen/CryptCentral/internal/rcloneconf"
 )
 
 // ExportFormat names the file, so another file is not taken for one.
-const ExportFormat = "cryptbridge-v2-export"
+const ExportFormat = "cryptcentral-export"
 
 const exportVersion = 1
 
 // Errors of an export file the caller turns into words.
 var (
-	ErrNotExport       = errors.New("this is no export file of CryptBridge-v2")
+	ErrNotExport       = errors.New("this is no export file of CryptCentral")
 	ErrNewerExport     = errors.New("the export file was made by a newer version")
 	ErrWrongExportPass = errors.New("wrong password of the export file")
 )

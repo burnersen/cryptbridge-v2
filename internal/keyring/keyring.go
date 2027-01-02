@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -34,12 +34,12 @@ import (
 
 	"golang.org/x/crypto/argon2"
 
-	"github.com/burnersen/cryptbridge-v2/internal/access"
-	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
-	"github.com/burnersen/cryptbridge-v2/internal/folderid"
-	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
-	"github.com/burnersen/cryptbridge-v2/internal/tuning"
-	"github.com/burnersen/cryptbridge-v2/internal/vault"
+	"github.com/burnersen/CryptCentral/internal/access"
+	"github.com/burnersen/CryptCentral/internal/atomicfile"
+	"github.com/burnersen/CryptCentral/internal/folderid"
+	"github.com/burnersen/CryptCentral/internal/rcloneconf"
+	"github.com/burnersen/CryptCentral/internal/tuning"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
 // Argon2id parameters, after the second recommendation of RFC 9106
@@ -372,7 +372,7 @@ func (k *Keyring) subKey(label string) []byte {
 	defer k.mu.Unlock()
 	h := sha256.New()
 	h.Write(k.key)
-	h.Write([]byte("cryptbridge-v2/" + label))
+	h.Write([]byte("cryptcentral/" + label))
 	return h.Sum(nil)
 }
 

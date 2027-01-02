@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -89,7 +89,7 @@ func Defaults() Settings {
 	e := kern.Standard()
 	return Settings{
 		Codec:       e.Codec,
-		Container:   ContainerMP4, // the user's choice for CryptBridge-v2 (MP4 plays everywhere)
+		Container:   ContainerMP4, // the user's choice for CryptCentral (MP4 plays everywhere)
 		VMAF:        e.ZielVMAF,
 		VMAFLow:     e.ZielVMAFPerzentil,
 		MinSaving:   e.MindestErsparnisProzent,

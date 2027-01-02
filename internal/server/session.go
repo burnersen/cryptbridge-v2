@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -22,7 +22,7 @@ import (
 // Sessions are kept as SHA-256 only (kit S14) and only in memory: a
 // restart of the program always asks for the master password.
 
-const sessionCookie = "cb2_session"
+const sessionCookie = "cc_session"
 
 type sessions struct {
 	mu       sync.Mutex

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -25,7 +25,7 @@ type appPaths struct {
 
 // homeEnv moves everything below one folder. Tests set it; users may set it
 // too, to keep the program's files on another drive.
-const homeEnv = "CRYPTBRIDGE_V2_HOME"
+const homeEnv = "CRYPTCENTRAL_HOME"
 
 // portableMarker: an empty file of this name next to the exe keeps all
 // files next to the exe (USB stick, no traces on the PC).
@@ -67,7 +67,7 @@ func defaultPaths() (appPaths, error) {
 		LogFile:    filepath.Join(state, appID, appID+".log"),
 		DataDir:    filepath.Join(state, appID),
 	}
-	// Drives go where people look for them: ~/CryptBridge-v2/NAME.
+	// Drives go where people look for them: ~/CryptCentral/NAME.
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		p.MountDir = filepath.Join(home, appName)
 	}

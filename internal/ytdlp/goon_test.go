@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -172,15 +172,15 @@ func TestCalled(t *testing.T) {
 	}
 }
 
-// With the real yt-dlp (CRYPTBRIDGE_V2_TEST_YTDLP) and FFmpeg: a film whose
+// With the real yt-dlp (CRYPTCENTRAL_TEST_YTDLP) and FFmpeg: a film whose
 // picture and sound come in many parts is ended in the middle and goes on,
 // without loading again what is there, and is whole. The sound alone, and
 // the subtitles.
 func TestGoOnWithRealYtDlp(t *testing.T) {
-	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_YTDLP")
+	exe := os.Getenv("CRYPTCENTRAL_TEST_YTDLP")
 	ff, err := exec.LookPath("ffmpeg")
 	if exe == "" || err != nil {
-		t.Skip("needs CRYPTBRIDGE_V2_TEST_YTDLP and FFmpeg")
+		t.Skip("needs CRYPTCENTRAL_TEST_YTDLP and FFmpeg")
 	}
 	t.Setenv("no_proxy", "127.0.0.1")
 	site := t.TempDir()

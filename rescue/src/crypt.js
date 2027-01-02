@@ -1,8 +1,8 @@
-// CryptBridge (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Opens rclone crypt vaults without rclone and without CryptBridge: a
+// Opens rclone crypt vaults without rclone and without CryptCentral: a
 // second, independent reading of the format rclone documents at
 // https://rclone.org/crypt/#file-formats. It only ever reads.
 //

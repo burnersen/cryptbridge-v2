@@ -1,19 +1,19 @@
 <div align="center">
 
-# 🔐 CryptBridge-v2
+# 🔐 CryptCentral
 
 ### Your encrypted vaults, wherever they are, in your browser.
 
-**CryptBridge-v2** opens [rclone crypt](https://rclone.org/crypt/) vaults on your PC, in the folder of a cloud app (pCloud Drive, MEGA, a network drive) or directly in a cloud, and lets you watch, listen and look at your files in the browser. One program for Windows and Linux, nothing to install.
+**CryptCentral** opens [rclone crypt](https://rclone.org/crypt/) vaults on your PC, in the folder of a cloud app (pCloud Drive, MEGA, a network drive) or directly in a cloud, and lets you watch, listen and look at your files in the browser. One program for Windows and Linux, nothing to install.
 
-[![CI](https://github.com/burnersen/cryptbridge-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/burnersen/cryptbridge-v2/actions/workflows/ci.yml)
+[![CI](https://github.com/burnersen/CryptCentral/actions/workflows/ci.yml/badge.svg)](https://github.com/burnersen/CryptCentral/actions/workflows/ci.yml)
 [![Windows x64 | ARM64](https://img.shields.io/badge/Windows-10%2F11%20x64%20%7C%20ARM64-0078D6?logo=windows)](#-requirements)
 [![Linux](https://img.shields.io/badge/Linux-x86__64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)](#-requirements)
 [![Made with Go](https://img.shields.io/badge/Made%20with-Go-00ADD8?logo=go)](#-building-it-yourself)
 [![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](#-license)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/burnersen)
 
-**[⬇️ Download the latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest)** · **[☕ Buy me a coffee](https://ko-fi.com/burnersen)**
+**[⬇️ Download the latest release](https://github.com/burnersen/CryptCentral/releases/latest)** · **[☕ Buy me a coffee](https://ko-fi.com/burnersen)**
 
 <sub>🇩🇪 Auf Deutsch: [README.de.md](README.de.md)</sub>
 
@@ -25,7 +25,7 @@
 
 > ✅ **Tested in real use.** The author has it running all the time on Windows and on a root server with Ubuntu and an XFCE desktop, reached at a subdomain of a private domain over HTTPS (Caddy with a certificate from Let's Encrypt), and both run smoothly. Not tried on a real device yet: Windows on ARM64, reports are welcome.
 >
-> CryptBridge-v2 is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) and vault-player and can do everything both can. Both programs use the same vaults, so you can switch back at any time.
+> CryptCentral is the successor of [CryptBridge](https://github.com/burnersen/CryptBridge) and vault-player and can do everything both can. Both programs use the same vaults, so you can switch back at any time.
 
 > ⚠️ **Keep your keys.** Without the password and the salt of a vault, nobody can open it again. Print the emergency sheet of every vault (vault menu ⋯ > *Emergency sheet*).
 
@@ -33,18 +33,18 @@
 
 ## ⚡ 30 seconds, no manual
 
-1. Windows: download [`cryptbridge-v2.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2.exe) and start it. Linux: the [one command](#linux-desktop) below.
+1. Windows: download [`cryptcentral.exe`](https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral.exe) and start it. Linux: the [one command](#linux-desktop) below.
 2. Your browser opens the page of the program.
 3. Choose a master password. The card *First steps* on the start page takes you through the rest: where your vault is (on the PC, in the folder of a cloud app or directly in a cloud), then its password and salt. Done.
 4. The card then ticks off what is still worth doing: keep the emergency sheet, your own app for the cloud (Google Drive needs one, for pCloud and Dropbox it is recommended; the guide on the page shows every step), and if you like a drive and accounts for other devices. Closed with ×, it comes back under *Menu > First steps*.
 
 ## 📦 Installation
 
-The program is one file for every system, and its page in the browser does the rest. On Linux the same file also installs itself into the start menu or sets up a whole server. All files are on the page of the [latest release](https://github.com/burnersen/cryptbridge-v2/releases/latest).
+The program is one file for every system, and its page in the browser does the rest. On Linux the same file also installs itself into the start menu or sets up a whole server. All files are on the page of the [latest release](https://github.com/burnersen/CryptCentral/releases/latest).
 
 ### Windows
 
-1. Download [`cryptbridge-v2.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2.exe) (on a Windows PC with an ARM processor: [`cryptbridge-v2-arm64.exe`](https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-arm64.exe)) and put it where it may stay, for example a folder `CryptBridge-v2` in your documents.
+1. Download [`cryptcentral.exe`](https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral.exe) (on a Windows PC with an ARM processor: [`cryptcentral-arm64.exe`](https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-arm64.exe)) and put it where it may stay, for example a folder `CryptCentral` in your documents.
 2. Double-click it. If [SmartScreen warns](#smartscreen): *More info*, then *Run anyway*. Your browser opens the page.
 3. Choose a master password and add your first vault.
 
@@ -52,25 +52,25 @@ Good to know: *Menu > Settings > Start with the computer* brings it back after e
 
 ### Linux (desktop)
 
-One command, without sudo: it downloads the program for your processor (x86_64 or ARM64), puts it into `~/.local/bin`, adds *CryptBridge-v2* with its icon to the start menu and starts it.
+One command, without sudo: it downloads the program for your processor (x86_64 or ARM64), puts it into `~/.local/bin`, adds *CryptCentral* with its icon to the start menu and starts it.
 
 ```bash
-curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 install
+curl -fsSLo cryptcentral https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-$(uname -m) && chmod +x cryptcentral && ./cryptcentral install
 ```
 
-Your browser opens the page: choose a master password and add your first vault. From then on, start it from the start menu (or `cryptbridge-v2` in a terminal); *Menu > Settings > Start with the computer* brings it back after every restart. For vaults as folders (*Connect as drive*) the system needs FUSE 3: `sudo apt install fuse3`. To undo: `cryptbridge-v2 uninstall` (your keyring, settings and vaults stay).
+Your browser opens the page: choose a master password and add your first vault. From then on, start it from the start menu (or `cryptcentral` in a terminal); *Menu > Settings > Start with the computer* brings it back after every restart. For vaults as folders (*Connect as drive*) the system needs FUSE 3: `sudo apt install fuse3`. To undo: `cryptcentral uninstall` (your keyring, settings and vaults stay).
 
-Only want to try it, without installing? Leave out `install`: `./cryptbridge-v2` starts it from where it is, and deleting the file removes it.
+Only want to try it, without installing? Leave out `install`: `./cryptcentral` starts it from where it is, and deleting the file removes it.
 
 ### Linux server (Ubuntu or Debian)
 
 One command sets up everything: the program as a service, HTTPS at a host name of your own (Caddy), the firewall and fail2ban. You need a host name that points to the server. The program carries its setup, so it is the same file as on a desktop.
 
 ```bash
-curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m) && chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
+curl -fsSLo cryptcentral https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-$(uname -m) && chmod +x cryptcentral && ./cryptcentral setup
 ```
 
-The setup asks a few questions (the user, the host name, the master password) and ends with the address of your page. Open it in the browser of your PC, sign in with the master password and add your vaults and clouds there. The downloaded file is installed as `/usr/local/bin/cryptbridge-v2` and removed from where it was. Running the setup again (`sudo cryptbridge-v2-setup`) changes or updates it and keeps everything; `sudo cryptbridge-v2-setup uninstall` removes it again (vaults and keyring stay). Step by step: [Linux server](docs/linux-server.md).
+The setup asks a few questions (the user, the host name, the master password) and ends with the address of your page. Open it in the browser of your PC, sign in with the master password and add your vaults and clouds there. The downloaded file is installed as `/usr/local/bin/cryptcentral` and removed from where it was. Running the setup again (`sudo cryptcentral-setup`) changes or updates it and keeps everything; `sudo cryptcentral-setup uninstall` removes it again (vaults and keyring stay). Step by step: [Linux server](docs/linux-server.md).
 
 **Which server?** A small VPS should be enough for everything except converting: streaming, managing files, repacking between MKV and MP4, cutting and repairing videos. The picture is only passed on or copied there, not computed anew; new files only need free disk space for the film. Converting to H.265 or AV1 is the one exception: it needs all the power of the processor for hours, and on a VPS you share that processor with others. For that take a root server with cores of its own, or let your PC do it. The author's root server is at netcup and runs very well with it.
 
@@ -108,7 +108,7 @@ You need Go (the version in [`go.mod`](go.mod)).
 
 ```
 go test ./...
-go build -tags cmount -o cryptbridge-v2.exe .
+go build -tags cmount -o cryptcentral.exe .
 ```
 
 On Windows the tag `cmount` brings rclone's WinFsp mount for drive letters. Build it without cgo (`set CGO_ENABLED=0`, the default when no C compiler is installed): with cgo it would need WinFsp's headers. Linux builds need no tag.
@@ -121,6 +121,6 @@ GPL-3.0-only, see [LICENSE](LICENSE). Free to use, at home and at work. What is 
 
 ## 💬 Feedback, support and disclaimer
 
-Found a bug or have an idea? [Open an issue](https://github.com/burnersen/cryptbridge-v2/issues) and attach a problem report (*Menu > Updates > Save a problem report*, details in the [full guide](MANUAL.md#-feedback)). If it keeps your films playing, you can [buy me a coffee on Ko-fi](https://ko-fi.com/burnersen). ☕
+Found a bug or have an idea? [Open an issue](https://github.com/burnersen/CryptCentral/issues) and attach a problem report (*Menu > Updates > Save a problem report*, details in the [full guide](MANUAL.md#-feedback)). If it keeps your films playing, you can [buy me a coffee on Ko-fi](https://ko-fi.com/burnersen). ☕
 
 Provided "as is", without any warranty, at your own risk. As far as the law allows, the author is not liable for damages or data loss. See sections 15 and 16 of the [license](LICENSE).

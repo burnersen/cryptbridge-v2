@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -7,8 +7,8 @@ package main
 // The export and import of vaults in a terminal (0.30), for a server
 // without a browser:
 //
-//	cryptbridge-v2 vault export FILE [NAME ...]   the vaults (all when no name) into FILE
-//	cryptbridge-v2 vault import FILE              the vaults of FILE into this program
+//	cryptcentral vault export FILE [NAME ...]   the vaults (all when no name) into FILE
+//	cryptcentral vault import FILE              the vaults of FILE into this program
 //
 // The program does the work (app/export.go); the terminal only asks for
 // the passwords, without showing them.
@@ -20,8 +20,8 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
-	"github.com/burnersen/cryptbridge-v2/internal/control"
+	"github.com/burnersen/CryptCentral/internal/atomicfile"
+	"github.com/burnersen/CryptCentral/internal/control"
 )
 
 // readSecret reads a password without showing it; from a pipe (tests,

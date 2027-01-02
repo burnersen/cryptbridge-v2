@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -7,8 +7,8 @@ package server
 import (
 	"net/http"
 
-	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/cleanname"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // maxNameFilter: the longest filter list the settings take, in bytes.

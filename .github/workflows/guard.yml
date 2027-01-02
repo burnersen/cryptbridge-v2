@@ -40,7 +40,7 @@ jobs:
       GOTOOLCHAIN: local
       GUARD_DRY: ${{ inputs.dry_run == true }}
       GUARD_SIMULATE: ${{ inputs.simulate == true }}
-      GUARD_NAME: CryptBridge-v2
+      GUARD_NAME: CryptCentral
       GUARD_LANG: en
       GUARD_MODULES: .
       GUARD_GO: gomod

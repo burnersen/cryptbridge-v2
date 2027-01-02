@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/control"
-	"github.com/burnersen/cryptbridge-v2/internal/report"
+	"github.com/burnersen/CryptCentral/internal/control"
+	"github.com/burnersen/CryptCentral/internal/report"
 )
 
 // report writes the problem report into the current folder (else the home
@@ -47,7 +47,7 @@ func (c *cli) report(paths appPaths) error {
 		file = abs
 	}
 	c.out.OK(c.t("Problem report saved: ", "Fehlerbericht gespeichert: ") + file)
-	c.out.Info(c.t("Names of files, folders, clouds and accounts, addresses and paths are taken out. Read it, then attach it to an issue: https://github.com/burnersen/cryptbridge-v2/issues",
-		"Namen von Dateien, Ordnern, Clouds und Konten, Adressen und Pfade sind herausgenommen. Lies ihn durch und häng ihn dann an ein Issue: https://github.com/burnersen/cryptbridge-v2/issues"))
+	c.out.Info(c.t("Names of files, folders, clouds and accounts, addresses and paths are taken out. Read it, then attach it to an issue: https://github.com/burnersen/CryptCentral/issues",
+		"Namen von Dateien, Ordnern, Clouds und Konten, Adressen und Pfade sind herausgenommen. Lies ihn durch und häng ihn dann an ein Issue: https://github.com/burnersen/CryptCentral/issues"))
 	return nil
 }

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -20,7 +20,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const repo = path.join(__dirname, "..", "..", "..");
-const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cb2-windows-")));
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cc-windows-")));
 const pictures = process.argv[2] || "";
 const port = 32800 + process.pid % 350 * 2; // below the ports the system hands out
 const base = `http://127.0.0.1:${port}/`;
@@ -511,15 +511,15 @@ async function phone(page) {
 }
 
 async function run() {
-  const home = path.join(root, "home"), exe = path.join(root, "cryptbridge-v2");
+  const home = path.join(root, "home"), exe = path.join(root, "cryptcentral");
   if (pictures) fs.mkdirSync(pictures, { recursive: true });
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
   fs.mkdirSync(home);
   for (const d of ["A/Sub", "B", "Long"]) fs.mkdirSync(path.join("/", mine, d), { recursive: true });
   for (const n of ["A/One.txt", "A/Two.txt", "A/Three.txt", "A/Film.mkv", "B/There.txt"]) fs.writeFileSync(path.join("/", mine, n), "x");
   for (let i = 1; i <= 120; i++) fs.writeFileSync(path.join("/", mine, "Long", `Note ${String(i).padStart(3, "0")}.txt`), "x");
-  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${port}\n`);
-  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+  fs.writeFileSync(path.join(home, "CryptCentral.ini"), `port = ${port}\n`);
+  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTCENTRAL_HOME: home } });
   const browser = await chromium.launch();
   try {
     const url = await new Promise((resolve, reject) => {

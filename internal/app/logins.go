@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/keyring"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
-	"github.com/burnersen/cryptbridge-v2/internal/ytdlp"
+	"github.com/burnersen/CryptCentral/internal/keyring"
+	"github.com/burnersen/CryptCentral/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/ytdlp"
 )
 
 // Portal logins: the cookies of video portals (a cookies.txt), for videos
@@ -50,7 +50,7 @@ func (a *App) SaveLogins(text, site string) (names []string, needSite bool, err 
 	}
 	sites := ytdlp.ParseCookies(text)
 	if len(sites) == 0 {
-		return nil, false, userr.New(http.StatusUnprocessableEntity, "No cookies found.", "Copy them again, for example with the browser extension of CryptBridge-v2 or with Cookie-Editor (JSON, Netscape or header string).")
+		return nil, false, userr.New(http.StatusUnprocessableEntity, "No cookies found.", "Copy them again, for example with the browser extension of CryptCentral or with Cookie-Editor (JSON, Netscape or header string).")
 	}
 	now, agent := time.Now().Unix(), ytdlp.CookieAgent(text)
 	err = k.Update(func(d *keyring.Data) error {

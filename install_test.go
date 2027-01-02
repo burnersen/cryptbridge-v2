@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/burnersen/cryptbridge-v2/internal/control"
-	"github.com/burnersen/cryptbridge-v2/linux"
+	"github.com/burnersen/CryptCentral/internal/control"
+	"github.com/burnersen/CryptCentral/linux"
 )
 
 func TestSetupIsBuiltIn(t *testing.T) {
@@ -43,22 +43,22 @@ func TestBuiltInSetupRuns(t *testing.T) {
 	if runtime.GOOS == "windows" || err != nil {
 		t.Skip("no bash here")
 	}
-	script := filepath.Join(t.TempDir(), "cryptbridge-v2-setup.sh")
+	script := filepath.Join(t.TempDir(), "cryptcentral-setup.sh")
 	if err := os.WriteFile(script, linux.Setup, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	out, err := exec.Command(bash, script, "help").CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "./cryptbridge-v2 setup move FILE") {
+	if err != nil || !strings.Contains(string(out), "./cryptcentral setup move FILE") {
 		t.Fatalf("help of the built-in setup: %v\n%s", err, out)
 	}
 	// What the setup starts the script with: the program file, and the SSH
 	// port that sudo would drop.
-	line := setupCommandLine(script, "/home/me/cryptbridge-v2", 1000, "192.0.2.1 50000 192.0.2.2 2222", []string{"move", "f.tar"})
-	want := "sudo env CB2_BINARY=/home/me/cryptbridge-v2 CB2_SSH_PORT=2222 bash " + script + " move f.tar"
+	line := setupCommandLine(script, "/home/me/cryptcentral", 1000, "192.0.2.1 50000 192.0.2.2 2222", []string{"move", "f.tar"})
+	want := "sudo env CC_BINARY=/home/me/cryptcentral CC_SSH_PORT=2222 bash " + script + " move f.tar"
 	if got := strings.Join(line, " "); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if got := strings.Join(setupCommandLine(script, "/x", 0, "", nil), " "); got != "env CB2_BINARY=/x bash "+script {
+	if got := strings.Join(setupCommandLine(script, "/x", 0, "", nil), " "); got != "env CC_BINARY=/x bash "+script {
 		t.Fatalf("as root: %s", got)
 	}
 }
@@ -68,8 +68,8 @@ func TestWhichSetupRuns(t *testing.T) {
 		exe, installed string
 		builtIn        bool
 	}{
-		{"/home/me/cryptbridge-v2", "", true},
-		{"/home/me/cryptbridge-v2", setupInstalled, true}, // a new download updates
+		{"/home/me/cryptcentral", "", true},
+		{"/home/me/cryptcentral", setupInstalled, true}, // a new download updates
 		{binInstalled, "", true},
 		{binInstalled, setupInstalled, false},
 	} {
@@ -81,8 +81,8 @@ func TestWhichSetupRuns(t *testing.T) {
 
 func TestDownloadIsMovedIntoPlace(t *testing.T) {
 	dir := t.TempDir()
-	download := filepath.Join(dir, "Downloads", "cryptbridge-v2")
-	bin := filepath.Join(dir, ".local", "bin", "cryptbridge-v2")
+	download := filepath.Join(dir, "Downloads", "cryptcentral")
+	bin := filepath.Join(dir, ".local", "bin", "cryptcentral")
 	write := func(path, text string) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -124,14 +124,14 @@ func TestStartMenuEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Bin != filepath.Join(home, ".local", "bin", "cryptbridge-v2") ||
-		p.Entry != filepath.Join(home, ".local", "share", "applications", "cryptbridge-v2.desktop") {
+	if p.Bin != filepath.Join(home, ".local", "bin", "cryptcentral") ||
+		p.Entry != filepath.Join(home, ".local", "share", "applications", "cryptcentral.desktop") {
 		t.Fatalf("%+v", p)
 	}
-	p.Bin = `/home/a "b"/$x/cryptbridge-v2`
+	p.Bin = `/home/a "b"/$x/cryptcentral`
 	entry := startMenuEntry(p)
-	for _, want := range []string{"[Desktop Entry]\n", "Type=Application\n", "Name=CryptBridge-v2\n",
-		`Exec="/home/a \"b\"/\$x/cryptbridge-v2"` + "\n", "Icon=" + p.Icon + "\n", "Terminal=false\n", installMark + "\n"} {
+	for _, want := range []string{"[Desktop Entry]\n", "Type=Application\n", "Name=CryptCentral\n",
+		`Exec="/home/a \"b\"/\$x/cryptcentral"` + "\n", "Icon=" + p.Icon + "\n", "Terminal=false\n", installMark + "\n"} {
 		if !strings.Contains(entry, want) {
 			t.Errorf("missing %q in\n%s", want, entry)
 		}
@@ -170,7 +170,7 @@ func TestDesktopUninstall(t *testing.T) {
 	if err := writeStartMenu(p); err != nil {
 		t.Fatal(err)
 	}
-	keyring := filepath.Join(home, ".config", "cryptbridge-v2", "keep.txt")
+	keyring := filepath.Join(home, ".config", "cryptcentral", "keep.txt")
 	if err := os.MkdirAll(filepath.Dir(keyring), 0o700); err != nil {
 		t.Fatal(err)
 	}

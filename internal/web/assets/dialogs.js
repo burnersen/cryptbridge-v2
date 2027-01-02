@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -350,7 +350,7 @@ const Dialogs = (() => {
     const row = (k, val) => [h("dt", { text: k }), h("dd", { text: val || "-" })];
     openDialog([
       h("h2", { text: T("Emergency sheet: {name}", { name: v.name }) }),
-      h("p", { text: T("Print it or write it down and keep it safe, away from the computer. With these values the vault opens in CryptBridge-v2, the first CryptBridge or plain rclone, also without this computer.") }),
+      h("p", { text: T("Print it or write it down and keep it safe, away from the computer. With these values the vault opens in CryptCentral, the first CryptBridge or plain rclone, also without this computer.") }),
       h("div", { class: "sheet" }, h("dl", {},
         row(T("Vault"), v.name), row(T("Folder"), v.where),
         row(T("Password"), password), row(T("Salt (password2)"), salt || T("none")),
@@ -359,7 +359,7 @@ const Dialogs = (() => {
         row(T("Made"), new Date().toLocaleString(I18N.lang())))),
       h("p", { class: "hint", text: T("rclone: rclone config create myvault crypt remote=\"{where}\" password=\"...\" password2=\"...\" --obscure", { where: loc.remote ? loc.remote + ":" + loc.path : loc.path || v.where }) }),
       h("p", { class: "hint no-print", text: T("The rescue file is a web page that opens a vault in any browser with these values, without this program and without rclone. Save it now and keep a copy with your backups.") }),
-      buttons(h("a", { class: "ghost no-print", href: "/api/rescue", download: "CryptBridge-Rescue.html", text: T("Save the rescue file") }),
+      buttons(h("a", { class: "ghost no-print", href: "/api/rescue", download: "CryptCentral-Rescue.html", text: T("Save the rescue file") }),
         h("button", { type: "button", class: "ghost no-print", text: T("Print"), onclick: () => window.print() }), cancel(T("Close"))),
     ]);
   }
@@ -768,7 +768,7 @@ const Dialogs = (() => {
         await post("/api/master/change", { old: oldPw.value, new: newPw.value });
         oldPw.value = newPw.value = newPw2.value = "";
         if (document.body.classList.contains("service")) {
-          showError(pwErr, { msg: "Master password changed. This server still opens itself with the old one after a restart.", hint: "On the server, run: sudo cryptbridge-v2-setup master" });
+          showError(pwErr, { msg: "Master password changed. This server still opens itself with the old one after a restart.", hint: "On the server, run: sudo cryptcentral-setup master" });
         } else toast(T("Master password changed."));
       } catch (err) { showError(pwErr, err); }
     }));
@@ -790,7 +790,7 @@ const Dialogs = (() => {
       field(T("Lock the page after"), lock, T("Only the page locks: films keep playing, the vaults stay open. Unlock with the master password.")),
       auto.supported ? h("label", { class: "check" }, autostart, h("span", { text: T("Start with the computer (waits in the tray)") })) : null,
       auto.supported ? h("p", { class: "hint", text: T("After a restart the program waits in the tray, locked. Click its icon to open the page.") }) : null,
-      withUs.supported ? h("label", { class: "check" }, explorer, h("span", { text: T("\"Open with CryptBridge-v2\" in the menu of the Windows Explorer") })) : null,
+      withUs.supported ? h("label", { class: "check" }, explorer, h("span", { text: T("\"Open with CryptCentral\" in the menu of the Windows Explorer") })) : null,
       withUs.supported ? h("p", { class: "hint", text: T("For a file, a folder or a drive. Windows 11 shows it under \"Show more options\". Switch it off before you delete the program.") }) : null,
       h("div", { class: "grid2" }, field(T("Look"), theme), field(T("Language"), lang)),
       h("div", { class: "grid2" }, field(T("Uploads at the same time"), parallel), field(T("Upload speed in MB/s"), speed)),
@@ -1141,7 +1141,7 @@ const Dialogs = (() => {
   }
 
   function importVaults() {
-    const file = h("input", { type: "file", accept: ".cb2export,application/json,application/octet-stream", required: true });
+    const file = h("input", { type: "file", accept: ".ccexport,application/json,application/octet-stream", required: true });
     const pass = h("input", { type: "password", autocomplete: "off", required: true });
     const errBox = h("div", { class: "error-box", hidden: true });
     const listBox = h("div", { class: "choices" });

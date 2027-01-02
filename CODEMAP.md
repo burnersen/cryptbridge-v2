@@ -1,6 +1,6 @@
 # Code map
 
-Where things are in CryptBridge-v2, by topic. It is written for AI assistants (and for anyone new to the code): read this file, then open **only** the files of the topic at hand, instead of reading the whole repository. The rules of the project are in `CLAUDE.md`; this file only says where to look.
+Where things are in CryptCentral, by topic. It is written for AI assistants (and for anyone new to the code): read this file, then open **only** the files of the topic at hand, instead of reading the whole repository. The rules of the project are in `CLAUDE.md`; this file only says where to look.
 
 Keep it current: a new file, package or page script gets its line here in the same commit. `TestCodeMapNamesEveryPart` (`codemap_test.go`) fails when a package, a file of `internal/server` or a script of the page is missing here.
 
@@ -42,7 +42,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | The open folder as a window: frame, bar of the places, last line, menus from the bottom | | `window.js` (`Win`), `style.css` (its last part, "The open folder as a window"), `look.js` (`html.phone`, `html.pane`), `index.html` (`#folder-view`, `#row-menu`) | `internal/web/test/windows.browser.js` |
 | Menus: closing, placing, the right button; the size of the rows and all around them | | `menus.js` (`Menus`), `context.js` (`Context`), `look.js` (`dense`, `slider`), the last two parts of `style.css` | `internal/web/test/windows.browser.js` (`menus`, `size`) |
 | Two windows side by side | `internal/server/server.go` (`securityHeaders`: the page may be a frame of itself) | `panes.js`, `files.js` (`sendTo`, `follow`, `fromBeside`), `app.js` (`showTwo`) | `internal/web/test/windows.browser.js` |
-| "Open with CryptBridge-v2" in the Explorer | `internal/openwith/*` (the registry), `main.go` (`-open`, `pageAt`), `internal/app/localpath.go` (`Find`), `internal/server/local.go` (`apiFind`, `apiSetOpenWith`) | `app.js` (`takeWanted`, `openWanted`), `dialogs.js` (`settings`) | `openwith_windows_test.go`, `places_test.go` (`TestLocalPrograms`), `windows.browser.js` (`opened`) |
+| "Open with CryptCentral" in the Explorer | `internal/openwith/*` (the registry), `main.go` (`-open`, `pageAt`), `internal/app/localpath.go` (`Find`), `internal/server/local.go` (`apiFind`, `apiSetOpenWith`) | `app.js` (`takeWanted`, `openWanted`), `dialogs.js` (`settings`) | `openwith_windows_test.go`, `places_test.go` (`TestLocalPrograms`), `windows.browser.js` (`opened`) |
 | Keyboard shortcuts | | `keys.js` (the list), `app.js` (`keys`), `browse.js` (`step`), `files.js`, `player.js`, `picture.js`, `cut.js` (`key`) | every new key gets its line in `keys.js` |
 | Cloud connections, own apps, sign in | `internal/rcloneconf/*` (`services.go` the app table, `mega.go`, `signinlink.go`), `internal/app/remotes.go`, `cloudapps.go`, `asks.go`, `mega.go`, `remotespace.go`, `internal/server/signinaway.go` | `dialogs.js`, `cloudapps.js` | `asks_test.go`, `signinaway_test.go`, `docs/own-apps.md` |
 | Opened vault: listing, reading, changes | `internal/drive/drive.go`, `files.go`, `zip.go`, `sizes.go`, `notify.go`, `notrash.go`, `partial.go`, `trash.go`, `openonce.go`, `plain.go`, `disk.go`, `pieces.go`, `reading.go`, `renamemany.go`, `kind.go` | `files.js`, `browse.js`, `app.js` | `internal/drive/*_test.go` |
@@ -122,7 +122,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `repair` | what is wrong with a video and how it is put right; the same copy as in VideoCatcher and ShrinkForge |
 | `report` | the problem report, cleaned |
 | `reveal` | shows a file in the file manager of this computer, opens it with another program |
-| `openwith` | "Open with CryptBridge-v2" in the menu of the Windows Explorer |
+| `openwith` | "Open with CryptCentral" in the menu of the Windows Explorer |
 | `rescue` | the embedded rescue file |
 | `server` | the web page, guard, API, streams, WebDAV, jobs (see below) |
 | `sheet` | draws the overview of a film |

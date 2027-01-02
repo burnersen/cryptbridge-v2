@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -11,9 +11,9 @@
 const CloudApps = (() => {
   const { h, toast } = UI;
 
-  const HOME = "https://github.com/burnersen/cryptbridge-v2";
-  const APP_NAME = "CryptBridge (personal)";
-  const PCLOUD_REASON = "Personal use only. I use the open-source tool CryptBridge-v2 (" + HOME + "), which is based on rclone, " +
+  const HOME = "https://github.com/burnersen/CryptCentral";
+  const APP_NAME = "CryptCentral (personal)";
+  const PCLOUD_REASON = "Personal use only. I use the open-source tool CryptCentral (" + HOME + "), which is based on rclone, " +
     "to access my own pCloud account: it opens an encrypted folder of my pCloud on my own computers. Only my own pCloud " +
     "account will use this app. It needs access to all folders because my existing encrypted folders are not inside an " +
     "app folder, and write access to upload my files.";
@@ -86,7 +86,7 @@ const CloudApps = (() => {
       h("summary", { text: T("How to set up your own Google app (once, about 15 minutes, free)") }),
       h("ol", { class: "steps" },
         step(...rich(T("Open the {link} and sign in with your Google account. Create a new project, for example {name}, and make sure it is selected at the top of the page."),
-          { link: link("https://console.cloud.google.com/projectcreate", T("Google Cloud Console")), name: copyable("CryptBridge") })),
+          { link: link("https://console.cloud.google.com/projectcreate", T("Google Cloud Console")), name: copyable("CryptCentral") })),
         step(...rich(T("Turn on the {link}: click **Enable**."), { link: link("https://console.cloud.google.com/apis/library/drive.googleapis.com", T("Google Drive API")) })),
         step(...rich(T("Open the {link} and click **Get started**:"), { link: link("https://console.cloud.google.com/auth/overview", T("Google Auth Platform")) }),
           h("table", { class: "form-guide" },
@@ -99,10 +99,10 @@ const CloudApps = (() => {
         step(...rich(T("Open {link}, add your own Google address under **Test users**, then click **Publish app** and confirm."), { link: link("https://console.cloud.google.com/auth/audience", T("Audience")) }),
           h("span", { class: "hint" }, ...rich(T("Important: while the app stays in \"Testing\", Google ends every sign-in after 7 days. If Google asks for a homepage and a privacy policy first, enter them under Branding: {home}. Done when \"Publishing status\" says **In production**. No verification needed: do not upload a logo and do not ask Google to check your branding. If Google still reports problems with the homepage or the privacy policy, ignore them."), { home: copyable(HOME) }))),
         step(...rich(T("Open {link}, click **Create client**, choose the application type **Desktop app**, name it {name} and click **Create**."),
-          { link: link("https://console.cloud.google.com/auth/clients", T("Clients")), name: copyable("CryptBridge") })),
+          { link: link("https://console.cloud.google.com/auth/clients", T("Clients")), name: copyable("CryptCentral") })),
         step(...rich(T("Copy the **Client ID** and the **Client secret** Google shows into the fields below.")), " ",
           h("span", { class: "hint", text: T("One Google app serves all your Google accounts.") })),
-        step(...rich(T("When you sign in, Google warns that it has not verified the app: it is your own app, which only you use. Click **Advanced**, then **Go to CryptBridge (personal) (unsafe)** and **Continue**.")))));
+        step(...rich(T("When you sign in, Google warns that it has not verified the app: it is your own app, which only you use. Click **Advanced**, then **Go to CryptCentral (personal) (unsafe)** and **Continue**.")))));
   }
 
   function dropboxGuide(redirect) {
@@ -111,7 +111,7 @@ const CloudApps = (() => {
     return h("details", { class: "guide" },
       h("summary", { text: T("How to set up your own Dropbox app (optional, about 5 minutes)") }),
       h("ol", { class: "steps" },
-        step(...rich(T("Open the {link}, sign in and click **Create app**: choose **Scoped access** and **Full Dropbox**, and give it a name of your own, for example \"CryptBridge\" followed by your name. Dropbox wants names that nobody else uses."),
+        step(...rich(T("Open the {link}, sign in and click **Create app**: choose **Scoped access** and **Full Dropbox**, and give it a name of your own, for example \"CryptCentral\" followed by your name. Dropbox wants names that nobody else uses."),
           { link: link("https://www.dropbox.com/developers/apps", T("Dropbox App Console")) })),
         step(...rich(T("On the **Permissions** tab, tick {scopes}, then click **Submit**."), { scopes: h("span", {}, ...scopes) })),
         step(...rich(T("On the **Settings** tab, add this address under **OAuth 2 Redirect URIs** and click **Add**:")), " ", copyable(redirect)),
@@ -120,7 +120,7 @@ const CloudApps = (() => {
 
   function intro(type) {
     switch (type) {
-      case "pcloud": return T("CryptBridge-v2 signs in to pCloud through rclone. Without an own app it uses rclone's shared access, which pCloud has blocked for hours at a time before (most recently on 5 October 2026). With your own app, the program no longer depends on it. Your vaults stay exactly as they are, same keys, same files; you only sign in once more.");
+      case "pcloud": return T("CryptCentral signs in to pCloud through rclone. Without an own app it uses rclone's shared access, which pCloud has blocked for hours at a time before (most recently on 5 October 2026). With your own app, the program no longer depends on it. Your vaults stay exactly as they are, same keys, same files; you only sign in once more.");
       case "drive": return T("Google Drive needs your own Google app: Google is retiring rclone's shared access during 2026. Setting it up takes about 15 minutes, once, and costs nothing. The guide below shows every step.");
       case "dropbox": return T("Optional: without an own app, the program signs in through rclone's shared access to Dropbox, which works. Your own app keeps you independent of the limits that access shares with every rclone user.");
       default: return "";

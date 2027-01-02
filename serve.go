@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -39,10 +39,10 @@ import (
 	_ "github.com/rclone/rclone/backend/smb"
 	_ "github.com/rclone/rclone/backend/webdav"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/control"
-	"github.com/burnersen/cryptbridge-v2/internal/openwith"
-	"github.com/burnersen/cryptbridge-v2/internal/server"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/control"
+	"github.com/burnersen/CryptCentral/internal/openwith"
+	"github.com/burnersen/CryptCentral/internal/server"
 )
 
 // endLimit is how long ending may take, below the 90 seconds systemd
@@ -149,9 +149,9 @@ func serve(ctx context.Context, cfg config, paths appPaths, out *output, logger 
 	logger.Info("page ready", "port", cfg.Port)
 	if service {
 		// The journal of a service is read by others too: no key in it.
-		out.OK("CryptBridge-v2 runs as a service. The page on this computer: http://" + server.ListenAddr(cfg.Port) + "/ (asks for the master password)")
+		out.OK("CryptCentral runs as a service. The page on this computer: http://" + server.ListenAddr(cfg.Port) + "/ (asks for the master password)")
 	} else {
-		out.OK("CryptBridge-v2 runs. The page: " + srv.Address())
+		out.OK("CryptCentral runs. The page: " + srv.Address())
 		out.Info("Any browser on this computer opens http://" + server.ListenAddr(cfg.Port) + "/ (a new one asks for the master password once)")
 		out.Info("Keep this window open while you use the page. Closing it, or Ctrl+C, ends the program.")
 	}
@@ -225,7 +225,7 @@ func ours(port int, keyFile string) bool {
 	if err != nil {
 		return false
 	}
-	req.AddCookie(&http.Cookie{Name: fmt.Sprintf("cb2_%d", port), Value: strings.TrimSpace(string(key))})
+	req.AddCookie(&http.Cookie{Name: fmt.Sprintf("cc_%d", port), Value: strings.TrimSpace(string(key))})
 	client := &http.Client{Timeout: 3 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {

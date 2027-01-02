@@ -1,12 +1,12 @@
-// CryptBridge (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Drives the built CryptBridge-Rescue.html in a real browser (Chromium,
+// Drives the built CryptCentral-Rescue.html in a real browser (Chromium,
 // through Playwright) with a vault written by rclone. Not part of the
 // automatic tests, because it needs Playwright:
 //
-//   CRYPTBRIDGE_TEST_RCLONE=/path/to/rclone node rescue/test/page.browser.mjs
+//   CRYPTCENTRAL_TEST_RCLONE=/path/to/rclone node rescue/test/page.browser.mjs
 //
 // It checks both ways the page reads and writes: the folder dialog of
 // Chromium (here: the browser's private file system stands in for the
@@ -26,9 +26,9 @@ import { rescueDir } from "./load.mjs";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
-const rclone = process.env.CRYPTBRIDGE_TEST_RCLONE;
-assert.ok(rclone, "set CRYPTBRIDGE_TEST_RCLONE to an rclone");
-const pageFile = path.join(rescueDir, "..", "windows", "internal", "rescue", "CryptBridge-Rescue.html");
+const rclone = process.env.CRYPTCENTRAL_TEST_RCLONE;
+assert.ok(rclone, "set CRYPTCENTRAL_TEST_RCLONE to an rclone");
+const pageFile = path.join(rescueDir, "..", "windows", "internal", "rescue", "CryptCentral-Rescue.html");
 
 const password = `pä"ss $HOME 'quoted'`;
 const salt = "sälz 塩";

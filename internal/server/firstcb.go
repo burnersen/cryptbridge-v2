@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -13,8 +13,8 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/burnersen/cryptbridge-v2/internal/firstcb"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/firstcb"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // firstcbPath is where the settings are (a test puts its own file here).

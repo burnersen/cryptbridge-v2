@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/report"
+	"github.com/burnersen/CryptCentral/internal/report"
 )
 
 // apiReport: GET /api/report, the problem report as a download (owner
@@ -19,7 +19,7 @@ func (s *Server) apiReport(w http.ResponseWriter, r *http.Request) {
 	s.writeReport(w, now)
 }
 
-// ctlReport: the report for the command "cryptbridge-v2 report".
+// ctlReport: the report for the command "cryptcentral report".
 func (s *Server) ctlReport(w http.ResponseWriter, r *http.Request) {
 	s.writeReport(w, time.Now())
 }

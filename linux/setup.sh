@@ -1,36 +1,36 @@
 #!/usr/bin/env bash
-# CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+# CryptCentral (https://github.com/burnersen/CryptCentral)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# Turns an Ubuntu or Debian server into a CryptBridge-v2 server: the
+# Turns an Ubuntu or Debian server into a CryptCentral server: the
 # program runs as a service, opens its vaults by itself after every reboot
 # (the master password is kept as an encrypted systemd credential), and is
 # reached at a host name of your own over HTTPS (Caddy fetches the
 # certificate). The page in the browser is the same as on a PC: vaults,
 # clouds, accounts, the player; video players such as Infuse use WebDAV.
 #
-#   browser, Infuse -> https://HOST -> Caddy -> 127.0.0.1:47824 -> cryptbridge-v2.service
-#                                                                   -> ~/CryptBridge-v2/NAME (drives)
+#   browser, Infuse -> https://HOST -> Caddy -> 127.0.0.1:47824 -> cryptcentral.service
+#                                                                   -> ~/CryptCentral/NAME (drives)
 #
 # The program carries this script (package linux, setupscript.go), so one
 # file sets up a server; downloaded (ARM64: uname -m says aarch64):
 #
-#   curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m)
-#   chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup
+#   curl -fsSLo cryptcentral https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-$(uname -m)
+#   chmod +x cryptcentral && ./cryptcentral setup
 #
-#   ./cryptbridge-v2 setup                set up, or change and update (keeps every answer)
+#   ./cryptcentral setup                set up, or change and update (keeps every answer)
 #   sudo bash setup.sh                    the same with this file alone
-#   sudo cryptbridge-v2-setup             the same once installed
-#   sudo cryptbridge-v2-setup update      only the newest program, then a restart
-#   sudo cryptbridge-v2-setup back        the program of before the last update again
-#   sudo cryptbridge-v2-setup master      a new master password for the start after a reboot
-#   sudo cryptbridge-v2-setup status      what runs
-#   sudo cryptbridge-v2-setup uninstall   remove the service (vaults and clouds stay untouched)
-#   sudo cryptbridge-v2-setup export      moving: pack keyring and settings, stop here
-#   ./cryptbridge-v2 setup move FILE      moving: set up a new server with that file
+#   sudo cryptcentral-setup             the same once installed
+#   sudo cryptcentral-setup update      only the newest program, then a restart
+#   sudo cryptcentral-setup back        the program of before the last update again
+#   sudo cryptcentral-setup master      a new master password for the start after a reboot
+#   sudo cryptcentral-setup status      what runs
+#   sudo cryptcentral-setup uninstall   remove the service (vaults and clouds stay untouched)
+#   sudo cryptcentral-setup export      moving: pack keyring and settings, stop here
+#   ./cryptcentral setup move FILE      moving: set up a new server with that file
 #
-#   cryptbridge-v2                        the menu of the running program: status, traffic,
+#   cryptcentral                        the menu of the running program: status, traffic,
 #                                         vaults on and off, streaming, setup (commands.go)
 #
 # Tested: Ubuntu 24.04 and 26.04, Debian 12 and 13, with or without a desktop.
@@ -40,39 +40,39 @@ set -Eeuo pipefail
 export LC_ALL=C
 
 # --- Files and folders ---------------------------------------------------
-# CB2_TEST_ROOT moves every system path below a test folder; only the tests
+# CC_TEST_ROOT moves every system path below a test folder; only the tests
 # set it. In real use it is empty.
-readonly ROOT="${CB2_TEST_ROOT:-}"
-readonly CONF_DIR="$ROOT/etc/cryptbridge-v2"
+readonly ROOT="${CC_TEST_ROOT:-}"
+readonly CONF_DIR="$ROOT/etc/cryptcentral"
 readonly SETTINGS_FILE="$CONF_DIR/settings"
 readonly CREDENTIAL="$CONF_DIR/master.cred"
 readonly PAUSED_WEB_SERVERS="$CONF_DIR/paused-web-servers"
 readonly PROXY_EXAMPLE_DIR="$CONF_DIR/examples"
-readonly BIN_PATH="/usr/local/bin/cryptbridge-v2" # as written into units and launchers
+readonly BIN_PATH="/usr/local/bin/cryptcentral" # as written into units and launchers
 readonly BIN="$ROOT$BIN_PATH"
-readonly SELF_INSTALLED="$ROOT/usr/local/sbin/cryptbridge-v2-setup"
-readonly UNIT_NAME="cryptbridge-v2.service"
+readonly SELF_INSTALLED="$ROOT/usr/local/sbin/cryptcentral-setup"
+readonly UNIT_NAME="cryptcentral.service"
 readonly UNIT="$ROOT/etc/systemd/system/$UNIT_NAME"
 readonly CADDYFILE="$ROOT/etc/caddy/Caddyfile"
-readonly CADDY_SITE="$ROOT/etc/caddy/cryptbridge-v2.caddy"
-readonly CADDY_IMPORT="import /etc/caddy/cryptbridge-v2.caddy"
-readonly F2B_FILTER="$ROOT/etc/fail2ban/filter.d/cryptbridge-v2.conf"
-readonly F2B_JAIL="$ROOT/etc/fail2ban/jail.d/cryptbridge-v2.conf"
-readonly LOG_FILE="$ROOT/var/log/cryptbridge-v2-setup.log"
+readonly CADDY_SITE="$ROOT/etc/caddy/cryptcentral.caddy"
+readonly CADDY_IMPORT="import /etc/caddy/cryptcentral.caddy"
+readonly F2B_FILTER="$ROOT/etc/fail2ban/filter.d/cryptcentral.conf"
+readonly F2B_JAIL="$ROOT/etc/fail2ban/jail.d/cryptcentral.conf"
+readonly LOG_FILE="$ROOT/var/log/cryptcentral-setup.log"
 # The network settings for streaming (tune_network).
-readonly NET_TUNING="$ROOT/etc/sysctl.d/90-cryptbridge-v2.conf"
-readonly NET_MODULE="$ROOT/etc/modules-load.d/cryptbridge-v2.conf"
+readonly NET_TUNING="$ROOT/etc/sysctl.d/90-cryptcentral.conf"
+readonly NET_MODULE="$ROOT/etc/modules-load.d/cryptcentral.conf"
 readonly NET_CC="$ROOT/proc/sys/net/ipv4/tcp_available_congestion_control"
 readonly UNIT_DIR="$ROOT/etc/systemd/system"
 # The update from the page (install_update_helper): the program asks by
 # putting a file into REQUESTS, systemd starts this script as root.
-readonly HELPER_PATH="/var/lib/cryptbridge-v2" # as written into the units, and known to the program
+readonly HELPER_PATH="/var/lib/cryptcentral" # as written into the units, and known to the program
 readonly HELPER_DIR="$ROOT$HELPER_PATH"
 readonly HELPER_REQUESTS="$HELPER_DIR/requests"
 readonly HELPER_RESULT="$HELPER_DIR/result"
-readonly HELPER_UNITS="cryptbridge-v2-update cryptbridge-v2-back"
-readonly SELF_NAME="cryptbridge-v2-setup.sh" # the name of this script in a release
-readonly MARKER="# Managed by CryptBridge-v2"
+readonly HELPER_UNITS="cryptcentral-update cryptcentral-back"
+readonly SELF_NAME="cryptcentral-setup.sh" # the name of this script in a release
+readonly MARKER="# Managed by CryptCentral"
 # The server of the first CryptBridge (its own setup.sh), for the takeover.
 readonly OLD_CONF_DIR="$ROOT/etc/cryptbridge"
 readonly OLD_SETTINGS="$OLD_CONF_DIR/settings"
@@ -90,14 +90,14 @@ readonly OLD_MARKER="# Managed by CryptBridge"
 # The old vaults already in the program, while a takeover runs.
 readonly TAKEN_OVER="$CONF_DIR/taken-over"
 # The desktop of the program's user (only on a server with a desktop).
-readonly LAUNCHERS="cryptbridge-v2-page.desktop cryptbridge-v2-vaults.desktop cryptbridge-v2-menu.desktop"
-readonly TRAY_AUTOSTART_NAME="cryptbridge-v2-tray.desktop"
-readonly BOOKMARK_NAME="CryptBridge-v2"
+readonly LAUNCHERS="cryptcentral-page.desktop cryptcentral-vaults.desktop cryptcentral-menu.desktop"
+readonly TRAY_AUTOSTART_NAME="cryptcentral-tray.desktop"
+readonly BOOKMARK_NAME="CryptCentral"
 # Panels of desktops whose environment the tray icon is started with.
 readonly DESKTOP_PANELS="xfce4-panel plasmashell gnome-shell cinnamon mate-panel lxqt-panel"
 
 # --- The program ---------------------------------------------------------
-readonly RELEASE="${CB2_RELEASE:-https://github.com/burnersen/cryptbridge-v2/releases/latest/download}"
+readonly RELEASE="${CC_RELEASE:-https://github.com/burnersen/CryptCentral/releases/latest/download}"
 # Where Caddy (or nginx, Apache) hands the requests to: only on this
 # computer, never reachable from outside.
 readonly REMOTE_ADDR="127.0.0.1:47824"
@@ -126,7 +126,7 @@ die() {
 trap 'die "Unexpected error in line $LINENO (command: $BASH_COMMAND). Run the setup again: every step can be repeated safely."' ERR
 
 # All questions read from the terminal, so that "curl ... | sudo bash" works.
-TTY="${CB2_TTY:-/dev/tty}"
+TTY="${CC_TTY:-/dev/tty}"
 
 # ask VAR "Question" "default"
 ask() {
@@ -191,11 +191,11 @@ require_root() {
 	[[ $EUID -eq 0 || -n "$ROOT" ]] && return
 	local self
 	self="$(readlink -f "$0" 2>/dev/null || true)"
-	[[ -f "$self" ]] || die "Please download the program and run it with:  ./cryptbridge-v2 setup"
+	[[ -f "$self" ]] || die "Please download the program and run it with:  ./cryptcentral setup"
 	# Remember the SSH port before sudo drops the environment.
 	local ssh_port=""
 	[[ -n "${SSH_CONNECTION:-}" ]] && ssh_port="$(awk '{print $4}' <<<"$SSH_CONNECTION")"
-	exec sudo CB2_SSH_PORT="$ssh_port" bash "$self" "$@"
+	exec sudo CC_SSH_PORT="$ssh_port" bash "$self" "$@"
 }
 
 check_system() {
@@ -219,9 +219,9 @@ check_system() {
 
 # The answers of the last run. Read back with ".", so every value is
 # written with %q (a name can never run as a command). No secrets here.
-CB2_USER=""
-CB2_HOST=""
-CB2_WEB="" # caddy, nginx, apache or none: who answers on ports 80 and 443
+CC_USER=""
+CC_HOST=""
+CC_WEB="" # caddy, nginx, apache or none: who answers on ports 80 and 443
 TAKE_OVER=no # yes: this run takes over the first CryptBridge (choose_takeover)
 
 load_settings() {
@@ -236,7 +236,7 @@ save_settings() {
 	{
 		echo "$MARKER: the answers of the last setup run (no secrets here)"
 		local name
-		for name in CB2_USER CB2_HOST CB2_WEB; do
+		for name in CC_USER CC_HOST CC_WEB; do
 			printf '%s=%q\n' "$name" "${!name}"
 		done
 	} >"$SETTINGS_FILE"
@@ -246,45 +246,45 @@ save_settings() {
 choose_user() {
 	step "User"
 	info "The program runs as a normal user of this server: its vaults are folders in that user's home"
-	info "(~/CryptBridge-v2/NAME), its settings and keyring in that user's ~/.config and ~/.local/state."
-	local default="${CB2_USER:-${SUDO_USER:-}}"
+	info "(~/CryptCentral/NAME), its settings and keyring in that user's ~/.config and ~/.local/state."
+	local default="${CC_USER:-${SUDO_USER:-}}"
 	while true; do
-		ask CB2_USER "Linux user the program runs as" "$default"
-		if [[ "$CB2_USER" == "root" ]]; then
+		ask CC_USER "Linux user the program runs as" "$default"
+		if [[ "$CC_USER" == "root" ]]; then
 			warn "Not as root, please: name your normal user (or make one with: adduser NAME)."
 			continue
 		fi
-		if [[ ! "$CB2_USER" =~ ^[a-z_][a-z0-9_.-]*$ ]]; then
+		if [[ ! "$CC_USER" =~ ^[a-z_][a-z0-9_.-]*$ ]]; then
 			warn "Please type the user's name."
 			continue
 		fi
-		id "$CB2_USER" >/dev/null 2>&1 && break
-		warn "User '$CB2_USER' does not exist."
+		id "$CC_USER" >/dev/null 2>&1 && break
+		warn "User '$CC_USER' does not exist."
 	done
 	load_user
-	ok "The program runs as $CB2_USER"
+	ok "The program runs as $CC_USER"
 }
 
-# load_user: the group, home and folders of the program of CB2_USER.
+# load_user: the group, home and folders of the program of CC_USER.
 load_user() {
-	CB2_GROUP="$(id -gn "$CB2_USER")"
-	CB2_HOME="$(getent passwd "$CB2_USER" | cut -d: -f6)"
-	[[ -n "$CB2_HOME" && -d "$ROOT$CB2_HOME" ]] || die "The home folder of $CB2_USER is missing."
-	USER_INI="$ROOT$CB2_HOME/.config/cryptbridge-v2/cryptbridge-v2.ini"
-	USER_LOG="$ROOT$CB2_HOME/.local/state/cryptbridge-v2/cryptbridge-v2.log"
-	USER_KEYRING="$ROOT$CB2_HOME/.local/state/cryptbridge-v2/keyring.json"
-	USER_AUTOSTART="$ROOT$CB2_HOME/.config/autostart/cryptbridge-v2.desktop"
+	CC_GROUP="$(id -gn "$CC_USER")"
+	CC_HOME="$(getent passwd "$CC_USER" | cut -d: -f6)"
+	[[ -n "$CC_HOME" && -d "$ROOT$CC_HOME" ]] || die "The home folder of $CC_USER is missing."
+	USER_INI="$ROOT$CC_HOME/.config/cryptcentral/cryptcentral.ini"
+	USER_LOG="$ROOT$CC_HOME/.local/state/cryptcentral/cryptcentral.log"
+	USER_KEYRING="$ROOT$CC_HOME/.local/state/cryptcentral/keyring.json"
+	USER_AUTOSTART="$ROOT$CC_HOME/.config/autostart/cryptcentral.desktop"
 	# The folder of the drives, as the program makes it (paths.go).
-	USER_MOUNT_DIR="$CB2_HOME/CryptBridge-v2"
-	TRAY_AUTOSTART="$ROOT$CB2_HOME/.config/autostart/$TRAY_AUTOSTART_NAME"
-	BOOKMARKS="$ROOT$CB2_HOME/.config/gtk-3.0/bookmarks"
-	TUMBLER_RC="$ROOT$CB2_HOME/.config/tumbler/tumbler.rc"
+	USER_MOUNT_DIR="$CC_HOME/CryptCentral"
+	TRAY_AUTOSTART="$ROOT$CC_HOME/.config/autostart/$TRAY_AUTOSTART_NAME"
+	BOOKMARKS="$ROOT$CC_HOME/.config/gtk-3.0/bookmarks"
+	TUMBLER_RC="$ROOT$CC_HOME/.config/tumbler/tumbler.rc"
 }
 
 # give_user FILE...: the files belong to the user of the program (not in
 # the tests, whose user does not exist).
 give_user() {
-	[[ -n "$ROOT" ]] || chown "$CB2_USER:$CB2_GROUP" "$@"
+	[[ -n "$ROOT" ]] || chown "$CC_USER:$CC_GROUP" "$@"
 }
 
 # as_user command...: runs as the user of the program
@@ -292,7 +292,7 @@ as_user() {
 	if [[ -n "$ROOT" ]]; then
 		"$@"
 	else
-		runuser -u "$CB2_USER" -- "$@"
+		runuser -u "$CC_USER" -- "$@"
 	fi
 }
 
@@ -330,27 +330,27 @@ choose_host() {
 	mine="$(public_ipv4 || true)"
 	while true; do
 		# No suggestion on the first run: every server has its own name.
-		ask CB2_HOST "Host name (for example vault.example.org)" "$CB2_HOST"
-		CB2_HOST="${CB2_HOST,,}"
-		CB2_HOST="${CB2_HOST#https://}"
-		CB2_HOST="${CB2_HOST%/}"
-		if ! valid_host "$CB2_HOST"; then
+		ask CC_HOST "Host name (for example vault.example.org)" "$CC_HOST"
+		CC_HOST="${CC_HOST,,}"
+		CC_HOST="${CC_HOST#https://}"
+		CC_HOST="${CC_HOST%/}"
+		if ! valid_host "$CC_HOST"; then
 			warn "Please type only the name, such as vault.example.org (no IP address, no https://, no port)."
-		elif [[ "$TAKE_OVER" != yes ]] && old_cryptbridge && [[ "$CB2_HOST" == "$(old_setting CB_ADDRESS)" ]]; then
-			warn "The first CryptBridge answers at $CB2_HOST: without the takeover, please another name."
+		elif [[ "$TAKE_OVER" != yes ]] && old_cryptbridge && [[ "$CC_HOST" == "$(old_setting CB_ADDRESS)" ]]; then
+			warn "The first CryptBridge answers at $CC_HOST: without the takeover, please another name."
 		else
 			break
 		fi
 	done
-	resolved="$(public_dns_ipv4 "$CB2_HOST" || true)"
+	resolved="$(public_dns_ipv4 "$CC_HOST" || true)"
 	if [[ -z "$resolved" ]]; then
-		info "Could not look up $CB2_HOST in the public DNS; the HTTPS check at the end shows whether it works."
+		info "Could not look up $CC_HOST in the public DNS; the HTTPS check at the end shows whether it works."
 	elif [[ -n "$mine" && $'\n'"$resolved"$'\n' != *$'\n'"$mine"$'\n'* ]]; then
-		warn "$CB2_HOST points to $(tr '\n' ' ' <<<"$resolved")but this server is $mine."
+		warn "$CC_HOST points to $(tr '\n' ' ' <<<"$resolved")but this server is $mine."
 		warn "The certificate fails until the name points to this server (behind a router: forward 80 and 443)."
 		confirm "Continue anyway?" n || exit 1
 	else
-		ok "$CB2_HOST points to this server ($mine)"
+		ok "$CC_HOST points to this server ($mine)"
 	fi
 }
 
@@ -425,7 +425,7 @@ choose_web() {
 	local users program unit ports kind answer
 	users="$(web_port_users)"
 	if [[ -z "$users" ]]; then
-		CB2_WEB="caddy"
+		CC_WEB="caddy"
 		ok "Ports 80 and 443 are free: Caddy answers there and fetches the certificate"
 		return
 	fi
@@ -437,18 +437,18 @@ choose_web() {
 	if [[ -z "$kind" ]]; then
 		info "That is no web server the setup knows. Free the ports and run the setup again; until then the"
 		info "program runs, but only on this server itself."
-		CB2_WEB="none"
+		CC_WEB="none"
 		return
 	fi
 	info "Your $kind keeps serving its websites. Two ways:"
 	local default=1
-	[[ "$CB2_WEB" == caddy ]] && default=2
+	[[ "$CC_WEB" == caddy ]] && default=2
 	choose answer "Which way" "$default" \
-		"$kind keeps ports 80 and 443 and forwards $CB2_HOST to the program (you add one site to $kind and get its certificate with certbot)" \
-		"Pause $kind: Caddy takes the ports (your websites are off until you uninstall CryptBridge-v2)" \
+		"$kind keeps ports 80 and 443 and forwards $CC_HOST to the program (you add one site to $kind and get its certificate with certbot)" \
+		"Pause $kind: Caddy takes the ports (your websites are off until you uninstall CryptCentral)" \
 		"Neither for now: the program runs, but only on this server itself"
 	case "$answer" in
-	1) CB2_WEB="$kind" ;;
+	1) CC_WEB="$kind" ;;
 	2)
 		while read -r program unit ports; do
 			[[ "$unit" == *.service ]] || die "$program on ports $ports is not a service the setup can pause."
@@ -456,9 +456,9 @@ choose_web() {
 			ok "$program paused"
 		done <<<"$users"
 		[[ -z "$(web_port_users)" ]] || die "Ports 80 and 443 are still in use: $(web_port_users | tr '\n' ' ')"
-		CB2_WEB="caddy"
+		CC_WEB="caddy"
 		;;
-	3) CB2_WEB="none" ;;
+	3) CC_WEB="none" ;;
 	esac
 }
 
@@ -468,7 +468,7 @@ choose_web() {
 
 apt_update() {
 	info "Updating package lists …"
-	# A broken source unrelated to CryptBridge-v2 must not stop the setup;
+	# A broken source unrelated to CryptCentral must not stop the setup;
 	# only a package that cannot be installed does.
 	apt-get update >>"$LOG_FILE" 2>&1 || warn "Some package sources could not be updated; continuing."
 }
@@ -478,7 +478,7 @@ install_packages() {
 	export DEBIAN_FRONTEND=noninteractive
 	apt_update
 	local package status packages="ca-certificates curl fuse3 ufw fail2ban"
-	[[ "$CB2_WEB" == caddy ]] && packages+=" caddy"
+	[[ "$CC_WEB" == caddy ]] && packages+=" caddy"
 	for package in $packages; do
 		status="$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null || true)"
 		[[ "$status" == "install ok installed" ]] || run_logged "Installing $package" apt-get install -y "$package"
@@ -487,15 +487,15 @@ install_packages() {
 }
 
 # install_program: the newest release for this processor, checked against
-# the checksums of the release. CB2_BINARY installs a file of your own: the
-# program that started this setup (cryptbridge-v2 setup) names itself.
+# the checksums of the release. CC_BINARY installs a file of your own: the
+# program that started this setup (cryptcentral setup) names itself.
 install_program() {
 	step "The program"
 	local tmp name want got
 	tmp="$(mktemp -d)"
-	name="cryptbridge-v2-linux-$ARCH"
-	if [[ -n "${CB2_BINARY:-}" ]]; then
-		cp -- "$CB2_BINARY" "$tmp/$name"
+	name="cryptcentral-linux-$ARCH"
+	if [[ -n "${CC_BINARY:-}" ]]; then
+		cp -- "$CC_BINARY" "$tmp/$name"
 	else
 		curl -fsSL --retry 3 -o "$tmp/$name" "$RELEASE/$name" || die "Could not download $RELEASE/$name"
 		curl -fsSL --retry 3 -o "$tmp/SHA256SUMS.txt" "$RELEASE/SHA256SUMS.txt" || die "Could not download the checksums of the release"
@@ -522,7 +522,7 @@ install_program() {
 	fi
 }
 
-# install_self: this script as the command cryptbridge-v2-setup.
+# install_self: this script as the command cryptcentral-setup.
 install_self() {
 	local self
 	self="$(readlink -f "$0" 2>/dev/null || true)"
@@ -538,7 +538,7 @@ install_self() {
 refresh_self() {
 	local self tmp want got
 	self="$(readlink -f "$0" 2>/dev/null || true)"
-	if [[ -f "$self" && "$self" != "$SELF_INSTALLED" ]] || [[ -n "${CB2_BINARY:-}" ]]; then
+	if [[ -f "$self" && "$self" != "$SELF_INSTALLED" ]] || [[ -n "${CC_BINARY:-}" ]]; then
 		install_self
 		return 0
 	fi
@@ -593,14 +593,14 @@ install_update_helper() {
 	local name what
 	install -d -m 0755 "$HELPER_DIR" "$UNIT_DIR"
 	install -d -m 0700 "$HELPER_REQUESTS"
-	[[ -n "$ROOT" ]] || chown "$CB2_USER:$CB2_GROUP" "$HELPER_REQUESTS"
+	[[ -n "$ROOT" ]] || chown "$CC_USER:$CC_GROUP" "$HELPER_REQUESTS"
 	for name in $HELPER_UNITS; do
-		what="${name#cryptbridge-v2-}"
+		what="${name#cryptcentral-}"
 		cat >"$UNIT_DIR/$name.path" <<EOF
 $MARKER
 # The page of the program asks for "$what" by putting this file there.
 [Unit]
-Description=CryptBridge-v2: $what asked for on the page
+Description=CryptCentral: $what asked for on the page
 
 [Path]
 PathExists=$HELPER_PATH/requests/$what
@@ -612,17 +612,17 @@ EOF
 		cat >"$UNIT_DIR/$name.service" <<EOF
 $MARKER
 [Unit]
-Description=CryptBridge-v2: $what, asked for on the page
+Description=CryptCentral: $what, asked for on the page
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/cryptbridge-v2-setup helper $what
+ExecStart=/usr/local/sbin/cryptcentral-setup helper $what
 EOF
 	done
 	[[ -n "$ROOT" ]] && return 0
 	systemctl daemon-reload
 	for name in $HELPER_UNITS; do
-		systemctl enable --now "$name.path" >>"$LOG_FILE" 2>&1 || warn "$name.path did not start: the update from the page stays off (sudo cryptbridge-v2-setup update works)."
+		systemctl enable --now "$name.path" >>"$LOG_FILE" 2>&1 || warn "$name.path did not start: the update from the page stays off (sudo cryptcentral-setup update works)."
 	done
 }
 
@@ -659,7 +659,7 @@ store_master() {
 	step "Master password"
 	command -v systemd-creds >/dev/null || die "systemd-creds is missing (systemd 250 or newer is needed)."
 	if [[ -f "$USER_KEYRING" ]]; then
-		info "The program of $CB2_USER has a keyring already: type its master password."
+		info "The program of $CC_USER has a keyring already: type its master password."
 	else
 		info "The master password protects every vault key and cloud sign-in of this server. You type it"
 		info "again in the browser to manage the server. At least $MIN_MASTER_LENGTH characters; a sentence is good."
@@ -710,7 +710,7 @@ write_settings_of_program() {
 	[[ -f "$USER_INI" ]] || as_user touch "$USER_INI"
 	set_ini openBrowser false
 	set_ini remoteAddress "$REMOTE_ADDR"
-	set_ini remoteHosts "$CB2_HOST"
+	set_ini remoteHosts "$CC_HOST"
 	set_ini trustProxy true
 	set_ini ownerFromOtherDevices true
 	[[ -f "$USER_LOG" ]] || as_user touch "$USER_LOG"
@@ -718,7 +718,7 @@ write_settings_of_program() {
 	# A start with the desktop of this user would take the same port.
 	if [[ -f "$USER_AUTOSTART" ]]; then
 		mv -f "$USER_AUTOSTART" "$USER_AUTOSTART.off"
-		info "The start with the desktop of $CB2_USER is off now: the service runs the program instead."
+		info "The start with the desktop of $CC_USER is off now: the service runs the program instead."
 	fi
 }
 
@@ -726,17 +726,17 @@ write_unit() {
 	step "Service"
 	cat >"$UNIT" <<EOF
 $MARKER
-# The program of $CB2_USER, started at boot and again after any end. It
+# The program of $CC_USER, started at boot and again after any end. It
 # opens its vaults with the master password systemd hands over.
 [Unit]
-Description=CryptBridge-v2 (rclone crypt vaults)
+Description=CryptCentral (rclone crypt vaults)
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=simple
-User=$CB2_USER
-Group=$CB2_GROUP
+User=$CC_USER
+Group=$CC_GROUP
 ExecStart=$BIN_PATH -no-browser -no-tray
 LoadCredentialEncrypted=master:$CREDENTIAL
 Restart=always
@@ -774,7 +774,7 @@ check_unlocked() {
 		line="$(tail -n "+$((from + 1))" "$USER_LOG" 2>/dev/null | grep -E 'msg="(unlocked by the service|unattended unlock failed)"' | tail -n1 || true)"
 		case "$line" in
 		*"unattended unlock failed"*)
-			warn "The kept master password does not open the program's keyring. Run:  sudo cryptbridge-v2-setup master"
+			warn "The kept master password does not open the program's keyring. Run:  sudo cryptcentral-setup master"
 			return
 			;;
 		*"unlocked by the service"*) return ;;
@@ -799,7 +799,7 @@ write_caddy() {
 	step "Caddy (HTTPS)"
 	cat >"$CADDY_SITE" <<EOF
 $MARKER
-$CB2_HOST {
+$CC_HOST {
 	reverse_proxy $REMOTE_ADDR {
 		# Films and the status of the page go out as they come.
 		flush_interval -1
@@ -813,26 +813,26 @@ $CB2_HOST {
 EOF
 	local import="$CADDY_IMPORT"
 	if [[ ! -f "$CADDYFILE" ]] || caddyfile_is_ours || caddyfile_is_default; then
-		if [[ -f "$CADDYFILE" && ! -e "$CADDYFILE.before-cryptbridge-v2" ]] && ! caddyfile_is_ours; then
-			cp "$CADDYFILE" "$CADDYFILE.before-cryptbridge-v2"
+		if [[ -f "$CADDYFILE" && ! -e "$CADDYFILE.before-cryptcentral" ]] && ! caddyfile_is_ours; then
+			cp "$CADDYFILE" "$CADDYFILE.before-cryptcentral"
 		fi
 		printf '%s\n%s\n' "$MARKER" "$import" >"$CADDYFILE"
 	elif ! grep -qxF "$import" "$CADDYFILE"; then
 		# A Caddyfile of your own (or of the first CryptBridge): one line more.
-		[[ -e "$CADDYFILE.before-cryptbridge-v2" ]] || cp "$CADDYFILE" "$CADDYFILE.before-cryptbridge-v2"
+		[[ -e "$CADDYFILE.before-cryptcentral" ]] || cp "$CADDYFILE" "$CADDYFILE.before-cryptcentral"
 		[[ -z "$(tail -c1 "$CADDYFILE")" ]] || echo >>"$CADDYFILE" # its last line without a line break
 		printf '%s\n%s\n' "$MARKER" "$import" >>"$CADDYFILE"
 		info "Added one line to your Caddyfile: $import"
 		if grep -q '# Managed by CryptBridge$\|# Managed by CryptBridge ' "$CADDYFILE"; then
 			warn "The Caddyfile belongs to the first CryptBridge: its setup writes it anew and drops this line."
-			warn "After running the old setup, run  sudo cryptbridge-v2-setup  once more."
+			warn "After running the old setup, run  sudo cryptcentral-setup  once more."
 		fi
 	fi
 	[[ -n "$ROOT" ]] && return
 	caddy validate --config "$CADDYFILE" --adapter caddyfile >>"$LOG_FILE" 2>&1 || die "Caddy does not accept the configuration. Details: $LOG_FILE"
 	systemctl enable caddy >>"$LOG_FILE" 2>&1
 	systemctl reload-or-restart caddy >>"$LOG_FILE" 2>&1 || die "Caddy did not start. See: journalctl -u caddy"
-	ok "https://$CB2_HOST → the program"
+	ok "https://$CC_HOST → the program"
 }
 
 # write_proxy_example KIND: the site for nginx or Apache, to add by hand.
@@ -841,13 +841,13 @@ write_proxy_example() {
 	install -d -m 0755 "$PROXY_EXAMPLE_DIR"
 	step "$kind (HTTPS)"
 	if [[ "$kind" == nginx ]]; then
-		file="$PROXY_EXAMPLE_DIR/nginx-$CB2_HOST.conf"
+		file="$PROXY_EXAMPLE_DIR/nginx-$CC_HOST.conf"
 		cat >"$file" <<EOF
 $MARKER: a site for nginx. Copy it to /etc/nginx/sites-available/, link it
-# into sites-enabled, then: sudo certbot --nginx -d $CB2_HOST
+# into sites-enabled, then: sudo certbot --nginx -d $CC_HOST
 server {
     listen 80;
-    server_name $CB2_HOST;
+    server_name $CC_HOST;
     client_max_body_size 0;
     location / {
         proxy_pass http://$REMOTE_ADDR;
@@ -862,18 +862,18 @@ server {
 }
 EOF
 		info "nginx keeps its websites. Add this site and get its certificate:"
-		info "  sudo cp $file /etc/nginx/sites-available/cryptbridge-v2"
-		info "  sudo ln -s /etc/nginx/sites-available/cryptbridge-v2 /etc/nginx/sites-enabled/"
+		info "  sudo cp $file /etc/nginx/sites-available/cryptcentral"
+		info "  sudo ln -s /etc/nginx/sites-available/cryptcentral /etc/nginx/sites-enabled/"
 		info "  sudo nginx -t && sudo systemctl reload nginx"
-		info "  sudo apt install certbot python3-certbot-nginx && sudo certbot --nginx -d $CB2_HOST"
+		info "  sudo apt install certbot python3-certbot-nginx && sudo certbot --nginx -d $CC_HOST"
 	else
-		file="$PROXY_EXAMPLE_DIR/apache-$CB2_HOST.conf"
+		file="$PROXY_EXAMPLE_DIR/apache-$CC_HOST.conf"
 		cat >"$file" <<EOF
 $MARKER: a site for Apache. Copy it to /etc/apache2/sites-available/, then:
-# sudo a2enmod proxy proxy_http headers && sudo a2ensite cryptbridge-v2
-# sudo certbot --apache -d $CB2_HOST
+# sudo a2enmod proxy proxy_http headers && sudo a2ensite cryptcentral
+# sudo certbot --apache -d $CC_HOST
 <VirtualHost *:80>
-    ServerName $CB2_HOST
+    ServerName $CC_HOST
     ProxyPreserveHost On
     ProxyPass / http://$REMOTE_ADDR/ flushpackets=on timeout=3600
     ProxyPassReverse / http://$REMOTE_ADDR/
@@ -881,10 +881,10 @@ $MARKER: a site for Apache. Copy it to /etc/apache2/sites-available/, then:
 </VirtualHost>
 EOF
 		info "Apache keeps its websites. Add this site and get its certificate:"
-		info "  sudo cp $file /etc/apache2/sites-available/cryptbridge-v2.conf"
-		info "  sudo a2enmod proxy proxy_http headers && sudo a2ensite cryptbridge-v2"
+		info "  sudo cp $file /etc/apache2/sites-available/cryptcentral.conf"
+		info "  sudo a2enmod proxy proxy_http headers && sudo a2ensite cryptcentral"
 		info "  sudo systemctl reload apache2"
-		info "  sudo apt install certbot python3-certbot-apache && sudo certbot --apache -d $CB2_HOST"
+		info "  sudo apt install certbot python3-certbot-apache && sudo certbot --apache -d $CC_HOST"
 	fi
 	info "Only once certbot made it HTTPS can you manage the server in the browser (the master password"
 	info "is never sent without HTTPS)."
@@ -898,7 +898,7 @@ EOF
 # admin_ports: SSH and remote desktop ports, which must stay open.
 admin_ports() {
 	local ports=() line
-	[[ -n "${CB2_SSH_PORT:-}" ]] && ports+=("$CB2_SSH_PORT")
+	[[ -n "${CC_SSH_PORT:-}" ]] && ports+=("$CC_SSH_PORT")
 	# SSH by socket activation (Ubuntu 22.10 and later).
 	while read -r line; do
 		[[ "$line" =~ :([0-9]+)\ \(Stream\) ]] && ports+=("${BASH_REMATCH[1]}")
@@ -914,11 +914,11 @@ setup_firewall() {
 	step "Firewall (ufw)"
 	local ports port status
 	mapfile -t ports < <(admin_ports)
-	if [[ "$CB2_WEB" != none ]]; then
+	if [[ "$CC_WEB" != none ]]; then
 		# Allowed first: ufw keeps rules while it is off and applies them
 		# once it is switched on, also later by hand.
-		ufw allow 80/tcp comment "CryptBridge-v2 HTTPS certificate" >>"$LOG_FILE"
-		ufw allow 443/tcp comment "CryptBridge-v2 HTTPS" >>"$LOG_FILE"
+		ufw allow 80/tcp comment "CryptCentral HTTPS certificate" >>"$LOG_FILE"
+		ufw allow 443/tcp comment "CryptCentral HTTPS" >>"$LOG_FILE"
 		info "Open: 80 and 443 (HTTPS). The program itself is reachable only through them."
 	fi
 	status="$(ufw status 2>/dev/null | head -n1 || true)"
@@ -937,7 +937,7 @@ setup_firewall() {
 			return
 		}
 	fi
-	for port in "${ports[@]}"; do ufw allow "$port/tcp" comment "admin access (CryptBridge-v2 setup)" >>"$LOG_FILE"; done
+	for port in "${ports[@]}"; do ufw allow "$port/tcp" comment "admin access (CryptCentral setup)" >>"$LOG_FILE"; done
 	ufw --force enable >>"$LOG_FILE"
 	ok "Firewall active"
 }
@@ -996,7 +996,7 @@ tune_network() {
 		info "This kernel has no BBR: congestion control unchanged."
 	fi
 	install -d -m 0755 "$(dirname "$NET_TUNING")"
-	printf '%s\n# Faster streaming: see tune_network in cryptbridge-v2-setup. Removed on uninstall.\n%s\n' "$MARKER" "$lines" >"$NET_TUNING"
+	printf '%s\n# Faster streaming: see tune_network in cryptcentral-setup. Removed on uninstall.\n%s\n' "$MARKER" "$lines" >"$NET_TUNING"
 	[[ -z "$ROOT" ]] || return 0
 	if sysctl -q -p "$NET_TUNING" >>"$LOG_FILE" 2>&1; then
 		ok "$what ($NET_TUNING)"
@@ -1018,18 +1018,18 @@ untune_network() {
 }
 
 check_https() {
-	[[ "$CB2_WEB" == caddy ]] || return 0
+	[[ "$CC_WEB" == caddy ]] || return 0
 	step "HTTPS check"
-	info "Waiting for the certificate of $CB2_HOST (up to two minutes) …"
+	info "Waiting for the certificate of $CC_HOST (up to two minutes) …"
 	local i
 	for i in $(seq 1 24); do
-		if curl -fsS --max-time 10 -o /dev/null "https://$CB2_HOST/" 2>/dev/null; then
-			ok "https://$CB2_HOST/ answers"
+		if curl -fsS --max-time 10 -o /dev/null "https://$CC_HOST/" 2>/dev/null; then
+			ok "https://$CC_HOST/ answers"
 			return
 		fi
 		sleep 5
 	done
-	warn "https://$CB2_HOST/ does not answer yet. Usual causes:"
+	warn "https://$CC_HOST/ does not answer yet. Usual causes:"
 	warn "  the name does not point to this server ($(public_ipv4 || echo '?')), or not yet (DNS takes time)"
 	warn "  ports 80 and 443 are closed at the provider or the router"
 	warn "Caddy tries again by itself. Details: journalctl -u caddy"
@@ -1037,25 +1037,25 @@ check_https() {
 
 next_steps() {
 	step "Done"
-	if [[ "$CB2_WEB" == none ]]; then
+	if [[ "$CC_WEB" == none ]]; then
 		info "The program runs, for now only on this server itself."
 	else
-		info "Open https://$CB2_HOST/ in your browser and sign in with the master password"
+		info "Open https://$CC_HOST/ in your browser and sign in with the master password"
 		info "(below the sign-in: Sign in as the owner)."
 	fi
 	info "There: add your vaults and clouds, make accounts for other devices and video players"
 	info "(Infuse: WebDAV, https, port 443, path /dav, with an account)."
 	if [[ "$MOVED" == yes ]]; then
-		info "Moved: point $CB2_HOST to this server ($(public_ipv4 || echo '?')); the certificate comes once it does."
+		info "Moved: point $CC_HOST to this server ($(public_ipv4 || echo '?')); the certificate comes once it does."
 	fi
 	if [[ "$TAKE_OVER" == yes ]]; then
 		info "Taken over from the first CryptBridge: its vaults are here, its streaming account is not."
 		info "Make an account on the page and change the share in Infuse: path /dav, the new name and password."
 	fi
-	info "Vaults as folders for $CB2_USER: Connect as drive, they appear in ~/CryptBridge-v2/."
-	info "In a terminal (as $CB2_USER or with sudo): cryptbridge-v2 opens the menu with the status,"
+	info "Vaults as folders for $CC_USER: Connect as drive, they appear in ~/CryptCentral/."
+	info "In a terminal (as $CC_USER or with sudo): cryptcentral opens the menu with the status,"
 	info "the traffic, vaults on and off and streaming on and off."
-	info "Later: sudo cryptbridge-v2-setup (change), update, master, status, uninstall."
+	info "Later: sudo cryptcentral-setup (change), update, master, status, uninstall."
 }
 
 # ==========================================================================
@@ -1067,12 +1067,12 @@ next_steps() {
 # folder, on or off) and the cloud sign-in and keys of vault N in
 # rclone/N.conf ([cbcloud] and [cbvault]). Its services: one mount per
 # vault (rclone-mount-N), WebDAV, the web player. The takeover:
-#   1. every vault into the running program (cryptbridge-v2 import, which
+#   1. every vault into the running program (cryptcentral import, which
 #      checks the keys in the cloud); nothing of the old one changes before
 #      all of them are in
 #   2. what the old mounts still upload goes up first
 #   3. the old services, fail2ban rule, tray, icons and commands go
-#   4. the vaults that were on are on here (~/CryptBridge-v2/NAME)
+#   4. the vaults that were on are on here (~/CryptCentral/NAME)
 #   5. its Caddyfile goes (write_caddy then serves the same host name:
 #      Caddy keeps the certificate and renews it as before)
 # Nothing in the clouds is touched. Run again after a stop, it goes on
@@ -1136,19 +1136,19 @@ choose_takeover() {
 		die "The first CryptBridge on this server is older than 0.9. Run its setup once (sudo cryptbridge setup), then this again."
 	fi
 	info "The first CryptBridge runs on this server${names:+, with the vaults: $names}."
-	info "CryptBridge-v2 can take its place: the same vaults (their keys checked in the cloud),"
+	info "CryptCentral can take its place: the same vaults (their keys checked in the cloud),"
 	info "the same host name ($(old_setting CB_ADDRESS)) with its certificate, ports 80 and 443. Its"
 	info "services, web player and WebDAV stop; nothing in the clouds is touched. Video players such as"
-	info "Infuse get an account of CryptBridge-v2 afterwards (path /dav)."
+	info "Infuse get an account of CryptCentral afterwards (path /dav)."
 	if confirm "Take over the first CryptBridge?" y; then
 		TAKE_OVER=yes
-		[[ -n "$CB2_USER" ]] || CB2_USER="$(old_setting CB_USER)"
-		if [[ -z "$CB2_HOST" ]] && valid_host "$(old_setting CB_ADDRESS)"; then
-			CB2_HOST="$(old_setting CB_ADDRESS)"
+		[[ -n "$CC_USER" ]] || CC_USER="$(old_setting CB_USER)"
+		if [[ -z "$CC_HOST" ]] && valid_host "$(old_setting CB_ADDRESS)"; then
+			CC_HOST="$(old_setting CB_ADDRESS)"
 		fi
-		ok "Taken over once CryptBridge-v2 runs"
+		ok "Taken over once CryptCentral runs"
 	else
-		warn "Both run side by side: CryptBridge-v2 needs a host name of its own, and ports 80 and 443"
+		warn "Both run side by side: CryptCentral needs a host name of its own, and ports 80 and 443"
 		warn "stay with the first CryptBridge's Caddy."
 	fi
 }
@@ -1174,7 +1174,7 @@ take_over() {
 	for id in $ids; do
 		name="$(old_vault "$id" CB_VAULT_NAME)"
 		if is_taken_over "$id"; then
-			ok "$name: in CryptBridge-v2 already"
+			ok "$name: in CryptCentral already"
 			continue
 		fi
 		[[ -r "$OLD_RCLONE_DIR/$id.conf" ]] || die "The keys of the vault '$name' are missing ($OLD_RCLONE_DIR/$id.conf). Nothing was changed."
@@ -1193,7 +1193,7 @@ take_over() {
 		[[ "$(old_vault "$id" CB_VAULT_STATE)" == off ]] && continue
 		name="$(old_vault "$id" CB_VAULT_NAME)"
 		[[ -n "$ROOT" ]] || "$BIN" vault on "$name" || {
-			warn "$name did not connect: switch it on later with  cryptbridge-v2 vault on \"$name\""
+			warn "$name did not connect: switch it on later with  cryptcentral vault on \"$name\""
 			NOT_CONNECTED=$((NOT_CONNECTED + 1))
 		}
 	done
@@ -1282,16 +1282,16 @@ release_old_caddyfile() {
 	if [[ -f "$CADDYFILE.before-cryptbridge" ]]; then
 		mv -f "$CADDYFILE.before-cryptbridge" "$CADDYFILE"
 		info "Caddyfile: the one from before the first CryptBridge is back"
-		[[ -n "$ROOT" || "$CB2_WEB" == caddy ]] || systemctl reload-or-restart caddy >>"$LOG_FILE" 2>&1 || true
+		[[ -n "$ROOT" || "$CC_WEB" == caddy ]] || systemctl reload-or-restart caddy >>"$LOG_FILE" 2>&1 || true
 	else
 		rm -f "$CADDYFILE"
 		# write_caddy writes the new one; else Caddy has nothing to serve.
-		[[ -n "$ROOT" || "$CB2_WEB" == caddy ]] || systemctl disable --now caddy >>"$LOG_FILE" 2>&1 || true
+		[[ -n "$ROOT" || "$CC_WEB" == caddy ]] || systemctl disable --now caddy >>"$LOG_FILE" 2>&1 || true
 	fi
 }
 
 # take_old_paused_web_servers: web servers the first CryptBridge paused
-# stay paused for CryptBridge-v2 (the same file format); uninstall gives
+# stay paused for CryptCentral (the same file format); uninstall gives
 # them back.
 take_old_paused_web_servers() {
 	local unit start_at_boot
@@ -1319,7 +1319,7 @@ forget_old_cryptbridge() {
 		warn "$pending files still wait in $OLD_CACHE_DIR; it stays."
 	fi
 	info "$OLD_CONF_DIR holds the cloud sign-ins and vault keys of the first CryptBridge, readable for root."
-	info "CryptBridge-v2 keeps its own copy in its keyring, protected by the master password."
+	info "CryptCentral keeps its own copy in its keyring, protected by the master password."
 	# Enter deletes only when every vault connected here; else Enter keeps.
 	local default=y
 	if ((NOT_CONNECTED > 0)); then
@@ -1340,8 +1340,8 @@ forget_old_cryptbridge() {
 # Moving to a new server
 # ==========================================================================
 #
-#   old server:  sudo cryptbridge-v2-setup export    waits for the uploads, packs, stops the program
-#   new server:  ./cryptbridge-v2 setup move FILE    the setup, with the keyring and settings of the file
+#   old server:  sudo cryptcentral-setup export    waits for the uploads, packs, stops the program
+#   new server:  ./cryptcentral setup move FILE    the setup, with the keyring and settings of the file
 #
 # The file holds the keyring (vault keys and cloud sign-ins, encrypted with
 # the master password), the settings of the program and the answers of the
@@ -1350,40 +1350,40 @@ forget_old_cryptbridge() {
 # asks for it.
 
 # The parts of the user's home that move (the cache and the log stay).
-readonly MOVE_MEMBERS=".config/cryptbridge-v2 .local/state/cryptbridge-v2"
+readonly MOVE_MEMBERS=".config/cryptcentral .local/state/cryptcentral"
 MOVE_FILE=""
 MOVED=no
 
 move_out() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet: there is nothing to move."
+	[[ -n "$CC_USER" ]] || die "Not set up yet: there is nothing to move."
 	load_user
 	step "Moving: packing this server"
-	local file="${1:-/root/cryptbridge-v2-move.tar}"
-	[[ -f "$USER_KEYRING" ]] || die "The program of $CB2_USER has no keyring yet: there is nothing to move."
+	local file="${1:-/root/cryptcentral-move.tar}"
+	[[ -f "$USER_KEYRING" ]] || die "The program of $CC_USER has no keyring yet: there is nothing to move."
 	if [[ -z "$ROOT" ]]; then
 		info "Waiting until every file is in its vault (Ctrl+C stops) …"
 		"$BIN" uploads || die "Files still wait for their upload; they would stay behind. Try again when they are up."
 	fi
 	info "The program on this server stops now: two servers must not work on the same vaults."
-	confirm "Stop CryptBridge-v2 here and pack?" y || exit 0
+	confirm "Stop CryptCentral here and pack?" y || exit 0
 	[[ -n "$ROOT" ]] || systemctl disable --now "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || true
 	stop_tray
 	local -a members
 	read -ra members <<<"$MOVE_MEMBERS"
 	(
 		umask 077
-		tar -cf "$file" -C "$ROOT$CB2_HOME" --exclude="${members[1]}/cache" --exclude='*.log' --exclude='*.log.*' \
+		tar -cf "$file" -C "$ROOT$CC_HOME" --exclude="${members[1]}/cache" --exclude='*.log' --exclude='*.log.*' \
 			--exclude=control.sock "${members[@]}" -C "$CONF_DIR" settings
 	) || die "Could not write $file"
 	ok "Packed: $file (readable for root only)"
 	info "It holds the keyring, protected by your master password, and the settings; no files of the vaults."
-	info "On the new server (Ubuntu or Debian, with the same user $CB2_USER):"
+	info "On the new server (Ubuntu or Debian, with the same user $CC_USER):"
 	info "  scp $file NEW-SERVER:"
 	# shellcheck disable=SC2016 # $(uname -m) is for the new server's shell
-	info '  curl -fsSLo cryptbridge-v2 https://github.com/burnersen/cryptbridge-v2/releases/latest/download/cryptbridge-v2-linux-$(uname -m)'
-	info "  chmod +x cryptbridge-v2 && ./cryptbridge-v2 setup move ${file##*/}"
-	info "Then point $CB2_HOST to the new server. Here it stays off; start it again with:"
+	info '  curl -fsSLo cryptcentral https://github.com/burnersen/CryptCentral/releases/latest/download/cryptcentral-linux-$(uname -m)'
+	info "  chmod +x cryptcentral && ./cryptcentral setup move ${file##*/}"
+	info "Then point $CC_HOST to the new server. Here it stays off; start it again with:"
 	info "  sudo systemctl enable --now $UNIT_NAME"
 }
 
@@ -1396,31 +1396,31 @@ move_answer() {
 # check_move_file FILE: only the parts a move holds, nothing outside them.
 check_move_file() {
 	local member
-	tar -tf "$1" >/dev/null 2>&1 || die "$1 is no file of a move (sudo cryptbridge-v2-setup export makes one)."
+	tar -tf "$1" >/dev/null 2>&1 || die "$1 is no file of a move (sudo cryptcentral-setup export makes one)."
 	while read -r member; do
 		case "$member" in
 		*..*) die "$1 holds a path that leaves its folder: $member" ;;
-		settings | .config/ | .config/cryptbridge-v2 | .config/cryptbridge-v2/* | .local/ | .local/state/ | \
-			.local/state/cryptbridge-v2 | .local/state/cryptbridge-v2/*) ;;
+		settings | .config/ | .config/cryptcentral | .config/cryptcentral/* | .local/ | .local/state/ | \
+			.local/state/cryptcentral | .local/state/cryptcentral/*) ;;
 		*) die "$1 holds more than a move: $member" ;;
 		esac
 	done < <(tar -tf "$1")
-	tar -tf "$1" | grep -qx '.local/state/cryptbridge-v2/keyring.json' || die "$1 holds no keyring."
+	tar -tf "$1" | grep -qx '.local/state/cryptcentral/keyring.json' || die "$1 holds no keyring."
 	# Files and folders only: a link could point anywhere.
 	tar -tvf "$1" | cut -c1 | grep -qv '^[-d]$' && die "$1 holds links; a move holds files and folders only."
 	return 0
 }
 
 move_in() {
-	[[ -n "${1:-}" && -r "$1" ]] || die "Usage: ./cryptbridge-v2 setup move FILE   (the file of: sudo cryptbridge-v2-setup export)"
+	[[ -n "${1:-}" && -r "$1" ]] || die "Usage: ./cryptcentral setup move FILE   (the file of: sudo cryptcentral-setup export)"
 	MOVE_FILE="$(readlink -f "$1")"
 	check_move_file "$MOVE_FILE"
 	load_settings
 	local user host
-	user="$(move_answer "$MOVE_FILE" CB2_USER)"
-	host="$(move_answer "$MOVE_FILE" CB2_HOST)"
-	[[ -z "$CB2_USER" && "$user" =~ ^[a-z_][a-z0-9_.-]*$ ]] && CB2_USER="$user"
-	[[ -z "$CB2_HOST" ]] && valid_host "$host" && CB2_HOST="$host"
+	user="$(move_answer "$MOVE_FILE" CC_USER)"
+	host="$(move_answer "$MOVE_FILE" CC_HOST)"
+	[[ -z "$CC_USER" && "$user" =~ ^[a-z_][a-z0-9_.-]*$ ]] && CC_USER="$user"
+	[[ -z "$CC_HOST" ]] && valid_host "$host" && CC_HOST="$host"
 	MOVED=yes
 	setup
 }
@@ -1431,14 +1431,14 @@ place_moved_files() {
 	[[ -n "$MOVE_FILE" ]] || return 0
 	step "Moving: the keyring and settings of the old server"
 	if [[ -f "$USER_KEYRING" ]]; then
-		warn "$CB2_USER has a keyring of CryptBridge-v2 here already."
+		warn "$CC_USER has a keyring of CryptCentral here already."
 		confirm "Replace it with the one of the old server (this one is kept as keyring.json.before-move)?" n || exit 1
 		[[ -n "$ROOT" ]] || systemctl stop "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || true
 		as_user mv -f "$USER_KEYRING" "$USER_KEYRING.before-move"
 	fi
 	local -a members
 	read -ra members <<<"$MOVE_MEMBERS"
-	as_user tar -xf - -C "$ROOT$CB2_HOME" "${members[@]}" <"$MOVE_FILE" || die "Could not unpack $MOVE_FILE"
+	as_user tar -xf - -C "$ROOT$CC_HOME" "${members[@]}" <"$MOVE_FILE" || die "Could not unpack $MOVE_FILE"
 	ok "Keyring and settings in place: the vaults, clouds and accounts of the old server"
 	# The credential of the old server cannot be moved: ask anew.
 	rm -f "$CREDENTIAL"
@@ -1458,8 +1458,8 @@ has_desktop() {
 # desktop_dir: the desktop folder of the user (as the desktop names it).
 desktop_dir() {
 	local dir=""
-	[[ -z "$ROOT" ]] && dir="$(runuser -u "$CB2_USER" -- xdg-user-dir DESKTOP 2>/dev/null || true)"
-	[[ -z "$dir" || "$dir" == "$CB2_HOME" ]] && dir="$CB2_HOME/Desktop"
+	[[ -z "$ROOT" ]] && dir="$(runuser -u "$CC_USER" -- xdg-user-dir DESKTOP 2>/dev/null || true)"
+	[[ -z "$dir" || "$dir" == "$CC_HOME" ]] && dir="$CC_HOME/Desktop"
 	printf '%s' "$ROOT$dir"
 }
 
@@ -1482,7 +1482,7 @@ EOF
 
 setup_desktop() {
 	if ! has_desktop; then
-		info "No desktop on this server: no icons and no tray icon. The menu: cryptbridge-v2 in a terminal."
+		info "No desktop on this server: no icons and no tray icon. The menu: cryptcentral in a terminal."
 		return 0
 	fi
 	step "Desktop"
@@ -1494,11 +1494,11 @@ setup_desktop() {
 	# the bookmark point to it.
 	install -d -m 0700 "$ROOT$USER_MOUNT_DIR"
 	give_user "$ROOT$USER_MOUNT_DIR"
-	write_launcher "$desktop/cryptbridge-v2-page.desktop" "CryptBridge-v2" \
+	write_launcher "$desktop/cryptcentral-page.desktop" "CryptCentral" \
 		"Your vaults in the browser: player, files, clouds, accounts" "$BIN_PATH open" "security-high" false
-	write_launcher "$desktop/cryptbridge-v2-vaults.desktop" "CryptBridge-v2 vaults" \
+	write_launcher "$desktop/cryptcentral-vaults.desktop" "CryptCentral vaults" \
 		"Your vaults, a folder each (switched on as drives)" "xdg-open $USER_MOUNT_DIR" "drive-harddisk-encrypted" false
-	write_launcher "$desktop/cryptbridge-v2-menu.desktop" "CryptBridge-v2 menu" \
+	write_launcher "$desktop/cryptcentral-menu.desktop" "CryptCentral menu" \
 		"Status, traffic, vaults on and off, streaming, setup" "$BIN_PATH menu" "utilities-terminal" true
 	trust_launchers "$desktop"
 	add_bookmark
@@ -1513,14 +1513,14 @@ setup_desktop() {
 trust_launchers() {
 	[[ -z "$ROOT" ]] || return 0
 	local bus file name
-	bus="/run/user/$(id -u "$CB2_USER")/bus"
+	bus="/run/user/$(id -u "$CC_USER")/bus"
 	if [[ ! -S "$bus" ]] || ! command -v gio >/dev/null; then
 		info "Not signed in to the desktop right now: XFCE asks once whether to trust the new icons."
 		return 0
 	fi
 	for name in $LAUNCHERS; do
 		file="$1/$name"
-		runuser -u "$CB2_USER" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
+		runuser -u "$CC_USER" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" \
 			gio set -t string "$file" metadata::xfce-exe-checksum "$(sha256sum "$file" | cut -c1-64)" >>"$LOG_FILE" 2>&1 || true
 	done
 }
@@ -1593,7 +1593,7 @@ setup_tray() {
 	cat >"$TRAY_AUTOSTART" <<EOF
 [Desktop Entry]
 Type=Application
-Name=CryptBridge-v2 tray icon
+Name=CryptCentral tray icon
 Comment=The state of the vaults: uploads, drives, problems
 Exec=$BIN_PATH tray
 Icon=security-high
@@ -1608,7 +1608,7 @@ EOF
 
 stop_tray() {
 	[[ -z "$ROOT" ]] || return 0
-	pkill -u "$CB2_USER" -xf "$BIN_PATH tray" 2>/dev/null || true
+	pkill -u "$CC_USER" -xf "$BIN_PATH tray" 2>/dev/null || true
 }
 
 # start_tray_in_sessions: the icon in the desktop sessions that run now,
@@ -1618,7 +1618,7 @@ start_tray_in_sessions() {
 	stop_tray
 	local panel pid name value display wayland xauthority bus runtime
 	for panel in $DESKTOP_PANELS; do
-		for pid in $(pgrep -u "$CB2_USER" -x "$panel" 2>/dev/null || true); do
+		for pid in $(pgrep -u "$CC_USER" -x "$panel" 2>/dev/null || true); do
 			[[ -r "/proc/$pid/environ" ]] || continue
 			display="" wayland="" xauthority="" bus="" runtime=""
 			while IFS='=' read -r -d '' name value; do
@@ -1631,7 +1631,7 @@ start_tray_in_sessions() {
 				esac
 			done <"/proc/$pid/environ"
 			[[ -n "$display$wayland" ]] || continue
-			runuser -u "$CB2_USER" -- env HOME="$CB2_HOME" DISPLAY="$display" WAYLAND_DISPLAY="$wayland" \
+			runuser -u "$CC_USER" -- env HOME="$CC_HOME" DISPLAY="$display" WAYLAND_DISPLAY="$wayland" \
 				XAUTHORITY="$xauthority" DBUS_SESSION_BUS_ADDRESS="$bus" XDG_RUNTIME_DIR="$runtime" LANG="${LANG:-}" \
 				setsid -f "$BIN_PATH" tray >/dev/null 2>&1 </dev/null || true
 		done
@@ -1671,16 +1671,16 @@ setup() {
 	if [[ ! -f "$CREDENTIAL" ]]; then
 		store_master
 	else
-		ok "Master password kept (a new one: sudo cryptbridge-v2-setup master)"
+		ok "Master password kept (a new one: sudo cryptcentral-setup master)"
 	fi
 	write_settings_of_program
 	protect_ssh
 	write_unit
 	install_update_helper
 	take_over
-	case "$CB2_WEB" in
+	case "$CC_WEB" in
 	caddy) write_caddy ;;
-	nginx | apache) write_proxy_example "$CB2_WEB" ;;
+	nginx | apache) write_proxy_example "$CC_WEB" ;;
 	esac
 	setup_firewall
 	tune_network
@@ -1691,7 +1691,7 @@ setup() {
 
 update() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
+	[[ -n "$CC_USER" ]] || die "Not set up yet. Run:  ./cryptcentral setup"
 	check_system
 	load_user
 	install_program
@@ -1707,7 +1707,7 @@ update() {
 # finish_update: after the new program and setup script are in place.
 finish_update() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
+	[[ -n "$CC_USER" ]] || die "Not set up yet. Run:  ./cryptcentral setup"
 	load_user
 	drop_fail2ban_rule
 	# The unit of an older setup (Restart=on-failure before 0.23.2).
@@ -1721,7 +1721,7 @@ finish_update() {
 # kept in its place, so "back" once more undoes it.
 back() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
+	[[ -n "$CC_USER" ]] || die "Not set up yet. Run:  ./cryptcentral setup"
 	load_user
 	[[ -f "$BIN.bak" ]] || die "There is no version from before an update."
 	local old
@@ -1745,7 +1745,7 @@ restart_program() {
 
 master() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
+	[[ -n "$CC_USER" ]] || die "Not set up yet. Run:  ./cryptcentral setup"
 	load_user
 	info "Type the master password the program has now (after changing it on the page: the new one)."
 	store_master
@@ -1760,13 +1760,13 @@ master() {
 
 status() {
 	load_settings
-	[[ -n "$CB2_USER" ]] || die "Not set up yet. Run:  ./cryptbridge-v2 setup"
+	[[ -n "$CC_USER" ]] || die "Not set up yet. Run:  ./cryptcentral setup"
 	load_user
-	printf '%s\n' "$("$BIN" -version 2>/dev/null || echo 'CryptBridge-v2: program missing')"
+	printf '%s\n' "$("$BIN" -version 2>/dev/null || echo 'CryptCentral: program missing')"
 	printf 'Service:   %s\n' "$(systemctl is-active "$UNIT_NAME" 2>/dev/null || true)"
-	printf 'User:      %s\n' "$CB2_USER"
-	printf 'Address:   https://%s/ (%s)\n' "$CB2_HOST" "$CB2_WEB"
-	[[ "$CB2_WEB" == caddy ]] && printf 'Caddy:     %s\n' "$(systemctl is-active caddy 2>/dev/null || true)"
+	printf 'User:      %s\n' "$CC_USER"
+	printf 'Address:   https://%s/ (%s)\n' "$CC_HOST" "$CC_WEB"
+	[[ "$CC_WEB" == caddy ]] && printf 'Caddy:     %s\n' "$(systemctl is-active caddy 2>/dev/null || true)"
 	printf 'Log:       %s\n' "$USER_LOG"
 }
 
@@ -1775,9 +1775,9 @@ uninstall() {
 	step "Uninstall"
 	info "Removes the service, the program, its Caddy site, network settings and kept master password."
 	info "Stays: your vaults in the clouds and on disk, and the keyring, settings and log of the program"
-	info "in the home of ${CB2_USER:-its user} (~/.config/cryptbridge-v2, ~/.local/state/cryptbridge-v2)."
-	confirm "Uninstall CryptBridge-v2?" n || exit 0
-	if [[ -n "$CB2_USER" ]] && id "$CB2_USER" >/dev/null 2>&1; then
+	info "in the home of ${CC_USER:-its user} (~/.config/cryptcentral, ~/.local/state/cryptcentral)."
+	confirm "Uninstall CryptCentral?" n || exit 0
+	if [[ -n "$CC_USER" ]] && id "$CC_USER" >/dev/null 2>&1; then
 		load_user
 		remove_desktop
 	fi
@@ -1796,8 +1796,8 @@ uninstall() {
 		rm -f "$CADDY_SITE"
 		if grep -qx "$MARKER" "$CADDYFILE" 2>/dev/null; then
 			if caddyfile_is_ours; then
-				if [[ -f "$CADDYFILE.before-cryptbridge-v2" ]]; then
-					mv -f "$CADDYFILE.before-cryptbridge-v2" "$CADDYFILE"
+				if [[ -f "$CADDYFILE.before-cryptcentral" ]]; then
+					mv -f "$CADDYFILE.before-cryptcentral" "$CADDYFILE"
 				else
 					printf '# Caddy has nothing to serve.\n' >"$CADDYFILE"
 				fi
@@ -1819,11 +1819,11 @@ uninstall() {
 	fi
 	rm -rf "$CONF_DIR"
 	rm -f "$BIN" "$BIN.bak" "$SELF_INSTALLED"
-	ok "CryptBridge-v2 removed"
+	ok "CryptCentral removed"
 }
 
 usage() {
-	sed -n -e '/^#   sudo/p' -e '/^#   \.\/cryptbridge-v2 setup/p' "$0" | sed 's/^#//'
+	sed -n -e '/^#   sudo/p' -e '/^#   \.\/cryptcentral setup/p' "$0" | sed 's/^#//'
 }
 
 main() {

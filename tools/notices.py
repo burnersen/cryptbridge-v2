@@ -1,10 +1,10 @@
-# CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+# CryptCentral (https://github.com/burnersen/CryptCentral)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Rewrites the table of THIRD_PARTY_NOTICES.md from built program files:
-#   go build -o /tmp/cb2 . && GOOS=windows go build -o /tmp/cb2.exe .
-#   python3 tools/notices.py . /tmp/cb2 /tmp/cb2.exe
+#   go build -o /tmp/cc . && GOOS=windows go build -o /tmp/cc.exe .
+#   python3 tools/notices.py . /tmp/cc /tmp/cc.exe
 import os,subprocess,re,glob,sys
 root=sys.argv[1]; exes=sys.argv[2:]
 deps={}

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
+	"github.com/burnersen/CryptCentral/internal/app"
 )
 
 // A server starts unattended after a reboot: systemd hands the master
@@ -61,7 +61,7 @@ func unlockUnattended(a *app.App, logger *slog.Logger, out *output) bool {
 	}
 	if err != nil {
 		logger.Error("unattended unlock failed", "err", err)
-		out.Warn("The master password of the service does not open the keyring. Unlock it on the page; to store the new one, run: sudo cryptbridge-v2-setup master")
+		out.Warn("The master password of the service does not open the keyring. Unlock it on the page; to store the new one, run: sudo cryptcentral-setup master")
 		return true
 	}
 	logger.Info("unlocked by the service")

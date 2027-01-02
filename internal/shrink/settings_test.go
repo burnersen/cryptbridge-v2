@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -14,7 +14,7 @@ import (
 )
 
 // The defaults are CloudForge's, with the user's choices for
-// CryptBridge-v2: MP4, German as the main language, the graphics card
+// CryptCentral: MP4, German as the main language, the graphics card
 // where there is one.
 func TestDefaults(t *testing.T) {
 	d, e := Defaults(), kern.Standard()
