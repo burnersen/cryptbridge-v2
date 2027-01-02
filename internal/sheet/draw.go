@@ -395,15 +395,24 @@ func (s Sheet) Renamed(p string) (Sheet, []byte, error) {
 }
 
 // FileOf is where the overview of the film at p is saved as a file, in the
-// language it was made in: "Film (overview).jpg" beside it, or in a folder
-// of its own there. A JPEG since 1.0.2 (the user's wish): a file to keep has
-// to open everywhere.
-func (s Settings) FileOf(p string) string {
+// language it was made in: "Film (overview).webp" beside it, or in a folder
+// of its own there.
+func (s Settings) FileOf(p string) string { return s.fileOf(p, ".webp") }
+
+// JPEGOf is where the button "Save beside the video" puts it (1.0.2, the
+// user's wish: what he saves himself has to open everywhere; all the rest
+// stays a small WebP).
+func (s Settings) JPEGOf(p string) string {
+	s.Save = SaveBeside
+	return s.fileOf(p, ".jpg")
+}
+
+func (s Settings) fileOf(p, ext string) string {
 	word, folder := "overview", "Overviews"
 	if s.Lang == "de" {
 		word, folder = "Übersicht", "Übersichtsbilder"
 	}
-	name := fitting(strings.TrimSuffix(path.Base(p), path.Ext(p)), " ("+word+").jpg")
+	name := fitting(strings.TrimSuffix(path.Base(p), path.Ext(p)), " ("+word+")"+ext)
 	if s.Save == SaveFolder {
 		return path.Join(path.Dir(p), folder, name)
 	}
@@ -428,7 +437,7 @@ func fitting(stem, end string) string {
 	return strings.TrimRight(stem[:cut], " .") + end
 }
 
-// JPEG is the picture for a file. The same picture always gives the same bytes.
+// JPEG is the picture for a file the user saves by the button.
 func (s Sheet) JPEG() ([]byte, error) {
 	img, err := webp.Decode(bytes.NewReader(s.Image))
 	if err != nil {

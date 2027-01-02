@@ -203,15 +203,11 @@ func TestOverview(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e, err := d.Stat("Films/Overviews/b (overview).jpg")
+		e, err := d.Stat("Films/Overviews/b (overview).webp")
 		if err != nil {
 			t.Fatal(err)
 		}
-		jpg, err := sheet.Sheet{Image: raw}.JPEG()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return float64(e.Size) - float64(len(jpg))
+		return float64(e.Size) - float64(len(raw))
 	}
 	set["cols"] = 3
 	if got := live(start(false)); got != "2 0 1" {
@@ -252,16 +248,18 @@ func TestOverview(t *testing.T) {
 	if _, out := ask("Films/b.mp4", map[string]any{"make": true, "anew": true, "lang": "en"}); len(overviewCells(t, out)) != 6 || size() != 0 {
 		t.Error("one film made anew: not the grid that was asked for, or not the file")
 	}
-	if got := p.list(id, "Films/Overviews"); got != "b (overview).jpg z (overview).jpg" {
+	if got := p.list(id, "Films/Overviews"); got != "b (overview).webp z (overview).webp" {
 		t.Errorf("saved: %s", got)
 	}
-	// By the button, beside the film; the WebP of an earlier version goes.
-	p.upload(id, "Films/b (overview).webp", "old", "")
+	// By the button a JPEG beside the film; the files of before stay as they are.
 	if code, out := p.post("/api/overview/save", map[string]any{"vault": id, "path": "Films/b.mp4"}); code != http.StatusOK || out["name"] != "b (overview).jpg" {
 		t.Errorf("beside the film: %d %v", code, out)
 	}
-	if got := p.list(id, "Films"); !strings.Contains(got, "b (overview).jpg") || strings.Contains(got, ".webp") {
+	if got := p.list(id, "Films"); !strings.Contains(got, "b (overview).jpg") {
 		t.Errorf("beside the film: %s", got)
+	}
+	if got := p.list(id, "Films/Overviews"); got != "b (overview).webp z (overview).webp" {
+		t.Errorf("the files of before: %s", got)
 	}
 }
 

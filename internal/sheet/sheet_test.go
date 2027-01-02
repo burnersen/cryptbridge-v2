@@ -173,14 +173,14 @@ func TestFileOf(t *testing.T) {
 	for _, c := range []struct {
 		save, lang, want string
 	}{
-		{SaveBeside, "en", "Films/Some Film (overview).jpg"},
-		{SaveFolder, "de", "Films/Übersichtsbilder/Some Film (Übersicht).jpg"},
+		{SaveBeside, "en", "Films/Some Film (overview).webp"},
+		{SaveFolder, "de", "Films/Übersichtsbilder/Some Film (Übersicht).webp"},
 	} {
 		if got := (Settings{Save: c.save, Lang: c.lang}).FileOf("Films/Some Film.mkv"); got != c.want {
 			t.Errorf("%q, want %q", got, c.want)
 		}
 	}
-	if got := (Settings{Save: SaveBeside}).FileOf("top.mp4"); got != "top (overview).jpg" {
+	if got := (Settings{Save: SaveBeside}).FileOf("top.mp4"); got != "top (overview).webp" {
 		t.Error(got)
 	}
 }
@@ -231,10 +231,13 @@ func TestSameLook(t *testing.T) {
 // A name as long as a vault allows still gets a file, and two films that
 // differ only at the end do not share one.
 func TestFileOfLongName(t *testing.T) {
-	set := Settings{Save: SaveBeside, Lang: "de"}
+	set := Settings{Save: SaveFolder, Lang: "de"}
 	stem := strings.Repeat("Ä film ", 17)
-	a, b := set.FileOf("Films/"+stem+"one.mkv"), set.FileOf("Films/"+stem+"two.mkv")
+	a, b := set.JPEGOf("Films/"+stem+"one.mkv"), set.JPEGOf("Films/"+stem+"two.mkv")
 	for _, p := range []string{a, b} {
+		if path.Dir(p) != "Films" {
+			t.Errorf("not beside the film: %q", p)
+		}
 		n := path.Base(p)
 		if len(n) > maxName || !utf8.ValidString(n) || !strings.HasSuffix(n, " (Übersicht).jpg") {
 			t.Errorf("%d %q", len(n), n)

@@ -35,7 +35,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -769,11 +768,7 @@ func (s *Server) sheetOne(ctx context.Context, t sheetTask, p string, tell func(
 	target := t.set.FileOf(p)
 	if !made {
 		// The file may still be one of an older grid.
-		raw, err := have.JPEG()
-		if err != nil {
-			return false, err
-		}
-		if file, err := t.d.Stat(target); err == nil && file.Size == int64(len(raw)) {
+		if file, err := t.d.Stat(target); err == nil && file.Size == int64(len(have.Image)) {
 			return false, nil
 		}
 	}
@@ -781,23 +776,14 @@ func (s *Server) sheetOne(ctx context.Context, t sheetTask, p string, tell func(
 }
 
 // saveSheet puts the overview into the vault as a file. One of this name is
-// an older one of the same film, and so is the WebP that versions before 1.0.2
-// saved: it goes once the JPEG is there.
+// an older one of the same film.
 func (s *Server) saveSheet(ctx context.Context, d *drive.Drive, target string, made sheet.Sheet) error {
-	raw, err := made.JPEG()
-	if err != nil {
-		return err
-	}
-	if _, err := d.Upload(ctx, target, bytes.NewReader(raw), int64(len(raw)), time.Now(), drive.UploadReplace); err != nil {
-		return err
-	}
-	old := strings.TrimSuffix(target, ".jpg") + ".webp"
-	if _, err := d.Stat(old); err == nil {
-		if err := d.Delete(ctx, []string{old}, nil); err != nil {
-			s.log.Warn("overview: the WebP of before stays", "err", err)
-		}
-	}
-	return nil
+	return putSheet(ctx, d, target, made.Image)
+}
+
+func putSheet(ctx context.Context, d *drive.Drive, target string, raw []byte) error {
+	_, err := d.Upload(ctx, target, bytes.NewReader(raw), int64(len(raw)), time.Now(), drive.UploadReplace)
+	return err
 }
 
 // apiOverviewSave: POST /api/overview/save {vault, path}: the overview the
@@ -821,9 +807,13 @@ func (s *Server) apiOverviewSave(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, userr.New(http.StatusNotFound, "This video has no overview any more.", "Open it again, then it is made anew."))
 		return
 	}
-	have.Set.Save = sheet.SaveBeside
-	target := have.Set.FileOf(e.Path)
-	if err := s.saveSheet(context.WithoutCancel(r.Context()), d, target, have); err != nil {
+	raw, err := have.JPEG()
+	if err != nil {
+		s.fail(w, r, sheetErr(err))
+		return
+	}
+	target := have.Set.JPEGOf(e.Path)
+	if err := putSheet(context.WithoutCancel(r.Context()), d, target, raw); err != nil {
 		s.fail(w, r, fileErr(err))
 		return
 	}
