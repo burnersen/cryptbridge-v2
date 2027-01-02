@@ -28,11 +28,12 @@ const (
 	winFspMaxSize   = 64 << 20
 )
 
-// winFspSources: WinFsp's own release on GitHub, then the unchanged copy
-// CryptBridge 0.19.1 keeps with its release.
+// winFspSources: WinFsp's own release on GitHub, then the unchanged copy in
+// the own mirror (.github/workflows/mirror-winfsp.yml; until 1.0.1 it was the
+// one in a release of the first CryptBridge).
 var winFspSources = []string{
 	"https://github.com/winfsp/winfsp/releases/download/" + WinFspTag + "/" + WinFspInstaller,
-	"https://github.com/burnersen/CryptBridge/releases/download/v0.19.1/" + WinFspInstaller,
+	"https://github.com/burnersen/CryptCentral/releases/download/winfsp-2.2/" + WinFspInstaller,
 }
 
 // ErrWinFspCancelled: the user closed the installer or said no to Windows.

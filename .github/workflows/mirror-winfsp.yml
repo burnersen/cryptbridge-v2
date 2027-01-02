@@ -1,0 +1,59 @@
+# CryptCentral (https://github.com/burnersen/CryptCentral)
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Fills the own mirror of WinFsp (kit 08 S4): the release winfsp-<version> of
+# this repo, which the program tries when WinFsp's own release cannot be had
+# (internal/mount/winfsp.go, where version, file and SHA-256 are pinned).
+#
+#   Actions > Mirror WinFsp > Run workflow
+#
+# The installer is loaded from the original, checked and put into the mirror,
+# a pre-release that never becomes "latest".
+name: Mirror WinFsp
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-winfsp
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: load, check and mirror
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin=internal/mount/winfsp.go
+          value() { sed -n "s/^[[:space:]]*$1[[:space:]]*= \"\(.*\)\"$/\1/p" "$pin"; }
+          version=$(value WinFspTag) file=$(value WinFspInstaller) sha=$(value winFspSHA256)
+          [[ -n "$version" && -n "$file" && ${#sha} == 64 ]] || { echo "::error::$pin does not say what is pinned"; exit 1; }
+          source="https://github.com/winfsp/winfsp"
+          tag="winfsp-${version#v}"
+          grep -qF "/releases/download/$tag/" "$pin" || { echo "::error::$pin looks for another mirror than $tag"; exit 1; }
+          mkdir -p mirror
+          curl -fsSL --retry 3 -o "mirror/$file" "$source/releases/download/$version/$file"
+          echo "$sha  mirror/$file" | sha256sum -c -
+          curl -fsSL --retry 3 -o mirror/WinFsp-LICENSE.txt "https://raw.githubusercontent.com/winfsp/winfsp/$version/License.txt"
+          cat > notes.md <<END
+          The installer of WinFsp ${version#v} that CryptCentral starts on a click when Windows has none yet, unchanged, as a mirror of [the original]($source/releases/tag/$version). The program asks the original first and keeps only a file with exactly this SHA-256.
+
+          | File | SHA-256 | Source code |
+          |---|---|---|
+          | \`$file\` | \`$sha\` | $source/tree/$version |
+
+          WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos, GPL-3.0 with a FLOSS exception, see \`WinFsp-LICENSE.txt\`.
+          END
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --notes-file notes.md --prerelease --latest=false
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "WinFsp ${version#v} (mirror)" --notes-file notes.md --prerelease --latest=false
+          fi
+          gh release upload "$tag" mirror/* --clobber
