@@ -180,7 +180,8 @@ func TestLiveTakeOver(t *testing.T) {
 
 	if windows {
 		got := shortcut(appName+".exe - Shortcut.lnk", `"$($l.TargetPath)|$($l.Arguments)"; Remove-Item -LiteralPath $f`)
-		if !strings.EqualFold(got, newExe+"|-no-tray") {
+		// The folder is spelled in two ways there (RUNNER~1), so only its end.
+		if !strings.HasSuffix(got, `\Programs\`+filepath.Base(newExe)+"|-no-tray") {
 			t.Errorf("the shortcut on the desktop: %q", got)
 		}
 	}

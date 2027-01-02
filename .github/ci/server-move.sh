@@ -163,7 +163,8 @@ check "the command" bash -c "sudo -u $user -H cryptcentral status | grep -q Film
 sudo systemctl stop cryptcentral-sweep.timer
 check "the last files of the old name go" sudo /usr/local/sbin/cryptcentral-setup sweep-old-name
 sudo rm -rf /etc/systemd/system/cryptbridge-v2-update.service.d
-sudo find /etc /usr/local /var/lib /var/log "$home" -xdev -iname '*cryptbridge-v2*' ! -path '*/before-1.0.0/*' ! -path /var/lib/systemd/\* | tee "$work/left"
+# The drive itself is closed even to root, find says so and ends with an error.
+{ sudo find /etc /usr/local /var/lib /var/log "$home" -xdev -iname "*cryptbridge-v2*" ! -path "*/before-1.0.0/*" ! -path "/var/lib/systemd/*" || true; } | tee "$work/left"
 check "nothing of it is left but the link" diff "$work/left" <(echo "$home/CryptBridge-v2")
 check "nor inside a file of the system" bash -c '! sudo grep -rIl cryptbridge-v2 /etc --exclude-dir=ssl'
 
