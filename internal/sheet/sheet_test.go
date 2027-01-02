@@ -11,10 +11,12 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"image/png"
+	"path"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/burnersen/CryptCentral/internal/probe"
 )
@@ -223,5 +225,25 @@ func TestSameLook(t *testing.T) {
 	b := a
 	if b.Rows = 2; !a.SameLook(b) {
 		t.Error("rows do not count with a distance")
+	}
+}
+
+// A name as long as a vault allows still gets a file, and two films that
+// differ only at the end do not share one.
+func TestFileOfLongName(t *testing.T) {
+	set := Settings{Save: SaveFolder, Lang: "de"}
+	stem := strings.Repeat("Ä film ", 17)
+	a, b := set.JPEGOf("Films/"+stem+"one.mkv"), set.JPEGOf("Films/"+stem+"two.mkv")
+	for _, p := range []string{a, b} {
+		if path.Dir(p) != "Films" {
+			t.Errorf("not beside the film: %q", p)
+		}
+		n := path.Base(p)
+		if len(n) > maxName || !utf8.ValidString(n) || !strings.HasSuffix(n, " (Übersicht).jpg") {
+			t.Errorf("%d %q", len(n), n)
+		}
+	}
+	if a == b {
+		t.Errorf("both %q", a)
 	}
 }

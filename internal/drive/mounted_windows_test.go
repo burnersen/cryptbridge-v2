@@ -106,4 +106,20 @@ func TestMountedDisk(t *testing.T) {
 	}
 	find("Disk3/Other/disk film.txt", "Disk3/Other/new film.txt", "own film.txt")
 	d.KeepDiskIndex(nil)
+
+	// The disk has a trash of its own, for long paths (1.0.2) as for short ones.
+	long := strings.Repeat("A long name ", 11) + "film.txt"
+	deep := "Disk3/" + strings.Repeat("A long name ", 11) + "folder/" + long
+	write(t, dir, deep)
+	if err := d.Delete(t.Context(), []string{deep, "Disk3/Other/new film.txt"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{deep, "Disk3/Other/new film.txt"} {
+		if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(p))); !os.IsNotExist(err) {
+			t.Errorf("still there: %s %v", p, err)
+		}
+	}
+	if kept, err := filepath.Glob(filepath.Join(at, "$Recycle.Bin", "S-*", "$R*.txt")); err != nil || len(kept) != 2 {
+		t.Errorf("in the trash of the disk: %q %v", kept, err)
+	}
 }
