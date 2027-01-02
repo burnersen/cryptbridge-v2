@@ -1384,7 +1384,7 @@ a.button { display: inline-block; text-decoration: none; margin-bottom: 12px; }
    file, so it wins over the places above that allow it for a mouse. */
 @media (pointer: coarse) {
   html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  .selectable, .sheet dd, .pdetails dd { -webkit-user-select: none; user-select: none; }
+  select, .selectable, .sheet dd, .pdetails dd { -webkit-user-select: none; user-select: none; }
   input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
   a, img { -webkit-user-drag: none; }
 }
