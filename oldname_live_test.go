@@ -144,7 +144,22 @@ func TestLiveTakeOver(t *testing.T) {
 	must(t, copyFile(built, exe))
 	p.start(exe, fmt.Sprintf("-after-update=%d", first.Process.Pid), "-no-browser", "-no-tray")
 	newExe := filepath.Join(bin, appID+ext)
-	t.Cleanup(func() { p.post("/api/quit", map[string]string{"mode": "now"}, nil); time.Sleep(time.Second) })
+	t.Cleanup(func() {
+		p.post("/api/quit", map[string]string{"mode": "now"}, nil)
+		// Windows gives the folder away only once the program is gone, and that
+		// takes as long as the computer needs: its log can be renamed then.
+		for range 150 {
+			aside := now.LogFile + ".free"
+			if os.Rename(now.LogFile, aside) == nil {
+				_ = os.Rename(aside, now.LogFile) // ignore: only shown when the test failed
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if !windows {
+			time.Sleep(time.Second) // an open file can be renamed there
+		}
+	})
 
 	// The browser has the cookies of before: no door, no new sign-in there.
 	if code, body := p.get("/"); code != http.StatusOK || !strings.Contains(string(body), "data-version") {
