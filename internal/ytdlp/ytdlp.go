@@ -18,6 +18,10 @@
 //  4. The program file must match its line in the signed list.
 //  5. Only then it replaces the old one, which stays as a fallback (.old).
 //
+// When yt-dlp's own release cannot be had, the spare copy in the releases of
+// this program steps in, by the same steps 3 to 5 (1.0.3, the user's wish:
+// should yt-dlp ever end, its last version stays; mirror-ytdlp.yml).
+//
 // yt-dlp's own "yt-dlp -U" is never used: it would replace the program
 // without this check.
 package ytdlp
@@ -55,6 +59,7 @@ const ytdlpKeyFingerprint = "AC0CBBE6848D6A873464AF4E57CF65933B5A7581"
 // Size limits for what is read from a release (the real files: checksum
 // list 1.6 KB, signature 0.6 KB, the program 18 to 40 MB).
 const (
+	tagLimit  = 64
 	sumsLimit = 64 << 10
 	sigLimit  = 16 << 10
 	exeLimit  = 300 << 20
@@ -62,6 +67,9 @@ const (
 
 // checkEvery: how often the newest release is asked for, at most.
 const checkEvery = 12 * time.Hour
+
+// spareLasts: how long the spare copy counts before yt-dlp itself is asked again.
+const spareLasts = time.Hour
 
 // yt-dlp tags are dates, optionally with a number: 2026.10.26 or 2026.10.26.1
 var tagPattern = regexp.MustCompile(`^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$`)
@@ -104,6 +112,7 @@ type Tool struct {
 	fixed string // tests: a program in yt-dlp's place
 	asset string
 	repo  string
+	spare string // the folder of the spare copy; "" for none
 	key   func() (pgpKey, error)
 	http  *http.Client
 	log   *slog.Logger
@@ -119,7 +128,8 @@ func New(dir string, log *slog.Logger) *Tool {
 	}
 	sweepUnpacked(filepath.Join(dir, "yt-dlp"))
 	return &Tool{dir: dir, asset: asset(runtime.GOOS, runtime.GOARCH), repo: "https://github.com/yt-dlp/yt-dlp",
-		key: ytdlpSigningKey, http: &http.Client{Timeout: 0}, log: log}
+		spare: "https://github.com/burnersen/CryptCentral/releases/download/yt-dlp/",
+		key:   ytdlpSigningKey, http: &http.Client{Timeout: 0}, log: log}
 }
 
 // Fixed is a program in yt-dlp's place, for tests.
@@ -197,8 +207,9 @@ func (t *Tool) Info() Info {
 // Ready gives the program file of a checked yt-dlp: it installs the
 // newest release when none is there, and replaces an older one (asked at
 // most every twelve hours). When the newest cannot be had (no network, a
-// signature that is not valid), an installed one that is intact goes on
-// working; the reason goes to the log.
+// signature that is not valid), the spare copy takes its place if nothing
+// intact is installed or the copy is newer; otherwise the installed one goes
+// on working. The reason goes to the log.
 func (t *Tool) Ready(ctx context.Context, progress func(done, total int64)) (string, error) {
 	if t.fixed != "" {
 		return t.fixed, nil
@@ -218,8 +229,17 @@ func (t *Tool) Ready(ctx context.Context, progress func(done, total int64)) (str
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
+		tag, serr := t.fromSpare(ctx, st, ok, progress)
+		if serr == nil {
+			t.checked = time.Now().Add(spareLasts - checkEvery)
+			t.log.Warn("yt-dlp: its own release could not be had, the spare copy was asked", "version", tag, "installed", st.Version, "err", err)
+			return t.exe(), nil
+		}
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		if !ok {
-			return "", err
+			return "", fmt.Errorf("%w (spare copy: %v)", err, serr)
 		}
 		t.log.Warn("yt-dlp: the newest version could not be had, the installed one goes on", "installed", st.Version, "err", err)
 		return t.exe(), nil
@@ -233,10 +253,6 @@ func (t *Tool) Ready(ctx context.Context, progress func(done, total int64)) (str
 
 // update installs the newest release unless it is there already.
 func (t *Tool) update(ctx context.Context, st state, intact bool, progress func(done, total int64)) (string, error) {
-	key, err := t.key()
-	if err != nil {
-		return "", err // a build mistake, the tests catch it
-	}
 	tag, err := t.latestTag(ctx)
 	if err != nil {
 		return "", err
@@ -244,44 +260,77 @@ func (t *Tool) update(ctx context.Context, st state, intact bool, progress func(
 	if st.Version == tag && intact {
 		return tag, nil
 	}
-	base := t.repo + "/releases/download/" + tag + "/"
-	sums, err := t.fetchSmall(ctx, base+"SHA2-256SUMS", sumsLimit)
+	return tag, t.install(ctx, t.repo+"/releases/download/"+tag+"/", tag, progress)
+}
+
+// fromSpare takes the spare copy, never an older one than what is installed
+// and intact. The signature says that a file is yt-dlp's, not which version
+// it is: that is in the file VERSION beside it.
+func (t *Tool) fromSpare(ctx context.Context, st state, intact bool, progress func(done, total int64)) (string, error) {
+	if t.spare == "" {
+		return "", errors.New("there is none")
+	}
+	// Without a network nobody waits long for this.
+	short, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	b, err := t.fetchSmall(short, t.spare+"VERSION", tagLimit)
 	if err != nil {
 		return "", err
+	}
+	tag := strings.TrimSpace(string(b))
+	if !tagPattern.MatchString(tag) {
+		return "", fmt.Errorf("its version is not known (%q)", tag)
+	}
+	if intact && st.Version >= tag { // dates, so the order of the letters is the order of the versions
+		return st.Version, nil
+	}
+	return tag, t.install(ctx, t.spare, tag, progress)
+}
+
+// install puts the release in the folder base in place, once its list is
+// signed by yt-dlp and the program matches the list.
+func (t *Tool) install(ctx context.Context, base, tag string, progress func(done, total int64)) error {
+	key, err := t.key()
+	if err != nil {
+		return err // a build mistake, the tests catch it
+	}
+	sums, err := t.fetchSmall(ctx, base+"SHA2-256SUMS", sumsLimit)
+	if err != nil {
+		return err
 	}
 	sig, err := t.fetchSmall(ctx, base+"SHA2-256SUMS.sig", sigLimit)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if err := verifyDetached(key, sums, sig); err != nil {
-		return "", fmt.Errorf("%w: yt-dlp %s: %v", ErrSignature, tag, err)
+		return fmt.Errorf("%w: yt-dlp %s: %v", ErrSignature, tag, err)
 	}
 	sum, err := parseSums(sums, t.asset)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if err := os.MkdirAll(t.dir, 0o700); err != nil {
-		return "", err
+		return err
 	}
 	fresh := t.exe() + ".new"
 	defer os.Remove(fresh) // ignore: gone already when it was put in place
 	if err := t.fetchChecked(ctx, base+t.asset, fresh, sum, progress); err != nil {
-		return "", err
+		return err
 	}
 	if err := os.Chmod(fresh, 0o700); err != nil {
-		return "", err
+		return err
 	}
 	if err := replaceKeepingOld(t.exe(), fresh); err != nil {
-		return "", err
+		return err
 	}
 	b, err := json.Marshal(state{Version: tag, SHA256: sum})
 	if err != nil {
-		return "", err
+		return err
 	}
 	if err := os.WriteFile(t.stateFile(), b, 0o600); err != nil {
-		return "", err
+		return err
 	}
-	return tag, nil
+	return nil
 }
 
 // latestTag reads the tag of the newest release from the redirect of
