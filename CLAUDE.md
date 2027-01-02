@@ -71,7 +71,7 @@ What keeps both names alive, and what becomes of it after 2027-03-02:
 | The move itself: `internal/oldname`, `oldname.go`, `goon_*.go`, `oldcookies.go`, the section in `linux/setup.sh`, `linux/tests/rename_test.sh`, `cb2.` in `look.js` | better stays longer, it costs nothing: somebody always updates late |
 | Reading the old label (`internal/keyring`), old export files, old move files, the check files `.cryptbridge-vault` (the first CryptBridge writes it too) | **stays for good**: old backups and vaults must always open |
 
-**Never make a repository named `cryptbridge-v2` again**: GitHub leads the old address here only as long as there is none. In `internal/repair` the old name stands in comments until the three programs that share it change it together.
+**Never make a repository named `cryptbridge-v2` again**: GitHub leads the old address here only as long as there is none.
 
 ## Structure
 

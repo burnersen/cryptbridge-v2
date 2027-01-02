@@ -32,6 +32,8 @@ const row = (page, name) => page.locator("#entries .entry", { has: page.locator(
 const names = (page) => page.$$eval("#entries .entry .name-text", (l) => l.map((x) => x.textContent));
 const to = (page, p) => page.evaluate((x) => { location.hash = "#v=disk-root&p=" + encodeURIComponent(x); }, p);
 const box = (page, sel) => page.$eval(sel, (x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, end: r.bottom }; });
+// A sheet slides in: on a slow computer it is still on its way after any fixed pause.
+const rest = (page, sel) => page.$eval(sel, (x) => Promise.all(x.getAnimations().map((a) => a.finished)).then(() => {}));
 const colour = (loc) => loc.evaluate((x) => getComputedStyle(x).backgroundColor);
 const until = async (what, fn, tenths = 120) => {
   for (let i = 0; i < tenths; i++) { if (await fn()) return; await new Promise((ok) => setTimeout(ok, 100)); }
@@ -445,6 +447,7 @@ async function phone(page) {
   await shot(page, "phone");
   await row(page, "Film.mkv").locator(".more").tap();
   await page.waitForTimeout(300);
+  await rest(page, "#row-menu");
   const m = await box(page, "#row-menu");
   assert.ok(m.x === 0 && m.w === wide && Math.abs(m.end - high) < 1, "the menu stands at the bottom");
   assert.equal(await page.textContent("#row-name"), "Film.mkv");
@@ -460,6 +463,7 @@ async function phone(page) {
   await page.tap("#new-button");
   await page.waitForTimeout(300);
   await shot(page, "phone-new");
+  await rest(page, "#new-pop");
   const sheet = await box(page, "#new-pop");
   assert.ok(sheet.w === wide && Math.abs(sheet.end - high) < 1, "New is a sheet, too");
   await page.touchscreen.tap(wide / 2, 20);
