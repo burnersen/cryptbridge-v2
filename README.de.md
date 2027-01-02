@@ -10,14 +10,14 @@
 [![Windows x64 | ARM64](https://img.shields.io/badge/Windows-10%2F11%20x64%20%7C%20ARM64-0078D6?logo=windows)](#-voraussetzungen)
 [![Linux](https://img.shields.io/badge/Linux-x86__64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)](#-voraussetzungen)
 [![Made with Go](https://img.shields.io/badge/Made%20with-Go-00ADD8?logo=go)](#-selbst-bauen)
-[![Lizenz: GPLv3](https://img.shields.io/badge/Lizenz-GPLv3-blue)](#-lizenz)
+[![Lizenz: AGPLv3](https://img.shields.io/badge/Lizenz-AGPLv3-blue)](#-lizenz)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/burnersen)
 
 **[⬇️ Neueste Version herunterladen](https://github.com/burnersen/CryptCentral/releases/latest)** · **[☕ Spendier mir einen Kaffee](https://ko-fi.com/burnersen)**
 
 <sub>🇬🇧 In English: [README.md](README.md)</sub>
 
-*Kostenlos für alle, privat und im Beruf. Open Source unter der [GPLv3](#-lizenz).*
+*Kostenlos für alle, privat und im Beruf. Open Source unter der [AGPLv3](#-lizenz).*
 
 </div>
 
@@ -119,7 +119,7 @@ Ein eigener Build nennt sich Version `dev`; die Veröffentlichungen bekommen ihr
 
 ## 📜 Lizenz
 
-GPL-3.0-only, siehe [LICENSE](LICENSE). Frei nutzbar, privat und im Beruf. Was signiert wird und was das Programm übers Netz schickt: [Code-Signing-Richtlinie](CODE_SIGNING.md).
+AGPL-3.0-only, siehe [LICENSE](LICENSE) (bis Version 1.0.0: GPL-3.0-only). Frei nutzbar, privat und im Beruf. Wer es weitergibt oder eine geänderte Version für andere betreibt, behält die Lizenz bei, legt den Quellcode offen und nennt die Herkunft; eine geänderte Version braucht einen eigenen Namen. Der Name CryptCentral und das Logo gehören nicht zur Lizenz: [NOTICE.md](NOTICE.md). Was signiert wird und was das Programm übers Netz schickt: [Code-Signing-Richtlinie](CODE_SIGNING.md).
 
 ## 💬 Rückmeldung, Unterstützung und Haftung
 

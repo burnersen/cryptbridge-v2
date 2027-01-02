@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package sheet draws the overview of a film (the user's wish of
 // 31.12.2026): pictures from all of it in a grid the user chooses, the time

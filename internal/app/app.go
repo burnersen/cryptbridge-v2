@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package app holds the program together: the keyring, the cloud
 // connections, the opened vaults and the list of positions. The server

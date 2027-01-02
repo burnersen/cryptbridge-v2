@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 // Package web holds the page (HTML, CSS, JavaScript, icons) inside the
 // program: nothing is loaded from elsewhere (kit 13, G7), and the page

@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The rows of a list on a phone (0.73) in the real program and a real
 // browser: nothing lies over anything else in any size, two fingers change

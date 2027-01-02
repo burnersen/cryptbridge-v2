@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // Copy, cut and paste (0.62, the user's wish: Ctrl+C, Ctrl+X and Ctrl+V as
 // in every file manager; the row menu does the same on a phone). What was

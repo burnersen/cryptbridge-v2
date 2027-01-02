@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CryptCentral (https://github.com/burnersen/CryptCentral)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Runs one part of the Go tests, so that several computers of GitHub share
 # them (ci.yml). All parts together are every test, each once:

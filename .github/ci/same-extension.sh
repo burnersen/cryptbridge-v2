@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CryptCentral (https://github.com/burnersen/CryptCentral)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Fails when the extension Mozilla signed (unpacked) is another one than the
 # one just built. Mozilla signs a version once: when an earlier run had it

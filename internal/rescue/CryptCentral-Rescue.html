@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
   CryptCentral Rescue (https://github.com/burnersen/CryptCentral)
-  Copyright (C) 2026 burnersen
-  SPDX-License-Identifier: GPL-3.0-only
+  Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+  SPDX-License-Identifier: AGPL-3.0-only
 
   One file that opens a CryptCentral vault (an rclone crypt folder) in a web
   browser: no CryptCentral, no rclone, no installation, no internet.
@@ -23,13 +23,13 @@
   <!-- These rules bind the page itself: it can load nothing from anywhere and
        send nothing anywhere. Only the two blocks below may run, recognised
        by their checksums. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9552HX4q3k4DIhUmTMJo7PIbufAD31AIhk0R1k3yokU='; style-src 'sha256-MFjX8XUQnfsCijNy6R4ek1x4nwixElDE2r2GLbC/770='; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IpRYglKechLIuskdvJIhKO6GinCKtc6ZsnLThhLxe9M='; style-src 'sha256-k5aoiQx0iX3NF2juB62u13M8jdawUOk/xoIJCAnesO8='; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>CryptCentral Rescue</title>
   <style>
 /* CryptCentral Rescue (https://github.com/burnersen/CryptCentral)
-   Copyright (C) 2026 burnersen
-   SPDX-License-Identifier: GPL-3.0-only */
+   Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+   SPDX-License-Identifier: AGPL-3.0-only */
 
 :root {
   color-scheme: light dark;
@@ -1588,8 +1588,8 @@ footer { margin-top: 28px; }
 ;
 // ---- src/base32768-alphabet.js ----
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The alphabet of rclone's file name encoding "base32768": 1028 characters,
 // taken unchanged from github.com/Max-Sum/base32768 (safeAlphabet, MIT
@@ -1665,8 +1665,8 @@ const BASE32768_ALPHABET =
 ;
 // ---- src/crypt.js ----
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // Opens rclone crypt vaults without rclone and without CryptCentral: a
 // second, independent reading of the format rclone documents at
@@ -2101,8 +2101,8 @@ const RcloneCrypt = (() => {
 ;
 // ---- src/app.js ----
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The page of CryptCentral Rescue: choose the vault folder, enter the keys
 // from the emergency sheet, save the files. The decryption itself is in
@@ -2151,7 +2151,7 @@ const RcloneCrypt = (() => {
       stop: "Stop",
       browseTitle: "Or save single files",
       footer: "Your keys stay in this window only. Close it when you are done.",
-      licence: "free software, GPL-3.0, no warranty",
+      licence: "free software, AGPL-3.0, no warranty",
       save: "Save",
       top: "Vault",
       emptyFolder: "(empty folder)",
@@ -2217,7 +2217,7 @@ const RcloneCrypt = (() => {
       stop: "Anhalten",
       browseTitle: "Oder einzelne Dateien speichern",
       footer: "Ihre Schlüssel bleiben nur in diesem Fenster. Schließen Sie es, wenn Sie fertig sind.",
-      licence: "freie Software, GPL-3.0, ohne Gewähr",
+      licence: "freie Software, AGPL-3.0, ohne Gewähr",
       save: "Speichern",
       top: "Tresor",
       emptyFolder: "(leerer Ordner)",

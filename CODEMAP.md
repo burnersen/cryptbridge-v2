@@ -189,6 +189,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `context.js` | the menus of the right button beside the rows: vaults, drives, path, favorites, free place |
 | `panes.js` | two windows side by side, both sides of it: the page around and a frame |
 | `keys.js` | the list of the keys |
+| `about.js` | *About CryptCentral*: version, license, source code |
 
 ### Other folders
 

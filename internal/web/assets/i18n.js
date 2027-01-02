@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // Languages. The page and the program write English source texts; T()
 // gives them in the chosen language. Texts in the page are marked with
@@ -79,6 +79,15 @@ const I18N = (() => {
     "This file is not opened from here.": "Diese Datei wird von hier nicht geöffnet.",
     "It would be started as a program. Open it in the file manager.": "Sie würde als Programm gestartet. Öffne sie im Dateimanager.",
     "The other program did not start.": "Das andere Programm ist nicht gestartet.",
+    // about.js (1.0.1)
+    "About CryptCentral": "Über CryptCentral",
+    "Version {version}": "Version {version}",
+    "Free software under the GNU AGPL, version 3. You may use it, at home and at work, change it and pass it on. It comes without any warranty.": "Freie Software unter der GNU AGPL, Version 3. Du darfst sie privat und im Beruf nutzen, ändern und weitergeben. Ohne jede Gewährleistung.",
+    "Whoever passes it on or runs a changed version for others keeps this license, shows the source code and names where it comes from. A changed version needs a name of its own.": "Wer sie weitergibt oder eine geänderte Version für andere betreibt, behält diese Lizenz bei, legt den Quellcode offen und nennt die Herkunft. Eine geänderte Version braucht einen eigenen Namen.",
+    "Source code of this version": "Quellcode dieser Version",
+    "License": "Lizenz",
+    "Name and origin": "Name und Herkunft",
+    "Parts of other projects": "Teile aus anderen Projekten",
     // the keys (0.67, keys.js)
     "Keyboard shortcuts": "Tastaturkürzel",
     "\"Open with CryptCentral\" in the menu of the Windows Explorer": "\"Mit CryptCentral öffnen\" im Menü des Windows Explorers",

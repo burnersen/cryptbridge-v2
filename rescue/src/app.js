@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The page of CryptCentral Rescue: choose the vault folder, enter the keys
 // from the emergency sheet, save the files. The decryption itself is in
@@ -49,7 +49,7 @@
       stop: "Stop",
       browseTitle: "Or save single files",
       footer: "Your keys stay in this window only. Close it when you are done.",
-      licence: "free software, GPL-3.0, no warranty",
+      licence: "free software, AGPL-3.0, no warranty",
       save: "Save",
       top: "Vault",
       emptyFolder: "(empty folder)",
@@ -115,7 +115,7 @@
       stop: "Anhalten",
       browseTitle: "Oder einzelne Dateien speichern",
       footer: "Ihre Schlüssel bleiben nur in diesem Fenster. Schließen Sie es, wenn Sie fertig sind.",
-      licence: "freie Software, GPL-3.0, ohne Gewähr",
+      licence: "freie Software, AGPL-3.0, ohne Gewähr",
       save: "Speichern",
       top: "Tresor",
       emptyFolder: "(leerer Ordner)",

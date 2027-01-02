@@ -1,6 +1,6 @@
 // CryptCentral (https://github.com/burnersen/CryptCentral)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The page: lock screen and first start, start page with the vaults,
 // "continue watching" and the search through all vaults, folders with
@@ -1470,6 +1470,7 @@
     menu("menu-shrink", () => Shrink.settings());
     menu("menu-look", Look.open);
     menu("menu-keys", Keys.open);
+    menu("menu-about", About.open);
     menu("menu-settings", Dialogs.settings);
     menu("menu-accounts", Dialogs.accounts);
     menu("menu-second", Second.open);
