@@ -18,6 +18,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -199,8 +200,17 @@ func renameProgram(exe string) string {
 		return ""
 	}
 	to := filepath.Join(filepath.Dir(exe), name)
-	if _, err := os.Lstat(to); err == nil || os.Rename(exe, to) != nil {
+	if _, err := os.Lstat(to); err == nil {
 		return "" // it works under any name
+	}
+	// A virus scanner looks into a program file that is new and holds it for
+	// a moment: on Windows it could not be renamed then, and there is no
+	// second start that would do it (1.0.4, seen in the live test).
+	for try := 0; os.Rename(exe, to) != nil; try++ {
+		if runtime.GOOS != "windows" || try == 20 {
+			return ""
+		}
+		time.Sleep(250 * time.Millisecond)
 	}
 	return to
 }
