@@ -392,7 +392,7 @@ async function opened(page) {
   await until("the folder", async () => (await names(page)).includes("Film.mkv"));
 }
 
-// buttons: every entry of a sheet is seen as a button (0.73): an edge all
+// buttons: every entry of a sheet is seen as a button (0.72): an edge all
 // around, a symbol, room to the next one, high enough for a finger.
 async function buttons(page, sheet) {
   const bad = await page.evaluate((sel) => {

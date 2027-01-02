@@ -1592,7 +1592,7 @@ body:has(#select-bar:not([hidden])) .content:has(> #folder-view:not([hidden])) {
 .sheet-head strong { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-head small { color: var(--muted); font-size: 12.5px; }
 .phone .menu hr, .phone .menu .menu-key { display: none; }
-/* Every entry is a button one sees as one (0.73, the user's choice from two
+/* Every entry is a button one sees as one (0.72, the user's choice from two
    pictures): white with an edge on a tinted ground, the four large ones and
    the chosen language filled. */
 .phone .menu :is(button, a)[role="menuitem"]:not([hidden]) { grid-column: span 2; display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 4px 10px; border: 1px solid color-mix(in srgb, var(--navy) 22%, var(--border)); border-radius: 11px; background: var(--card); box-shadow: 0 1.5px 0 color-mix(in srgb, var(--navy) 26%, var(--border)); font-size: 13.5px; font-weight: 600; line-height: 1.2; }
