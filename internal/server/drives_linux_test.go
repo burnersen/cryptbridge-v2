@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -20,9 +20,9 @@ import (
 
 	"github.com/rclone/rclone/fs/operations"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/mount"
-	"github.com/burnersen/cryptbridge-v2/internal/vault"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/mount"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
 func needFuse(t *testing.T) {

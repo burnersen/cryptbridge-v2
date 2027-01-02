@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -14,6 +14,8 @@ import (
 
 	"github.com/rclone/rclone/backend/crypt"
 	"github.com/rclone/rclone/fs"
+
+	"github.com/burnersen/CryptCentral/internal/oldname"
 )
 
 const (
@@ -21,10 +23,12 @@ const (
 	// CryptBridge and of this program carries. With standard name
 	// encryption its encrypted name can only be produced with the right
 	// keys, so finding it proves them. With other name encryption its
-	// content proves them. Name and content are CryptBridge's.
-	CheckFileName = ".cryptbridge-vault"
+	// content proves them. The first CryptBridge and versions before 1.0.0
+	// called it oldname.CheckFile: that counts as well, and RenewCheckFile
+	// puts the new one in its place.
+	CheckFileName = ".cryptcentral-vault"
 
-	checkFileContent = "This file lets CryptBridge verify the keys of this vault.\r\n" +
+	checkFileContent = "This file lets CryptCentral verify the keys of this vault.\r\n" +
 		"Deleting it does no harm to your files, but please keep it.\r\n"
 
 	// maxNamesToCheck limits how many existing names are decrypted when a
@@ -133,9 +137,9 @@ func Verify(ctx context.Context, loc Location, c Crypt, k Keys) (Verification, e
 		return result, fmt.Errorf("prepare the keys: %w", err)
 	}
 
-	checkName := cipher.EncryptFileName(CheckFileName)
+	checkName, oldCheckName := cipher.EncryptFileName(CheckFileName), cipher.EncryptFileName(oldname.CheckFile)
 	for _, e := range entries {
-		if !e.isDir && e.name == checkName {
+		if !e.isDir && (e.name == checkName || e.name == oldCheckName) {
 			result.HasCheckFile = true
 		}
 	}

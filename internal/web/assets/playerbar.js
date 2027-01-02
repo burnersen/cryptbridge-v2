@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -18,8 +18,8 @@ const PlayerBar = (() => {
 
   // Choices of this device. Private windows may throw (kit 13 pitfall).
   const store = {
-    get(key) { try { return localStorage.getItem("cb2.player." + key); } catch (e) { return null; } },
-    set(key, value) { try { localStorage.setItem("cb2.player." + key, String(value)); } catch (e) { /* only for this film */ } },
+    get(key) { try { return localStorage.getItem("cc.player." + key); } catch (e) { return null; } },
+    set(key, value) { try { localStorage.setItem("cc.player." + key, String(value)); } catch (e) { /* only for this film */ } },
   };
   // Options, off until switched on in the panel; only the double tap of a
   // finger is there from the start (0.71.1, the user's wish: a browser that

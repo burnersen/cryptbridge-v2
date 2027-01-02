@@ -1,8 +1,8 @@
 # Third-party notices
 
-CryptBridge-v2 is licensed under GPL-3.0-only (see [LICENSE](LICENSE)). The program file contains the following Go modules of other projects, each under its own license. Their license texts are in the source of each module (the version listed here); the most important part is [rclone](https://github.com/rclone/rclone) (MIT, Copyright (C) 2012 by Nick Craig-Wood), which reads and writes the vaults and talks to the clouds.
+CryptCentral is licensed under GPL-3.0-only (see [LICENSE](LICENSE)). The program file contains the following Go modules of other projects, each under its own license. Their license texts are in the source of each module (the version listed here); the most important part is [rclone](https://github.com/rclone/rclone) (MIT, Copyright (C) 2012 by Nick Craig-Wood), which reads and writes the vaults and talks to the clouds.
 
-The icons are by the author of CryptBridge-v2 (from the project vault-player) and are part of this project.
+The icons are by the author of CryptCentral (from the project vault-player) and are part of this project.
 
 [WinFsp](https://winfsp.dev) (GPL-3.0 with a FLOSS exception, Copyright (C) Bill Zissimopoulos), which shows a vault as a drive on Windows, is not part of the program file: on a click, the program downloads its unchanged installer (version 2.2, checked by its SHA-256) and starts it. On Linux, drives use FUSE of the system (the package fuse3).
 
@@ -12,7 +12,7 @@ The icons are by the author of CryptBridge-v2 (from the project vault-player) an
 
 [Deno](https://github.com/denoland/deno) (MIT, Copyright the Deno authors), which runs the JavaScript yt-dlp needs for YouTube, is not part of the program file either: with the first YouTube address the program downloads the unchanged build of version 2.9.10 (checked by its size and SHA-256, `internal/ytdlp/deno.json`), from its own mirror (the release `deno-2.9.10` of this repository) or from Deno's own release page.
 
-The rescue file (`CryptBridge-Rescue.html`, built from `rescue/`) contains [tweetnacl](https://github.com/dchest/tweetnacl-js) 1.0.3 (public domain, Unlicense), [scrypt-js](https://github.com/ricmoo/scrypt-js) 3.0.1 and [aes-js](https://github.com/ricmoo/aes-js) 3.1.2 (both MIT, Copyright (c) Richard Moore), unchanged in `rescue/vendor/`, and the alphabet of [base32768](https://github.com/Max-Sum/base32768) (MIT).
+The rescue file (`CryptCentral-Rescue.html`, built from `rescue/`) contains [tweetnacl](https://github.com/dchest/tweetnacl-js) 1.0.3 (public domain, Unlicense), [scrypt-js](https://github.com/ricmoo/scrypt-js) 3.0.1 and [aes-js](https://github.com/ricmoo/aes-js) 3.1.2 (both MIT, Copyright (c) Richard Moore), unchanged in `rescue/vendor/`, and the alphabet of [base32768](https://github.com/Max-Sum/base32768) (MIT).
 
 This list is made from the program files for Windows and Linux with `go version -m`; it changes when the dependencies change.
 

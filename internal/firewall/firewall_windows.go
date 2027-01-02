@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -31,7 +31,7 @@ func Check(ctx context.Context, exe string, port int) (Status, error) {
 // Allow makes the rule for port. Windows asks the user first (UAC); a no
 // gives ErrDeclined.
 func Allow(ctx context.Context, exe string, port int) error {
-	dir, err := os.MkdirTemp("", "cryptbridge-v2-firewall-")
+	dir, err := os.MkdirTemp("", "cryptcentral-firewall-")
 	if err != nil {
 		return err
 	}

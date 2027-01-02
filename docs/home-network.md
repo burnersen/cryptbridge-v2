@@ -2,7 +2,7 @@
 
 [← Back to the README](../README.md)
 
-**Watch your films on the TV at home.** CryptBridge-v2 can let the other devices of your home network in:
+**Watch your films on the TV at home.** CryptCentral can let the other devices of your home network in:
 a TV or Apple TV with a video player such as Infuse, Kodi or VLC, a phone, a tablet, another PC. In a
 browser they get the same page as you, in a video player every vault is a folder. Each device signs in
 with an **account** you make for it, and sees only what you ticked for that account.

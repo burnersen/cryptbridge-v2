@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -68,7 +68,7 @@ func Create(ctx context.Context, loc Location, c Crypt, k Keys) error {
 		return fmt.Errorf("create the folder: %w", err)
 	}
 
-	f, err := openCrypt(ctx, "cb2new", loc, c, k)
+	f, err := openCrypt(ctx, "ccnew", loc, c, k)
 	if err != nil {
 		return err
 	}
@@ -111,11 +111,31 @@ func readCheckFile(ctx context.Context, f fs.Fs) error {
 	return nil
 }
 
+// RenewCheckFile puts the check file of today in the place of old, the one
+// of a version before 1.0.0. The old one goes last, and only once the new
+// one is in the vault and reads back right: whatever goes wrong before, the
+// vault has the one it had.
+func RenewCheckFile(ctx context.Context, f fs.Fs, old fs.Object) error {
+	if err := readCheckFile(ctx, f); err != nil { // else another computer was quicker
+		in := io.NopCloser(strings.NewReader(checkFileContent))
+		if _, err := operations.Rcat(ctx, f, CheckFileName, in, time.Now(), nil); err != nil {
+			return fmt.Errorf("write the check file: %w", err)
+		}
+		if err := readCheckFile(ctx, f); err != nil {
+			return fmt.Errorf("read the new check file: %w", err)
+		}
+	}
+	if err := old.Remove(ctx); err != nil && !errors.Is(err, fs.ErrorObjectNotFound) {
+		return fmt.Errorf("remove the old check file: %w", err)
+	}
+	return nil
+}
+
 // WriteCheckFile adds the check file to an existing vault that has none,
 // so the keys can be proven quickly next time. Only call it after Verify
 // said VerdictMatch.
 func WriteCheckFile(ctx context.Context, loc Location, c Crypt, k Keys) error {
-	f, err := openCrypt(ctx, "cb2check", loc, c, k)
+	f, err := openCrypt(ctx, "cccheck", loc, c, k)
 	if err != nil {
 		return err
 	}

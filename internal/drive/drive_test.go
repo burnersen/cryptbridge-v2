@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -22,8 +22,8 @@ import (
 	"github.com/rclone/rclone/fs/operations"
 	"github.com/rclone/rclone/vfs/vfscommon"
 
-	"github.com/burnersen/cryptbridge-v2/internal/tuning"
-	"github.com/burnersen/cryptbridge-v2/internal/vault"
+	"github.com/burnersen/CryptCentral/internal/tuning"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
 // TestMain gives rclone's cache (files being written) a folder of its own.

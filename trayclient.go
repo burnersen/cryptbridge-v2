@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,11 +11,11 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/tray"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/tray"
 )
 
-// The tray icon of a server's desktop (cryptbridge-v2 tray): the program
+// The tray icon of a server's desktop (cryptcentral tray): the program
 // runs as a service outside the desktop, so the icon is a second process
 // that only shows what the service tells through the control door. The
 // setup starts it with the desktop of the program's user (XDG autostart).

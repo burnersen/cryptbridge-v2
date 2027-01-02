@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -49,7 +49,7 @@ func sum(s string) string {
 
 // script is a "program" that says its version, as the real one with -version.
 func script(version string) string {
-	return "#!/bin/sh\necho CryptBridge-v2 " + version + "\n"
+	return "#!/bin/sh\necho CryptCentral " + version + "\n"
 }
 
 func TestAnOlderReleaseIsNotInstalled(t *testing.T) {
@@ -72,12 +72,12 @@ func TestAnOlderReleaseIsNotInstalled(t *testing.T) {
 }
 
 func TestNewestReadsTagAndSums(t *testing.T) {
-	url := release(t, "v1.4.0", map[string]string{SumsName: sum("a") + "  cryptbridge-v2.exe\n" + sum("b") + " *cryptbridge-v2-linux-x86_64\nnot a line\n"})
+	url := release(t, "v1.4.0", map[string]string{SumsName: sum("a") + "  cryptcentral.exe\n" + sum("b") + " *cryptcentral-linux-x86_64\nnot a line\n"})
 	rel, err := Newest(context.Background(), http.DefaultClient, url)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rel.Tag != "v1.4.0" || rel.Version() != "1.4.0" || len(rel.Sums) != 2 || rel.Sums["cryptbridge-v2-linux-x86_64"] != sum("b") {
+	if rel.Tag != "v1.4.0" || rel.Version() != "1.4.0" || len(rel.Sums) != 2 || rel.Sums["cryptcentral-linux-x86_64"] != sum("b") {
 		t.Fatalf("%+v", rel)
 	}
 }
@@ -86,8 +86,8 @@ func TestFetchChecksAndSwapKeepsTheOld(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in program is a shell script")
 	}
-	asset := "cryptbridge-v2-linux-x86_64"
-	exe := filepath.Join(t.TempDir(), "cryptbridge-v2")
+	asset := "cryptcentral-linux-x86_64"
+	exe := filepath.Join(t.TempDir(), "cryptcentral")
 	if err := os.WriteFile(exe, []byte(script("1.0.0")), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestFetchRefuses(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in program is a shell script")
 	}
-	asset := "cryptbridge-v2-linux-x86_64"
+	asset := "cryptcentral-linux-x86_64"
 	for name, c := range map[string]struct {
 		files    map[string]string
 		checksum bool
@@ -144,7 +144,7 @@ func TestFetchRefuses(t *testing.T) {
 		"does not start":  {map[string]string{SumsName: sum("#!/bin/sh\nexit 3\n") + "  " + asset + "\n", asset: "#!/bin/sh\nexit 3\n"}, false},
 		"file not there":  {map[string]string{SumsName: sum("x") + "  " + asset + "\n"}, false},
 	} {
-		exe := filepath.Join(t.TempDir(), "cryptbridge-v2")
+		exe := filepath.Join(t.TempDir(), "cryptcentral")
 		if err := os.WriteFile(exe, []byte(script("1.0.0")), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +172,7 @@ func TestWaitForExitOfAProcessThatIsGone(t *testing.T) {
 }
 
 func TestAssetNames(t *testing.T) {
-	if AssetName("windows", "amd64") != "cryptbridge-v2.exe" || AssetName("linux", "arm64") != "cryptbridge-v2-linux-aarch64" || AssetName("darwin", "arm64") != "" {
+	if AssetName("windows", "amd64") != "cryptcentral.exe" || AssetName("linux", "arm64") != "cryptcentral-linux-aarch64" || AssetName("darwin", "arm64") != "" {
 		t.Fatal("wrong asset names")
 	}
 }

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -10,6 +10,17 @@
 // its own. This file loads before the page is painted and puts the look
 // remembered on this device in place at once.
 "use strict";
+
+// What this device kept under the name the program had before 1.0.0 (sizes,
+// columns, volume ...) gets the new one, once, before anything reads it.
+try {
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith("cb2.")) continue;
+    const now = "cc." + key.slice(4);
+    if (localStorage.getItem(now) === null) localStorage.setItem(now, localStorage.getItem(key));
+    localStorage.removeItem(key);
+  }
+} catch (e) { /* private mode: nothing was kept */ }
 
 const Look = (() => {
   const root = document.documentElement;
@@ -33,8 +44,8 @@ const Look = (() => {
   // kept on this device; 0: what "Size of the rows" says.
   const LOW = 20, HIGH = 96, ROWS = { small: 28, "": 34, large: 52, huge: 84 };
 
-  const read = (key) => { try { return localStorage.getItem("cb2." + key); } catch (e) { return null; } };
-  const write = (key, value) => { try { localStorage.setItem("cb2." + key, value); } catch (e) { /* private mode: only until the page closes */ } };
+  const read = (key) => { try { return localStorage.getItem("cc." + key); } catch (e) { return null; } };
+  const write = (key, value) => { try { localStorage.setItem("cc." + key, value); } catch (e) { /* private mode: only until the page closes */ } };
 
   // clean keeps only values this page knows (what another version or a
   // damaged entry may hold counts as the standard).
@@ -117,7 +128,7 @@ const Look = (() => {
     dense();
     if (!done) return;
     write("rowp", String(phoneH));
-    document.dispatchEvent(new Event("cb2-rows"));
+    document.dispatchEvent(new Event("cc-rows"));
   }
   // densePhone: what goes with the height of a row there. From 62 px on a
   // name has two lines, from 78 on what is left of a film has its own.
@@ -151,7 +162,7 @@ const Look = (() => {
     dense();
     if (!done) return;
     write("rowh", String(rowH));
-    document.dispatchEvent(new Event("cb2-folders")); // a list of hits counts with the height of its rows
+    document.dispatchEvent(new Event("cc-folders")); // a list of hits counts with the height of its rows
   }
   // The cards of the start page and of the drives in percent (0.71.1, the
   // user's wish: the slider on every screen), kept on this device, too.
@@ -176,7 +187,7 @@ const Look = (() => {
     document.getElementById("cards-less").addEventListener("click", () => { if (hits()) stepRow(-1); else setCards(cards - 5, true); sync(); });
     document.getElementById("cards-more").addEventListener("click", () => { if (hits()) stepRow(1); else setCards(cards + 5, true); sync(); });
     for (const node of [block, document.getElementById("home-view")]) new MutationObserver(sync).observe(node, { attributes: true, attributeFilter: ["hidden"] });
-    window.addEventListener("storage", (e) => { if (e.key === "cb2.cards") { cards = readCards(); showCards(); } if (e.key === "cb2.cards" || e.key === "cb2.rowh") sync(); });
+    window.addEventListener("storage", (e) => { if (e.key === "cc.cards") { cards = readCards(); showCards(); } if (e.key === "cc.cards" || e.key === "cc.rowh") sync(); });
     sync();
   }
   const stepRow = (by) => setRow(row() + by * (row() + (by < 0 ? -1 : 0) >= 40 ? 8 : 2), true);
@@ -255,7 +266,7 @@ const Look = (() => {
 
   function setTheme(t) {
     if (t) root.dataset.theme = t; else delete root.dataset.theme;
-    document.cookie = "cb2_theme=" + t + "; path=/; max-age=34560000; samesite=strict";
+    document.cookie = "cc_theme=" + t + "; path=/; max-age=34560000; samesite=strict";
   }
 
   // ---------- keeping it ----------
@@ -271,15 +282,15 @@ const Look = (() => {
   /** Changes parts of the look, shows them at once and keeps them. */
   function change(patch) {
     look = clean(Object.assign({}, look, patch));
-    if ("rows" in patch) { rowH = phoneH = 0; write("rowh", "0"); write("rowp", "0"); document.dispatchEvent(new Event("cb2-rows")); }
+    if ("rows" in patch) { rowH = phoneH = 0; write("rowh", "0"); write("rowp", "0"); document.dispatchEvent(new Event("cc-rows")); }
     if ("theme" in patch) setTheme(look.theme);
     apply();
     keep();
     push();
     if (typeof UI !== "undefined") UI.showTheme();
-    if ("folders" in patch || "thumbs" in patch) document.dispatchEvent(new Event("cb2-folders")); // app.js shows the list anew
-    if ("names" in patch || "pace" in patch) document.dispatchEvent(new Event("cb2-names"));
-    if ("hidden" in patch) document.dispatchEvent(new Event("cb2-hidden")); // app.js reads the folder anew
+    if ("folders" in patch || "thumbs" in patch) document.dispatchEvent(new Event("cc-folders")); // app.js shows the list anew
+    if ("names" in patch || "pace" in patch) document.dispatchEvent(new Event("cc-names"));
+    if ("hidden" in patch) document.dispatchEvent(new Event("cc-hidden")); // app.js reads the folder anew
   }
 
   /** After the sign-in: the look kept with the account comes to this device. */
@@ -300,7 +311,7 @@ const Look = (() => {
     apply();
     keep();
     UI.showTheme();
-    if (other) document.dispatchEvent(new Event("cb2-hidden"));
+    if (other) document.dispatchEvent(new Event("cc-hidden"));
   }
   function signedOut() { signedIn = false; }
 
@@ -422,15 +433,15 @@ const Look = (() => {
   apply();
   // The other window or the page around changed the look: the same here.
   window.addEventListener("storage", (e) => {
-    if (e.key === "cb2.rowh") { rowH = readRow(); dense(); document.dispatchEvent(new Event("cb2-folders")); return; }
+    if (e.key === "cc.rowh") { rowH = readRow(); dense(); document.dispatchEvent(new Event("cc-folders")); return; }
     if (!pane) return;
-    if (e.key !== "cb2.look" && e.key !== "cb2.scale") return;
+    if (e.key !== "cc.look" && e.key !== "cc.scale") return;
     const before = look.hidden;
     look = clean(stored());
     scale = Math.min(MAX, Math.max(MIN, parseInt(read("scale"), 10) || 100));
     if (look.theme) root.dataset.theme = look.theme; else delete root.dataset.theme;
     apply();
-    document.dispatchEvent(new Event(before === look.hidden ? "cb2-folders" : "cb2-hidden"));
+    document.dispatchEvent(new Event(before === look.hidden ? "cc-folders" : "cc-hidden"));
   });
 
   // No zooming by accident (a quick double tap on "10 s ahead"): Safari

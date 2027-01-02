@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -49,9 +49,9 @@ func removePoint(string, bool) {}
 // forceUnmount: WinFsp has no lazy unmount; rclone's unmount is all.
 func forceUnmount(string) error { return errors.New("no forced unmount on Windows") }
 
-// volumePrefix: Explorer shows a drive as "NAME (\CryptBridge) (Z:)", as
+// volumePrefix: Explorer shows a drive as "NAME (\CryptCentral) (Z:)", as
 // in the old CryptBridge.
-const volumePrefix = `\\CryptBridge\`
+const volumePrefix = `\\CryptCentral\`
 
 // setOptions: a network drive, as in the old CryptBridge: Windows then
 // does not treat it as a local disk (no recycle bin, no thumbnails cache

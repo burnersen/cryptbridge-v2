@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -27,8 +27,8 @@ import (
 	_ "github.com/rclone/rclone/backend/webdav"
 	"github.com/rclone/rclone/fs/operations"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/vault"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
 const master = "a long master password"
@@ -140,7 +140,7 @@ func TestGuardWantsKeyAndHost(t *testing.T) {
 	if code, _ := p.get("/api/state"); code != http.StatusForbidden {
 		t.Fatalf("without key: %d", code)
 	}
-	if code, body := p.get("/"); code != http.StatusForbidden || !strings.Contains(string(body), "CryptBridge-v2") {
+	if code, body := p.get("/"); code != http.StatusForbidden || !strings.Contains(string(body), "CryptCentral") {
 		t.Fatalf("page without key: %d", code)
 	}
 	p.enter()
@@ -182,7 +182,7 @@ func TestPageHasStrictHeadersAndAssets(t *testing.T) {
 	if !strings.Contains(csp, "script-src 'self'") || strings.Contains(csp, "unsafe-inline") {
 		t.Fatalf("CSP %q", csp)
 	}
-	if strings.Contains(string(body), "{{version}}") || !strings.Contains(string(body), "CryptBridge-v2 test") {
+	if strings.Contains(string(body), "{{version}}") || !strings.Contains(string(body), "CryptCentral test") {
 		t.Fatal("version not filled in")
 	}
 	for _, a := range []string{"/assets/app.js", "/assets/i18n.js", "/assets/style.css", "/manifest.webmanifest", "/sw.js", "/assets/icon-192.png"} {

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/autostart"
-	"github.com/burnersen/cryptbridge-v2/internal/browsers"
-	"github.com/burnersen/cryptbridge-v2/internal/openwith"
-	"github.com/burnersen/cryptbridge-v2/internal/tray"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/autostart"
+	"github.com/burnersen/CryptCentral/internal/browsers"
+	"github.com/burnersen/CryptCentral/internal/openwith"
+	"github.com/burnersen/CryptCentral/internal/tray"
 )
 
 // autostartCtl switches the start with the computer; the page and the tray
@@ -49,6 +49,14 @@ func (a *autostartControl) Set(on bool) error {
 	return nil
 }
 
+// openWithText is what the menu of the Explorer says.
+func openWithText() string {
+	if tray.German() {
+		return "Mit " + appName + " öffnen"
+	}
+	return "Open with " + appName
+}
+
 // runDesktop is run with what a desktop program has around it: the entry
 // for the start with the computer, and the tray icon while the page runs.
 // Without a tray (a server, -no-tray, -version) it is run as it is.
@@ -58,10 +66,7 @@ func runDesktop(args []string, stdout, stderr io.Writer) int {
 		// A moved program file gets its entry back; failing here only means
 		// the old entry stays, which the settings then show.
 		_ = entry.Refresh() // ignore: see above, the settings show the old entry
-		openWith = openwith.Entry{Key: appName, Exe: entry.Exe, Text: "Open with " + appName}
-		if tray.German() {
-			openWith.Text = "Mit " + appName + " öffnen"
-		}
+		openWith = openwith.Entry{Key: appName, Exe: entry.Exe, Text: openWithText()}
 		_ = openWith.Refresh() // ignore: as above
 	}
 	if !wantsTray(args) || !tray.Available() {

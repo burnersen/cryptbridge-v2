@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -28,7 +28,9 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const repo = path.join(__dirname, "..", "..", "..");
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "cb2-speed-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "cc-speed-"));
+// Until 2027-03-02 (CLAUDE.md, "The old name") address and file of the last
+// release are the ones of before 1.0.0, which every release still has.
 const RELEASE = "https://github.com/burnersen/cryptbridge-v2/releases/latest/download/";
 const PASSWORD = "only for this test";
 const LENGTH = 300, KEY = 10; // seconds of the film; a key frame every KEY
@@ -117,8 +119,8 @@ const port = 20000 + process.pid % 10000;
 async function start(label, exe, films, port) {
   const home = path.join(root, "home-" + label);
   fs.mkdirSync(home);
-  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${port}\n`);
-  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+  for (const name of ["CryptCentral", "CryptBridge-v2"]) fs.writeFileSync(path.join(home, name + ".ini"), `port = ${port}\n`); // 0.73.2 reads the second one
+  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTCENTRAL_HOME: home, CRYPTBRIDGE_V2_HOME: home } });
   const url = await new Promise((resolve, reject) => {
     let out = "";
     for (const s of [program.stdout, program.stderr]) s.on("data", (d) => { out += d; const m = out.match(/http:\S+\?t=\w+/); if (m) resolve(m[0]); });

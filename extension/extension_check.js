@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -131,7 +131,7 @@ function load(api) {
     // the folder it sent (the release of 0.63.0 stopped at it); a changed one
     // is found.
     const fs = require("fs"), path = require("path"), { spawnSync } = require("child_process");
-    const two = fs.mkdtempSync(path.join(require("os").tmpdir(), "cb2-ext-"));
+    const two = fs.mkdtempSync(path.join(require("os").tmpdir(), "cc-ext-"));
     const put = (name, text) => { fs.mkdirSync(path.dirname(path.join(two, name)), { recursive: true }); fs.writeFileSync(path.join(two, name), text); };
     const same = () => spawnSync("bash", [path.join(__dirname, "..", ".github", "ci", "same-extension.sh"), path.join(two, "signed"), path.join(two, "built")]).status === 0;
     put("built/manifest.json", '{"name":"a","version":"1"}'); put("built/src/a.js", "a"); put("built/.amo-upload-uuid", "x");

@@ -7,7 +7,7 @@ import (
 	"github.com/rclone/rclone/fs/accounting"
 	"github.com/rclone/rclone/fstest/mockfs"
 
-	"github.com/burnersen/cryptbridge-v2/internal/jobs"
+	"github.com/burnersen/CryptCentral/internal/jobs"
 )
 
 // A job counts its uploads in a stats group of its own; the status (page,

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -50,7 +50,7 @@ func TestSiteListIsTheExtensions(t *testing.T) {
 // up to what each server gets: every host its own cookies, no other's.
 func TestCookiesOfTheExtension(t *testing.T) {
 	const agent = "Mozilla/5.0 (X11; Linux x86_64; rv:150.0) Gecko/20100101 Firefox/150.0"
-	text := "# Netscape HTTP Cookie File\n# The login of zdf.de, player.example for CryptBridge-v2. Like a password: keep it secret, delete it after loading.\n" +
+	text := "# Netscape HTTP Cookie File\n# The login of zdf.de, player.example for CryptCentral. Like a password: keep it secret, delete it after loading.\n" +
 		"# User-Agent: " + agent + "\n" +
 		"#HttpOnly_.zdf.de\tTRUE\t/\tTRUE\t4102444800\tlogin\tportal\n" +
 		"#HttpOnly_embed.player.example\tFALSE\t/\tTRUE\t0\tcf_clearance\tpass\n"

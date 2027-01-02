@@ -1,9 +1,9 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Package control is the local door of a running program for its helpers
-// on the same computer: the menu in the terminal (cryptbridge-v2 menu) and
+// on the same computer: the menu in the terminal (cryptcentral menu) and
 // the tray icon of a server's desktop, both run by another process than
 // the service.
 //
@@ -28,8 +28,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // SocketName is the file of the door in the data folder.

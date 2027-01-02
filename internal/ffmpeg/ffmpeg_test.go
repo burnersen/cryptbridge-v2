@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -30,7 +30,7 @@ import (
 
 	"github.com/ulikunitz/xz"
 
-	"github.com/burnersen/cryptbridge-v2/internal/probe"
+	"github.com/burnersen/CryptCentral/internal/probe"
 )
 
 // kitVersion is FFMPEG_VERSION of the kit's tools/versions.env.
@@ -51,7 +51,7 @@ func TestRuntimeJSON(t *testing.T) {
 		if b.Size <= 0 || !hex64.MatchString(b.SHA256) || b.Version == "" || b.Build == "" || b.Source == "" || len(b.URLs) < 2 {
 			t.Errorf("%s: incomplete: %+v", key, b)
 		}
-		mirror := "https://github.com/burnersen/cryptbridge-v2/releases/download/ffmpeg-" + p.Version + "/"
+		mirror := "https://github.com/burnersen/CryptCentral/releases/download/ffmpeg-" + p.Version + "/"
 		if len(b.URLs) > 0 && !strings.HasPrefix(b.URLs[0], mirror) {
 			t.Errorf("%s: the own mirror must come first: %s", key, b.URLs[0])
 		}
@@ -505,7 +505,7 @@ func (f *slowFilm) Seek(offset int64, whence int) (int64, error) {
 func (f *slowFilm) Close() error { f.closed.Store(true); return nil }
 
 // TestLiveRemux runs the real FFmpeg (kit 06, T5): set
-// CRYPTBRIDGE_V2_TEST_FFMPEG to its program file, or to "original": then
+// CRYPTCENTRAL_TEST_FFMPEG to its program file, or to "original": then
 // the test installs the build of this computer from its original address
 // ("mirror": first from the own mirror)
 // with the program's own code first. The mirror workflow does that with
@@ -668,18 +668,18 @@ var live struct {
 }
 
 // liveFFmpeg is the real FFmpeg of the live tests, installed once for all
-// of them when CRYPTBRIDGE_V2_TEST_FFMPEG is "original".
+// of them when CRYPTCENTRAL_TEST_FFMPEG is "original".
 func liveFFmpeg(t *testing.T) string {
 	t.Helper()
-	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_FFMPEG")
+	exe := os.Getenv("CRYPTCENTRAL_TEST_FFMPEG")
 	if exe == "" {
-		t.Skip("CRYPTBRIDGE_V2_TEST_FFMPEG not set")
+		t.Skip("CRYPTCENTRAL_TEST_FFMPEG not set")
 	}
 	if exe != "original" && exe != "mirror" {
 		return exe
 	}
 	live.once.Do(func() {
-		dir, err := os.MkdirTemp("", "cb2-ffmpeg-")
+		dir, err := os.MkdirTemp("", "cc-ffmpeg-")
 		if err != nil {
 			live.err = err
 			return

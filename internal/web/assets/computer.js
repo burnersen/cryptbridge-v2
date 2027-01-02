@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -104,7 +104,7 @@ const Computer = (() => {
   function init(hooks) {
     app = hooks;
     el("computer-hidden").addEventListener("change", (ev) => Look.change({ hidden: ev.target.checked ? "show" : "" }));
-    document.addEventListener("cb2-hidden", () => { el("computer-hidden").checked = Look.hidden(); });
+    document.addEventListener("cc-hidden", () => { el("computer-hidden").checked = Look.hidden(); });
   }
 
   return { init, is, allowed, title, load, ready, diskName, place, ask, letters, where, targets, disks, short, space, card, show };

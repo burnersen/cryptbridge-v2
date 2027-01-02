@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/tuning"
-	"github.com/burnersen/cryptbridge-v2/internal/vault"
+	"github.com/burnersen/CryptCentral/internal/tuning"
+	"github.com/burnersen/CryptCentral/internal/vault"
 	"github.com/rclone/rclone/fs"
 )
 

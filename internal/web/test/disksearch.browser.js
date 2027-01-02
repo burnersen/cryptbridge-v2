@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -20,7 +20,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const repo = path.join(__dirname, "..", "..", "..");
-const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cb2-disksearch-")));
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cc-disksearch-")));
 const pictures = process.argv[2] || "";
 const mine = path.join(root, "Mine");
 const port = 31000 + process.pid % 1000;
@@ -158,7 +158,7 @@ async function again(page, restart) {
 
 async function phone(browser, context) {
   const small = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: pictures ? 2 : 1, locale: "de-DE", storageState: await context.storageState() });
-  await small.addCookies([{ name: "cb2_lang", value: "de", url: `http://127.0.0.1:${port}` }]);
+  await small.addCookies([{ name: "cc_lang", value: "de", url: `http://127.0.0.1:${port}` }]);
   const page = await small.newPage();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => { throw e; });
@@ -179,17 +179,17 @@ async function phone(browser, context) {
 }
 
 async function run() {
-  const home = path.join(root, "home"), exe = path.join(root, "cryptbridge-v2");
+  const home = path.join(root, "home"), exe = path.join(root, "cryptcentral");
   if (pictures) fs.mkdirSync(pictures, { recursive: true });
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
   fs.mkdirSync(home);
   fs.mkdirSync(path.join(mine, "Deep"), { recursive: true });
   fs.writeFileSync(path.join(mine, word + " one.mp4"), "1");
   fs.writeFileSync(path.join(mine, "Deep", word + " two.txt"), "2");
-  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${port}\n`);
+  fs.writeFileSync(path.join(home, "CryptCentral.ini"), `port = ${port}\n`);
   let program;
   const begin = () => {
-    program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+    program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTCENTRAL_HOME: home } });
     return new Promise((resolve, reject) => {
       let out = "";
       program.stdout.on("data", (d) => { out += d; const m = out.match(/http:\S+/); if (m) resolve(m[0]); });

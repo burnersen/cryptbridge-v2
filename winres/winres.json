@@ -13,10 +13,10 @@
     "#1": {
       "0409": {
         "identity": {
-          "name": "de.burnersen.cryptbridge-v2",
+          "name": "de.burnersen.cryptcentral",
           "version": "0.0.0.0"
         },
-        "description": "CryptBridge-v2",
+        "description": "CryptCentral",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "dpi-awareness": "system",
@@ -34,10 +34,10 @@
         "info": {
           "0409": {
             "CompanyName": "burnersen",
-            "FileDescription": "CryptBridge-v2",
+            "FileDescription": "CryptCentral",
             "LegalCopyright": "Copyright (C) 2026 burnersen, GPL-3.0-only",
-            "OriginalFilename": "cryptbridge-v2.exe",
-            "ProductName": "CryptBridge-v2"
+            "OriginalFilename": "cryptcentral.exe",
+            "ProductName": "CryptCentral"
           }
         }
       }

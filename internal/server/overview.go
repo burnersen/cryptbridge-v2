@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -38,13 +38,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
-	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
-	"github.com/burnersen/cryptbridge-v2/internal/jobs"
-	"github.com/burnersen/cryptbridge-v2/internal/probe"
-	"github.com/burnersen/cryptbridge-v2/internal/sheet"
-	"github.com/burnersen/cryptbridge-v2/internal/thumbs"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/ffmpeg"
+	"github.com/burnersen/CryptCentral/internal/jobs"
+	"github.com/burnersen/CryptCentral/internal/probe"
+	"github.com/burnersen/CryptCentral/internal/sheet"
+	"github.com/burnersen/CryptCentral/internal/thumbs"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 const (

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/access"
+	"github.com/burnersen/CryptCentral/internal/access"
 )
 
 // gateClock is the time of both gates, moved by the test.
@@ -234,7 +234,7 @@ func TestPlayersWaitForNobody(t *testing.T) {
 
 // The logins for yt-dlp go into memory, and nothing of them stays.
 func TestLoginsForYtDlpInMemory(t *testing.T) {
-	ram, err := os.MkdirTemp("/dev/shm", "cb2-test-")
+	ram, err := os.MkdirTemp("/dev/shm", "cc-test-")
 	if err != nil {
 		t.Skip("no folder in memory here: ", err)
 	}

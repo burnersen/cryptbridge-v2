@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -60,7 +60,7 @@ const Overview = (() => {
     }
     if (res.same) return of(vault, e, how, signal); // dropped meanwhile
     if (res.none) return null;
-    document.dispatchEvent(new CustomEvent("cb2-overview", { detail: { vault, path: e.path } })); // the dot in its row (app.js)
+    document.dispatchEvent(new CustomEvent("cc-overview", { detail: { vault, path: e.path } })); // the dot in its row (app.js)
     return keep(key, unpack(res));
   }
 

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -23,7 +23,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const repo = path.join(__dirname, "..", "..", "..");
-const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cb2-computer-")));
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cc-computer-")));
 const pictures = process.argv[2] || "";
 const mine = path.join(root, "Mine");
 // Two ports of its own, away from those of the other tests (20000 on): they
@@ -239,7 +239,7 @@ async function phone(browser) {
 }
 
 async function run() {
-  const home = path.join(root, "home"), exe = path.join(root, "cryptbridge-v2");
+  const home = path.join(root, "home"), exe = path.join(root, "cryptcentral");
   if (pictures) fs.mkdirSync(pictures, { recursive: true });
   execFileSync("go", ["build", "-o", exe, "."], { cwd: repo, stdio: "inherit" });
   fs.mkdirSync(home);
@@ -250,8 +250,8 @@ async function run() {
   fs.mkdirSync(path.join(root, "Elsewhere"));
   fs.writeFileSync(path.join(root, "Elsewhere", "Far.txt"), "far");
   fs.symlinkSync(path.join(root, "Elsewhere"), path.join(mine, "Way"));
-  fs.writeFileSync(path.join(home, "CryptBridge-v2.ini"), `port = ${port}\nremoteAddress = 127.0.0.1:${port + 1}\n`);
-  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTBRIDGE_V2_HOME: home } });
+  fs.writeFileSync(path.join(home, "CryptCentral.ini"), `port = ${port}\nremoteAddress = 127.0.0.1:${port + 1}\n`);
+  const program = spawn(exe, ["-no-browser", "-no-tray"], { env: { ...process.env, CRYPTCENTRAL_HOME: home } });
   const browser = await chromium.launch();
   try {
     const url = await new Promise((resolve, reject) => {

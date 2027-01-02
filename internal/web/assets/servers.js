@@ -1,9 +1,9 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // Several servers in one page, as a switcher: the other places where
-// CryptBridge-v2 runs (the PC at home, a server) stand at the top of the
+// CryptCentral runs (the PC at home, a server) stand at the top of the
 // menu, a click goes to the page there, which asks for its own sign-in.
 // The owner keeps the list (Menu > Other servers); everyone who uses this
 // page sees it. Nothing but the name and the address is kept, and this
@@ -56,7 +56,7 @@ const Servers = (() => {
       });
     } },
     h("h2", { text: T("Other servers") }),
-    h("p", { class: "muted", text: T("The other places where your CryptBridge-v2 runs, for example a server or the PC at home. They appear at the top of the menu, for you and for every account of this page. A click goes to the page there; it asks for its own sign-in, and nothing of it is kept here.") }),
+    h("p", { class: "muted", text: T("The other places where your CryptCentral runs, for example a server or the PC at home. They appear at the top of the menu, for you and for every account of this page. A click goes to the page there; it asks for its own sign-in, and nothing of it is kept here.") }),
     rows,
     h("label", { class: "field" }, h("span", { text: T("Address of the page") }), url),
     h("label", { class: "field" }, h("span", { text: T("Name (optional)") }), name),

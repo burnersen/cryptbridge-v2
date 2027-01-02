@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -36,13 +36,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
-	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
-	"github.com/burnersen/cryptbridge-v2/internal/keyring"
-	"github.com/burnersen/cryptbridge-v2/internal/probe"
-	"github.com/burnersen/cryptbridge-v2/internal/thumbs"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/cleanname"
+	"github.com/burnersen/CryptCentral/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/ffmpeg"
+	"github.com/burnersen/CryptCentral/internal/keyring"
+	"github.com/burnersen/CryptCentral/internal/probe"
+	"github.com/burnersen/CryptCentral/internal/thumbs"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // thumbCacheMax: the cache of preview pictures stays below this (the
@@ -203,12 +203,20 @@ const picksLabel = "thumb-picks"
 
 // pickKey names the chosen moment of a film by its size and time, as the
 // pictures (0.30.5): it moves with the film. Until 0.30.4 it was named by
-// path (oldPick); such a choice is taken over at the next look.
+// path; an old name of a choice still counts (oldPicks).
 func pickKey(k *keyring.Keyring, vault string, e drive.Entry) string {
 	return k.Mac(picksLabel, "file", vault, strconv.FormatInt(e.Size, 10), strconv.FormatInt(e.Modified.UnixNano(), 10))
 }
 
-func oldPick(k *keyring.Keyring, vault, p string) string { return k.Mac(picksLabel, vault, p) }
+// oldPicks are the names a choice may have from before: that of 0.30.5 to
+// 0.73 (by size and time, under the old name of the program) and the one by
+// path until 0.30.4.
+func oldPicks(k *keyring.Keyring, vault, p string, e drive.Entry) []string {
+	return []string{
+		k.OldMac(picksLabel, "file", vault, strconv.FormatInt(e.Size, 10), strconv.FormatInt(e.Modified.UnixNano(), 10)),
+		k.OldMac(picksLabel, vault, p),
+	}
+}
 
 // pickOf is the second chosen as the picture of a film, 0 when none.
 func (s *Server) pickOf(k *keyring.Keyring, vault, p string, e drive.Entry) float64 {
@@ -219,7 +227,12 @@ func (s *Server) pickOf(k *keyring.Keyring, vault, p string, e drive.Entry) floa
 	if at, ok := t.picks[pickKey(k, vault, e)]; ok {
 		return at
 	}
-	return t.picks[oldPick(k, vault, p)]
+	for _, name := range oldPicks(k, vault, p, e) {
+		if at, ok := t.picks[name]; ok {
+			return at
+		}
+	}
+	return 0
 }
 
 // readPicks reads the list of chosen moments once (under t.mu).
@@ -241,7 +254,9 @@ func (s *Server) setPick(k *keyring.Keyring, vault, p string, e drive.Entry, at 
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	s.readPicks(k)
-	delete(t.picks, oldPick(k, vault, p))
+	for _, name := range oldPicks(k, vault, p, e) {
+		delete(t.picks, name)
+	}
 	t.picks[pickKey(k, vault, e)] = at
 	plain, err := json.Marshal(t.picks)
 	if err != nil {

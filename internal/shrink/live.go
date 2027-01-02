@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,7 +11,7 @@ import (
 
 	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
 
-	"github.com/burnersen/cryptbridge-v2/internal/repair"
+	"github.com/burnersen/CryptCentral/internal/repair"
 )
 
 // The steps of a file, as the page names them. CloudForge's core tells

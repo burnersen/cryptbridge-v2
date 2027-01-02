@@ -1,8 +1,8 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
-// CryptBridge-v2 opens rclone crypt vaults wherever they are (a folder on
+// CryptCentral opens rclone crypt vaults wherever they are (a folder on
 // this computer, a folder of a cloud app such as pCloud Drive or MEGA, a
 // network drive, or a cloud through rclone) and shows them in the browser:
 // play films and music, look at pictures, search, continue watching. The
@@ -11,6 +11,8 @@
 // Where things are:
 //
 //	main.go              start, flags, exit codes; the only place that calls os.Exit
+//	oldname.go           the first start after the rename of 1.0.0: folders, autostart, file name
+//	goon_*.go            goes on from the renamed program file
 //	serve.go             starts the local web page, a second start opens the running one
 //	browser.go           opens the browser chosen in the settings
 //	errors.go            UserError: what the user sees, what only goes to the log
@@ -58,8 +60,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/openwith"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/openwith"
 )
 
 // version is set by the release build with
@@ -70,8 +72,8 @@ import (
 var version = "dev"
 
 const (
-	appName = "CryptBridge-v2" // shown to users, file names on Windows
-	appID   = "cryptbridge-v2" // lower case: Linux paths, log file name
+	appName = "CryptCentral" // shown to users, file names on Windows
+	appID   = "cryptcentral" // lower case: Linux paths, log file name
 )
 
 // Exit codes. They are part of the interface: scripts rely on them, the help
@@ -164,7 +166,8 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 	}
 
 	paths, err := defaultPaths()
-	if err != nil {
+	// The update helper of a server asks for the setup without a home folder.
+	if err != nil && !slices.Equal(opts.command, []string{"setup-script"}) {
 		return finish(out, logger, "", err)
 	}
 	// Commands talk to the running program and write nothing into its log
@@ -180,7 +183,24 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 	if len(opts.command) > 0 {
 		ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return finish(out, logger, "", runCommand(ctx, opts.command, out, stdout, paths))
+		return finish(out, logger, "", runCommand(ctx, opts.command, out, stdout, commandPaths(paths)))
+	}
+	// Before anything is opened: what a version before 1.0.0 left moves to
+	// the name of today (oldname.go).
+	waitErr := waitForOld(opts.afterUpdate)
+	paths, moved, again, err := takeOverOldName(paths)
+	if err != nil {
+		return finish(out, logger, "", err)
+	}
+	if again != "" {
+		if l, closeLog, err := openLog(paths.LogFile, slog.LevelInfo); err == nil { // else there is no note of it
+			logMoved(l, moved)
+			_ = closeLog() // ignore: the program writes on from its new file
+		}
+		if moved = nil; goOnAs(again, args) == nil {
+			return exitOK
+		}
+		moved = []string{"the renamed program did not start, this one goes on"}
 	}
 	level := slog.LevelInfo
 	if opts.debug {
@@ -195,7 +215,10 @@ func runWith(parent context.Context, args []string, stdout, stderr io.Writer, st
 		defer closeLog()
 	}
 	logger.Info("start", "version", version, "args", withoutPaths(args))
-	waitForOld(opts.afterUpdate, logger)
+	if waitErr != nil {
+		logger.Warn("start after an update", "err", waitErr)
+	}
+	logMoved(logger, moved)
 
 	loaded, err := loadConfig(paths.ConfigFile)
 	if err != nil {
@@ -249,7 +272,7 @@ start in a terminal opens the menu when the program runs already):
   open                    the page in the browser (asks for the master password)
   install                 Linux desktop: into ~/.local/bin and the start menu, then start
   uninstall               takes that out again (on a server: the setup's uninstall)
-  setup [COMMAND]         the server setup the program carries (sudo cryptbridge-v2-setup)
+  setup [COMMAND]         the server setup the program carries (sudo cryptcentral-setup)
   setup-script            prints that setup (to read it, or bash -x)
   import FILE [NAME]      the clouds and vaults of an rclone configuration
                           (NAME: a vault of the first CryptBridge)

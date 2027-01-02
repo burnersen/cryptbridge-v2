@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/control"
-	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/control"
+	"github.com/burnersen/CryptCentral/internal/rcloneconf"
 )
 
 func TestCommandsAreParsed(t *testing.T) {
@@ -36,7 +36,7 @@ func TestCommandsAreParsed(t *testing.T) {
 
 func TestSetupUserIsRead(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "settings")
-	os.WriteFile(file, []byte("# Managed by CryptBridge-v2: the answers\nCB2_USER=anna\nCB2_HOST=vault.example.org\nCB2_WEB=caddy\n"), 0o644)
+	os.WriteFile(file, []byte("# Managed by CryptCentral: the answers\nCC_USER=anna\nCC_HOST=vault.example.org\nCC_WEB=caddy\n"), 0o644)
 	if got := setupUser(file); got != "anna" {
 		t.Fatalf("user %q", got)
 	}
@@ -83,7 +83,7 @@ func TestCommandsTalkToTheRunningProgram(t *testing.T) {
 		t.Skip("no control door on this system")
 	}
 	// A short home: the socket path holds at most 107 bytes.
-	home, err := os.MkdirTemp("", "cb2")
+	home, err := os.MkdirTemp("", "cc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestConfirmTakesYesAndJa(t *testing.T) {
 
 func TestServerStartOnlyRefusedInATerminal(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "settings")
-	os.WriteFile(file, []byte("CB2_USER=anna\n"), 0o644)
+	os.WriteFile(file, []byte("CC_USER=anna\n"), 0o644)
 	// The service starts with flags and without a terminal: never refused.
 	if err := serverStartRefused([]string{"-no-browser", "-no-tray"}, file); err != nil {
 		t.Fatal(err)

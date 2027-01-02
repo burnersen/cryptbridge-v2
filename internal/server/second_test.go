@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -18,7 +18,7 @@ import (
 
 	"rsc.io/qr"
 
-	"github.com/burnersen/cryptbridge-v2/internal/access"
+	"github.com/burnersen/CryptCentral/internal/access"
 )
 
 const annaWords = "four short easy words"
@@ -99,7 +99,7 @@ func (d *device) setUp(password string, header map[string]string) (secret string
 	d.t.Helper()
 	a := d.want(http.StatusOK, "/api/second", m{"what": "begin", "password": password}, header)
 	secret = a["secret"].(string)
-	if !strings.HasPrefix(a["link"].(string), "otpauth://totp/CryptBridge-v2:") || !strings.HasPrefix(a["picture"].(string), "<svg") {
+	if !strings.HasPrefix(a["link"].(string), "otpauth://totp/CryptCentral:") || !strings.HasPrefix(a["picture"].(string), "<svg") {
 		d.t.Fatalf("begin: %v", a)
 	}
 	for _, c := range d.want(http.StatusOK, "/api/second", m{"what": "on", "code": codeAt(d.t, secret, 0)}, header)["codes"].([]any) {

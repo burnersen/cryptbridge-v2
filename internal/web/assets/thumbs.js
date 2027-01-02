@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -326,10 +326,10 @@ const Thumbs = (() => {
       UI.toast(T(err.msg || "Something went wrong.", err.args), true);
       return false;
     }
-    if (sheets) { Overview.forget(); UI.toast(T("Overviews removed.")); document.dispatchEvent(new Event("cb2-reload")); return true; }
+    if (sheets) { Overview.forget(); UI.toast(T("Overviews removed.")); document.dispatchEvent(new Event("cc-reload")); return true; }
     forget(vault, dir || "");
     UI.toast(T("Preview pictures removed."));
-    document.dispatchEvent(new Event("cb2-folders")); // app.js shows the list anew
+    document.dispatchEvent(new Event("cc-folders")); // app.js shows the list anew
     return true;
   }
 

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -24,6 +24,9 @@ import (
 
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/operations"
+
+	"github.com/burnersen/CryptCentral/internal/oldname"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
 // noTrash is the file system of a vault as its VFS sees it: everything as
@@ -69,7 +72,8 @@ func desktopTrash(p string) bool {
 // DropTrashes removes the trash folders at the top of the vault: those of
 // file managers and the one of the first CryptBridge. Their files were
 // deleted by the user; the cloud's own trash still has them. It gives the
-// names of the folders removed.
+// names of what was removed. With the same look at the top, the check file
+// of a version before 1.0.0 becomes the one of today.
 func (d *Drive) DropTrashes(ctx context.Context) ([]string, error) {
 	if d.Plain() {
 		return nil, nil // the trash of the computer, in use
@@ -83,6 +87,14 @@ func (d *Drive) DropTrashes(ctx context.Context) ([]string, error) {
 	var errs []error
 	for _, e := range entries {
 		name := e.Remote()
+		if old, ok := e.(fs.Object); ok && name == oldname.CheckFile {
+			if err := vault.RenewCheckFile(ctx, f, old); err != nil {
+				errs = append(errs, err) // it stays as it is until the next time
+				continue
+			}
+			gone = append(gone, name)
+			continue
+		}
 		if _, ok := e.(fs.Directory); !ok || (name != TrashDir && !desktopTrash(name)) {
 			continue
 		}

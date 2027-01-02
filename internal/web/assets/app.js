@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -71,8 +71,8 @@
     const mine = document.documentElement.dataset.version;
     if (!mine || !s.version || s.version === mine || Files.uploading() || typing()) return s;
     try {
-      if (sessionStorage.getItem("cb2.renewed") === s.version) return s;
-      sessionStorage.setItem("cb2.renewed", s.version);
+      if (sessionStorage.getItem("cc.renewed") === s.version) return s;
+      sessionStorage.setItem("cc.renewed", s.version);
     } catch (err) { return s; } // no storage: rather old than loading for ever
     location.reload();
     return new Promise(() => {}); // the page ends here
@@ -147,7 +147,7 @@
     el("lock-lead").textContent = asOwner
       ? T("Sign in as the owner with the master password.")
       : state.running
-        ? T("Sign in with the name and password you got from the owner of CryptBridge-v2.")
+        ? T("Sign in with the name and password you got from the owner of CryptCentral.")
         : T("The program is locked on its computer. Ask its owner to unlock it.");
     el("lock-owner").hidden = !state.owner;
     el("lock-owner").textContent = asOwner ? T("Sign in with an account") : T("Sign in as the owner (master password)");
@@ -462,7 +462,7 @@
     el("search").hidden = true;
     Search.draw();
     Files.clear();
-    document.title = Computer.title() + " · CryptBridge-v2";
+    document.title = Computer.title() + " · CryptCentral";
     window.scrollTo(0, 0);
     Panes.named(Computer.title());
     const signal = leaving.signal;
@@ -476,7 +476,7 @@
     el("home-view").hidden = false;
     el("folder-view").hidden = true;
     Files.clear();
-    document.title = "CryptBridge-v2";
+    document.title = "CryptCentral";
     Panes.named("");
     const signal = leaving.signal;
     // Nobody waits for the disks: one that hangs answers late.
@@ -502,7 +502,7 @@
     if (!remote()) FirstSteps.show(el("first-steps"), vaults.filter((v) => !v.plain), () => render(), !!state.service).then((shown) => { if (shown) el("no-vaults").hidden = true; });
     else el("first-steps").hidden = true;
     el("no-vaults").textContent = remote()
-      ? T("Nothing is shared with this account yet. Ask the owner of CryptBridge-v2 to tick folders for it.")
+      ? T("Nothing is shared with this account yet. Ask the owner of CryptCentral to tick folders for it.")
       : T("No vault yet. Add one with \"Add vault\": a folder on this computer, a folder of a cloud app such as pCloud Drive or MEGA, or a cloud connection.");
     loadContinue();
     Places.show();
@@ -640,7 +640,7 @@
     if (signal.aborted) return;
     const name = vaultName(route.vault);
     if (!name) { go("", ""); return; }
-    document.title = (route.path ? route.path.split("/").pop() : name) + " · CryptBridge-v2";
+    document.title = (route.path ? route.path.split("/").pop() : name) + " · CryptCentral";
     crumbs(name);
     upRow(name);
     Win.show(name);
@@ -1111,7 +1111,7 @@
 
   // An overview this page made or fetched: its row shows it at once, also
   // among the hits of a search.
-  document.addEventListener("cb2-overview", (ev) => {
+  document.addEventListener("cc-overview", (ev) => {
     const { vault, path } = ev.detail;
     for (const li of document.querySelectorAll(".entries .entry")) {
       const e = li._entry;
@@ -1313,13 +1313,13 @@
   async function quit() {
     // While files are on their way, the question about them is the only one.
     if (Status.pending() > 0) { Status.quit(ended); return; }
-    const ok = await UI.confirmDialog(T("End the program?"), T("Playing films stop. Start CryptBridge-v2 again to come back."), T("End"));
+    const ok = await UI.confirmDialog(T("End the program?"), T("Playing films stop. Start CryptCentral again to come back."), T("End"));
     if (!ok) return;
     Status.quit(ended);
   }
   function ended() {
     document.body.replaceChildren(h("main", { class: "lock-view" },
-      h("div", { class: "lock-card" }, h("h1", { text: "CryptBridge-v2" }), h("p", { text: T("The program has ended. You can close this window.") }))));
+      h("div", { class: "lock-card" }, h("h1", { text: "CryptCentral" }), h("p", { text: T("The program has ended. You can close this window.") }))));
   }
 
   function keys(e) {
@@ -1509,14 +1509,14 @@
     el("refresh-button").addEventListener("click", refresh);
     el("new-refresh").addEventListener("click", refresh);
     headroom();
-    document.addEventListener("cb2-folders", redraw);
-    document.addEventListener("cb2-rows", () => { // two fingers made the rows of a phone higher or lower
+    document.addEventListener("cc-folders", redraw);
+    document.addEventListener("cc-rows", () => { // two fingers made the rows of a phone higher or lower
       for (const ul of [el("entries"), el("home-hits")]) if (ul._rows && ul.offsetParent) { ul._rows.high = 0; padRows(ul); }
       growSoon();
     });
     Rows.init();
-    document.addEventListener("cb2-reload", () => reloadShown());
-    document.addEventListener("cb2-hidden", () => { if (Computer.is(route.vault) && !el("folder-view").hidden) { if (hits) search(); stayReload(); } });
+    document.addEventListener("cc-reload", () => reloadShown());
+    document.addEventListener("cc-hidden", () => { if (Computer.is(route.vault) && !el("folder-view").hidden) { if (hits) search(); stayReload(); } });
     window.addEventListener("scroll", growSoon, { passive: true });
     window.addEventListener("resize", growSoon);
     document.addEventListener("keydown", keys);

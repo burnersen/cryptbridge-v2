@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
-	"github.com/burnersen/cryptbridge-v2/internal/jobs"
-	"github.com/burnersen/cryptbridge-v2/internal/update"
+	"github.com/burnersen/CryptCentral/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/jobs"
+	"github.com/burnersen/CryptCentral/internal/update"
 )
 
 // fakeReleases serves one release the way GitHub does and points the
@@ -61,7 +61,7 @@ func sumOf(s string) string {
 func updatePage(t *testing.T, service bool) (p *page, exe string, restarts *int) {
 	t.Helper()
 	p, _ = vaultPage(t)
-	exe = filepath.Join(t.TempDir(), "cryptbridge-v2")
+	exe = filepath.Join(t.TempDir(), "cryptcentral")
 	if err := os.WriteFile(exe, []byte(oldProgram), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -73,8 +73,8 @@ func updatePage(t *testing.T, service bool) (p *page, exe string, restarts *int)
 }
 
 const (
-	oldProgram = "#!/bin/sh\necho CryptBridge-v2 1.0.0\n"
-	newProgram = "#!/bin/sh\necho CryptBridge-v2 1.4.0\n"
+	oldProgram = "#!/bin/sh\necho CryptCentral 1.0.0\n"
+	newProgram = "#!/bin/sh\necho CryptCentral 1.4.0\n"
 )
 
 func TestUpdateOnlyOnAClick(t *testing.T) {

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/disks"
-	"github.com/burnersen/cryptbridge-v2/internal/tuning"
+	"github.com/burnersen/CryptCentral/internal/disks"
+	"github.com/burnersen/CryptCentral/internal/tuning"
 )
 
 // diskOf opens the folder dir as a disk of "This computer".

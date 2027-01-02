@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -51,7 +51,7 @@ func photo(t *testing.T, text string, scale int, turned bool) []byte {
 }
 
 func TestReadQR(t *testing.T) {
-	link := StepLink("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", "CryptBridge-v2", "Master (vault.example.org)")
+	link := StepLink("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", "CryptCentral", "Master (vault.example.org)")
 	for _, scale := range []int{4, 8, 12} {
 		for _, turned := range []bool{false, true} {
 			if got, err := ReadQR(photo(t, link, scale, turned)); err != nil || got != link {

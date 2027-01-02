@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -41,13 +41,13 @@ import (
 
 	"golang.org/x/net/webdav"
 
-	"github.com/burnersen/cryptbridge-v2/internal/access"
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/access"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 const (
-	accountCookie = "cb2_account"
+	accountCookie = "cc_account"
 	// accountIdle: a TV or phone stays signed in while it is used at least
 	// once a month.
 	accountIdle = 30 * 24 * time.Hour
@@ -392,7 +392,7 @@ func (s *Server) RemoteHandler(opt RemoteOptions) http.Handler {
 	} {
 		mux.HandleFunc(pattern, rm.needAccount(true, h))
 	}
-	return rm.wrap(securityHeaders(mux))
+	return renewCookies(rm.wrap(securityHeaders(mux)), rm.secure)
 }
 
 // wrap checks the host and the origin of every request.

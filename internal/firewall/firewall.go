@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -20,10 +20,12 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+
+	"github.com/burnersen/CryptCentral/internal/oldname"
 )
 
 // RuleName is the name of the rule in the Windows firewall.
-const RuleName = "CryptBridge-v2 (home network)"
+const RuleName = "CryptCentral (home network)"
 
 // ErrDeclined: the user did not allow the change (Windows asks first).
 var ErrDeclined = errors.New("the change of the firewall was not allowed")
@@ -86,7 +88,9 @@ foreach ($p in Get-NetConnectionProfile) { "net|$($p.NetworkCategory)" }
 // allowScript removes the inbound rules of the program file and makes the
 // one of the home network. It runs as administrator.
 func allowScript(exe string, port int) string {
+	// The rule of before 1.0.0 stood for a program file that is gone.
 	return `$ErrorActionPreference = 'Stop'
+Get-NetFirewallRule -DisplayName ` + quote(oldname.Name+" (home network)") + ` -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 $exe = ` + quote(exe) + `
 Get-NetFirewallApplicationFilter -Program $exe -ErrorAction SilentlyContinue | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' } | Remove-NetFirewallRule
 Get-NetFirewallRule -DisplayName ` + quote(RuleName) + ` -ErrorAction SilentlyContinue | Remove-NetFirewallRule

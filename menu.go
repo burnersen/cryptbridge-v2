@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/burnersen/cryptbridge-v2/internal/control"
+	"github.com/burnersen/CryptCentral/internal/control"
 )
 
 // The menu in the terminal and what it shows: the status of every vault

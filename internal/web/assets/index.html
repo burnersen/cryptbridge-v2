@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<!-- CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+<!-- CryptCentral (https://github.com/burnersen/CryptCentral)
      Copyright (C) 2026 burnersen
      SPDX-License-Identifier: GPL-3.0-only -->
-<!-- The page of CryptBridge-v2. Texts are English source texts, marked
+<!-- The page of CryptCentral. Texts are English source texts, marked
      with data-t; i18n.js puts the German ones in. The server fills in lang
      and data-theme from cookies, so the first paint is right. -->
 <html lang="en" data-version="{{version}}">
@@ -10,7 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#1c3f78">
-  <title>CryptBridge-v2</title>
+  <title>CryptCentral</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" href="/assets/icon-192.png">
@@ -63,10 +63,10 @@
     <nav class="lang lock-lang" aria-label="Language"><button type="button" data-lang="en">EN</button><button type="button" data-lang="de">DE</button></nav>
     <form id="lock-form" class="lock-card" autocomplete="on">
       <img src="/assets/icon-192.png" width="64" height="64" alt="">
-      <h1>CryptBridge-v2</h1>
+      <h1>CryptCentral</h1>
       <p id="lock-lead" class="muted"></p>
       <p id="lock-warn" class="warn-box" hidden data-t>Write it down and keep it safe. Nobody can reset it, not even the makers of the program. Your vaults stay as they are without it, but you would have to add them again with their password and salt.</p>
-      <input type="text" name="username" value="CryptBridge-v2" autocomplete="username" hidden id="lock-user">
+      <input type="text" name="username" value="CryptCentral" autocomplete="username" hidden id="lock-user">
       <label class="field" id="lock-name-field" hidden><span data-t>Name</span><input type="text" id="lock-name" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
       <label class="field"><span id="lock-password-label" data-t>Master password</span><input type="password" id="lock-password" autocomplete="current-password" required></label>
       <label class="field" id="lock-code-field" hidden><span data-t>Code of the app, or a spare code</span><input type="text" id="lock-code" class="mono" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></label>
@@ -79,7 +79,7 @@
       <p class="hint" id="lock-passkey-hint" hidden data-t>Face ID, fingerprint or Windows Hello</p>
       <p class="tiny"><button type="button" class="link" id="lock-forgot" data-t>Forgot the master password?</button></p>
       <p class="tiny"><button type="button" class="link" id="lock-owner" hidden></button></p>
-      <p class="tiny muted">CryptBridge-v2 {{version}}</p>
+      <p class="tiny muted">CryptCentral {{version}}</p>
     </form>
   </div>
 
@@ -87,7 +87,7 @@
     <header class="topbar">
       <button type="button" class="brand link-home" id="home-button" aria-label="Start page">
         <img src="/assets/icon-192.png" width="32" height="32" alt="">
-        <span><span class="brand-name">CryptBridge-v2</span><br><span class="brand-tag" id="brand-tag"></span></span>
+        <span><span class="brand-name">CryptCentral</span><br><span class="brand-tag" id="brand-tag"></span></span>
       </button>
       <div class="search"><input type="search" id="search" data-t-placeholder="Search in this folder" aria-label="Search" hidden><button type="button" class="search-clear" id="search-clear" data-t-title="Clear the search" title="Clear the search" aria-label="Clear the search">×</button><button type="button" class="search-help" id="search-help" data-t-title="How to search" title="How to search" aria-label="How to search">?</button></div>
       <input type="search" id="two-search" class="two-search" data-t-placeholder="Search in this window" aria-label="Search" hidden>
@@ -211,7 +211,7 @@
 
   <div id="overlay" class="overlay" hidden><div class="dialog" id="dialog" role="dialog" aria-modal="true"></div></div>
   <div id="menu" class="menu" role="menu" hidden>
-    <div class="sheet-head"><span class="sheet-grip" aria-hidden="true"></span><strong>CryptBridge-v2</strong><small id="menu-tag"></small></div>
+    <div class="sheet-head"><span class="sheet-grip" aria-hidden="true"></span><strong>CryptCentral</strong><small id="menu-tag"></small></div>
     <div id="menu-server-list" class="menu-servers" hidden></div>
     <button type="button" role="menuitem" class="on-phone" id="menu-add" data-owner data-t>Add vault</button>
     <button type="button" role="menuitem" class="on-phone" id="menu-theme"><span id="menu-theme-name"></span></button>

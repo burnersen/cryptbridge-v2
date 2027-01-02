@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -26,8 +26,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/ffmpeg"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // release is a yt-dlp release on a local server, signed with a test key.
@@ -562,18 +562,18 @@ func TestDenoJSON(t *testing.T) {
 	for _, key := range []string{"windows-amd64", "windows-arm64", "linux-amd64", "linux-arm64"} {
 		b, ok := p.Builds[key]
 		if !ok || b.Version != p.Version || b.Size < 30<<20 || !sha256Hex.MatchString(b.SHA256) || len(b.URLs) != 2 ||
-			!strings.HasPrefix(b.URLs[0], "https://github.com/burnersen/cryptbridge-v2/releases/download/deno-"+p.Version+"/") ||
+			!strings.HasPrefix(b.URLs[0], "https://github.com/burnersen/CryptCentral/releases/download/deno-"+p.Version+"/") ||
 			!strings.HasPrefix(b.URLs[1], "https://github.com/denoland/deno/releases/download/v"+p.Version+"/") {
 			t.Errorf("%s: %+v", key, b)
 		}
 	}
 }
 
-// With CRYPTBRIDGE_V2_TEST_DENO=original the real Deno for this computer is
+// With CRYPTCENTRAL_TEST_DENO=original the real Deno for this computer is
 // downloaded from its own release page and runs a line of JavaScript
 // (.github/workflows/mirror-deno.yml).
 func TestLiveDeno(t *testing.T) {
-	if os.Getenv("CRYPTBRIDGE_V2_TEST_DENO") != "original" {
+	if os.Getenv("CRYPTCENTRAL_TEST_DENO") != "original" {
 		t.Skip("only when asked")
 	}
 	d := NewDeno(filepath.Join(t.TempDir(), "deno"))

@@ -1,4 +1,4 @@
-# CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+# CryptCentral (https://github.com/burnersen/CryptCentral)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
@@ -176,7 +176,7 @@ jobs:
         if: matrix.system == 'linux'
         run: |
           go build -o "$RUNNER_TEMP/rclone-mini" ./rescue/test/rclone
-          CRYPTBRIDGE_TEST_RCLONE="$RUNNER_TEMP/rclone-mini" node --test rescue/test/crypt.test.mjs
+          CRYPTCENTRAL_TEST_RCLONE="$RUNNER_TEMP/rclone-mini" node --test rescue/test/crypt.test.mjs
 
   # With fusermount3 the drive tests mount real FUSE drives.
   test:
@@ -216,11 +216,55 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - run: shellcheck -x -S warning linux/setup.sh linux/tests/setup_test.sh .github/ci/*.sh
+      - run: shellcheck -x -S warning linux/setup.sh linux/tests/*.sh .github/ci/*.sh
       - uses: ./.github/actions/packages
         with:
           packages: caddy
       - run: bash linux/tests/setup_test.sh
+      - run: bash linux/tests/rename_test.sh
+
+  # Until 2027-03-02 (CLAUDE.md, "The old name"): a server and a computer with
+  # 0.73.2, the last version called CryptBridge-v2, get this one. The real
+  # thing, with systemd, a vault and its drive, and with an update that fails.
+  move:
+    name: move from CryptBridge-v2 (${{ matrix.what }})
+    needs: known
+    if: ${{ !cancelled() && needs.known.outputs.same != 'true' }}
+    runs-on: ${{ matrix.what == 'Windows' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [server, Linux, Windows]
+    steps:
+      - uses: actions/checkout@v7
+      - shell: bash
+        run: echo "move ${{ matrix.what }}" > .cache-kind
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            .cache-kind
+      - uses: ./.github/actions/packages
+        if: matrix.what != 'Windows'
+        with:
+          packages: caddy fuse3
+      - name: a server
+        if: matrix.what == 'server'
+        run: bash .github/ci/server-move.sh
+      - name: a computer
+        if: matrix.what != 'server'
+        shell: bash
+        env:
+          FILE: ${{ matrix.what == 'Windows' && 'cryptbridge-v2.exe' || 'cryptbridge-v2-linux-x86_64' }}
+          TAGS: ${{ matrix.what == 'Windows' && '-tags=cmount' || '-tags=' }}
+          CGO_ENABLED: ${{ matrix.what == 'Windows' && '0' || '1' }}
+        run: |
+          bash .github/ci/old-release.sh "$PWD/../old" "$FILE"
+          old="$PWD/../old/$FILE"
+          [ "$RUNNER_OS" != Windows ] || old=$(cygpath -w "$old")
+          CRYPTCENTRAL_TEST_OLD="$old" go test $TAGS -count=1 -v -run TestLiveTakeOver .
 
   # The real program in a real browser, against the last release: an update
   # may not make anything slower (0.48.1 did, and no test noticed).
@@ -263,7 +307,7 @@ jobs:
         run: bash .github/ci/gotest.sh $PART # two words
       - name: build
         if: matrix.part == 'program'
-        run: go build -tags cmount -trimpath -ldflags "-H windowsgui" -o cryptbridge-v2.exe .
+        run: go build -tags cmount -trimpath -ldflags "-H windowsgui" -o cryptcentral.exe .
       # The exe must start, answer and end with the documented exit codes.
       # It is a program without a console (like the release), so the shell
       # does not wait for it by itself.
@@ -271,10 +315,10 @@ jobs:
         if: matrix.part == 'program'
         shell: pwsh
         run: |
-          $p = Start-Process ./cryptbridge-v2.exe -ArgumentList '-version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput version.txt
+          $p = Start-Process ./cryptcentral.exe -ArgumentList '-version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput version.txt
           if ($p.ExitCode -ne 0) { Write-Host "::error::-version ended with $($p.ExitCode)"; exit 1 }
           Get-Content version.txt
-          $p = Start-Process ./cryptbridge-v2.exe -ArgumentList '-nonsense','-no-tray' -Wait -PassThru -NoNewWindow
+          $p = Start-Process ./cryptcentral.exe -ArgumentList '-nonsense','-no-tray' -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -ne 2) { Write-Host "::error::an unknown flag must end with exit code 2, not $($p.ExitCode)"; exit 1 }
           exit 0
       # A test build to try out, from the run's summary page. Not a release:
@@ -282,6 +326,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: matrix.part == 'program'
         with:
-          name: cryptbridge-v2-test-build-x64
-          path: cryptbridge-v2.exe
+          name: cryptcentral-test-build-x64
+          path: cryptcentral.exe
           retention-days: 14

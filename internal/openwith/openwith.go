@@ -1,8 +1,8 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Package openwith puts "Open with CryptBridge-v2" into the menu of the
+// Package openwith puts "Open with CryptCentral" into the menu of the
 // Windows Explorer, for files, folders and drives (0.70, the user's wish: a
 // switch in the settings, off until the owner turns it on). Only keys of the
 // user's own registry (HKCU), so no administrator is needed.

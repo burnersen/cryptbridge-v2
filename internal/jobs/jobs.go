@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -20,7 +20,7 @@ import (
 	"github.com/rclone/rclone/fs/accounting"
 	"github.com/rclone/rclone/fs/rc"
 
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/drive"
 )
 
 // keepDone is how many finished jobs stay in the list.

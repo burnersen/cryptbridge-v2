@@ -1,4 +1,4 @@
-/* CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+/* CryptCentral (https://github.com/burnersen/CryptCentral)
    Copyright (C) 2026 burnersen
    SPDX-License-Identifier: GPL-3.0-only */
 
@@ -219,7 +219,7 @@ textarea { resize: vertical; min-height: 90px; }
 /* Another device: only what an account may do (UI.setMode). */
 body.remote [data-owner], body:not(.remote) [data-remote], body.watch-only [data-change], body.service [data-desktop] { display: none !important; }
 
-/* ---------- CryptBridge-v2: own rules, colours only as variables ---------- */
+/* ---------- CryptCentral: own rules, colours only as variables ---------- */
 
 /* The stage behind films and pictures stays dark in every theme. */
 :root { --stage: #000000; }

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -19,7 +19,7 @@ import (
 
 	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
 
-	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
+	"github.com/burnersen/CryptCentral/internal/cleanname"
 )
 
 // adopted counts the long runs handed to Prepare's adopt.
@@ -77,13 +77,13 @@ func TestFailureOf(t *testing.T) {
 	}
 }
 
-// tools is the real FFmpeg of the tests (CRYPTBRIDGE_V2_TEST_FFMPEG, with
+// tools is the real FFmpeg of the tests (CRYPTCENTRAL_TEST_FFMPEG, with
 // ffprobe beside it), as in package ffmpeg.
 func tools(t *testing.T) Tools {
 	t.Helper()
-	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_FFMPEG")
+	exe := os.Getenv("CRYPTCENTRAL_TEST_FFMPEG")
 	if exe == "" || exe == "original" {
-		t.Skip("CRYPTBRIDGE_V2_TEST_FFMPEG not set to an FFmpeg with ffprobe beside it")
+		t.Skip("CRYPTCENTRAL_TEST_FFMPEG not set to an FFmpeg with ffprobe beside it")
 	}
 	probe := filepath.Join(filepath.Dir(exe), "ffprobe"+filepath.Ext(exe))
 	if _, err := os.Stat(probe); err != nil {

@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "short_name": "CryptBridge-v2 cookies",
+  "short_name": "CryptCentral cookies",
   "description": "__MSG_extDescription__",
   "version": "0.0.0",
   "default_locale": "en",
-  "homepage_url": "https://github.com/burnersen/cryptbridge-v2",
+  "homepage_url": "https://github.com/burnersen/CryptCentral",
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",

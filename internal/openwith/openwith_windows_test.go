@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -12,7 +12,7 @@ import (
 
 func TestEntryComesAndGoes(t *testing.T) {
 	old := root
-	root = `Software\CryptBridge-v2-test`
+	root = `Software\CryptCentral-test`
 	t.Cleanup(func() {
 		for _, k := range kinds {
 			_ = registry.DeleteKey(registry.CURRENT_USER, root+`\`+k+`\shell`) // ignore: what is left is of this test
@@ -27,7 +27,7 @@ func TestEntryComesAndGoes(t *testing.T) {
 			t.Fatalf("%v %v, want %v", on, err, want)
 		}
 	}
-	e := Entry{Key: "CryptBridge-v2", Text: "Open", Exe: `C:\a\cb2.exe`}
+	e := Entry{Key: "CryptCentral", Text: "Open", Exe: `C:\a\cc.exe`}
 	is(e, false)
 	if err := e.Refresh(); err != nil {
 		t.Fatal(err)
@@ -38,7 +38,7 @@ func TestEntryComesAndGoes(t *testing.T) {
 	}
 	is(e, true)
 	moved := e
-	moved.Exe = `D:\b\cb2.exe`
+	moved.Exe = `D:\b\cc.exe`
 	if err := moved.Refresh(); err != nil {
 		t.Fatal(err)
 	}

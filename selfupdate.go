@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/openwith"
-	"github.com/burnersen/cryptbridge-v2/internal/update"
+	"github.com/burnersen/CryptCentral/internal/openwith"
+	"github.com/burnersen/CryptCentral/internal/update"
 )
 
 const afterUpdateFlag = "-after-update"
@@ -69,11 +69,9 @@ func restartSelf(exe string) error {
 // waitForOld waits for the process this one replaces: it still holds the
 // port and the drives. If it stays, the start goes on and says so itself
 // ("the program runs already").
-func waitForOld(pid int, logger *slog.Logger) {
+func waitForOld(pid int) error {
 	if pid <= 0 {
-		return
+		return nil
 	}
-	if err := update.WaitForExit(pid, 2*time.Minute); err != nil {
-		logger.Warn("start after an update", "err", err)
-	}
+	return update.WaitForExit(pid, 2*time.Minute)
 }

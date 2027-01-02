@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -27,15 +28,16 @@ import (
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config"
 
-	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
-	"github.com/burnersen/cryptbridge-v2/internal/folderid"
-	"github.com/burnersen/cryptbridge-v2/internal/keyring"
-	"github.com/burnersen/cryptbridge-v2/internal/library"
-	"github.com/burnersen/cryptbridge-v2/internal/mount"
-	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
-	"github.com/burnersen/cryptbridge-v2/internal/tuning"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/atomicfile"
+	"github.com/burnersen/CryptCentral/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/folderid"
+	"github.com/burnersen/CryptCentral/internal/keyring"
+	"github.com/burnersen/CryptCentral/internal/library"
+	"github.com/burnersen/CryptCentral/internal/mount"
+	"github.com/burnersen/CryptCentral/internal/oldname"
+	"github.com/burnersen/CryptCentral/internal/rcloneconf"
+	"github.com/burnersen/CryptCentral/internal/tuning"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // Options are the parts of the settings the app needs.
@@ -191,6 +193,9 @@ func (a *App) opened(k *keyring.Keyring) error {
 	if err != nil {
 		return userr.Wrap(err, http.StatusInternalServerError, "The list of positions could not be read.", "The log has the details.")
 	}
+	if err := a.moveMounts(k); err != nil {
+		a.log.Warn("folders of the drives keep their old place", "err", err)
+	}
 	a.mu.Lock()
 	a.ring, a.conf, a.lib = k, conf, lib
 	a.mu.Unlock()
@@ -205,6 +210,31 @@ func (a *App) opened(k *keyring.Keyring) error {
 		go then()
 	}
 	return nil
+}
+
+// moveMounts: on Linux a vault remembers the folder it was last a drive in.
+// Those below the folder of before 1.0.0 (~/CryptBridge-v2) go to the one
+// of today, where the program moved it.
+func (a *App) moveMounts(k *keyring.Keyring) error {
+	if a.opt.MountDir == "" || filepath.Base(a.opt.MountDir) == oldname.Name {
+		return nil
+	}
+	old := filepath.Join(filepath.Dir(a.opt.MountDir), oldname.Name) + string(filepath.Separator)
+	moved := func(v keyring.Vault) (string, bool) {
+		rest, ok := strings.CutPrefix(v.Mount, old)
+		return filepath.Join(a.opt.MountDir, rest), ok
+	}
+	if !slices.ContainsFunc(k.Data().Vaults, func(v keyring.Vault) bool { _, ok := moved(v); return ok }) {
+		return nil
+	}
+	return k.Update(func(d *keyring.Data) error {
+		for i := range d.Vaults {
+			if now, ok := moved(d.Vaults[i]); ok {
+				d.Vaults[i].Mount = now
+			}
+		}
+		return nil
+	})
 }
 
 // WhenOpen sets what is called (beside everything else) once the keyring is
@@ -424,10 +454,10 @@ func (a *App) Drive(id string) (*drive.Drive, error) {
 		// managers, of the first CryptBridge) go (0.29.13, drive/notrash.go).
 		gone, err := d.DropTrashes(a.ctx)
 		if err != nil {
-			a.log.Warn("trash folders could not be removed", "vault", id, "err", err)
+			a.log.Warn("trash folders or the old check file could not be removed", "vault", id, "err", err)
 		}
 		if len(gone) > 0 {
-			a.log.Info("trash folders removed", "vault", id, "folders", strings.Join(gone, " "))
+			a.log.Info("trash folders or the old check file removed", "vault", id, "names", strings.Join(gone, " "))
 		}
 	}()
 	return d, nil

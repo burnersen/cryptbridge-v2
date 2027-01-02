@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -17,15 +17,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/browsers"
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
-	"github.com/burnersen/cryptbridge-v2/internal/jobs"
-	"github.com/burnersen/cryptbridge-v2/internal/probe"
-	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
-	"github.com/burnersen/cryptbridge-v2/internal/tuning"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
-	"github.com/burnersen/cryptbridge-v2/internal/vault"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/browsers"
+	"github.com/burnersen/CryptCentral/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/jobs"
+	"github.com/burnersen/CryptCentral/internal/probe"
+	"github.com/burnersen/CryptCentral/internal/rcloneconf"
+	"github.com/burnersen/CryptCentral/internal/tuning"
+	"github.com/burnersen/CryptCentral/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
 const (
@@ -947,7 +947,7 @@ func (s *Server) apiChangeMaster(w http.ResponseWriter, r *http.Request) {
 	s.sessions.endAll()
 	if s.opt.Service {
 		// The service still holds the old one for the next start.
-		s.log.Warn("master password changed: the service needs the new one (cryptbridge-v2-setup master)")
+		s.log.Warn("master password changed: the service needs the new one (cryptcentral-setup master)")
 	}
 	s.startSession(w, r)
 }

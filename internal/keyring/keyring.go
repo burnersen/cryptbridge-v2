@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -34,12 +34,13 @@ import (
 
 	"golang.org/x/crypto/argon2"
 
-	"github.com/burnersen/cryptbridge-v2/internal/access"
-	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
-	"github.com/burnersen/cryptbridge-v2/internal/folderid"
-	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
-	"github.com/burnersen/cryptbridge-v2/internal/tuning"
-	"github.com/burnersen/cryptbridge-v2/internal/vault"
+	"github.com/burnersen/CryptCentral/internal/access"
+	"github.com/burnersen/CryptCentral/internal/atomicfile"
+	"github.com/burnersen/CryptCentral/internal/folderid"
+	"github.com/burnersen/CryptCentral/internal/oldname"
+	"github.com/burnersen/CryptCentral/internal/rcloneconf"
+	"github.com/burnersen/CryptCentral/internal/tuning"
+	"github.com/burnersen/CryptCentral/internal/vault"
 )
 
 // Argon2id parameters, after the second recommendation of RFC 9106
@@ -337,19 +338,26 @@ func (k *Keyring) write() error {
 // Seal encrypts data for another file of the program (the list of what was
 // watched) with a key derived from the keyring's key and label.
 func (k *Keyring) Seal(label string, plain []byte) ([]byte, error) {
-	nonce, sealed, err := seal(k.subKey(label), plain, []byte(label))
+	nonce, sealed, err := seal(k.subKey(newKey, label), plain, []byte(label))
 	if err != nil {
 		return nil, err
 	}
 	return append(nonce, sealed...), nil
 }
 
-// Unseal reverses Seal.
+// Unseal reverses Seal. What a version before 1.0.0 sealed opens too; the
+// next Seal keeps it under the new name.
 func (k *Keyring) Unseal(label string, data []byte) ([]byte, error) {
 	if len(data) < 12 {
 		return nil, errors.New("too short")
 	}
-	return open(k.subKey(label), data[:12], data[12:], []byte(label))
+	plain, err := open(k.subKey(newKey, label), data[:12], data[12:], []byte(label))
+	if err != nil { // sealed by a version before 1.0.0?
+		if old, oldErr := open(k.subKey(oldname.Key, label), data[:12], data[12:], []byte(label)); oldErr == nil {
+			return old, nil
+		}
+	}
+	return plain, err
 }
 
 // Mac gives a name for parts that tells nothing about them without the
@@ -357,7 +365,16 @@ func (k *Keyring) Unseal(label string, data []byte) ([]byte, error) {
 // of the cache of preview pictures are named so, not by the paths of the
 // vault.
 func (k *Keyring) Mac(label string, parts ...string) string {
-	m := hmac.New(sha256.New, k.subKey(label))
+	return k.mac(newKey, label, parts)
+}
+
+// OldMac is the name Mac gave before 1.0.0, to find what has it still.
+func (k *Keyring) OldMac(label string, parts ...string) string {
+	return k.mac(oldname.Key, label, parts)
+}
+
+func (k *Keyring) mac(name, label string, parts []string) string {
+	m := hmac.New(sha256.New, k.subKey(name, label))
 	for _, p := range parts {
 		m.Write([]byte(p))
 		m.Write([]byte{0})
@@ -365,14 +382,18 @@ func (k *Keyring) Mac(label string, parts ...string) string {
 	return hex.EncodeToString(m.Sum(nil)[:16])
 }
 
+// newKey is in front of every label. Never change it: everything sealed
+// until then could not be read any more.
+const newKey = "cryptcentral/"
+
 // subKey separates the keys of different files: a file can never be
-// opened as another one.
-func (k *Keyring) subKey(label string) []byte {
+// opened as another one. name is newKey, or the one before 1.0.0 to read.
+func (k *Keyring) subKey(name, label string) []byte {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	h := sha256.New()
 	h.Write(k.key)
-	h.Write([]byte("cryptbridge-v2/" + label))
+	h.Write([]byte(name + label))
 	return h.Sum(nil)
 }
 

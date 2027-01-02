@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -27,9 +27,9 @@ import (
 
 	"golang.org/x/net/webdav"
 
-	"github.com/burnersen/cryptbridge-v2/internal/access"
-	"github.com/burnersen/cryptbridge-v2/internal/app"
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/access"
+	"github.com/burnersen/CryptCentral/internal/app"
+	"github.com/burnersen/CryptCentral/internal/drive"
 )
 
 // WebDAV for video players (Infuse, Kodi, VLC) and file apps, at /dav/ of
@@ -50,7 +50,7 @@ const (
 	// for so long (access/gate.go).
 	davProved = 30 * 24 * time.Hour
 	davWrongs = 1000 // refused pairs kept
-	davRealm  = `Basic realm="CryptBridge-v2", charset="UTF-8"`
+	davRealm  = `Basic realm="CryptCentral", charset="UTF-8"`
 )
 
 type davAuth struct {

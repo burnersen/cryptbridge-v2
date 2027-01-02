@@ -1,4 +1,4 @@
-module github.com/burnersen/cryptbridge-v2
+module github.com/burnersen/CryptCentral
 
 go 1.27.5
 

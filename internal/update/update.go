@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -36,7 +36,7 @@ import (
 )
 
 // Releases is where the releases are; a test puts its own server here.
-const Releases = "https://github.com/burnersen/cryptbridge-v2/releases"
+const Releases = "https://github.com/burnersen/CryptCentral/releases"
 
 // SumsName is the checksum list of every release.
 const SumsName = "SHA256SUMS.txt"
@@ -52,13 +52,13 @@ var ErrChecksum = errors.New("the download does not match its checksum")
 func AssetName(goos, goarch string) string {
 	switch goos + "/" + goarch {
 	case "windows/amd64":
-		return "cryptbridge-v2.exe"
+		return "cryptcentral.exe"
 	case "windows/arm64":
-		return "cryptbridge-v2-arm64.exe"
+		return "cryptcentral-arm64.exe"
 	case "linux/amd64":
-		return "cryptbridge-v2-linux-x86_64"
+		return "cryptcentral-linux-x86_64"
 	case "linux/arm64":
-		return "cryptbridge-v2-linux-aarch64"
+		return "cryptcentral-linux-aarch64"
 	}
 	return ""
 }

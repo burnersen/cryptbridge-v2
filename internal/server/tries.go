@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/access"
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/access"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 // Who waits where before a password is checked (0.65, the user's wish:
@@ -27,8 +27,8 @@ import (
 // only that: it is known. The cookie opens nothing.
 
 const (
-	knownCookie = "cb2_known_" // and the id of the account, or "owner"
-	ownerTries  = "owner"      // the master password, as it is counted
+	knownCookie = "cc_known_" // and the id of the account, or "owner"
+	ownerTries  = "owner"     // the master password, as it is counted
 )
 
 // accountTries is how the tries for an account are counted.

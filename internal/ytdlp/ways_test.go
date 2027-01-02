@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/userr"
+	"github.com/burnersen/CryptCentral/internal/userr"
 )
 
 func msg(err error) string {
@@ -290,12 +290,12 @@ func TestPlugin(t *testing.T) {
 	}
 }
 
-// With the real yt-dlp (CRYPTBRIDGE_V2_TEST_YTDLP): a site that lets only
+// With the real yt-dlp (CRYPTCENTRAL_TEST_YTDLP): a site that lets only
 // the browser in that passed its check, and one that knows only one browser.
 func TestBrowserCheckWithRealYtDlp(t *testing.T) {
-	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_YTDLP")
+	exe := os.Getenv("CRYPTCENTRAL_TEST_YTDLP")
 	if exe == "" {
-		t.Skip("needs CRYPTBRIDGE_V2_TEST_YTDLP")
+		t.Skip("needs CRYPTCENTRAL_TEST_YTDLP")
 	}
 	const mine = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0"
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

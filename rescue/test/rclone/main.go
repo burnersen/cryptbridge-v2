@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -7,7 +7,7 @@
 // the tests use: the commands obscure and copy, local folders and crypt.
 //
 //	go build -o /tmp/rclone-mini ./rescue/test/rclone
-//	CRYPTBRIDGE_TEST_RCLONE=/tmp/rclone-mini node --test rescue/test/crypt.test.mjs
+//	CRYPTCENTRAL_TEST_RCLONE=/tmp/rclone-mini node --test rescue/test/crypt.test.mjs
 package main
 
 import (

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/drive"
+	"github.com/burnersen/CryptCentral/internal/drive"
 )
 
 // Stream addresses. A <video> element fetches its file again and again
@@ -350,7 +350,7 @@ func playerOf(r *http.Request) string {
 func (s *Server) serveZip(w http.ResponseWriter, r *http.Request, d *drive.Drive, st streamTarget, rest string) {
 	_, name, _ := strings.Cut(rest, "/")
 	if name == "" {
-		name = "CryptBridge.zip"
+		name = "CryptCentral.zip"
 	}
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -13,14 +13,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/rcloneconf"
+	"github.com/burnersen/CryptCentral/internal/rcloneconf"
 )
 
 // The commands the server setup uses to take over a server of the first
 // CryptBridge and to move to a new server (linux/setup.sh):
 //
-//	cryptbridge-v2 import FILE [NAME]   the clouds and vaults of an rclone configuration
-//	cryptbridge-v2 uploads             waits until every file is in its vault
+//	cryptcentral import FILE [NAME]   the clouds and vaults of an rclone configuration
+//	cryptcentral uploads             waits until every file is in its vault
 
 // The names the first CryptBridge gives the two remotes of a vault in its
 // configuration (/etc/cryptbridge/rclone/N.conf).

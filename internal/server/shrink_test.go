@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/burnersen/cryptbridge-v2/internal/ffmpeg"
-	"github.com/burnersen/cryptbridge-v2/internal/shrink"
+	"github.com/burnersen/CryptCentral/internal/ffmpeg"
+	"github.com/burnersen/CryptCentral/internal/shrink"
 )
 
 // The owner sets how videos are converted; whatever the page sends is put
@@ -209,12 +209,12 @@ func TestSharingTellsNowAndThen(t *testing.T) {
 }
 
 // realFFmpeg is the real FFmpeg of the tests, with ffprobe beside it
-// (CRYPTBRIDGE_V2_TEST_FFMPEG, as in package ffmpeg).
+// (CRYPTCENTRAL_TEST_FFMPEG, as in package ffmpeg).
 func realFFmpeg(t *testing.T) string {
 	t.Helper()
-	exe := os.Getenv("CRYPTBRIDGE_V2_TEST_FFMPEG")
+	exe := os.Getenv("CRYPTCENTRAL_TEST_FFMPEG")
 	if exe == "" || exe == "original" {
-		t.Skip("CRYPTBRIDGE_V2_TEST_FFMPEG not set to an FFmpeg with ffprobe beside it")
+		t.Skip("CRYPTCENTRAL_TEST_FFMPEG not set to an FFmpeg with ffprobe beside it")
 	}
 	if _, ok := ffmpeg.Fixed(exe).ProbePath(); !ok {
 		t.Skip("no ffprobe beside " + exe)

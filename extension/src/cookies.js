@@ -1,10 +1,10 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // What the popup needs and the checks test without a browser: the site of
 // an address, the cookies of a site from the browser, and the Netscape
-// format of a cookies.txt (what yt-dlp and the CryptBridge server read).
+// format of a cookies.txt (what yt-dlp and the CryptCentral server read).
 // After VideoCatcher's extension (common.js), which does the same for one
 // download.
 "use strict";
@@ -44,7 +44,7 @@
   // check is only good for one with the same name.
   function netscape(list, site, agent) {
     const seen = new Set();
-    const lines = ["# Netscape HTTP Cookie File", "# The login of " + site + " for CryptBridge-v2. Like a password: keep it secret, delete it after loading."];
+    const lines = ["# Netscape HTTP Cookie File", "# The login of " + site + " for CryptCentral. Like a password: keep it secret, delete it after loading."];
     if (agent && /^[ -~]+$/.test(agent)) lines.push("# User-Agent: " + agent);
     let count = 0;
     for (const c of list || []) {

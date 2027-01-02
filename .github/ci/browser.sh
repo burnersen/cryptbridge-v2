@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+# CryptCentral (https://github.com/burnersen/CryptCentral)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
@@ -19,8 +19,8 @@ for test in "$@"; do
 	[[ "$test" == *:* ]] && args=("${test#*:}")
 	echo "::group::$test"
 	if [[ "$name" == live ]]; then
-		CRYPTBRIDGE_V2_TEST_FFMPEG=mirror go test -count=1 -v -run 'TestLiveKeyTimes|TestLiveStills|TestLiveToMP4' ./internal/ffmpeg &&
-			CRYPTBRIDGE_V2_TEST_FFMPEG="$(command -v ffmpeg)" go test -count=1 -v -run 'TestToMP4' ./internal/server
+		CRYPTCENTRAL_TEST_FFMPEG=mirror go test -count=1 -v -run 'TestLiveKeyTimes|TestLiveStills|TestLiveToMP4' ./internal/ffmpeg &&
+			CRYPTCENTRAL_TEST_FFMPEG="$(command -v ffmpeg)" go test -count=1 -v -run 'TestToMP4' ./internal/server
 	else
 		node "internal/web/test/$name.browser.js" "${args[@]}"
 	fi

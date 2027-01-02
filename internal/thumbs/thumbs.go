@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -34,7 +34,7 @@ import (
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/webp"
 
-	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
+	"github.com/burnersen/CryptCentral/internal/atomicfile"
 )
 
 // Size is the longest side of a preview picture in pixels: sharp as a
@@ -149,6 +149,7 @@ type Sealer interface {
 	Seal(label string, plain []byte) ([]byte, error)
 	Unseal(label string, data []byte) ([]byte, error)
 	Mac(label string, parts ...string) string
+	OldMac(label string, parts ...string) string // the names of before 1.0.0
 }
 
 const label = "thumbs"
@@ -185,13 +186,34 @@ const layout = "2"
 func (c *Cache) root() string { return filepath.Join(c.dir, layout) }
 
 // stem names every picture of one file, whatever its moment.
-func (c *Cache) stem(s Sealer, k Key) string {
-	return filepath.Join(c.root(), s.Mac(label, "vault", k.Vault),
-		s.Mac(label, "file", strconv.FormatInt(k.Size, 10), strconv.FormatInt(k.Mod.UnixNano(), 10)))
+func (c *Cache) stem(mac namer, k Key) string {
+	return filepath.Join(c.root(), mac(label, "vault", k.Vault),
+		mac(label, "file", strconv.FormatInt(k.Size, 10), strconv.FormatInt(k.Mod.UnixNano(), 10)))
 }
 
-func (c *Cache) file(s Sealer, k Key) string {
-	return c.stem(s, k) + "-" + s.Mac(label, "at", strconv.FormatFloat(k.At, 'f', 3, 64))
+func (c *Cache) file(mac namer, k Key) string {
+	return c.stem(mac, k) + "-" + mac(label, "at", strconv.FormatFloat(k.At, 'f', 3, 64))
+}
+
+// namer is Sealer.Mac, or Sealer.OldMac for what has its old name still.
+type namer = func(label string, parts ...string) string
+
+// adopt gives a picture kept by a version before 1.0.0 its name of today:
+// when somebody asks for it, because the old name can only be worked out
+// from the file it belongs to. What nobody asks for goes with Trim.
+func (c *Cache) adopt(s Sealer, k Key) bool {
+	old, now := c.file(s.OldMac, k), c.file(s.Mac, k)
+	if _, err := os.Stat(old); err != nil {
+		return false
+	}
+	if err := os.MkdirAll(filepath.Dir(now), 0o700); err != nil {
+		return false
+	}
+	if os.Rename(old, now) != nil {
+		return false
+	}
+	_ = os.Remove(filepath.Dir(old)) // ignore: works with the last one only
+	return true
 }
 
 // dropOld removes the pictures of the earlier way of naming, once.
@@ -214,7 +236,7 @@ func (c *Cache) dropOld() {
 func (c *Cache) Get(s Sealer, k Key) (jpg []byte, ok bool) {
 	if jpg, ok = c.Peek(s, k); ok {
 		now := time.Now()
-		_ = os.Chtimes(c.file(s, k), now, now) // ignore: only the order of what goes first when the cache is full
+		_ = os.Chtimes(c.file(s.Mac, k), now, now) // ignore: only the order of what goes first when the cache is full
 	}
 	return jpg, ok
 }
@@ -222,7 +244,10 @@ func (c *Cache) Get(s Sealer, k Key) (jpg []byte, ok bool) {
 // Peek is Get for a look that does not count as use: it changes nothing in
 // the order of what goes first.
 func (c *Cache) Peek(s Sealer, k Key) (jpg []byte, ok bool) {
-	raw, err := os.ReadFile(c.file(s, k))
+	raw, err := os.ReadFile(c.file(s.Mac, k))
+	if err != nil && c.adopt(s, k) {
+		raw, err = os.ReadFile(c.file(s.Mac, k))
+	}
 	if err != nil {
 		return nil, false
 	}
@@ -244,16 +269,21 @@ func (c *Cache) Peek(s Sealer, k Key) (jpg []byte, ok bool) {
 // Kept tells for many files of one vault which have a picture (At 0), with
 // one look at the folder of the cache instead of one per file.
 func (c *Cache) Kept(s Sealer, vault string) func(size int64, mod time.Time) bool {
-	names := map[string]bool{}
-	if dir, err := os.Open(filepath.Dir(c.file(s, Key{Vault: vault}))); err == nil { // else nothing is kept yet
-		list, _ := dir.Readdirnames(-1) // ignore: what was read until then counts
-		_ = dir.Close()                 // read only
-		for _, n := range list {
-			names[n] = true
+	look := func(mac namer) func(Key) bool {
+		names := map[string]bool{}
+		if dir, err := os.Open(filepath.Dir(c.file(mac, Key{Vault: vault}))); err == nil { // else nothing is kept yet
+			list, _ := dir.Readdirnames(-1) // ignore: what was read until then counts
+			_ = dir.Close()                 // read only
+			for _, n := range list {
+				names[n] = true
+			}
 		}
+		return func(k Key) bool { return len(names) > 0 && names[filepath.Base(c.file(mac, k))] }
 	}
+	now, old := look(s.Mac), look(s.OldMac)
 	return func(size int64, mod time.Time) bool {
-		return len(names) > 0 && names[filepath.Base(c.file(s, Key{Vault: vault, Size: size, Mod: mod}))]
+		k := Key{Vault: vault, Size: size, Mod: mod}
+		return now(k) || old(k)
 	}
 }
 
@@ -270,7 +300,7 @@ func (c *Cache) Put(s Sealer, k Key, jpg []byte) error {
 		return err
 	}
 	c.dropOld()
-	p := c.file(s, k)
+	p := c.file(s.Mac, k)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
@@ -294,10 +324,15 @@ func (c *Cache) Put(s Sealer, k Key, jpg []byte) error {
 func (c *Cache) Drop(s Sealer, keys []Key) error {
 	var first error
 	for _, k := range keys {
-		found, err := filepath.Glob(c.stem(s, k) + "-*")
+		found, err := filepath.Glob(c.stem(s.Mac, k) + "-*")
 		if err != nil {
 			return err
 		}
+		old, err := filepath.Glob(c.stem(s.OldMac, k) + "-*")
+		if err != nil {
+			return err
+		}
+		found = append(found, old...)
 		for _, p := range found {
 			if err := os.Remove(p); err != nil && first == nil {
 				first = err

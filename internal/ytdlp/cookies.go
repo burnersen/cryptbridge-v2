@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -21,7 +21,7 @@ import (
 // CookiesMax is the largest cookies.txt that is read.
 const CookiesMax = 2 << 20
 
-const cookieHeader = "# Netscape HTTP Cookie File\n# Written by CryptBridge-v2 for one download. Like a password: keep it secret.\n"
+const cookieHeader = "# Netscape HTTP Cookie File\n# Written by CryptCentral for one download. Like a password: keep it secret.\n"
 
 var cookieDomain = regexp.MustCompile(`^\.?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 var siteName = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -13,7 +13,7 @@ import (
 
 	"github.com/burnersen/ShrinkForge/shrinkforge/kern"
 
-	"github.com/burnersen/cryptbridge-v2/internal/cleanname"
+	"github.com/burnersen/CryptCentral/internal/cleanname"
 )
 
 // Tools are FFmpeg and ffprobe of this computer.

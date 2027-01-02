@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,7 +11,7 @@ import (
 
 	"github.com/rclone/rclone/fs"
 
-	"github.com/burnersen/cryptbridge-v2/internal/tuning"
+	"github.com/burnersen/CryptCentral/internal/tuning"
 )
 
 // A folder moves in one step through the program's own layers. Since

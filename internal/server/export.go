@@ -12,7 +12,7 @@ import (
 
 // exportFileName is the name the page saves the file under.
 func exportFileName(now time.Time) string {
-	return "CryptBridge-v2-vaults-" + now.Format("2006-01-02") + ".cb2export"
+	return "CryptCentral-vaults-" + now.Format("2006-01-02") + ".ccexport"
 }
 
 // apiExport: POST /api/vaults/export {ids, master, password} gives the

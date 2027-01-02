@@ -1,4 +1,4 @@
-// CryptBridge (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -6,7 +6,7 @@
 // rclone: rclone writes vaults in every kind of name encryption, and the
 // page's code must get every name and every byte back.
 //
-// Run:  CRYPTBRIDGE_TEST_RCLONE=/path/to/rclone node --test rescue/test/
+// Run:  CRYPTCENTRAL_TEST_RCLONE=/path/to/rclone node --test rescue/test/
 // Without rclone the tests are skipped, except in CI, where that is an error.
 
 import test from "node:test";
@@ -18,11 +18,11 @@ import os from "node:os";
 import path from "node:path";
 import { loadCrypt } from "./load.mjs";
 
-const rclone = process.env.CRYPTBRIDGE_TEST_RCLONE || "";
+const rclone = process.env.CRYPTCENTRAL_TEST_RCLONE || "";
 const crypt = loadCrypt();
 
 if (!rclone && process.env.CI) {
-  test("rclone for the tests", () => assert.fail("CRYPTBRIDGE_TEST_RCLONE is not set"));
+  test("rclone for the tests", () => assert.fail("CRYPTCENTRAL_TEST_RCLONE is not set"));
 }
 const withRclone = rclone ? test : test.skip;
 

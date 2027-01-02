@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -11,7 +11,7 @@
 // dist/firefox   Firefox: with its ID (needed to sign it).
 //
 // The version comes from the command line (the release's version), so the
-// extension and CryptBridge-v2 carry the same number. After VideoCatcher's
+// extension and CryptCentral carry the same number. After VideoCatcher's
 // build.js.
 "use strict";
 const fs = require("fs");

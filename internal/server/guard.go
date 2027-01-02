@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -44,7 +44,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/burnersen/cryptbridge-v2/internal/atomicfile"
+	"github.com/burnersen/CryptCentral/internal/atomicfile"
 )
 
 const (
@@ -75,7 +75,7 @@ func loadGuard(keyFile string, port int) (*guard, error) {
 	} else if err != nil {
 		return nil, fmt.Errorf("read the key for the web page: %w", err)
 	}
-	return &guard{port: port, key: key, cookie: fmt.Sprintf("cb2_%d", port)}, nil
+	return &guard{port: port, key: key, cookie: fmt.Sprintf("cc_%d", port)}, nil
 }
 
 // ListenAddr is where the server listens: the loopback address only.

@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -9,14 +9,14 @@ import (
 	"path"
 	"strings"
 
-	"github.com/burnersen/cryptbridge-v2/internal/web"
+	"github.com/burnersen/CryptCentral/internal/web"
 )
 
 // Cookies the page sets itself (theme and language), read here so the
 // first paint has the right colours and language (kit 13, G3).
 const (
-	themeCookie = "cb2_theme"
-	langCookie  = "cb2_lang"
+	themeCookie = "cc_theme"
+	langCookie  = "cc_lang"
 )
 
 var themes = map[string]bool{"light": true, "dark": true, "black": true}

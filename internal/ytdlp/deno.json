@@ -12,7 +12,7 @@
         "build": "https://github.com/denoland/deno/releases/tag/v2.9.10",
         "source": "https://github.com/denoland/deno/tree/v2.9.10",
         "urls": [
-          "https://github.com/burnersen/cryptbridge-v2/releases/download/deno-2.9.10/deno-x86_64-pc-windows-msvc.zip",
+          "https://github.com/burnersen/CryptCentral/releases/download/deno-2.9.10/deno-x86_64-pc-windows-msvc.zip",
           "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-pc-windows-msvc.zip"
         ]
       },
@@ -24,7 +24,7 @@
         "build": "https://github.com/denoland/deno/releases/tag/v2.9.10",
         "source": "https://github.com/denoland/deno/tree/v2.9.10",
         "urls": [
-          "https://github.com/burnersen/cryptbridge-v2/releases/download/deno-2.9.10/deno-aarch64-pc-windows-msvc.zip",
+          "https://github.com/burnersen/CryptCentral/releases/download/deno-2.9.10/deno-aarch64-pc-windows-msvc.zip",
           "https://github.com/denoland/deno/releases/download/v2.9.10/deno-aarch64-pc-windows-msvc.zip"
         ]
       },
@@ -36,7 +36,7 @@
         "build": "https://github.com/denoland/deno/releases/tag/v2.9.10",
         "source": "https://github.com/denoland/deno/tree/v2.9.10",
         "urls": [
-          "https://github.com/burnersen/cryptbridge-v2/releases/download/deno-2.9.10/deno-x86_64-unknown-linux-gnu.zip",
+          "https://github.com/burnersen/CryptCentral/releases/download/deno-2.9.10/deno-x86_64-unknown-linux-gnu.zip",
           "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-unknown-linux-gnu.zip"
         ]
       },
@@ -48,7 +48,7 @@
         "build": "https://github.com/denoland/deno/releases/tag/v2.9.10",
         "source": "https://github.com/denoland/deno/tree/v2.9.10",
         "urls": [
-          "https://github.com/burnersen/cryptbridge-v2/releases/download/deno-2.9.10/deno-aarch64-unknown-linux-gnu.zip",
+          "https://github.com/burnersen/CryptCentral/releases/download/deno-2.9.10/deno-aarch64-unknown-linux-gnu.zip",
           "https://github.com/denoland/deno/releases/download/v2.9.10/deno-aarch64-unknown-linux-gnu.zip"
         ]
       }

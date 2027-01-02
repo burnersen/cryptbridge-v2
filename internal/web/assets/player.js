@@ -1,4 +1,4 @@
-// CryptBridge-v2 (https://github.com/burnersen/cryptbridge-v2)
+// CryptCentral (https://github.com/burnersen/CryptCentral)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -45,7 +45,7 @@ const Player = (() => {
   async function open(vault, entry, list, opts) {
     const first = !isOpen();
     finish();
-    if (first && !(history.state && history.state.cb2Viewer)) history.pushState({ cb2Viewer: true }, "");
+    if (first && !(history.state && history.state.ccViewer)) history.pushState({ ccViewer: true }, "");
     const c = { vault, entry, list: (list || []).filter((e) => !e.dir), opts: Object.assign({}, opts), media: null, controls: null,
       saved: 0, ended: false, closed: false, at: opts && opts.at, cut: !!(opts && opts.cut) };
     delete c.opts.cut;
@@ -359,7 +359,7 @@ const Player = (() => {
     Picture.leave();
     PlayerBar.sleepStop();
     PlayerBar.bare(false);
-    if (how !== "back" && history.state && history.state.cb2Viewer) {
+    if (how !== "back" && history.state && history.state.ccViewer) {
       if (how === "stay") history.replaceState(null, ""); else history.back();
     }
     if (document.fullscreenElement) document.exitFullscreen().catch(() => { /* already out */ });
