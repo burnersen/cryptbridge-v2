@@ -57,19 +57,26 @@ const Rows = (() => {
 
   // ---------- names that are too long ----------
 
+  // How it runs (0.73.1, the user: smooth, never in jerks; after his LED):
+  // one movement of a picture drawn once (transform only, so the browser moves
+  // it beside everything else the page does), worked out from the time, with
+  // a soft start and a soft end.
   const STILL = 2000;      // ms without a touch or scrolling
-  const SPEED = 38;        // px a second
+  const SPEED = 38;        // px a second to the left, times Look.pace()
   const LINE = 1900;       // ms for a line upwards
+  const SOFT = 350;        // ms until it has its speed, and to stand again
   const STAY = 1400;       // ms at the end
+  const BACK = [500, 1600]; // ms back to the beginning, as far as it is
   let timer = 0;
-  let running = [];        // what moves now
+  let running = [];        // what moves now: [name, animation]
 
-  const wanted = () => phone() && Look.names() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const less = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wanted = () => phone() && Look.names() && !less();
 
+  function whole(n) { n.textContent = n._text; n.classList.remove("name-run"); n.style.height = ""; }
   function stop() {
-    for (const a of running) a.cancel();
+    for (const [n, a] of running) { a.cancel(); whole(n); }
     running = [];
-    for (const n of document.querySelectorAll(".name-run")) { n.textContent = n._text; n.classList.remove("name-run"); n.style.height = ""; }
   }
   // soon: something moved or was touched, so the wait begins anew.
   function soon() {
@@ -91,11 +98,17 @@ const Rows = (() => {
         if (n && (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 2)) found.push([n, n.clientHeight, parseFloat(getComputedStyle(n).lineHeight)]);
       }
     }
-    for (const [n, high, line] of found) move1(n, high, line);
+    for (const [n, high, line] of found) {
+      const a = move1(n, high, line, Look.pace());
+      if (!a) continue;
+      const one = [n, a];
+      running.push(one);
+      a.onfinish = () => { whole(n); running = running.filter((x) => x !== one); };
+    }
   }
   // move1: a name in one line goes to the left, one in two lines upwards, so
   // its row stays as it is.
-  function move1(n, high, line) {
+  function move1(n, high, line, pace) {
     const inner = document.createElement("span");
     n._text = n.textContent;
     inner.textContent = n._text;
@@ -104,12 +117,39 @@ const Rows = (() => {
     n.replaceChildren(inner);
     const up = inner.offsetHeight - high, left = inner.offsetWidth - n.clientWidth;
     const two = up > 2, way = two ? up : left;
-    if (way <= 0) { n.textContent = n._text; n.classList.remove("name-run"); n.style.height = ""; return; }
-    const go = two ? up / line * LINE : way / SPEED * 1000, all = go + STAY;
-    const to = two ? `translateY(${-way}px)` : `translateX(${-way}px)`;
-    const a = inner.animate([{ transform: "none" }, { transform: to, offset: go / all }, { transform: to }], { duration: all, easing: "linear" });
-    running.push(a);
-    a.onfinish = () => { n.textContent = n._text; n.classList.remove("name-run"); n.style.height = ""; running = running.filter((x) => x !== a); };
+    if (way <= 0) { whole(n); return null; }
+    const speed = (two ? line / LINE : SPEED / 1000) * pace; // px a ms
+    // The soft parts run at half the speed on average; a short way is only them.
+    const soft = Math.min(SOFT, way / speed), part = soft * speed / 2, even = way / speed - soft;
+    const go = soft + even + soft, back = Math.min(BACK[1], Math.max(BACK[0], go / 4)), all = go + STAY + back;
+    const at = (px) => two ? `translate3d(0, ${-px}px, 0)` : `translate3d(${-px}px, 0, 0)`;
+    return inner.animate([
+      { transform: at(0), offset: 0, easing: "cubic-bezier(.333, 0, .667, .333)" },
+      { transform: at(part), offset: soft / all, easing: "linear" },
+      { transform: at(way - part), offset: (soft + even) / all, easing: "cubic-bezier(.333, .667, .667, 1)" },
+      { transform: at(way), offset: go / all, easing: "linear" },
+      { transform: at(way), offset: (go + STAY) / all, easing: "ease-in-out" },
+      { transform: at(0), offset: 1 },
+    ], { duration: all });
+  }
+
+  // demo: the name under Appearance that shows the speed. While the slider is
+  // dragged it goes on from where it is, only faster or slower.
+  function demo(box, pace) {
+    const n = box.firstChild;
+    box._pace = pace;
+    if (box._run && Look.names()) { box._run.updatePlaybackRate(pace / box._from); return; }
+    if (box._run) { box._run.cancel(); box._run = null; whole(n); }
+    clearTimeout(box._wait);
+    if (!Look.names() || less()) return;
+    box._wait = setTimeout(() => {
+      if (!box.isConnected) return;
+      const a = move1(n, n.clientHeight, parseFloat(getComputedStyle(n).lineHeight), box._pace);
+      if (!a) return;
+      box._run = a;
+      box._from = box._pace;
+      a.onfinish = () => { box._run = null; whole(n); demo(box, box._pace); };
+    }, 700);
   }
 
   function init() {
@@ -124,5 +164,5 @@ const Rows = (() => {
     soon();
   }
 
-  return { init };
+  return { init, demo, less };
 })();

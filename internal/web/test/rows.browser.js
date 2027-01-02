@@ -159,6 +159,65 @@ async function names(page) {
   assert.deepEqual(await moving(page), [], "switched off under Appearance");
   await page.evaluate(() => Look.change({ names: "" }));
   await until("on again", async () => (await moving(page)).length === 1, 5000);
+  await wake();
+}
+
+// glide: how far a name is in every picture of the screen, for a while.
+const glide = (page, where, ms) => page.evaluate(([where, ms]) => new Promise((ok) => {
+  const out = [], from = performance.now();
+  const look = (now) => {
+    const n = document.querySelector(where + " .name-run > span");
+    if (n) { const m = new DOMMatrix(getComputedStyle(n).transform); out.push([n.getAnimations()[0].currentTime, Math.abs(m.e) + Math.abs(m.f)]); }
+    if (now - from < ms) requestAnimationFrame(look); else ok(out);
+  };
+  requestAnimationFrame(look);
+}), [where, ms]);
+// speedOf: px a second in the even part, and how far single pictures are off it.
+function speedOf(seen) {
+  const even = seen.filter(([t]) => t > 400 && t < 1900), a = even[0], b = even[even.length - 1];
+  const v = (b[1] - a[1]) / (b[0] - a[0]);
+  const off = Math.max(...even.map(([t, x]) => Math.abs(x - a[1] - v * (t - a[0]))));
+  return { v: v * 1000, off };
+}
+
+// pace (0.73.1): the speed of long names, its example under Appearance, back
+// to the beginning by itself, without a jump.
+async function pace(page) {
+  const wake = () => page.evaluate(() => window.dispatchEvent(new Event("scroll")));
+  await page.evaluate(() => Look.setPhoneRow(50, true));
+  const v = {};
+  for (const n of [-10, 0, 10]) {
+    await page.evaluate((x) => Look.change({ pace: x }), n);
+    await wake();
+    await page.waitForSelector(".entries .name-run", { timeout: 5000 });
+    const s = speedOf(await glide(page, ".entries", 2000));
+    v[n] = s.v;
+    assert.ok(s.off < 0.5, "even, off by " + s.off + " px");
+  }
+  console.log("px a second:", v);
+  assert.ok(Math.abs(v[0] - 38) < 2 && Math.abs(v[10] / v[0] - 3) < 0.2 && Math.abs(v[0] / v[-10] - 3) < 0.2, JSON.stringify(v));
+  const all = await glide(page, ".entries", 9000);
+  assert.ok(all[all.length - 1][1] < 20, "back at its beginning");
+  assert.equal(await page.locator(".entries .name-run").count(), 0, "once, then it rests");
+
+  await page.evaluate(() => { Look.change({ pace: 0 }); Look.open(); });
+  for (const px of [50, 92]) {
+    await page.evaluate((n) => Look.setPhoneRow(n, true), px);
+    await page.evaluate(() => { UI.closeDialog(); Look.open(); });
+    await page.waitForSelector(".name-demo .name-run", { timeout: 5000 });
+    await page.locator(".name-demo").scrollIntoViewIfNeeded();
+    await shot(page, "pace-" + px);
+  }
+  const box = page.locator('.dialog input[type="range"]').nth(1);
+  const before = await page.evaluate(() => document.querySelector(".name-demo .name-run > span").getAnimations()[0].currentTime);
+  await box.evaluate((e) => { e.value = "10"; e.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.waitForTimeout(100);
+  const now = await page.evaluate(() => { const a = document.querySelector(".name-demo .name-run > span").getAnimations()[0]; return [a.currentTime, a.playbackRate]; });
+  assert.ok(now[0] >= before && Math.abs(now[1] - 3) < 0.01, "goes on from where it is: " + now);
+  await box.evaluate((e) => e.dispatchEvent(new Event("change", { bubbles: true })));
+  assert.ok(Math.abs(await page.evaluate(() => Look.pace()) - 3) < 0.01);
+  await until("the example begins again", () => page.evaluate(() => { const e = document.querySelector(".name-demo .name-run > span"); return !!e && e.getAnimations()[0].playbackRate === 1; }), 20000);
+  await page.evaluate(() => { UI.closeDialog(); Look.change({ pace: 0 }); });
 }
 
 async function above(page) {
@@ -208,7 +267,7 @@ async function above(page) {
     await page.goto(url.split("?")[0] + "#v=" + vault.id + "&p=" + encodeURIComponent(AT));
     await page.reload();
     await row(page, FILMS[1]).waitFor();
-    for (const step of [sizes, facts, names]) { await step(page); console.log(step.name + ": ok"); }
+    for (const step of [sizes, facts, names, pace]) { await step(page); console.log(step.name + ": ok"); }
     // The hits of a search have the same rows, with the folder under them.
     await page.fill("#search", "harbour");
     await until("the hit", () => page.evaluate(() => document.querySelectorAll("#entries .entry").length === 1));
