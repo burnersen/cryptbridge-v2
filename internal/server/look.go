@@ -33,6 +33,7 @@ type look struct {
 	Hidden  string `json:"hidden"`  // "" (left out), show: the hidden files of "This computer" (0.62)
 	Recent  string `json:"recent"`  // "" (shown), hidden: the folders used last are not kept and not shown (0.67)
 	Names   string `json:"names"`   // "" (a name too long for a phone moves through once), still (0.73)
+	Pace    int    `json:"pace"`    // how fast it moves, -10 to 10, 0 is the standard (0.73.1)
 }
 
 // ownerLook is the key of the owner's look in prefs.Looks; accounts are
@@ -54,7 +55,7 @@ func (l look) valid() bool {
 	return in(l.Theme, "light", "dark", "black") && (l.Accent == "" || accentColour.MatchString(l.Accent)) &&
 		in(l.Bar, "dark") && in(l.Corners, "soft", "square") && in(l.Tiles, "small", "large") && in(l.Actions, "left", "right") && in(l.Folders, "mixed") &&
 		in(l.Resume, "hidden") && in(l.Thumbs, "off") && in(l.Rows, "small", "large", "huge") &&
-		in(l.Hidden, "show") && in(l.Recent, "hidden") && in(l.Names, "still")
+		in(l.Hidden, "show") && in(l.Recent, "hidden") && in(l.Names, "still") && l.Pace >= -10 && l.Pace <= 10
 }
 
 // cleanLooks drops what a damaged settings file may hold.

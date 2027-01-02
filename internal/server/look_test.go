@@ -32,6 +32,11 @@ func TestLook(t *testing.T) {
 			t.Errorf("%v: %d", bad, code)
 		}
 	}
+	for pace, want := range map[int]int{-11: http.StatusBadRequest, 11: http.StatusBadRequest, -10: http.StatusOK, 10: http.StatusOK} {
+		if code, _ := p.post("/api/look", map[string]any{"look": map[string]any{"pace": pace}}); code != want {
+			t.Errorf("pace %d: %d", pace, code)
+		}
+	}
 	// Back to the standard is a choice too.
 	p.mustPost("/api/look", map[string]any{"look": map[string]string{}})
 	if _, body := p.get("/api/look"); !strings.Contains(string(body), `"accent":""`) || !strings.Contains(string(body), `"saved":true`) {

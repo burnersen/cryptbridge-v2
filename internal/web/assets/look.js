@@ -23,6 +23,7 @@ const Look = (() => {
   narrow.addEventListener("change", () => { showNarrow(); dense(); showCards(); });
   showNarrow();
   const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"], recent: ["", "hidden"], names: ["", "still"] };
+  const PACE = 10; // the speed of long names: -10 to 10, 0 is the standard (0.73.1)
   // The accent colours to click; "" is the blue the program comes with.
   const NAVY = "#1c3f78";
   const colours = () => [["", T("Blue")], ["#0f766e", T("Teal")], ["#2e7d32", T("Green")], ["#6d3fc4", T("Violet")], ["#c2185b", T("Pink")], ["#b3261e", T("Red")], ["#c2570c", T("Orange")], ["#4b5563", T("Grey")]];
@@ -38,10 +39,11 @@ const Look = (() => {
   // clean keeps only values this page knows (what another version or a
   // damaged entry may hold counts as the standard).
   function clean(raw) {
-    const l = { theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", hidden: "", recent: "", names: "" };
+    const l = { theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", hidden: "", recent: "", names: "", pace: 0 };
     if (!raw || typeof raw !== "object") return l;
     for (const k of Object.keys(FIELDS)) if (FIELDS[k].includes(raw[k])) l[k] = raw[k];
     if (/^#[0-9a-f]{6}$/.test(raw.accent || "")) l.accent = raw.accent;
+    if (Number.isInteger(raw.pace) && Math.abs(raw.pace) <= PACE) l.pace = raw.pace;
     return l;
   }
   function stored() { try { return JSON.parse(read("look") || "null"); } catch (e) { return null; } }
@@ -275,7 +277,7 @@ const Look = (() => {
     push();
     if (typeof UI !== "undefined") UI.showTheme();
     if ("folders" in patch || "thumbs" in patch) document.dispatchEvent(new Event("cb2-folders")); // app.js shows the list anew
-    if ("names" in patch) document.dispatchEvent(new Event("cb2-names"));
+    if ("names" in patch || "pace" in patch) document.dispatchEvent(new Event("cb2-names"));
     if ("hidden" in patch) document.dispatchEvent(new Event("cb2-hidden")); // app.js reads the folder anew
   }
 
@@ -329,6 +331,9 @@ const Look = (() => {
   }
   const fromView = (v) => v / (zoom() / 100);
 
+  // paceOf: every step is the same share faster, a third to three times the standard.
+  const paceOf = (n) => Math.pow(3, n / PACE);
+
   // ---------- the dialog ----------
 
   function open() {
@@ -372,12 +377,23 @@ const Look = (() => {
     const folders = select("folders", [T("On top"), T("Among the files")]);
     const resume = select("resume", [T("Show"), T("Hide")]);
     const recent = select("recent", [T("Show"), T("Neither keep nor show")]);
-    const names = select("names", [T("Move through slowly"), T("Stay still")]);
+    const names = select("names", [T("Move through"), T("Stay still")]);
+    // How fast they move, with a name that shows it (0.73.1).
+    const demo = h("div", { class: "name-demo", "aria-hidden": "true" }, h("span", { class: "name-text", text: T("A journey through Norway, part 3, from Bergen over the Hardangervidda to Oslo, with all the stops on the way, the long version in 2160p.mp4") }));
+    const paceText = h("output", { class: "look-percent" });
+    const pace = h("input", { type: "range", min: String(-PACE), max: String(PACE), step: "1", value: String(look.pace), "aria-label": T("How fast long names move") });
+    const paceBox = h("div", { class: "field" }, T("How fast long names move"), h("div", { class: "look-scale" }, pace, paceText), demo,
+      Rows.less() ? h("span", { class: "hint", text: T("This device is set to less movement, so nothing moves here.") }) : null);
+    const showPace = () => { paceText.textContent = Math.round(paceOf(Number(pace.value)) * 100) + " %"; paceBox.hidden = look.names === "still"; };
+    pace.addEventListener("input", () => { showPace(); Rows.demo(demo, paceOf(Number(pace.value))); });
+    pace.addEventListener("change", () => change({ pace: Number(pace.value) }));
+    names.addEventListener("change", () => { showPace(); Rows.demo(demo, paceOf(Number(pace.value))); });
+    showPace();
     const all = h("input", { type: "checkbox", checked: !own || undefined });
     all.addEventListener("change", () => setOwn(!all.checked));
     const reset = h("button", { type: "button", class: "ghost", text: T("Back to the standard") });
     reset.addEventListener("click", () => {
-      change({ theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", recent: "", names: "" });
+      change({ theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", recent: "", names: "", pace: 0 });
       setScale(100);
       closeDialog();
       open();
@@ -394,10 +410,12 @@ const Look = (() => {
       h("div", { class: "grid2" }, field(T("Actions of a selection"), actions), field(T("Folders in the list"), folders)),
       h("div", { class: "grid2" }, field(T("Size of the rows"), rows), field(T("Continue watching"), resume)),
       h("div", { class: "grid2" }, field(T("Folders used last"), recent), field(T("Long names on a phone"), names)),
+      paceBox,
       Thumbs.settingsItem(),
       h("label", { class: "check" }, all, h("span", { text: T("Use this look on all my devices") })),
       h("p", { class: "hint", text: T("Kept with your sign-in: every device you sign in on looks the same. Without the tick, this device keeps a look of its own.") }),
       h("div", { class: "dialog-buttons" }, reset, h("button", { type: "button", class: "primary", text: T("Done"), onclick: closeDialog }))));
+    Rows.demo(demo, paceOf(look.pace));
   }
 
   apply();
@@ -419,5 +437,5 @@ const Look = (() => {
   // style sheet. The size of the page is chosen under Appearance instead.
   document.addEventListener("gesturestart", (e) => e.preventDefault());
 
-  return { open, slider, phoneRow, setPhoneRow, names: () => look.names !== "still", load, signedOut, change, setScale, fromRect, fromView, inView, scale: zoom, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
+  return { open, slider, phoneRow, setPhoneRow, names: () => look.names !== "still", pace: () => paceOf(look.pace), load, signedOut, change, setScale, fromRect, fromView, inView, scale: zoom, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
 })();
