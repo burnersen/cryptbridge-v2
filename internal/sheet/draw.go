@@ -6,6 +6,8 @@ package sheet
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"image"
@@ -17,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/gobold"
@@ -394,14 +397,53 @@ func (s Sheet) Renamed(p string) (Sheet, []byte, error) {
 // FileOf is where the overview of the film at p is saved as a file, in the
 // language it was made in: "Film (overview).webp" beside it, or in a folder
 // of its own there.
-func (s Settings) FileOf(p string) string {
+func (s Settings) FileOf(p string) string { return s.fileOf(p, ".webp") }
+
+// JPEGOf is where the button "Save beside the video" puts it (1.0.2, the
+// user's wish: what he saves himself has to open everywhere; all the rest
+// stays a small WebP).
+func (s Settings) JPEGOf(p string) string {
+	s.Save = SaveBeside
+	return s.fileOf(p, ".jpg")
+}
+
+func (s Settings) fileOf(p, ext string) string {
 	word, folder := "overview", "Overviews"
 	if s.Lang == "de" {
 		word, folder = "Übersicht", "Übersichtsbilder"
 	}
-	name := strings.TrimSuffix(path.Base(p), path.Ext(p)) + " (" + word + ").webp"
+	name := fitting(strings.TrimSuffix(path.Base(p), path.Ext(p)), " ("+word+")"+ext)
 	if s.Save == SaveFolder {
 		return path.Join(path.Dir(p), folder, name)
 	}
 	return path.Join(path.Dir(p), name)
+}
+
+// maxName is the longest name of a file in a vault, in bytes (drive.ValidName).
+const maxName = 150
+
+// fitting is stem+end, the stem cut where both together are too long. Four
+// letters made of the whole name then keep two films apart.
+func fitting(stem, end string) string {
+	if len(stem)+len(end) <= maxName {
+		return stem + end
+	}
+	sum := sha256.Sum256([]byte(stem))
+	end = "~" + hex.EncodeToString(sum[:2]) + end
+	cut := maxName - len(end)
+	for cut > 0 && !utf8.RuneStart(stem[cut]) {
+		cut--
+	}
+	return strings.TrimRight(stem[:cut], " .") + end
+}
+
+// JPEG is the picture for a file the user saves by the button.
+func (s Sheet) JPEG() ([]byte, error) {
+	img, err := webp.Decode(bytes.NewReader(s.Image))
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 88})
+	return buf.Bytes(), err
 }

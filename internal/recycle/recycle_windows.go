@@ -61,7 +61,11 @@ func has(dir string) bool {
 	if err != nil || strings.HasPrefix(abs, `\\`) {
 		return false
 	}
-	root, err := windows.UTF16PtrFromString(filepath.VolumeName(abs) + `\`)
+	volume, err := volumeOf(abs)
+	if err != nil {
+		return false
+	}
+	root, err := windows.UTF16PtrFromString(volume)
 	if err != nil || windows.GetDriveType(root) != windows.DRIVE_FIXED {
 		return false
 	}
@@ -79,8 +83,7 @@ func move(path string) error {
 	if _, err := os.Lstat(path); err != nil {
 		return err
 	}
-	// Without a trash, or with a path it can not take, the shell would
-	// delete for good.
+	// Without a trash the shell would delete for good.
 	if !has(filepath.Dir(path)) {
 		return ErrNoTrash
 	}
@@ -88,8 +91,8 @@ func move(path string) error {
 	if err != nil {
 		return err
 	}
-	if len(from) > maxPath {
-		return ErrNoTrash
+	if len(from) > maxPath || longInside(path) {
+		return moveLong(path)
 	}
 	from = append(from, 0) // a list of paths ends with an empty one
 

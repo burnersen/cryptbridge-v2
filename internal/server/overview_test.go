@@ -251,6 +251,16 @@ func TestOverview(t *testing.T) {
 	if got := p.list(id, "Films/Overviews"); got != "b (overview).webp z (overview).webp" {
 		t.Errorf("saved: %s", got)
 	}
+	// By the button a JPEG beside the film; the files of before stay as they are.
+	if code, out := p.post("/api/overview/save", map[string]any{"vault": id, "path": "Films/b.mp4"}); code != http.StatusOK || out["name"] != "b (overview).jpg" {
+		t.Errorf("beside the film: %d %v", code, out)
+	}
+	if got := p.list(id, "Films"); !strings.Contains(got, "b (overview).jpg") {
+		t.Errorf("beside the film: %s", got)
+	}
+	if got := p.list(id, "Films/Overviews"); got != "b (overview).webp z (overview).webp" {
+		t.Errorf("the files of before: %s", got)
+	}
 }
 
 // Everyone sees the overview of the films shared with them; settings, trying
@@ -286,7 +296,7 @@ func TestOverviewWho(t *testing.T) {
 	}
 	set := map[string]any{"settings": map[string]any{"cols": 2, "rows": 2}}
 	many := map[string]any{"vault": id, "paths": []string{"Films/a.mkv"}, "settings": map[string]any{"cols": 2, "rows": 2}}
-	for route, body := range map[string]any{"/api/overview/settings": set, "/api/overview/preview": one("Films/a.mkv"), "/api/overview/start": many} {
+	for route, body := range map[string]any{"/api/overview/settings": set, "/api/overview/preview": one("Films/a.mkv"), "/api/overview/save": one("Films/a.mkv"), "/api/overview/start": many} {
 		if code, _ := user.post(route, body); code != http.StatusForbidden {
 			t.Errorf("%s as user: %d", route, code)
 		}
