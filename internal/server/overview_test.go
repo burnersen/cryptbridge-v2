@@ -268,10 +268,26 @@ func TestOverview(t *testing.T) {
 	save("Films/z.mkv", "z (overview).jpg")
 	// Drawn anew, large and sharp (1.0.4); the kept one stays small.
 	_, small := ask("Films/b.mp4", nil)
-	code, out = p.post("/api/overview/picture", map[string]any{"vault": id, "path": "Films/b.mp4"})
+	code, out = p.post("/api/overview/picture", map[string]any{"vault": id, "path": "Films/b.mp4", "quality": "high"})
 	raw, _ := base64.StdEncoding.DecodeString(out["image"].(string))
 	if pic, err := jpeg.DecodeConfig(bytes.NewReader(raw)); code != http.StatusOK || err != nil || pic.Width != 2560 || small["w"].(float64) != 1280 {
 		t.Errorf("the large picture: %d %v %v, the kept one %v", code, pic, err, small["w"])
+	}
+	// As the settings say now, not as the kept one was drawn (1.0.5), and a
+	// smaller file where that was chosen.
+	set["light"], set["cols"] = true, 4
+	p.mustPost("/api/overview/settings", map[string]any{"settings": set})
+	_, out = p.post("/api/overview/picture", map[string]any{"vault": id, "path": "Films/b.mp4", "quality": "small"})
+	light, _ := base64.StdEncoding.DecodeString(out["image"].(string))
+	pic, err := jpeg.Decode(bytes.NewReader(light))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _, _, _ := pic.At(2, 2).RGBA(); r>>8 < 240 || pic.Bounds().Dx() == 2560 || len(light) >= len(raw) {
+		t.Errorf("not light or not smaller: %d, %v, %d of %d bytes", r>>8, pic.Bounds(), len(light), len(raw))
+	}
+	if _, out := ask("Films/b.mp4", nil); len(overviewCells(t, out)) != 6 {
+		t.Error("the kept one was made anew without being asked for")
 	}
 	if got := p.list(id, "Films"); got != "Overviews b.jpg b.mp4 broken.mkv c.avi note.txt z (overview).jpg z.JPG z.mkv" {
 		t.Errorf("beside the film: %s", got)

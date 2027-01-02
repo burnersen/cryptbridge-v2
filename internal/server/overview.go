@@ -49,16 +49,15 @@ import (
 )
 
 const (
-	// sheetCacheMax: about 5000 overviews; those looked at longest ago go.
-	sheetCacheMax = 500 << 20
+	// sheetCacheMax: about 20,000 overviews, or 4000 in the highest quality;
+	// those looked at longest ago go.
+	sheetCacheMax = 2 << 30
 	// sheetsAtOnce: films worked on at once, for all pages and jobs, so one
 	// opened by hand does not wait for a whole folder.
 	sheetsAtOnce = 2
 	// shotsAtOnce: pictures of one film at once, each over a connection of
 	// its own: most of the time goes into waiting for the cloud.
 	shotsAtOnce = 5
-	// sheetQuality of the WebP: at 60 the writing is still clean.
-	sheetQuality = 60
 	// sheetWait: a film that takes longer than this hangs.
 	sheetWait = 10 * time.Minute
 	// brighter: how often a black picture is looked for again further on.
@@ -110,7 +109,7 @@ func (s *Server) keptSheet(ctx context.Context, vault string, e drive.Entry) (sh
 	}
 	now, png, err := have.Renamed(e.Path)
 	if err == nil {
-		now.Image, err = s.ffmpeg.WebP(ctx, png, sheetQuality)
+		now.Image, err = s.ffmpeg.WebP(ctx, png, now.Set.WebP())
 	}
 	if err != nil {
 		s.log.Info("overview: the new name is not in it", "err", err)
@@ -238,7 +237,7 @@ func (s *Server) drawSheet(ctx context.Context, f sheetFilm, set sheet.Settings,
 	if err != nil {
 		return out, err
 	}
-	out.Image, err = s.ffmpeg.WebP(ctx, png, sheetQuality)
+	out.Image, err = s.ffmpeg.WebP(ctx, png, set.WebP())
 	return out, err
 }
 
@@ -399,17 +398,23 @@ func (s *Server) vaultSheet(ctx context.Context, d *drive.Drive, vault string, e
 	return made, err
 }
 
-// largeSheet is the overview the page shows, have, drawn anew as a large
-// JPEG for a file of the user's own (1.0.4): the same moments, taken out of
-// the film once more. Nothing of it is kept.
-func (s *Server) largeSheet(ctx context.Context, d *drive.Drive, vault string, e drive.Entry, have sheet.Sheet) (raw []byte, err error) {
+// largeSheet is the overview of a film drawn anew as a large JPEG for a file
+// of the user's own (1.0.4), its pictures taken out of the film once more.
+// Nothing of it is kept. It looks as the settings say now, not as have, the
+// one the page shows: that may be from before they were changed (1.0.5; the
+// user had chosen light and got a dark one).
+func (s *Server) largeSheet(ctx context.Context, d *drive.Drive, vault string, e drive.Entry, have sheet.Sheet, quality string) (raw []byte, err error) {
 	ctx, cancel := context.WithTimeout(ctx, sheetWait)
 	defer cancel()
-	set := have.Set.Clean().Large(have.W, have.H)
+	q := sheet.QualityOf(quality)
+	set, err := s.sheetSettingsFor(have.Set.Lang).Large(have, q)
+	if err != nil {
+		return nil, err
+	}
 	err = s.withFilm(ctx, d, e, func(f sheetFilm) error {
 		about, list, err := s.sheetShots(ctx, f, set, factsKey(vault, e.Path, e.Size, e.Modified), false, nil)
 		if err == nil {
-			raw, err = sheet.DrawJPEG(set, about, list)
+			raw, err = sheet.DrawJPEG(set, about, list, q)
 		}
 		return err
 	})
@@ -822,9 +827,9 @@ func putSheet(ctx context.Context, d *drive.Drive, target string, raw []byte) er
 	return err
 }
 
-// apiOverviewSave: POST /api/overview/save {vault, path}: the overview the
-// page shows as a large JPEG beside its film (1.0.2, the user's wish), for
-// the owner and administrators.
+// apiOverviewSave: POST /api/overview/save {vault, path, quality}: the
+// overview as a large JPEG beside its film (1.0.2, the user's wish), for the
+// owner and administrators. quality: small, high or the one between.
 func (s *Server) apiOverviewSave(w http.ResponseWriter, r *http.Request) {
 	// Goes on when the window is closed meanwhile.
 	ctx := context.WithoutCancel(r.Context())
@@ -846,7 +851,7 @@ func (s *Server) apiOverviewSave(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fileErr(err))
 		return
 	}
-	writeJSON(w, map[string]string{"name": path.Base(target)})
+	writeJSON(w, map[string]any{"name": path.Base(target), "size": len(raw)})
 }
 
 // isOverview: the file at p is an overview saved before, with this mark.
@@ -861,7 +866,7 @@ func (s *Server) isOverview(d *drive.Drive, p string, mark []byte) bool {
 	return err == nil && bytes.Equal(begin, mark)
 }
 
-// apiOverviewPicture: POST /api/overview/picture {vault, path}: the same
+// apiOverviewPicture: POST /api/overview/picture {vault, path, quality}: the same
 // JPEG for the device that asks, for everyone who sees the film.
 func (s *Server) apiOverviewPicture(w http.ResponseWriter, r *http.Request) {
 	d, e, have, raw, ok := s.sheetToSave(r.Context(), w, r)
@@ -877,8 +882,9 @@ func (s *Server) apiOverviewPicture(w http.ResponseWriter, r *http.Request) {
 // when the answer was given already.
 func (s *Server) sheetToSave(ctx context.Context, w http.ResponseWriter, r *http.Request) (d *drive.Drive, e drive.Entry, have sheet.Sheet, raw []byte, ok bool) {
 	var req struct {
-		Vault string `json:"vault"`
-		Path  string `json:"path"`
+		Vault   string `json:"vault"`
+		Path    string `json:"path"`
+		Quality string `json:"quality"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -891,7 +897,7 @@ func (s *Server) sheetToSave(ctx context.Context, w http.ResponseWriter, r *http
 		s.fail(w, r, userr.New(http.StatusNotFound, "This video has no overview any more.", "Open it again, then it is made anew."))
 		return
 	}
-	raw, err := s.largeSheet(ctx, d, req.Vault, e, have)
+	raw, err := s.largeSheet(ctx, d, req.Vault, e, have, req.Quality)
 	if err != nil {
 		if ctx.Err() == nil {
 			s.fail(w, r, sheetErr(err))
