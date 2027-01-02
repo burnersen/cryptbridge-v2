@@ -109,6 +109,32 @@ func TestLines(t *testing.T) {
 	}
 }
 
+// The picture the user saves: the same grid, larger, never beyond the limit.
+func TestLarge(t *testing.T) {
+	for _, set := range []Settings{{Cols: 4, Rows: 2, Times: true, Show: Facts}, {Cols: 1, Rows: 8}, {Cols: 10, Rows: 1}} {
+		shots := make([]Shot, 8)
+		for i := range shots {
+			shots[i] = Shot{At: float64(i), JPEG: picture(t, 640, 360, color.RGBA{30, 200, 30, 255})}
+		}
+		small, _, err := Draw(set, film(), shots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		big := set.Large(small.W, small.H)
+		raw, err := DrawJPEG(big, film(), shots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := jpeg.DecodeConfig(bytes.NewReader(raw))
+		if err != nil || c.Width != int(big.Big*Width) || big.Big < 1.9 || big.Big > bigMax || c.Width*c.Height > bigPixels*11/10 {
+			t.Errorf("%d columns: %d × %d, %v times as large, %v", set.Cols, c.Width, c.Height, big.Big, err)
+		}
+	}
+	if b := Defaults().Large(Width, maxHeight).Big; b*b*Width*maxHeight > bigPixels*1.01 {
+		t.Errorf("a very tall one: %v times as large", b)
+	}
+}
+
 // Every picture lies where the cell says, so a tap finds the right moment.
 func TestDraw(t *testing.T) {
 	colours := []color.RGBA{{220, 30, 30, 255}, {30, 200, 30, 255}, {30, 30, 220, 255}, {200, 200, 30, 255}, {200, 30, 200, 255}}
@@ -233,17 +259,25 @@ func TestSameLook(t *testing.T) {
 func TestFileOfLongName(t *testing.T) {
 	set := Settings{Save: SaveFolder, Lang: "de"}
 	stem := strings.Repeat("Ä film ", 17)
-	a, b := set.JPEGOf("Films/"+stem+"one.mkv"), set.JPEGOf("Films/"+stem+"two.mkv")
-	for _, p := range []string{a, b} {
+	a, second := set.JPEGOf("Films/"+stem+"one.mkv", maxName)
+	b, _ := set.JPEGOf("Films/"+stem+"two.mkv", maxName)
+	for _, p := range []string{a, b, second} {
 		if path.Dir(p) != "Films" {
 			t.Errorf("not beside the film: %q", p)
 		}
 		n := path.Base(p)
-		if len(n) > maxName || !utf8.ValidString(n) || !strings.HasSuffix(n, " (Übersicht).jpg") {
+		if len(n) > maxName || !utf8.ValidString(n) || !strings.HasSuffix(n, map[bool]string{true: " (Übersicht).jpg", false: ".jpg"}[p == second]) {
 			t.Errorf("%d %q", len(n), n)
 		}
 	}
 	if a == b {
 		t.Errorf("both %q", a)
+	}
+	// As the film, if only it fits (1.0.4, the user's wish).
+	if a, second := set.JPEGOf("Films/A.Film.mp4", maxName); a != "Films/A.Film.jpg" || second != "Films/A.Film (Übersicht).jpg" {
+		t.Errorf("%q, %q", a, second)
+	}
+	if a, _ := set.JPEGOf(stem+"one.mkv", 230); a != stem+"one.jpg" {
+		t.Errorf("on a disk: %q", a)
 	}
 }

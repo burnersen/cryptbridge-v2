@@ -15,6 +15,7 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"image/png"
+	"math"
 	"path"
 	"slices"
 	"strings"
@@ -41,8 +42,36 @@ const (
 	cellMax   = 640 // a grid of one column
 )
 
+// What the user saves himself has to look sharp (1.0.4, his wish: "I want to
+// be able to say: yes, that is sharp"), so it is drawn anew, larger, from
+// pictures taken out of the film for it. What is kept stays small.
+const (
+	bigCell   = 800      // so wide a picture of the grid should be
+	bigMax    = 3        // but the whole at most so many times as large
+	bigPixels = 40 << 20 // and no larger than this, for the memory of a server
+	// bigQuality of the JPEG.
+	bigQuality = 90
+)
+
+// Large are the settings for the large picture of an overview of w x h.
+func (s Settings) Large(w, h int) Settings {
+	s.Big = 0
+	s.Big = min(max(bigCell/float64(s.CellWidth()), 2), bigMax, math.Sqrt(bigPixels/float64(max(w*h, 1))))
+	return s
+}
+
+// px is a length of the normal overview in this one.
+func (s Settings) px(n int) int {
+	if s.Big <= 0 {
+		return n
+	}
+	return int(float64(n) * s.Big)
+}
+
 // CellWidth is how wide the pictures of this grid are.
-func (s Settings) CellWidth() int { return min((Width-gap*(s.Cols+1))/s.Cols, cellMax) }
+func (s Settings) CellWidth() int {
+	return min((s.px(Width)-s.px(gap)*(s.Cols+1))/s.Cols, s.px(cellMax))
+}
 
 // Shot is one picture and its time.
 type Shot struct {
@@ -225,6 +254,7 @@ func (p pen) wrap(l Line, width int) []string {
 
 // header is what stands above the grid.
 type header struct {
+	gap         int
 	title, fact pen
 	name        []string
 	facts       []written
@@ -237,15 +267,15 @@ type written struct {
 }
 
 func newHeader(set Settings, film Film) (header, error) {
-	var h header
+	h := header{gap: set.px(gap)}
 	var err error
-	if h.title, err = newPen(true, 27); err != nil {
+	if h.title, err = newPen(true, float64(set.px(27))); err != nil {
 		return h, err
 	}
-	if h.fact, err = newPen(false, 18); err != nil {
+	if h.fact, err = newPen(false, float64(set.px(18))); err != nil {
 		return h, err
 	}
-	const inner = Width - 2*gap
+	inner := set.px(Width) - 2*h.gap
 	if slices.Contains(set.Show, "name") {
 		h.name = h.title.fold(path.Base(film.Path), inner)
 	}
@@ -261,15 +291,15 @@ func newHeader(set Settings, film Film) (header, error) {
 // height is where the grid begins.
 func (h header) height() int {
 	if len(h.name)+len(h.facts) == 0 {
-		return gap
+		return h.gap
 	}
-	return gap + len(h.name)*h.title.line + len(h.facts)*h.fact.line + gap/2
+	return h.gap + len(h.name)*h.title.line + len(h.facts)*h.fact.line + h.gap/2
 }
 
 func (h header) paint(img draw.Image, col colours) {
-	y := gap
+	y := h.gap
 	for _, n := range h.name {
-		h.title.write(img, col.text, gap, y+h.title.line*3/4, n)
+		h.title.write(img, col.text, h.gap, y+h.title.line*3/4, n)
 		y += h.title.line
 	}
 	for _, f := range h.facts {
@@ -277,13 +307,37 @@ func (h header) paint(img draw.Image, col colours) {
 		if f.accent {
 			c = col.accent
 		}
-		h.fact.write(img, c, gap, y+h.fact.line*3/4, f.text)
+		h.fact.write(img, c, h.gap, y+h.fact.line*3/4, f.text)
 		y += h.fact.line
 	}
 }
 
 // Draw puts an overview together; the picture is a PNG, for WebP (FFmpeg).
 func Draw(set Settings, film Film, shots []Shot) (Sheet, []byte, error) {
+	out, img, err := compose(set, film, shots)
+	if err != nil {
+		return out, nil, err
+	}
+	raw, err := asPNG(img)
+	return out, raw, err
+}
+
+// DrawJPEG gives the overview as the JPEG the user saves, best with the
+// settings of Large.
+func DrawJPEG(set Settings, film Film, shots []Shot) ([]byte, error) {
+	_, img, err := compose(set, film, shots)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: bigQuality})
+	if err != nil {
+		return nil, err
+	}
+	return append(Mark(film.Path), buf.Bytes()[2:]...), nil // after the two bytes every JPEG begins with
+}
+
+func compose(set Settings, film Film, shots []Shot) (Sheet, *image.RGBA, error) {
 	if len(shots) == 0 {
 		return Sheet{}, nil, errors.New("no pictures")
 	}
@@ -304,8 +358,8 @@ func Draw(set Settings, film Film, shots []Shot) (Sheet, []byte, error) {
 		return Sheet{}, nil, err
 	}
 	// A narrow cell gets a smaller time, so it never runs into its neighbour.
-	cellW := set.CellWidth()
-	stamp, err := newPen(true, min(18, float64(cellW)/7))
+	cellW, gap := set.CellWidth(), set.px(gap)
+	stamp, err := newPen(true, min(float64(set.px(18)), float64(cellW)/7))
 	if err != nil {
 		return Sheet{}, nil, err
 	}
@@ -321,17 +375,17 @@ func Draw(set Settings, film Film, shots []Shot) (Sheet, []byte, error) {
 	}
 
 	top := head.height()
-	if h := top + rows*(cellH+foot+gap); h > maxHeight { // tall films in many rows
-		cellH = max((maxHeight-top)/rows-foot-gap, 1)
+	if h := top + rows*(cellH+foot+gap); h > set.px(maxHeight) { // tall films in many rows
+		cellH = max((set.px(maxHeight)-top)/rows-foot-gap, 1)
 	}
 
-	out := Sheet{W: Width, H: top + rows*(cellH+foot+gap), Lines: head.lines, Set: set, Film: film, Top: top}
+	out := Sheet{W: set.px(Width), H: top + rows*(cellH+foot+gap), Lines: head.lines, Set: set, Film: film, Top: top}
 	img := image.NewRGBA(image.Rect(0, 0, out.W, out.H))
 	draw.Draw(img, img.Bounds(), image.NewUniform(col.back), image.Point{}, draw.Src)
 	head.paint(img, col)
 
 	// The grid in the middle: a single narrow column would stand at the edge.
-	left := (Width - set.Cols*cellW - (set.Cols-1)*gap) / 2
+	left := (out.W - set.Cols*cellW - (set.Cols-1)*gap) / 2
 	long := film.Info.Duration >= 3600
 	for i, p := range pictures {
 		x, y := left+(i%set.Cols)*(cellW+gap), top+(i/set.Cols)*(cellH+foot+gap)
@@ -348,8 +402,7 @@ func Draw(set Settings, film Film, shots []Shot) (Sheet, []byte, error) {
 			stamp.write(img, col.text, x+(cellW-stamp.width(t))/2, y+cellH+foot*4/5, t)
 		}
 	}
-	raw, err := asPNG(img)
-	return out, raw, err
+	return out, img, nil
 }
 
 func asPNG(img image.Image) ([]byte, error) {
@@ -401,18 +454,36 @@ func (s Settings) FileOf(p string) string { return s.fileOf(p, ".webp") }
 
 // JPEGOf is where the button "Save beside the video" puts it (1.0.2, the
 // user's wish: what he saves himself has to open everywhere; all the rest
-// stays a small WebP).
-func (s Settings) JPEGOf(p string) string {
-	s.Save = SaveBeside
-	return s.fileOf(p, ".jpg")
+// stays a small WebP): called as the film, "Film.jpg" (1.0.4, his wish). Where
+// another picture has that name already, second says "Film (overview).jpg".
+// longest is how long a name may be there, in bytes.
+func (s Settings) JPEGOf(p string, longest int) (first, second string) {
+	stem, end := strings.TrimSuffix(path.Base(p), path.Ext(p)), ".jpg"
+	beside := func(end string) string { return path.Join(path.Dir(p), fitting(stem, end, longest)) }
+	return beside(end), beside(" (" + s.called() + ")" + end)
+}
+
+func (s Settings) called() string {
+	if s.Lang == "de" {
+		return "Übersicht"
+	}
+	return "overview"
+}
+
+// Mark is how a JPEG of DrawJPEG begins, a comment no viewer shows: so the
+// next one of the same film may take its place, and no other picture.
+func Mark(film string) []byte {
+	sum := sha256.Sum256([]byte(path.Base(film)))
+	text := "CryptCentral overview " + hex.EncodeToString(sum[:6])
+	return append([]byte{0xff, 0xd8, 0xff, 0xfe, 0, byte(len(text) + 2)}, text...)
 }
 
 func (s Settings) fileOf(p, ext string) string {
-	word, folder := "overview", "Overviews"
+	folder := "Overviews"
 	if s.Lang == "de" {
-		word, folder = "Übersicht", "Übersichtsbilder"
+		folder = "Übersichtsbilder"
 	}
-	name := fitting(strings.TrimSuffix(path.Base(p), path.Ext(p)), " ("+word+")"+ext)
+	name := fitting(strings.TrimSuffix(path.Base(p), path.Ext(p)), " ("+s.called()+")"+ext, maxName)
 	if s.Save == SaveFolder {
 		return path.Join(path.Dir(p), folder, name)
 	}
@@ -424,26 +495,15 @@ const maxName = 150
 
 // fitting is stem+end, the stem cut where both together are too long. Four
 // letters made of the whole name then keep two films apart.
-func fitting(stem, end string) string {
-	if len(stem)+len(end) <= maxName {
+func fitting(stem, end string, longest int) string {
+	if len(stem)+len(end) <= longest {
 		return stem + end
 	}
 	sum := sha256.Sum256([]byte(stem))
 	end = "~" + hex.EncodeToString(sum[:2]) + end
-	cut := maxName - len(end)
+	cut := longest - len(end)
 	for cut > 0 && !utf8.RuneStart(stem[cut]) {
 		cut--
 	}
 	return strings.TrimRight(stem[:cut], " .") + end
-}
-
-// JPEG is the picture for a file the user saves by the button.
-func (s Sheet) JPEG() ([]byte, error) {
-	img, err := webp.Decode(bytes.NewReader(s.Image))
-	if err != nil {
-		return nil, err
-	}
-	var buf bytes.Buffer
-	err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: 88})
-	return buf.Bytes(), err
 }

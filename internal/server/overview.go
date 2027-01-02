@@ -35,6 +35,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -229,12 +230,26 @@ func (s *Server) sheetInfo(ctx context.Context, f sheetFilm) (probe.Info, error)
 func (s *Server) drawSheet(ctx context.Context, f sheetFilm, set sheet.Settings, film string, trying bool, tell func(share float64)) (sheet.Sheet, error) {
 	ctx, cancel := context.WithTimeout(ctx, sheetWait)
 	defer cancel()
+	about, list, err := s.sheetShots(ctx, f, set, film, trying, tell)
+	if err != nil {
+		return sheet.Sheet{}, err
+	}
+	out, png, err := sheet.Draw(set, about, list)
+	if err != nil {
+		return out, err
+	}
+	out.Image, err = s.ffmpeg.WebP(ctx, png, sheetQuality)
+	return out, err
+}
+
+// sheetShots takes the pictures of an overview out of the film.
+func (s *Server) sheetShots(ctx context.Context, f sheetFilm, set sheet.Settings, film string, trying bool, tell func(share float64)) (sheet.Film, []sheet.Shot, error) {
 	t := s.sheetWork()
 	info, known, ok := t.tried(film)
 	if !ok {
 		var err error
 		if info, err = s.sheetInfo(ctx, f); err != nil {
-			return sheet.Sheet{}, errors.Join(f.failed(), err)
+			return sheet.Film{}, nil, errors.Join(f.failed(), err)
 		}
 	}
 	times := set.TimesOf(info.Duration)
@@ -276,7 +291,7 @@ func (s *Server) drawSheet(ctx context.Context, f sheetFilm, set sheet.Settings,
 	}
 	if len(todo) > 0 {
 		if err := s.takeShots(f, todo, take); err != nil {
-			return sheet.Sheet{}, err
+			return sheet.Film{}, nil, err
 		}
 	}
 
@@ -290,17 +305,12 @@ func (s *Server) drawSheet(ctx context.Context, f sheetFilm, set sheet.Settings,
 		list = append(list, sheet.Shot{At: x.At, JPEG: x.JPEG})
 	}
 	if len(list) == 0 {
-		return sheet.Sheet{}, ffmpeg.ErrNoFrame
+		return sheet.Film{}, nil, ffmpeg.ErrNoFrame
 	}
 	if trying {
 		t.remember(film, info, fresh)
 	}
-	out, png, err := sheet.Draw(set, sheet.Film{Path: f.name, Size: f.size, Modified: f.mod, Info: info}, list)
-	if err != nil {
-		return out, err
-	}
-	out.Image, err = s.ffmpeg.WebP(ctx, png, sheetQuality)
-	return out, err
+	return sheet.Film{Path: f.name, Size: f.size, Modified: f.mod, Info: info}, list, nil
 }
 
 // takeShots takes the pictures todo, the first one alone: with it the
@@ -381,17 +391,43 @@ func (s *Server) takeShot(ctx context.Context, from *ffmpeg.Stills, set sheet.Se
 }
 
 // vaultSheet makes the overview of the film e of a vault.
-func (s *Server) vaultSheet(ctx context.Context, d *drive.Drive, vault string, e drive.Entry, set sheet.Settings, trying bool, tell func(float64)) (sheet.Sheet, error) {
+func (s *Server) vaultSheet(ctx context.Context, d *drive.Drive, vault string, e drive.Entry, set sheet.Settings, trying bool, tell func(float64)) (made sheet.Sheet, err error) {
+	err = s.withFilm(ctx, d, e, func(f sheetFilm) error {
+		made, err = s.drawSheet(ctx, f, set, factsKey(vault, e.Path, e.Size, e.Modified), trying, tell)
+		return err
+	})
+	return made, err
+}
+
+// largeSheet is the overview the page shows, have, drawn anew as a large
+// JPEG for a file of the user's own (1.0.4): the same moments, taken out of
+// the film once more. Nothing of it is kept.
+func (s *Server) largeSheet(ctx context.Context, d *drive.Drive, vault string, e drive.Entry, have sheet.Sheet) (raw []byte, err error) {
+	ctx, cancel := context.WithTimeout(ctx, sheetWait)
+	defer cancel()
+	set := have.Set.Clean().Large(have.W, have.H)
+	err = s.withFilm(ctx, d, e, func(f sheetFilm) error {
+		about, list, err := s.sheetShots(ctx, f, set, factsKey(vault, e.Path, e.Size, e.Modified), false, nil)
+		if err == nil {
+			raw, err = sheet.DrawJPEG(set, about, list)
+		}
+		return err
+	})
+	return raw, err
+}
+
+// withFilm opens the film e of a vault for an overview, a few at a time.
+func (s *Server) withFilm(ctx context.Context, d *drive.Drive, e drive.Entry, do func(sheetFilm) error) error {
 	t := s.sheetWork()
 	select {
 	case t.slot <- struct{}{}:
 		defer func() { <-t.slot }()
 	case <-ctx.Done():
-		return sheet.Sheet{}, ctx.Err()
+		return ctx.Err()
 	}
 	pieces, _, err := d.OpenPieces(ctx, e.Path)
 	if err != nil {
-		return sheet.Sheet{}, err
+		return err
 	}
 	defer pieces.Close() // read only
 	d.Behind(pieces)
@@ -420,7 +456,7 @@ func (s *Server) vaultSheet(ctx context.Context, d *drive.Drive, vault string, e
 			return nil
 		},
 	}
-	return s.drawSheet(ctx, f, set, factsKey(vault, e.Path, e.Size, e.Modified), trying, tell)
+	return do(f)
 }
 
 // sheetErr says to the user why there is no overview.
@@ -787,9 +823,59 @@ func putSheet(ctx context.Context, d *drive.Drive, target string, raw []byte) er
 }
 
 // apiOverviewSave: POST /api/overview/save {vault, path}: the overview the
-// page shows as a JPEG beside its film (1.0.2, the user's wish), for the
-// owner and administrators.
+// page shows as a large JPEG beside its film (1.0.2, the user's wish), for
+// the owner and administrators.
 func (s *Server) apiOverviewSave(w http.ResponseWriter, r *http.Request) {
+	// Goes on when the window is closed meanwhile.
+	ctx := context.WithoutCancel(r.Context())
+	d, e, have, raw, ok := s.sheetToSave(ctx, w, r)
+	if !ok {
+		return
+	}
+	target, second := have.Set.JPEGOf(e.Path, d.MaxName())
+	dir, name := path.Split(target)
+	stem := strings.TrimSuffix(name, ".jpg")
+	free, err := d.FreeStem(ctx, path.Clean(dir), stem, []string{".jpg"})
+	if err == nil {
+		if free != stem && !s.isOverview(d, target, sheet.Mark(e.Path)) {
+			target = second // a picture of the user's own stays
+		}
+		err = putSheet(ctx, d, target, raw)
+	}
+	if err != nil {
+		s.fail(w, r, fileErr(err))
+		return
+	}
+	writeJSON(w, map[string]string{"name": path.Base(target)})
+}
+
+// isOverview: the file at p is an overview saved before, with this mark.
+func (s *Server) isOverview(d *drive.Drive, p string, mark []byte) bool {
+	f, _, err := d.OpenFile(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close() // read only
+	begin := make([]byte, len(mark))
+	_, err = io.ReadFull(f, begin)
+	return err == nil && bytes.Equal(begin, mark)
+}
+
+// apiOverviewPicture: POST /api/overview/picture {vault, path}: the same
+// JPEG for the device that asks, for everyone who sees the film.
+func (s *Server) apiOverviewPicture(w http.ResponseWriter, r *http.Request) {
+	d, e, have, raw, ok := s.sheetToSave(r.Context(), w, r)
+	if !ok {
+		return
+	}
+	name, _ := have.Set.JPEGOf(e.Path, d.MaxName())
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, map[string]string{"name": path.Base(name), "image": base64.StdEncoding.EncodeToString(raw)})
+}
+
+// sheetToSave reads the request and draws the large picture; ok is false
+// when the answer was given already.
+func (s *Server) sheetToSave(ctx context.Context, w http.ResponseWriter, r *http.Request) (d *drive.Drive, e drive.Entry, have sheet.Sheet, raw []byte, ok bool) {
 	var req struct {
 		Vault string `json:"vault"`
 		Path  string `json:"path"`
@@ -798,26 +884,21 @@ func (s *Server) apiOverviewSave(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	d, e, ok := s.sheetAsked(w, r, req.Vault, req.Path)
-	if !ok {
+	if d, e, ok = s.sheetAsked(w, r, req.Vault, req.Path); !ok {
 		return
 	}
-	have, ok := s.keptSheet(r.Context(), req.Vault, e)
-	if !ok {
+	if have, ok = s.keptSheet(ctx, req.Vault, e); !ok {
 		s.fail(w, r, userr.New(http.StatusNotFound, "This video has no overview any more.", "Open it again, then it is made anew."))
 		return
 	}
-	raw, err := have.JPEG()
+	raw, err := s.largeSheet(ctx, d, req.Vault, e, have)
 	if err != nil {
-		s.fail(w, r, sheetErr(err))
-		return
+		if ctx.Err() == nil {
+			s.fail(w, r, sheetErr(err))
+		}
+		return d, e, have, nil, false // else the window was closed
 	}
-	target := have.Set.JPEGOf(e.Path)
-	if err := putSheet(context.WithoutCancel(r.Context()), d, target, raw); err != nil {
-		s.fail(w, r, fileErr(err))
-		return
-	}
-	writeJSON(w, map[string]string{"name": path.Base(target)})
+	return d, e, have, raw, true
 }
 
 // sheetOfLoaded makes the overview of a video that was just loaded and lies

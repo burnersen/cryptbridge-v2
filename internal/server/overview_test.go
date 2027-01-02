@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"image/color"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"os"
@@ -252,10 +253,27 @@ func TestOverview(t *testing.T) {
 		t.Errorf("saved: %s", got)
 	}
 	// By the button a JPEG beside the film; the files of before stay as they are.
-	if code, out := p.post("/api/overview/save", map[string]any{"vault": id, "path": "Films/b.mp4"}); code != http.StatusOK || out["name"] != "b (overview).jpg" {
-		t.Errorf("beside the film: %d %v", code, out)
+	save := func(film, want string) {
+		t.Helper()
+		if code, out := p.post("/api/overview/save", map[string]any{"vault": id, "path": film}); code != http.StatusOK || out["name"] != want {
+			t.Errorf("beside the film: %d %v", code, out)
+		}
 	}
-	if got := p.list(id, "Films"); !strings.Contains(got, "b (overview).jpg") {
+	// Called as the film (1.0.4). Once more: it takes the place of the last
+	// one, but never that of a picture of the user's own.
+	save("Films/b.mp4", "b.jpg")
+	save("Films/b.mp4", "b.jpg")
+	p.upload(id, "Films/z.JPG", "the poster of the user", "")
+	save("Films/z.mkv", "z (overview).jpg")
+	save("Films/z.mkv", "z (overview).jpg")
+	// Drawn anew, large and sharp (1.0.4); the kept one stays small.
+	_, small := ask("Films/b.mp4", nil)
+	code, out = p.post("/api/overview/picture", map[string]any{"vault": id, "path": "Films/b.mp4"})
+	raw, _ := base64.StdEncoding.DecodeString(out["image"].(string))
+	if pic, err := jpeg.DecodeConfig(bytes.NewReader(raw)); code != http.StatusOK || err != nil || pic.Width != 2560 || small["w"].(float64) != 1280 {
+		t.Errorf("the large picture: %d %v %v, the kept one %v", code, pic, err, small["w"])
+	}
+	if got := p.list(id, "Films"); got != "Overviews b.jpg b.mp4 broken.mkv c.avi note.txt z (overview).jpg z.JPG z.mkv" {
 		t.Errorf("beside the film: %s", got)
 	}
 	if got := p.list(id, "Films/Overviews"); got != "b (overview).webp z (overview).webp" {
@@ -286,6 +304,9 @@ func TestOverviewWho(t *testing.T) {
 	for d, secret := range map[*device]int{user: http.StatusNotFound, admin: http.StatusOK} { // administrators see all
 		if code, body := d.post("/api/overview", one("Films/a.mkv")); code != http.StatusOK || !strings.Contains(string(body), `"none":true`) {
 			t.Errorf("a shared film: %d %s", code, body)
+		}
+		if code, _ := d.post("/api/overview/picture", one("Secret/b.mkv")); secret == http.StatusForbidden && code != secret {
+			t.Errorf("the large picture of a film not shared: %d", code)
 		}
 		if code, _ := d.post("/api/overview", one("Secret/b.mkv")); code != secret {
 			t.Errorf("a film not shared: %d", code)
