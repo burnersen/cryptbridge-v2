@@ -122,6 +122,29 @@ async function menus(page, f, what, out) {
   }
 }
 
+// The zoom keys of the browser move the slider, not the page around it.
+async function zoomKeys(page, what) {
+  const high = async () => (await box(page, what)).h, was = await high(), bar = (await box(page, ".topbar")).w;
+  const turned = (by) => page.evaluate((deltaY) => !document.querySelector("#main-view").dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey: true, bubbles: true, cancelable: true })), by);
+  for (let i = 0; i < 4; i++) assert.ok(await turned(-100), what + ": the browser's own zoom is held back");
+  await until("larger by the wheel", async () => await high() > was + 4);
+  await page.waitForTimeout(350);
+  await page.keyboard.press("Control+0");
+  await until("as usual", async () => Math.abs(await high() - was) < 1);
+  await page.keyboard.press("Control+-");
+  await until("smaller by the key", async () => await high() < was - 1);
+  await page.keyboard.press("Control++");
+  await page.keyboard.press("Control++");
+  await until("larger by the key", async () => await high() > was + 1);
+  await page.keyboard.press("Control+0");
+  await until("as usual again", async () => Math.abs(await high() - was) < 1);
+  assert.equal((await box(page, ".topbar")).w, bar);
+  await page.evaluate(() => UI.openDialog(document.createElement("p")));
+  assert.equal(await turned(-100), false, "in a dialog it is the browser's");
+  await page.evaluate(() => UI.closeDialog());
+  assert.equal(await page.evaluate(() => !document.querySelector("#main-view").dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true, cancelable: true }))), false, "scrolling stays scrolling");
+}
+
 // The slider at the bottom: rows as low as in a file manager, and all around
 // them goes with it; kept on this device.
 async function size(page) {
@@ -143,6 +166,7 @@ async function size(page) {
   await until("as before", async () => Math.abs((await box(page, "#entries .entry")).h - before[0]) < 1);
   await menus(page, page, "one window");
   await page.setViewportSize({ width: 1280, height: 860 });
+  await zoomKeys(page, "#entries .entry");
 
   // "Cut the video" of a row opens the film with the bar of the cut.
   await row(page, "Film.mkv").click({ button: "right" });
@@ -188,6 +212,7 @@ async function start(page) {
   await until("the slider of the cards", async () => (await page.getAttribute("#cards-range", "max")) === "140");
   for (let i = 0; i < 10; i++) await page.click("#cards-more");
   await until("as before", async () => Math.abs((await card()).h - before.h) < 1);
+  await zoomKeys(page, "#vault-list .vault-card");
   await to(page, A);
   await row(page, "Film.mkv").waitFor();
   const vault = page.locator("#drive-bar button", { hasText: "Vault" }), entry = (text) => page.locator("#ctx-menu button", { hasText: text });

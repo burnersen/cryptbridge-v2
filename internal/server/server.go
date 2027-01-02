@@ -106,13 +106,14 @@ type Server struct {
 	// repairLooks: videos looked at for faults at once (repair.go).
 	repairLooks chan struct{}
 	// liveSlot: films played through FFmpeg at once (live.go).
-	liveSlot chan struct{}
-	subs     subCache
-	thumbs   thumbWork             // the preview pictures of the rows (thumbs.go)
-	sheets   sheetWork             // the overviews of films (overview.go)
-	facts    kept[cleanname.Facts] // what the headers of videos said (cleanname.go)
-	lengths  kept[filmLook]        // how long videos are (doubles.go)
-	faults   kept[repairSeen]      // what was wrong with videos (repair.go)
+	liveSlot    chan struct{}
+	subs        subCache
+	thumbs      thumbWork             // the preview pictures of the rows (thumbs.go)
+	sheets      sheetWork             // the overviews of films (overview.go)
+	facts       kept[cleanname.Facts] // what the headers of videos said (cleanname.go)
+	lengths     kept[filmLook]        // how long videos are (doubles.go)
+	filmLengths kept[float64]         // the same for the rows of a list, in seconds (lengths.go)
+	faults      kept[repairSeen]      // what was wrong with videos (repair.go)
 	// beforeSave, only in tests, runs when a job of FFmpeg starts saving.
 	beforeSave func()
 	// saving, only in tests, makes the way into a vault fail.
@@ -404,6 +405,7 @@ func (s *Server) ownerMux() http.Handler {
 		"GET /api/thumb":               s.apiThumb,
 		"GET /api/thumbs":              s.apiThumbsUsed,
 		"POST /api/overview":           requireJSON(s.apiOverview),
+		"POST /api/lengths":            requireJSON(s.apiLengths),
 		"GET /api/overview/settings":   s.apiOverviewSettings,
 		"POST /api/overview/settings":  requireJSON(s.apiSetOverviewSettings),
 		"POST /api/overview/preview":   requireJSON(s.apiOverviewPreview),

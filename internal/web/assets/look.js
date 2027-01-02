@@ -22,7 +22,7 @@ const Look = (() => {
   const showNarrow = () => root.classList.toggle("phone", !pane && narrow.matches);
   narrow.addEventListener("change", () => { showNarrow(); dense(); showCards(); });
   showNarrow();
-  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"], recent: ["", "hidden"] };
+  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"], recent: ["", "hidden"], names: ["", "still"] };
   // The accent colours to click; "" is the blue the program comes with.
   const NAVY = "#1c3f78";
   const colours = () => [["", T("Blue")], ["#0f766e", T("Teal")], ["#2e7d32", T("Green")], ["#6d3fc4", T("Violet")], ["#c2185b", T("Pink")], ["#b3261e", T("Red")], ["#c2570c", T("Orange")], ["#4b5563", T("Grey")]];
@@ -38,7 +38,7 @@ const Look = (() => {
   // clean keeps only values this page knows (what another version or a
   // damaged entry may hold counts as the standard).
   function clean(raw) {
-    const l = { theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", hidden: "", recent: "" };
+    const l = { theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", hidden: "", recent: "", names: "" };
     if (!raw || typeof raw !== "object") return l;
     for (const k of Object.keys(FIELDS)) if (FIELDS[k].includes(raw[k])) l[k] = raw[k];
     if (/^#[0-9a-f]{6}$/.test(raw.accent || "")) l.accent = raw.accent;
@@ -51,6 +51,10 @@ const Look = (() => {
   let scale = Math.min(MAX, Math.max(MIN, parseInt(read("scale"), 10) || 100));
   const readRow = () => { const n = parseInt(read("rowh"), 10); return n >= LOW && n <= HIGH ? n : 0; };
   let rowH = readRow();
+  // The same on a phone, by two fingers (0.73, rows.js); 0: "Size of the rows".
+  const PLOW = 42, PHIGH = 104, PROWS = { small: 42, "": 50, large: 66, huge: 92 };
+  const readPhone = () => { const n = parseInt(read("rowp"), 10); return n >= PLOW && n <= PHIGH ? n : 0; };
+  let phoneH = readPhone();
   let own = read("look.own") === "1";
   let signedIn = false, pushTimer = 0;
 
@@ -105,7 +109,29 @@ const Look = (() => {
   // letters, and below the normal height also the bars, buttons and menus
   // (--k for what has letters, --kp for the room between). A phone has sizes
   // of its own (style.css).
+  const phoneRow = () => phoneH || PROWS[look.rows];
+  function setPhoneRow(n, done) {
+    phoneH = Math.min(PHIGH, Math.max(PLOW, done ? Math.round(n) : n));
+    dense();
+    if (!done) return;
+    write("rowp", String(phoneH));
+    document.dispatchEvent(new Event("cb2-rows"));
+  }
+  // densePhone: what goes with the height of a row there. From 62 px on a
+  // name has two lines, from 78 on what is left of a film has its own.
+  function densePhone() {
+    const on = root.classList.contains("phone"), r = phoneRow(), pic = r - 12;
+    const put = (name, v) => { if (on) root.style.setProperty(name, v); else root.style.removeProperty(name); };
+    put("--p-row", r.toFixed(1) + "px");
+    put("--p-h", pic.toFixed(1) + "px");
+    put("--p-w", (pic * (r < 56 ? 1.4 : r < 66 ? 1.4 + (r - 56) / 50 : 1.6)).toFixed(1) + "px");
+    put("--p-f", Math.min(16, 13.5 + (r - PLOW) / 20).toFixed(2) + "px");
+    root.classList.toggle("rows-low", on && r < 56);
+    root.classList.toggle("rows-two", on && r >= 62);
+    root.classList.toggle("rows-big", on && r >= 78);
+  }
   function dense() {
+    densePhone();
     const phone = root.classList.contains("phone"), r = row(), set = (name, v) => { if (phone) root.style.removeProperty(name); else root.style.setProperty(name, v); };
     const t = Math.min(1, (r - LOW) / (ROWS[""] - LOW)), pad = r < 26 ? 0 : r < 32 ? 1 : r < 44 ? 3 : 4, pic = r - 2 * Math.max(1, pad) - (r < 32 ? 2 : 1);
     set("--row-h", r + "px");
@@ -154,12 +180,51 @@ const Look = (() => {
   // The slider in the last line of the open folder.
   function slider() {
     cardSlider();
+    zoomKeys();
     const s = document.getElementById("rows-range"), step = stepRow;
     s.min = LOW; s.max = HIGH; s.step = 1; s.value = row();
     s.addEventListener("input", () => setRow(Number(s.value)));
     s.addEventListener("change", () => { setRow(Number(s.value), true); s.blur(); });
     document.getElementById("rows-less").addEventListener("click", () => step(-1));
     document.getElementById("rows-more").addEventListener("click", () => step(1));
+  }
+
+  // The zoom keys of the browser (Ctrl with the wheel, plus, minus or 0, two
+  // fingers on a touchpad) move the slider of this page instead (0.73, the
+  // user's wish): the rows of a folder and of hits, else the cards. In the
+  // player, in a dialog and on the lock screen they stay the browser's.
+  function zoomKeys() {
+    const gone = (id) => document.getElementById(id).hidden;
+    let at = 0, timer = 0; // where the wheel is, finer than whole pixels
+    const way = () => {
+      if (gone("main-view") || Player.isOpen() || UI.dialogOpen()) return null;
+      if (root.classList.contains("phone")) return [phoneRow, setPhoneRow, () => { phoneH = 0; }, PLOW, PHIGH];
+      if (!gone("folder-view") || root.classList.contains("two-open") || (!gone("home-view") && !gone("home-hits-block"))) return [row, setRow, () => { rowH = 0; }, LOW, HIGH];
+      return [() => cards, setCards, () => { cards = 100; }, FEW, MANY];
+    };
+    const synced = () => { const s = document.getElementById("cards-range"), w = way(); if (w) s.value = w[0](); };
+    const to = (w, n, done) => { w[1](n, done); synced(); };
+    window.addEventListener("wheel", (ev) => {
+      if (!ev.ctrlKey) return;
+      const w = way();
+      if (!w) return;
+      ev.preventDefault();
+      if (!timer) at = w[0]();
+      const by = ev.deltaY * (ev.deltaMode === 1 ? 33 : ev.deltaMode === 2 ? 400 : 1); // lines or pages in Firefox
+      at = Math.min(w[4], Math.max(w[3], at * Math.exp(-Math.max(-120, Math.min(120, by)) * 0.0012)));
+      to(w, at);
+      clearTimeout(timer);
+      timer = setTimeout(() => { timer = 0; to(w, at, true); }, 250);
+    }, { passive: false });
+    window.addEventListener("keydown", (ev) => {
+      if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !["+", "=", "-", "0"].includes(ev.key)) return;
+      const w = way();
+      if (!w) return;
+      ev.preventDefault();
+      if (ev.key === "0") { w[2](); to(w, w[0](), true); return; }
+      const n = w[0](), step = Math.max(2, Math.round(n * 0.1));
+      to(w, ev.key === "-" ? n - step : n + step, true);
+    });
   }
 
   function apply() {
@@ -203,13 +268,14 @@ const Look = (() => {
   /** Changes parts of the look, shows them at once and keeps them. */
   function change(patch) {
     look = clean(Object.assign({}, look, patch));
-    if ("rows" in patch) { rowH = 0; write("rowh", "0"); }
+    if ("rows" in patch) { rowH = phoneH = 0; write("rowh", "0"); write("rowp", "0"); document.dispatchEvent(new Event("cb2-rows")); }
     if ("theme" in patch) setTheme(look.theme);
     apply();
     keep();
     push();
     if (typeof UI !== "undefined") UI.showTheme();
     if ("folders" in patch || "thumbs" in patch) document.dispatchEvent(new Event("cb2-folders")); // app.js shows the list anew
+    if ("names" in patch) document.dispatchEvent(new Event("cb2-names"));
     if ("hidden" in patch) document.dispatchEvent(new Event("cb2-hidden")); // app.js reads the folder anew
   }
 
@@ -306,11 +372,12 @@ const Look = (() => {
     const folders = select("folders", [T("On top"), T("Among the files")]);
     const resume = select("resume", [T("Show"), T("Hide")]);
     const recent = select("recent", [T("Show"), T("Neither keep nor show")]);
+    const names = select("names", [T("Move through slowly"), T("Stay still")]);
     const all = h("input", { type: "checkbox", checked: !own || undefined });
     all.addEventListener("change", () => setOwn(!all.checked));
     const reset = h("button", { type: "button", class: "ghost", text: T("Back to the standard") });
     reset.addEventListener("click", () => {
-      change({ theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", recent: "" });
+      change({ theme: "", accent: "", bar: "", corners: "", actions: "", folders: "", resume: "", thumbs: "", rows: "", recent: "", names: "" });
       setScale(100);
       closeDialog();
       open();
@@ -326,7 +393,7 @@ const Look = (() => {
       h("div", { class: "grid2" }, field(T("Corners"), corners), field(T("Preview pictures"), thumbs)),
       h("div", { class: "grid2" }, field(T("Actions of a selection"), actions), field(T("Folders in the list"), folders)),
       h("div", { class: "grid2" }, field(T("Size of the rows"), rows), field(T("Continue watching"), resume)),
-      h("div", { class: "grid2" }, field(T("Folders used last"), recent)),
+      h("div", { class: "grid2" }, field(T("Folders used last"), recent), field(T("Long names on a phone"), names)),
       Thumbs.settingsItem(),
       h("label", { class: "check" }, all, h("span", { text: T("Use this look on all my devices") })),
       h("p", { class: "hint", text: T("Kept with your sign-in: every device you sign in on looks the same. Without the tick, this device keeps a look of its own.") }),
@@ -352,5 +419,5 @@ const Look = (() => {
   // style sheet. The size of the page is chosen under Appearance instead.
   document.addEventListener("gesturestart", (e) => e.preventDefault());
 
-  return { open, slider, load, signedOut, change, setScale, fromRect, fromView, inView, scale: zoom, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
+  return { open, slider, phoneRow, setPhoneRow, names: () => look.names !== "still", load, signedOut, change, setScale, fromRect, fromView, inView, scale: zoom, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
 })();

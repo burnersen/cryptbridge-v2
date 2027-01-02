@@ -130,6 +130,7 @@ func (s *Server) keepSheet(vault string, e drive.Entry, made sheet.Sheet) error 
 	if err != nil {
 		return err
 	}
+	s.filmLengths.drop(factsKey(vault, e.Path, e.Size, e.Modified)) // read from this one when asked (lengths.go)
 	return s.sheetCache().Put(k, sheetKey(vault, e), raw)
 }
 

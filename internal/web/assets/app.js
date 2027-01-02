@@ -33,6 +33,7 @@
   // ---------- icons (inline SVG, no files, no fonts) ----------
 
   const ICONS = {
+    home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
     dir: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
     video: "M3 6h13v12H3zM16 10l5-3v10l-5-3",
     audio: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
@@ -971,10 +972,15 @@
 
   // The columns of a row beside its name (0.30, the one view): type, day
   // and time, size (of a folder once counted).
+  // day: the date of a row on a phone, without the time (that is in Info).
+  function day(iso) {
+    const d = new Date(iso);
+    return isNaN(d) || d.getTime() <= 0 ? "" : d.toLocaleDateString(I18N.lang(), { day: "numeric", month: "short", year: "numeric" });
+  }
   function metaOf(e) {
-    const sz = h("span", { class: "size", text: e.dir ? "" : size(e.size) });
+    const sz = h("span", { class: "size" + (e.dir && !UI.mode.change ? " none" : ""), text: e.dir ? "" : size(e.size) });
     if (e.dir) folderSize(e, sz, (text) => { sz.textContent = text; });
-    return [h("span", { class: "type", text: Browse.typeOf(e) }), h("span", { class: "date", text: dateTime(e.modified) }), sz];
+    return [h("span", { class: "type", text: Browse.typeOf(e) }), h("span", { class: "date", text: dateTime(e.modified) }), h("span", { class: "day", text: day(e.modified) }), sz, leftOf(e)];
   }
 
   // The size of a folder in its row (0.28.1): the folders of a list are
@@ -1047,6 +1053,53 @@
     return out;
   }
 
+  // On a phone (0.73, the user's wish: not all in one place) the row says how
+  // much is left, and the picture carries the length and how far it was seen.
+  function leftOf(e) {
+    const w = e.watched;
+    if (!w) return null;
+    if (w.seen) return h("span", { class: "left", text: "✓ " + T("Watched") });
+    if (!(w.duration > w.position)) return h("span", { class: "left", text: T("Stopped at {time}", { time: UI.clock(w.position) }) });
+    const n = Math.max(1, Math.round((w.duration - w.position) / 60));
+    return h("span", { class: "left", text: n < 60 ? T("{n} min left", { n }) : T("{h} h {m} min left", { h: Math.floor(n / 60), m: n % 60 }) });
+  }
+  function coverOf(e) {
+    if (e.dir || e.kind !== "video") return null;
+    const w = e.watched, long = h("span", { class: "long" }), cover = h("span", { class: "cover", "aria-hidden": "true" }, long);
+    if (w && !w.seen && w.duration > 0) {
+      const done = h("span", { class: "done" });
+      done.style.setProperty("--done", Math.min(100, Math.max(2, (w.position / w.duration) * 100)).toFixed(1) + "%");
+      cover.append(done);
+    }
+    const known = e.length || (w && w.duration);
+    if (known) long.textContent = UI.clock(known); else wantLength(e, long);
+    return cover;
+  }
+  // The lengths the program knows already (/api/lengths), asked for after
+  // the list is on the page; no film is read for them.
+  let lengthWant = [];
+  function wantLength(e, node) {
+    if (!Win.phone() || e.length === 0) return; // 0: asked before, not known
+    if (!lengthWant.length) setTimeout(askLengths, 0);
+    lengthWant.push({ e, node, vault: vaultOf(e) });
+  }
+  async function askLengths() {
+    const signal = leaving.signal, all = lengthWant.filter((w) => w.node.isConnected);
+    lengthWant = [];
+    for (const vault of new Set(all.map((w) => w.vault))) {
+      const of = all.filter((w) => w.vault === vault);
+      for (let k = 0; k < of.length && !signal.aborted; k += 100) {
+        const part = of.slice(k, k + 100);
+        let res;
+        try { res = await post("/api/lengths", { vault, films: part.map(({ e }) => ({ path: e.path, size: e.size, modified: e.modified })) }, signal); } catch (err) { return; } // then the pictures carry none
+        for (const { e, node } of part) {
+          e.length = res.lengths[e.path] || 0;
+          if (e.length) node.textContent = UI.clock(e.length);
+        }
+      }
+    }
+  }
+
   // nameCell: the name in one line (cut with … when too long, the whole
   // name in the tooltip of the row) and what was watched of it.
   const nameCell = (e) => h("span", { class: "name" }, h("span", { class: "name-text", text: e.name }),
@@ -1065,12 +1118,14 @@
       if (!e || e.path !== path || vaultOf(e) !== vault) continue;
       e.overview = true;
       if (!li.querySelector(".ov-dot")) li.querySelector(".name").before(overviewDot());
+      const long = li.querySelector(".long");
+      if (long && !long.textContent) { delete e.length; wantLength(e, long); }
     }
   });
 
   function entryRow(e, list, found) {
     const parent = parentOf(e);
-    const li = h("li", { class: "entry" + (e.watched && e.watched.seen ? " seen" : "") + (e.hidden ? " hidden-file" : ""), tabindex: "0", title: e.name,
+    const li = h("li", { class: "entry" + (e.dir ? " is-dir" : "") + (e.watched && e.watched.seen ? " seen" : "") + (e.hidden ? " hidden-file" : ""), tabindex: "0", title: e.name,
       onclick: (ev) => { if (!Files.rowClick(ev, e)) openEntry(e, list); },
       onkeydown: (k) => {
         if (k.key === "Enter") openEntry(e, list);
@@ -1084,6 +1139,7 @@
         }
       } },
       Thumbs.cell(vaultOf(e), e, icon(e.dir ? "dir" : e.kind)),
+      coverOf(e),
       e.overview ? overviewDot() : null,
       nameCell(e),
       metaOf(e),
@@ -1454,6 +1510,11 @@
     el("new-refresh").addEventListener("click", refresh);
     headroom();
     document.addEventListener("cb2-folders", redraw);
+    document.addEventListener("cb2-rows", () => { // two fingers made the rows of a phone higher or lower
+      for (const ul of [el("entries"), el("home-hits")]) if (ul._rows && ul.offsetParent) { ul._rows.high = 0; padRows(ul); }
+      growSoon();
+    });
+    Rows.init();
     document.addEventListener("cb2-reload", () => reloadShown());
     document.addEventListener("cb2-hidden", () => { if (Computer.is(route.vault) && !el("folder-view").hidden) { if (hits) search(); stayReload(); } });
     window.addEventListener("scroll", growSoon, { passive: true });

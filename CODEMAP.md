@@ -38,6 +38,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | This computer: all disks, without setting anything up | `internal/disks/*` (which there are), `internal/app/disks.go` (opens them, `IsDisk`), `internal/drive/disk.go` (links, hidden files, what is guarded), `internal/server/api.go` (`apiDisks`) | `computer.js`, `files.js` (`pickTarget`, `removeFiles`), `app.js` (`hiddenButton`) | `internal/disks/*_test.go`, `internal/server/disks_test.go`, in a browser: `internal/web/test/computer.browser.js` |
 | Favorites, folders used last | `internal/server/places.go` (sealed, by account) | `places.js`, `app.js` (`crumbs`, `showHome`), `files.js` (row menu, `pickTarget`) | `places_test.go`, in a browser: `internal/web/test/places.browser.js` |
 | Show in Explorer, open with another program | `internal/reveal/*`, `internal/app/localpath.go`, `internal/server/local.go` (only on the page of the computer itself) | `places.js` (`local`) | `local_test.go`, `internal/reveal/reveal_windows_test.go` |
+| A row of a list on a phone: its picture, facts, size by two fingers, long names | `internal/server/lengths.go` | `rows.js`, `look.js` (`densePhone`), `app.js` (`coverOf`, `leftOf`, `askLengths`), `style.css` ("A row (0.73)") | `internal/web/test/rows.browser.js` |
 | The open folder as a window: frame, bar of the places, last line, menus from the bottom | | `window.js` (`Win`), `style.css` (its last part, "The open folder as a window"), `look.js` (`html.phone`, `html.pane`), `index.html` (`#folder-view`, `#row-menu`) | `internal/web/test/windows.browser.js` |
 | Menus: closing, placing, the right button; the size of the rows and all around them | | `menus.js` (`Menus`), `context.js` (`Context`), `look.js` (`dense`, `slider`), the last two parts of `style.css` | `internal/web/test/windows.browser.js` (`menus`, `size`) |
 | Two windows side by side | `internal/server/server.go` (`securityHeaders`: the page may be a frame of itself) | `panes.js`, `files.js` (`sendTo`, `follow`, `fromBeside`), `app.js` (`showTwo`) | `internal/web/test/windows.browser.js` |
@@ -154,6 +155,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `dav.go` | WebDAV |
 | `thumbs.go` | preview pictures |
 | `overview.go` | the overviews of films |
+| `lengths.go` | how long films are, for the pictures of a list, from what is known already |
 | `convert.go`, `tomp4.go`, `cut.go`, `shrink.go`, `repair.go`, `cleanname.go`, `names.go`, `doubles.go`, `sources.go`, `fetch.go`, `downloads.go`, `versions.go` | MP4, cutting, converting, checking and repairing, clean names, the owner's word list, finding duplicates, films running jobs still need (deleting waits), videos from the internet, films that are there in another version |
 | `drives.go`, `status.go`, `control.go` | drives, status, the control socket |
 | `export.go`, `firstcb.go`, `firststeps.go`, `look.go`, `servers.go`, `signinaway.go`, `update.go`, `report.go` | one feature each, as named |
@@ -178,6 +180,7 @@ Settings of the program: `config.go` (INI table). Keys, cloud connections, accou
 | `computer.js` | "This computer": its card, the view of the drives |
 | `disksearch.js` | the search over the whole computer: where to search, the line on the index, its switches |
 | `places.js` | favorites, the folders used last, the other programs of this computer |
+| `rows.js` | the rows under a finger: two fingers for their size, long names that move through |
 | `window.js` | the open folder as a window: title, bar of the places, last line, sheets of a phone |
 | `menus.js` | what all menus share: closing them (Esc, a press beside them, both windows) and placing them whole |
 | `context.js` | the menus of the right button beside the rows: vaults, drives, path, favorites, free place |
@@ -221,6 +224,7 @@ Every handler is `func (s *Server) apiNAME` in `internal/server`. By prefix:
 | `/api/files/fetch` (`/look`, `/check`), `/api/ytdlp`, `/api/logins*` | `fetch.go` |
 | `/api/thumb`, `/api/thumbs*` | `thumbs.go` |
 | `/api/overview*` | `overview.go` |
+| `/api/lengths` | `lengths.go` |
 | `/api/drives*`, `/api/vaults/usefolder` | `drives.go` |
 | `/api/vaults/export`, `/api/vaults/import*` | `export.go` |
 | `/api/import/first` | `firstcb.go` |

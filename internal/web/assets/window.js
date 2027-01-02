@@ -41,6 +41,7 @@ const Win = (() => {
   // the star and "New" into the title, the count beside the path, "Select"
   // at the end of the head of the list.
   function place() {
+    title();
     const small = phone.matches, slot = el("win-slot"), add = document.querySelector(".new-menu");
     // The newest star is that of the path; on a phone the one of the folder before still stands in the title.
     const star = document.querySelector("#crumbs .star") || slot.querySelector(".star");
@@ -90,6 +91,32 @@ const Win = (() => {
     Menus.place(menu, button);
     const first = menu.querySelector("button");
     if (first) first.focus();
+  }
+
+  // above: on a phone a tap on the name of the folder shows all the folders
+  // above it (0.73), the way straight there.
+  function above() {
+    const old = document.getElementById("above-menu");
+    if (old) { old.remove(); return; }
+    const { vault, path } = app.route(), parts = path ? path.split("/") : [], disk = Computer.is(vault);
+    const list = [["home", T("Start page"), () => app.go("", "")]];
+    if (disk) list.push(["disk", Computer.title(), () => app.go("disks", "")]);
+    list.push([disk ? "disk" : (app.vaults().find((v) => v.id === vault) || {}).plain ? "dir" : "vault", app.vaultName(vault), () => app.go(vault, "")]);
+    parts.forEach((name, i) => list.push(["dir", name, () => app.go(vault, parts.slice(0, i + 1).join("/"))]));
+    const menu = h("div", { id: "above-menu", class: "menu", role: "menu" },
+      h("div", { class: "sheet-head" }, h("span", { class: "sheet-grip", "aria-hidden": "true" }), h("strong", { text: T("Where to?") })),
+      list.map(([kind, name, go], i) => {
+        const here = i === list.length - 1, next = i === list.length - 2;
+        return h("button", { type: "button", role: "menuitem", class: here ? "here" : "", "aria-current": here ? "true" : undefined, onclick: () => { menu.remove(); if (!here) { if (next) app.up(); else go(); } } },
+          app.icon(kind), h("span", { class: "menu-name" }, name), here || next ? h("small", { text: here ? T("you are here") : T("one folder up") }) : null);
+      }));
+    document.body.insertBefore(menu, el("sheet-back"));
+    Menus.place(menu, el("win-title"));
+    menu.scrollTop = menu.scrollHeight; // the nearest ones are at the end
+  }
+  function title() {
+    const t = el("win-title"), on = phone.matches;
+    for (const [k, v] of [["role", "button"], ["tabindex", "0"], ["aria-haspopup", "menu"]]) if (on) t.setAttribute(k, v); else t.removeAttribute(k);
   }
 
   // ---------- the line at the bottom ----------
@@ -147,6 +174,8 @@ const Win = (() => {
   function init(hooks) {
     app = hooks;
     el("win-up").addEventListener("click", app.up);
+    el("win-title").addEventListener("click", () => { if (phone.matches) above(); });
+    el("win-title").addEventListener("keydown", (ev) => { if (phone.matches && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); ev.stopPropagation(); above(); } });
     new MutationObserver(() => {
       if (phone.matches === was) return;
       was = phone.matches;
