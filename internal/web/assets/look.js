@@ -22,7 +22,7 @@ const Look = (() => {
   const showNarrow = () => root.classList.toggle("phone", !pane && narrow.matches);
   narrow.addEventListener("change", () => { showNarrow(); dense(); showCards(); });
   showNarrow();
-  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"], recent: ["", "hidden"], names: ["", "still"] };
+  const FIELDS = { theme: ["", "light", "dark", "black"], bar: ["", "dark"], corners: ["", "soft", "square"], actions: ["", "left", "right"], folders: ["", "mixed"], resume: ["", "hidden"], thumbs: ["", "off"], rows: ["small", "", "large", "huge"], hidden: ["", "show"], recent: ["", "hidden"], names: ["", "loop", "still"] };
   const PACE = 10; // the speed of long names: -10 to 10, 0 is the standard (0.73.1)
   // The accent colours to click; "" is the blue the program comes with.
   const NAVY = "#1c3f78";
@@ -121,13 +121,14 @@ const Look = (() => {
   }
   // densePhone: what goes with the height of a row there. From 62 px on a
   // name has two lines, from 78 on what is left of a film has its own.
+  const phoneSizes = (r) => ({ row: r, high: r - 12, wide: (r - 12) * (r < 56 ? 1.4 : r < 66 ? 1.4 + (r - 56) / 50 : 1.6), font: Math.min(16, 13.5 + (r - PLOW) / 20) });
   function densePhone() {
-    const on = root.classList.contains("phone"), r = phoneRow(), pic = r - 12;
+    const on = root.classList.contains("phone"), r = phoneRow(), s = phoneSizes(r);
     const put = (name, v) => { if (on) root.style.setProperty(name, v); else root.style.removeProperty(name); };
     put("--p-row", r.toFixed(1) + "px");
-    put("--p-h", pic.toFixed(1) + "px");
-    put("--p-w", (pic * (r < 56 ? 1.4 : r < 66 ? 1.4 + (r - 56) / 50 : 1.6)).toFixed(1) + "px");
-    put("--p-f", Math.min(16, 13.5 + (r - PLOW) / 20).toFixed(2) + "px");
+    put("--p-h", s.high.toFixed(1) + "px");
+    put("--p-w", s.wide.toFixed(1) + "px");
+    put("--p-f", s.font.toFixed(2) + "px");
     root.classList.toggle("rows-low", on && r < 56);
     root.classList.toggle("rows-two", on && r >= 62);
     root.classList.toggle("rows-big", on && r >= 78);
@@ -377,7 +378,7 @@ const Look = (() => {
     const folders = select("folders", [T("On top"), T("Among the files")]);
     const resume = select("resume", [T("Show"), T("Hide")]);
     const recent = select("recent", [T("Show"), T("Neither keep nor show")]);
-    const names = select("names", [T("Move through"), T("Stay still")]);
+    const names = select("names", [T("Move through once"), T("To and fro all the time"), T("Stay still")]);
     // How fast they move, with a name that shows it (0.73.1).
     const demo = h("div", { class: "name-demo", "aria-hidden": "true" }, h("span", { class: "name-text", text: T("A journey through Norway, part 3, from Bergen over the Hardangervidda to Oslo, with all the stops on the way, the long version in 2160p.mp4") }));
     const paceText = h("output", { class: "look-percent" });
@@ -409,7 +410,7 @@ const Look = (() => {
       h("div", { class: "grid2" }, field(T("Corners"), corners), field(T("Preview pictures"), thumbs)),
       h("div", { class: "grid2" }, field(T("Actions of a selection"), actions), field(T("Folders in the list"), folders)),
       h("div", { class: "grid2" }, field(T("Size of the rows"), rows), field(T("Continue watching"), resume)),
-      h("div", { class: "grid2" }, field(T("Folders used last"), recent), field(T("Long names on a phone"), names)),
+      h("div", { class: "grid2" }, field(T("Folders used last"), recent), field(T("Long names on a phone"), names, T("A finger that strokes sideways over a row moves its name along, in every setting."))),
       paceBox,
       Thumbs.settingsItem(),
       h("label", { class: "check" }, all, h("span", { text: T("Use this look on all my devices") })),
@@ -437,5 +438,5 @@ const Look = (() => {
   // style sheet. The size of the page is chosen under Appearance instead.
   document.addEventListener("gesturestart", (e) => e.preventDefault());
 
-  return { open, slider, phoneRow, setPhoneRow, names: () => look.names !== "still", pace: () => paceOf(look.pace), load, signedOut, change, setScale, fromRect, fromView, inView, scale: zoom, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
+  return { open, slider, phoneRow, setPhoneRow, phoneSizes, phoneLimits: [PLOW, PHIGH], names: () => look.names === "still" ? "" : look.names || "once", pace: () => paceOf(look.pace), load, signedOut, change, setScale, fromRect, fromView, inView, scale: zoom, hidden: () => look.hidden === "show", recentOff: () => look.recent === "hidden" };
 })();
