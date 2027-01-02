@@ -1,0 +1,107 @@
+# CryptCentral (https://github.com/burnersen/CryptCentral)
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Keeps a spare copy of the newest yt-dlp in the release "yt-dlp" of this
+# repo (1.0.3, the user's wish: should yt-dlp ever end, its last version
+# stays). The program loads yt-dlp from its makers and asks this copy only
+# when theirs cannot be had (fromSpare in internal/ytdlp/ytdlp.go).
+#
+# Every day, after every release and by hand: when there is a new yt-dlp, its
+# files are loaded, the signature of its makers and every checksum are
+# checked, and only then they take the place of the old ones, unchanged. When
+# yt-dlp cannot be had, the copy stays as it is. Then the program itself
+# installs the copy and starts it, on Linux and Windows.
+name: Mirror yt-dlp
+
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-ytdlp
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    outputs:
+      fresh: ${{ steps.copy.outputs.fresh }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: load, check and mirror
+        id: copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source="https://github.com/yt-dlp/yt-dlp"
+          tag="yt-dlp"
+          version=$(curl -fsS --retry 3 -o /dev/null -w '%{redirect_url}' "$source/releases/latest" | sed 's|.*/releases/tag/||')
+          [[ "$version" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$ ]] || { echo "::error::the newest yt-dlp is not known ('$version'), the copy stays as it is"; exit 1; }
+          have=$(gh release download "$tag" --pattern VERSION --output - 2>/dev/null || true)
+          echo "newest: $version, copy: ${have:-none}"
+          if [[ "$have" == "$version" ]]; then exit 0; fi
+
+          mkdir mirror
+          files=(yt-dlp.exe yt-dlp_arm64.exe yt-dlp_linux yt-dlp_linux_aarch64 yt-dlp.tar.gz)
+          for file in SHA2-256SUMS SHA2-256SUMS.sig "${files[@]}"; do
+            curl -fsSL --retry 3 -o "mirror/$file" "$source/releases/download/$version/$file"
+          done
+          for file in LICENSE THIRD_PARTY_LICENSES.txt; do
+            curl -fsSL --retry 3 -o "mirror/$file" "https://raw.githubusercontent.com/yt-dlp/yt-dlp/$version/$file"
+          done
+          # The key built into the program and its fingerprint, as there.
+          fingerprint=$(sed -n 's/^const ytdlpKeyFingerprint = "\([0-9A-F]*\)"$/\1/p' internal/ytdlp/ytdlp.go)
+          [[ ${#fingerprint} == 40 ]] || { echo "::error::no fingerprint in ytdlp.go"; exit 1; }
+          gpg --batch --quiet --import internal/ytdlp/signing-key.asc
+          gpg --batch --status-fd 1 --verify mirror/SHA2-256SUMS.sig mirror/SHA2-256SUMS | grep -q "^\[GNUPG:\] VALIDSIG .*$fingerprint" ||
+            { echo "::error::the signature of yt-dlp $version is not valid"; exit 1; }
+          for file in "${files[@]}"; do
+            line=$(awk -v f="$file" '$2 == f || $2 == "*" f' mirror/SHA2-256SUMS)
+            [[ -n "$line" ]] || { echo "::error::$file is not in the list"; exit 1; }
+            (cd mirror && sha256sum -c - <<<"$line")
+          done
+          chmod +x mirror/yt-dlp_linux
+          [[ "$(./mirror/yt-dlp_linux --version)" == "$version" ]] || { echo "::error::yt-dlp $version does not say its version"; exit 1; }
+          echo "$version" > mirror/VERSION
+
+          cat > notes.md <<END
+          A spare copy of yt-dlp $version, unchanged. CryptCentral loads yt-dlp from [its makers]($source) and asks this copy only when their releases cannot be had. It is renewed by itself whenever there is a new yt-dlp.
+
+          The program keeps a file only when the list \`SHA2-256SUMS\` carries a valid signature of the yt-dlp makers and the file matches that list.
+
+          [Original release]($source/releases/tag/$version), [source code]($source/tree/$version) (also here: \`yt-dlp.tar.gz\`). yt-dlp is under the Unlicense (\`LICENSE\`); its ready-made programs contain parts under other licenses, some of them the GPL (\`THIRD_PARTY_LICENSES.txt\`).
+          END
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "yt-dlp (spare copy)" --notes-file notes.md --prerelease --latest=false
+          fi
+          gh release upload "$tag" "${files[@]/#/mirror/}" mirror/LICENSE mirror/THIRD_PARTY_LICENSES.txt --clobber
+          gh release upload "$tag" mirror/SHA2-256SUMS mirror/SHA2-256SUMS.sig mirror/VERSION --clobber
+          gh release edit "$tag" --notes-file notes.md --prerelease --latest=false
+          echo "fresh=true" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: publish
+    if: needs.publish.outputs.fresh == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: the program installs the copy and starts it
+        env:
+          CRYPTCENTRAL_TEST_SPARE: '1'
+        run: go test -count=1 -timeout 10m -v -run TestLiveSpareCopy ./internal/ytdlp

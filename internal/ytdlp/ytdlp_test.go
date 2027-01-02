@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -75,8 +76,97 @@ func served(t *testing.T, k testKey, rel *release) *Tool {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	tool.repo = srv.URL
+	tool.repo, tool.spare = srv.URL, ""
 	return tool
+}
+
+// spareOf gives tool the spare copy rel, signed with k.
+func spareOf(t *testing.T, tool *Tool, k testKey, rel *release) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sum := sha256.Sum256(rel.exe)
+		sums := []byte(hex.EncodeToString(sum[:]) + "  yt-dlp_test\n")
+		switch r.URL.Path {
+		case "/spare/VERSION":
+			io.WriteString(w, rel.tag+"\n")
+		case "/spare/SHA2-256SUMS":
+			w.Write(sums)
+		case "/spare/SHA2-256SUMS.sig":
+			w.Write(signForTest(t, k, sums, true))
+		case "/spare/yt-dlp_test":
+			w.Write(rel.exe)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	tool.spare = srv.URL + "/spare/"
+}
+
+// Should yt-dlp's own releases be gone one day, the spare copy steps in: only
+// signed by yt-dlp, never instead of a newer one, never while yt-dlp is there.
+func TestSpareCopyStepsIn(t *testing.T) {
+	k, other := newTestKey(t), newTestKey(t)
+	gone := "http://127.0.0.1:1"
+	ready := func(tool *Tool) (string, error) {
+		tool.checked = time.Time{}
+		exe, err := tool.Ready(context.Background(), nil)
+		if err != nil {
+			return "", err
+		}
+		return content(t, exe), nil
+	}
+	tool := served(t, k, &release{tag: "2026.10.26", exe: []byte("original")})
+	spareOf(t, tool, k, &release{tag: "2026.11.30", exe: []byte("spare")})
+	repo := tool.repo
+	if got, err := ready(tool); err != nil || got != "original" {
+		t.Fatalf("yt-dlp is there: %q, %v", got, err)
+	}
+	tool.repo = gone
+	if got, err := ready(tool); err != nil || got != "spare" || tool.Info().Version != "2026.11.30" {
+		t.Fatalf("yt-dlp is gone, the copy is newer: %q, %v", got, err)
+	}
+	if left := checkEvery - time.Since(tool.checked); left < 50*time.Minute || left > spareLasts {
+		t.Errorf("yt-dlp is asked again in %v", left)
+	}
+	spareOf(t, tool, k, &release{tag: "2026.10.01", exe: []byte("old")})
+	if got, err := ready(tool); err != nil || got != "spare" {
+		t.Fatalf("an older copy: %q, %v", got, err)
+	}
+	tool.repo = repo
+	if got, err := ready(tool); err != nil || got != "original" {
+		t.Fatalf("yt-dlp is back: %q, %v", got, err)
+	}
+
+	fresh := served(t, k, &release{})
+	fresh.repo = gone
+	spareOf(t, fresh, other, &release{tag: "2026.11.30", exe: []byte("evil")})
+	if _, err := ready(fresh); err == nil {
+		t.Fatal("a copy signed by another key was installed")
+	}
+	spareOf(t, fresh, k, &release{tag: "2026.11.30", exe: []byte("spare")})
+	if got, err := ready(fresh); err != nil || got != "spare" {
+		t.Fatalf("nothing installed: %q, %v", got, err)
+	}
+}
+
+// The real spare copy, with yt-dlp's own releases out of reach (the workflow
+// "Mirror yt-dlp").
+func TestLiveSpareCopy(t *testing.T) {
+	if os.Getenv("CRYPTCENTRAL_TEST_SPARE") == "" {
+		t.Skip("CRYPTCENTRAL_TEST_SPARE is not set")
+	}
+	tool := New(filepath.Join(t.TempDir(), "yt-dlp"), nil)
+	tool.repo = "http://127.0.0.1:1"
+	exe, err := tool.Ready(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(exe, "--version").Output()
+	if got := strings.TrimSpace(string(out)); err != nil || got == "" || got != tool.Info().Version {
+		t.Fatalf("yt-dlp says %q, installed is %q: %v", got, tool.Info().Version, err)
+	}
+	t.Log("yt-dlp", tool.Info().Version)
 }
 
 func content(t *testing.T, file string) string {
