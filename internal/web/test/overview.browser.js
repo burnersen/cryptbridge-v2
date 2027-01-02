@@ -69,15 +69,15 @@ async function menu(page) {
   await shot(page, "window");
   // As a JPEG: beside the film, and as a file for this device (1.0.2).
   await page.click(".ov-more button >> text=Save beside the video");
-  await row(page, "One (overview).jpg").waitFor({ timeout: 15000, state: "attached" });
+  await row(page, "One.jpg").waitFor({ timeout: 15000, state: "attached" });
   const [down] = await Promise.all([page.waitForEvent("download"), page.click(".ov-more button >> text=Save to this device")]);
-  assert.equal(down.suggestedFilename(), "One (overview).jpg");
+  assert.equal(down.suggestedFilename(), "One.jpg");
   assert.deepEqual([...fs.readFileSync(await down.path()).subarray(0, 3)], [0xff, 0xd8, 0xff], "a JPEG");
   const jpg = fs.readFileSync(await down.path());
   const wide = jpg.readUInt16BE(jpg.indexOf(Buffer.from([0xff, 0xc0])) + 7); // the size in its header
   assert.ok(wide > 3000, "large and sharp (1.0.4): " + wide);
   const vault = new URL(page.url()).hash.match(/v=([^&]+)/)[1];
-  await post(page, "/api/files/delete", { vault, paths: ["One (overview).jpg"], forGood: true });
+  await post(page, "/api/files/delete", { vault, paths: ["One.jpg"], forGood: true });
   const tenth = page.locator(".ov-at").nth(9);
   const at = secondsOf(await tenth.getAttribute("aria-label"));
   assert.ok(at > 20 && at < 40, "the middle of a film of a minute: " + at);

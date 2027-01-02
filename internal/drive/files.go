@@ -65,8 +65,20 @@ var (
 const maxNameBytes = 150
 
 // ValidName says whether n can be the name of a file or folder.
-func ValidName(n string) bool {
-	if n == "" || n == "." || n == ".." || len(n) > maxNameBytes || !utf8.ValidString(n) {
+func ValidName(n string) bool { return validName(n, maxNameBytes) }
+
+// MaxName is the longest name of a new file here, in bytes. A folder without
+// encryption takes what the disk does, with room for the ending a file has
+// while it is written.
+func (d *Drive) MaxName() int {
+	if d.plain != "" {
+		return 230
+	}
+	return maxNameBytes
+}
+
+func validName(n string, longest int) bool {
+	if n == "" || n == "." || n == ".." || len(n) > longest || !utf8.ValidString(n) {
 		return false
 	}
 	if strings.TrimSpace(n) != n || strings.HasSuffix(n, ".") {
@@ -740,7 +752,7 @@ func (d *Drive) Upload(ctx context.Context, p string, body io.Reader, size int64
 		return "", d.refused()
 	}
 	for _, part := range strings.Split(p, "/") {
-		if !ValidName(part) {
+		if !validName(part, d.MaxName()) {
 			return "", ErrBadName
 		}
 	}

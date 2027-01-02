@@ -35,6 +35,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -831,23 +832,45 @@ func (s *Server) apiOverviewSave(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	target := have.Set.JPEGOf(e.Path)
-	if err := putSheet(ctx, d, target, raw); err != nil {
+	target, second := have.Set.JPEGOf(e.Path, d.MaxName())
+	dir, name := path.Split(target)
+	stem := strings.TrimSuffix(name, ".jpg")
+	free, err := d.FreeStem(ctx, path.Clean(dir), stem, []string{".jpg"})
+	if err == nil {
+		if free != stem && !s.isOverview(d, target, sheet.Mark(e.Path)) {
+			target = second // a picture of the user's own stays
+		}
+		err = putSheet(ctx, d, target, raw)
+	}
+	if err != nil {
 		s.fail(w, r, fileErr(err))
 		return
 	}
 	writeJSON(w, map[string]string{"name": path.Base(target)})
 }
 
+// isOverview: the file at p is an overview saved before, with this mark.
+func (s *Server) isOverview(d *drive.Drive, p string, mark []byte) bool {
+	f, _, err := d.OpenFile(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close() // read only
+	begin := make([]byte, len(mark))
+	_, err = io.ReadFull(f, begin)
+	return err == nil && bytes.Equal(begin, mark)
+}
+
 // apiOverviewPicture: POST /api/overview/picture {vault, path}: the same
 // JPEG for the device that asks, for everyone who sees the film.
 func (s *Server) apiOverviewPicture(w http.ResponseWriter, r *http.Request) {
-	_, e, have, raw, ok := s.sheetToSave(r.Context(), w, r)
+	d, e, have, raw, ok := s.sheetToSave(r.Context(), w, r)
 	if !ok {
 		return
 	}
+	name, _ := have.Set.JPEGOf(e.Path, d.MaxName())
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, map[string]string{"name": path.Base(have.Set.JPEGOf(e.Path)), "image": base64.StdEncoding.EncodeToString(raw)})
+	writeJSON(w, map[string]string{"name": path.Base(name), "image": base64.StdEncoding.EncodeToString(raw)})
 }
 
 // sheetToSave reads the request and draws the large picture; ok is false

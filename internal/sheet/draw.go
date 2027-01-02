@@ -331,7 +331,10 @@ func DrawJPEG(set Settings, film Film, shots []Shot) ([]byte, error) {
 	}
 	var buf bytes.Buffer
 	err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: bigQuality})
-	return buf.Bytes(), err
+	if err != nil {
+		return nil, err
+	}
+	return append(Mark(film.Path), buf.Bytes()[2:]...), nil // after the two bytes every JPEG begins with
 }
 
 func compose(set Settings, film Film, shots []Shot) (Sheet, *image.RGBA, error) {
@@ -451,18 +454,36 @@ func (s Settings) FileOf(p string) string { return s.fileOf(p, ".webp") }
 
 // JPEGOf is where the button "Save beside the video" puts it (1.0.2, the
 // user's wish: what he saves himself has to open everywhere; all the rest
-// stays a small WebP).
-func (s Settings) JPEGOf(p string) string {
-	s.Save = SaveBeside
-	return s.fileOf(p, ".jpg")
+// stays a small WebP): called as the film, "Film.jpg" (1.0.4, his wish). Where
+// another picture has that name already, second says "Film (overview).jpg".
+// longest is how long a name may be there, in bytes.
+func (s Settings) JPEGOf(p string, longest int) (first, second string) {
+	stem, end := strings.TrimSuffix(path.Base(p), path.Ext(p)), ".jpg"
+	beside := func(end string) string { return path.Join(path.Dir(p), fitting(stem, end, longest)) }
+	return beside(end), beside(" (" + s.called() + ")" + end)
+}
+
+func (s Settings) called() string {
+	if s.Lang == "de" {
+		return "Übersicht"
+	}
+	return "overview"
+}
+
+// Mark is how a JPEG of DrawJPEG begins, a comment no viewer shows: so the
+// next one of the same film may take its place, and no other picture.
+func Mark(film string) []byte {
+	sum := sha256.Sum256([]byte(path.Base(film)))
+	text := "CryptCentral overview " + hex.EncodeToString(sum[:6])
+	return append([]byte{0xff, 0xd8, 0xff, 0xfe, 0, byte(len(text) + 2)}, text...)
 }
 
 func (s Settings) fileOf(p, ext string) string {
-	word, folder := "overview", "Overviews"
+	folder := "Overviews"
 	if s.Lang == "de" {
-		word, folder = "Übersicht", "Übersichtsbilder"
+		folder = "Übersichtsbilder"
 	}
-	name := fitting(strings.TrimSuffix(path.Base(p), path.Ext(p)), " ("+word+")"+ext)
+	name := fitting(strings.TrimSuffix(path.Base(p), path.Ext(p)), " ("+s.called()+")"+ext, maxName)
 	if s.Save == SaveFolder {
 		return path.Join(path.Dir(p), folder, name)
 	}
@@ -474,13 +495,13 @@ const maxName = 150
 
 // fitting is stem+end, the stem cut where both together are too long. Four
 // letters made of the whole name then keep two films apart.
-func fitting(stem, end string) string {
-	if len(stem)+len(end) <= maxName {
+func fitting(stem, end string, longest int) string {
+	if len(stem)+len(end) <= longest {
 		return stem + end
 	}
 	sum := sha256.Sum256([]byte(stem))
 	end = "~" + hex.EncodeToString(sum[:2]) + end
-	cut := maxName - len(end)
+	cut := longest - len(end)
 	for cut > 0 && !utf8.RuneStart(stem[cut]) {
 		cut--
 	}

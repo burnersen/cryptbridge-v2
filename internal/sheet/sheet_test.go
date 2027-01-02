@@ -259,17 +259,25 @@ func TestSameLook(t *testing.T) {
 func TestFileOfLongName(t *testing.T) {
 	set := Settings{Save: SaveFolder, Lang: "de"}
 	stem := strings.Repeat("Ä film ", 17)
-	a, b := set.JPEGOf("Films/"+stem+"one.mkv"), set.JPEGOf("Films/"+stem+"two.mkv")
-	for _, p := range []string{a, b} {
+	a, second := set.JPEGOf("Films/"+stem+"one.mkv", maxName)
+	b, _ := set.JPEGOf("Films/"+stem+"two.mkv", maxName)
+	for _, p := range []string{a, b, second} {
 		if path.Dir(p) != "Films" {
 			t.Errorf("not beside the film: %q", p)
 		}
 		n := path.Base(p)
-		if len(n) > maxName || !utf8.ValidString(n) || !strings.HasSuffix(n, " (Übersicht).jpg") {
+		if len(n) > maxName || !utf8.ValidString(n) || !strings.HasSuffix(n, map[bool]string{true: " (Übersicht).jpg", false: ".jpg"}[p == second]) {
 			t.Errorf("%d %q", len(n), n)
 		}
 	}
 	if a == b {
 		t.Errorf("both %q", a)
+	}
+	// As the film, if only it fits (1.0.4, the user's wish).
+	if a, second := set.JPEGOf("Films/A.Film.mp4", maxName); a != "Films/A.Film.jpg" || second != "Films/A.Film (Übersicht).jpg" {
+		t.Errorf("%q, %q", a, second)
+	}
+	if a, _ := set.JPEGOf(stem+"one.mkv", 230); a != stem+"one.jpg" {
+		t.Errorf("on a disk: %q", a)
 	}
 }
