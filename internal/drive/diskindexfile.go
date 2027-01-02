@@ -165,6 +165,7 @@ func readDiskIndex(data []byte, mark string) (top *node, count int, left bool, a
 			n.items[i] = it
 		}
 		n.names, n.folds = strings.Clone(names.String()), strings.Clone(folds.String())
+		n.bytes = bytesOf(n.items)
 		count += len(n.items)
 		n.subs = make([]*node, 0, dirs)
 		from := uint32(0)

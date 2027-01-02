@@ -70,6 +70,26 @@ func TestDiskSearch(t *testing.T) {
 	p.mustPost("/api/files/rename", map[string]any{"vault": testDisk, "path": base + "/Films/Another needle.txt", "name": "Gone.txt"})
 	find(1)
 
+	// The sizes of its folders, in the row and in the window "Info" (0.72).
+	sizes := func() map[string]any {
+		t.Helper()
+		var out map[string]any
+		for range 300 {
+			out = p.mustPost("/api/files/sizes", map[string]any{"vault": testDisk, "paths": []string{base + "/Films"}})
+			if out["more"] != true {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return out
+	}
+	if c, _ := sizes()["sizes"].(map[string]any)[base+"/Films"].(map[string]any); c["bytes"] != float64(5) || c["files"] != float64(2) {
+		t.Fatalf("sizes: %v", c)
+	}
+	if c := p.mustPost("/api/files/info", map[string]any{"vault": testDisk, "paths": []string{base + "/Films"}}); c["bytes"] != float64(5) {
+		t.Fatalf("info: %v", c)
+	}
+
 	// Names of the disk are kept, but not for everybody to read.
 	kept := filepath.Join(p.dir, "index", testDisk+".bin")
 	for i := 0; ; i++ {
@@ -98,6 +118,9 @@ func TestDiskSearch(t *testing.T) {
 			t.Fatal("the index is still on the disk")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+	if out := sizes(); len(out["sizes"].(map[string]any)) != 0 || out["more"] == true {
+		t.Fatalf("no index, no sizes: %v", out)
 	}
 	if out := find(1); out["files"] != float64(0) {
 		t.Fatalf("without an index a walk finds it: %v", out)
